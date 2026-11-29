@@ -1,0 +1,58 @@
+﻿@model Algara.Web.ViewModels.Admin.ServiceProductSettingsForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> T
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = T["Title"];
+}
+<div class="algara-settings-page">
+    <header class="algara-settings-toolbar">
+        <div>
+            <h1 class="h4 mb-1">@T["Title"]</h1>
+            <p class="text-muted mb-0">@T["Intro"]</p>
+        </div>
+        <a staff-permission="Products.View" asp-controller="Admin" asp-action="Products" class="btn btn-sm btn-outline-secondary">@T["Products"]</a>
+    </header>
+    @if (TempData["ServiceProductsSaved"] is true)
+    {
+        var message = T["Saved"].Value;
+        <partial name="_AdminSaveNotice" model="message" />
+    }
+    <form method="post" asp-action="Index">
+        <input asp-for="DeliveryVersion" type="hidden" />
+        <input asp-for="AssemblyVersion" type="hidden" />
+        <input asp-for="AdditionalVersion" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+        <section class="algara-settings-section" aria-labelledby="service-register-title">
+            <div class="algara-settings-section-header">
+                <h2 id="service-register-title" class="h6 mb-1">@T["Assignments"]</h2>
+                <p class="small text-muted mb-0">@T["AssignmentHelp"]</p>
+            </div>
+            <div class="algara-settings-fields">
+                <div class="algara-settings-field">
+                    <label asp-for="DeliveryProductN" class="form-label">@T["Delivery"]</label>
+                    <select asp-for="DeliveryProductN" asp-items="Model.Products" class="form-select form-select-sm" aria-describedby="delivery-register-help"><option value="">@T["Unassigned"]</option></select>
+                    <span asp-validation-for="DeliveryProductN" class="text-danger small d-block"></span>
+                    <p id="delivery-register-help" class="form-text mb-0">@T["DeliveryHelp"]</p>
+                </div>
+                <div class="algara-settings-field">
+                    <label asp-for="AssemblyProductN" class="form-label">@T["Assembly"]</label>
+                    <select asp-for="AssemblyProductN" asp-items="Model.Products" class="form-select form-select-sm" aria-describedby="assembly-register-help"><option value="">@T["Unassigned"]</option></select>
+                    <span asp-validation-for="AssemblyProductN" class="text-danger small d-block"></span>
+                    <p id="assembly-register-help" class="form-text mb-0">@T["AssemblyHelp"]</p>
+                </div>
+                <div class="algara-settings-field">
+                    <label asp-for="AdditionalProductN" class="form-label">@T["Additional"]</label>
+                    <select asp-for="AdditionalProductN" asp-items="Model.Products" class="form-select form-select-sm" aria-describedby="additional-register-help"><option value="">@T["Unassigned"]</option></select>
+                    <span asp-validation-for="AdditionalProductN" class="text-danger small d-block"></span>
+                    <p id="additional-register-help" class="form-text mb-0">@T["AdditionalHelp"]</p>
+                </div>
+            </div>
+        </section>
+        <p class="small text-muted mb-0">@T["EmptyHelp"]</p>
+        <div class="algara-settings-actions">
+            <button type="submit" class="btn btn-success btn-sm px-4">@T["Save"]</button>
+            <a staff-permission="Products.Create" asp-controller="Admin" asp-action="ProductCreate" asp-route-service="true" class="btn btn-sm btn-outline-secondary">@T["CreateService"]</a>
+        </div>
+    </form>
+</div>
+<script src="~/js/admin-form-errors.js" asp-append-version="true" defer></script>

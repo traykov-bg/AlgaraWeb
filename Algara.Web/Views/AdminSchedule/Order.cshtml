@@ -1,0 +1,102 @@
+﻿@model ScheduleOrderPage
+@inject Algara.Web.Services.ClientTimeDisplay Times
+@{
+    var orderN = Model.Info.Order.N;
+    ViewData["Title"] = T["OrderVisits", orderN];
+    var failedVisit = ViewData["StateVisit"] as int?;
+}
+@section Styles { <link rel="stylesheet" href="~/css/schedule.css" asp-append-version="true" /> }
+<a asp-action="Index" class="btn btn-sm btn-outline-secondary mb-3">@T["BackCalendar"]</a>
+<header class="schedule-heading mb-3">
+    <h1 class="h3 mb-0">@T["OrderVisits", orderN]</h1>
+    @if (Model.Info.Delivery || Model.Info.Assembly)
+    {
+        <a staff-permission="Scheduling.Manage" class="btn btn-primary" asp-route="ScheduleNew" asp-route-orderN="@orderN">@T["NewVisit"]</a>
+    }
+</header>
+<partial name="_OrderInfo" model="Model.Info" />
+<div asp-validation-summary="ModelOnly" tabindex="-1" class="text-danger mb-2"></div>
+@if (Model.Info.Delivery || Model.Info.Assembly)
+{
+    <p>@T["ToPlan"] · <strong>@T[ScheduleLabels.Work(Model.Info.Delivery, Model.Info.Assembly)]</strong></p>
+}
+@if (Model.Visits.Count == 0) { <p class="text-muted">@T["NoOrderVisits"]</p> }
+@foreach (var visit in Model.Visits)
+{
+    var editable = visit.Status is VisitStatus.Confirmed or VisitStatus.Provisional;
+    var failed = failedVisit == visit.N;
+    <article class="schedule-panel mb-3" id="visit-@visit.N">
+        <div class="schedule-heading">
+            <h2 class="h5 mb-0">@T[ScheduleLabels.Work(visit.Delivery, visit.Assembly)] <small class="text-muted">#@visit.N</small></h2>
+            <span class="schedule-badge schedule-@visit.Status.ToString().ToLowerInvariant()">@T[visit.Status.ToString()]</span>
+        </div>
+        <div class="schedule-visit-data">
+            <p><strong>@visit.Date.ToString("dd.MM.yyyy")</strong> · @(visit.ArrivalFrom.HasValue ? $"{visit.ArrivalFrom:HH:mm}–{visit.ArrivalTo:HH:mm}" : T["DayOnly"].Value)</p>
+            @if (visit.TeamName != null) { <p><strong>@visit.TeamName</strong></p> }
+            @if (visit.Members.Count > 0) { <p>@string.Join(", ", visit.Members.OrderBy(m => m.PersonName).Select(m => m.PersonName))</p> }
+            @if (visit.Note != null) { <p class="schedule-note">@visit.Note</p> }
+        </div>
+        @if (editable)
+        {
+            <div class="d-flex flex-wrap align-items-start gap-2 mb-2" staff-permission="Scheduling.Manage">
+                <a asp-route="ScheduleEdit" asp-route-orderN="@orderN" asp-route-visitN="@visit.N" class="btn btn-sm btn-outline-primary">@T["EditVisit"]</a>
+                <details class="schedule-actions" open="@failed">
+                    <summary class="btn btn-sm btn-outline-secondary">@T["FinishOrCancel"]</summary>
+                    <form asp-action="State" asp-route-orderN="@orderN" asp-route-visitN="@visit.N" method="post" class="schedule-action-form">
+                        <input type="hidden" name="version" value="@(failed ? ViewData["StateVersion"] : Convert.ToBase64String(visit.RowVersion))" />
+                        <label for="reason-@visit.N" class="form-label">@T["StateReason"]</label>
+                        <textarea id="reason-@visit.N" name="reason" rows="2" maxlength="1000" class="form-control @(failed && ViewData.ModelState["reason"]?.Errors.Count > 0 ? "input-validation-error" : "")">@(failed ? ViewData["StateReason"] : null)</textarea>
+                        @if (failed) { @Html.ValidationMessage("reason", null, new { @class = "text-danger" }) }
+                        <div class="d-flex gap-2 mt-2 flex-wrap">
+                            @if (visit.Status == VisitStatus.Confirmed)
+                            {
+                                <button type="submit" name="command" value="complete" class="btn btn-sm btn-success">@T["Complete"]</button>
+                            }
+                            <button type="submit" name="command" value="cancel" class="btn btn-sm btn-outline-danger">@T["Cancel"]</button>
+                        </div>
+                    </form>
+                </details>
+            </div>
+        }
+        @if (visit.Events.Count > 0)
+        {
+            <details class="schedule-history mt-2">
+                <summary>@T["History"]</summary>
+                <ol>
+                    @foreach (var entry in visit.Events.OrderByDescending(e => e.N))
+                    {
+                        var when = await Times.FormatAsync(entry.AtUtc);
+                        var change = ScheduleEventChange.Read(entry.Details);
+                        <li>
+                            <strong>@T["Event" + entry.Action]</strong> · <time data-client-time data-time-zone="@when.Zone" datetime="@DateTime.SpecifyKind(entry.AtUtc, DateTimeKind.Utc).ToString("O")">@when.Text</time>
+                            <span>· @(Model.ActorNames.TryGetValue(entry.ActorId, out var name) && !string.IsNullOrWhiteSpace(name) ? name : entry.ActorId)</span>
+                            @if (change?.CustomerAgreed == true) { <div>@T["AgreementRecorded"]</div> }
+                            @if (change?.ConflictVisitNs?.Count > 0) { <div>@T["ConflictingVisits", string.Join(", ", change.ConflictVisitNs.Select(n => $"#{n}"))]</div> }
+                            @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <div class="schedule-note">@entry.Reason</div> }
+                            @if (change != null)
+                            {
+                                @foreach (var (label, snapshot) in new[] { ("Before", change.Before), ("After", change.After) })
+                                {
+                                    @if (snapshot != null)
+                                    {
+                                        <div class="small">@T[label] · @T[ScheduleLabels.Work(snapshot.Delivery, snapshot.Assembly)] · @snapshot.Date.ToString("dd.MM.yyyy")
+                                            @if (snapshot.ArrivalFrom.HasValue) { <span>@($"{snapshot.ArrivalFrom:HH:mm}–{snapshot.ArrivalTo:HH:mm}")</span> }
+                                            @if (snapshot.Status != null) { <span>· @T[snapshot.Status]</span> }
+                                            @if (snapshot.TeamName != null) { <span>· @snapshot.TeamName</span> }
+                                            @if (snapshot.Members?.Count > 0) { <span>· @string.Join(", ", snapshot.Members.Select(m => m.PersonName))</span> }
+                                            @if (!string.IsNullOrWhiteSpace(snapshot.Note)) { <span class="schedule-note">· @snapshot.Note</span> }
+                                        </div>
+                                    }
+                                }
+                            }
+                        </li>
+                    }
+                </ol>
+            </details>
+        }
+    </article>
+}
+@section Scripts {
+    <script src="~/js/client-time.js" asp-append-version="true"></script>
+    <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
+}

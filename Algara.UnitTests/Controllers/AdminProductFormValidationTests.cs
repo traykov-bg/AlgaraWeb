@@ -11,6 +11,22 @@ namespace Algara.UnitTests.Controllers;
 
 public sealed class AdminProductFormValidationTests
 {
+    [Theory]
+    [InlineData(true, 0, true)]
+    [InlineData(false, 0, false)]
+    [InlineData(true, -1, false)]
+    [InlineData(true, -0.01, false)]
+    [InlineData(true, 0.001, false)]
+    [InlineData(false, 1.001, false)]
+    [InlineData(false, 0.01, true)]
+    public void PriceValidationAllowsZeroOnlyForServices(bool service, double price, bool valid)
+    {
+        var form = new AdminProductFormViewModel { Name = "Item", IsService = service, Price = (decimal)price };
+        var state = Validate(form);
+        Assert.Equal(valid, state.IsValid);
+        if (!valid) Assert.NotEmpty(state[nameof(form.Price)]!.Errors);
+    }
+
     [Fact]
     public void GalleryFormWithoutPostedDisplayUrlsPassesMvcValidation()
     {

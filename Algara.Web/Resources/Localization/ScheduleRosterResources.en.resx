@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Roster" xml:space="preserve"><value>Teams and crew</value></data>
+  <data name="Calendar" xml:space="preserve"><value>Schedule</value></data>
+  <data name="Teams" xml:space="preserve"><value>Permanent teams</value></data>
+  <data name="People" xml:space="preserve"><value>Crew members</value></data>
+  <data name="Team" xml:space="preserve"><value>Team</value></data>
+  <data name="AddTeam" xml:space="preserve"><value>Add team</value></data>
+  <data name="AddPerson" xml:space="preserve"><value>Add crew member</value></data>
+  <data name="EditTeam" xml:space="preserve"><value>Edit team</value></data>
+  <data name="EditPerson" xml:space="preserve"><value>Edit crew member</value></data>
+  <data name="Name" xml:space="preserve"><value>Name</value></data>
+  <data name="Members" xml:space="preserve"><value>Usual crew</value></data>
+  <data name="Inactive" xml:space="preserve"><value>inactive</value></data>
+  <data name="TeamActive" xml:space="preserve"><value>Active team</value></data>
+  <data name="PersonActive" xml:space="preserve"><value>Active crew member</value></data>
+  <data name="Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="NoTeams" xml:space="preserve"><value>No teams have been added yet.</value></data>
+  <data name="NoPeople" xml:space="preserve"><value>No crew members have been added yet.</value></data>
+  <data name="EmptyChoice" xml:space="preserve"><value>You can save this team and add crew members later.</value></data>
+  <data name="Saved" xml:space="preserve"><value>Changes saved.</value></data>
+  <data name="InvalidName" xml:space="preserve"><value>Enter a name of up to 120 characters.</value></data>
+  <data name="InvalidMembers" xml:space="preserve"><value>Select existing, active crew members. Reload the form if the list has changed.</value></data>
+  <data name="DuplicateName" xml:space="preserve"><value>This name is already in use. Enter a different name.</value></data>
+  <data name="Denied" xml:space="preserve"><value>You do not have permission to manage teams and crew.</value></data>
+  <data name="Stale" xml:space="preserve"><value>The record has changed. Reload the form and review the changes.</value></data>
+  <data name="Busy" xml:space="preserve"><value>The schedule is being updated. Try again.</value></data>
+</root>

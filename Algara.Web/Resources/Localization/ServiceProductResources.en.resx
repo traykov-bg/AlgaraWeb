@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Service product registers</value></data>
+  <data name="Intro" xml:space="preserve"><value>Assign service products to their roles in orders.</value></data>
+  <data name="Products" xml:space="preserve"><value>Products</value></data>
+  <data name="Saved" xml:space="preserve"><value>Settings saved successfully.</value></data>
+  <data name="Assignments" xml:space="preserve"><value>Service roles</value></data>
+  <data name="AssignmentHelp" xml:space="preserve"><value>Choose a different active service product for each role.</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
+  <data name="Assembly" xml:space="preserve"><value>Assembly</value></data>
+  <data name="Additional" xml:space="preserve"><value>Other service</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>No product assigned</value></data>
+  <data name="DeliveryHelp" xml:space="preserve"><value>Product for calculated or agreed delivery.</value></data>
+  <data name="AssemblyHelp" xml:space="preserve"><value>Product for agreed assembly.</value></data>
+  <data name="AdditionalHelp" xml:space="preserve"><value>One shared product for separate services with custom names and prices.</value></data>
+  <data name="EmptyHelp" xml:space="preserve"><value>You can leave a role unassigned and configure it later.</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="CreateService" xml:space="preserve"><value>Create service</value></data>
+  <data name="InvalidService" xml:space="preserve"><value>Choose an existing active service product.</value></data>
+  <data name="Stale" xml:space="preserve"><value>Settings have changed. Reload the page and check your selection.</value></data>
+  <data name="DuplicateService" xml:space="preserve"><value>Choose a different service product for each role.</value></data>
+  <data name="Denied" xml:space="preserve"><value>You no longer have permission to change these settings.</value></data>
+  <data name="Busy" xml:space="preserve"><value>Another action is updating these settings. Please retry.</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>inactive or unsuitable product</value></data>
+  <data name="MissingProduct" xml:space="preserve"><value>Missing product #{0}</value></data>
+</root>

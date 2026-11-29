@@ -63,6 +63,10 @@ public sealed class AccessManagementService(IdentityDbContext db)
         }
         if (keys.Contains(PermissionCatalog.Products.Create, StringComparer.Ordinal) && !keys.Contains(PermissionCatalog.Products.ChangePrice, StringComparer.Ordinal))
             return AccessChangeResult.Reject("Създаването на продукт изисква право за задаване на цена.");
+        if (keys.Contains(PermissionCatalog.Scheduling.View) && !keys.Contains(PermissionCatalog.Orders.View))
+            return AccessChangeResult.Reject("Прегледът на графика изисква право за преглед на поръчките.");
+        if (keys.Contains(PermissionCatalog.Scheduling.Override) && !keys.Contains(PermissionCatalog.Scheduling.Manage))
+            return AccessChangeResult.Reject("Разрешаването на застъпващи се посещения изисква право за организиране на графика.");
         if (keys.Any(k => k.StartsWith("PartnerGroups.", StringComparison.Ordinal)) && !keys.Contains(PermissionCatalog.Partners.View, StringComparer.Ordinal))
             return AccessChangeResult.Reject("Работата с групи изисква преглед на контрагентите, където се намира дървото на групите.");
         if (keys.Any(PermissionCatalog.RequiresCustomerDossier) &&

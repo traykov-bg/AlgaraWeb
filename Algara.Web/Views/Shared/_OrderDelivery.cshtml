@@ -23,7 +23,6 @@
         @if(Model.DepositPercent.HasValue && Model.DepositRequired){<p>@T["DepositPercentLabel"]: @Model.DepositPercent.Value.ToString("0.##")% @if(Model.DepositExempt==true){<span>— @T["DepositExemptLabel"]</span>}</p>}
         @if(Model.DeferredPaymentDays>0){<p>@T["DeferredDaysLabel"]: @Model.DeferredPaymentDays</p>}
         @if(Model.PaymentDueOn.HasValue){<p>@T["PaymentDueLabel"]: @Model.PaymentDueOn.Value.ToString("dd.MM.yyyy")</p>}
-        <p>@T["Delivery"]: @Model.DeliveryAmount.ToString("N2") €</p>
         @if (Model.ConfirmedAtUtc.HasValue) { <p>@C["Confirmed"]: @Model.ConfirmedAtUtc.Value.ToString("dd.MM.yyyy HH:mm") UTC</p> }
         @if (!string.IsNullOrEmpty(Model.Comment)) { <p>@C["Comment"]: @Model.Comment</p> }
         @if (!string.IsNullOrEmpty(Model.InvoiceDetails)) { <p>@C["InvoiceDetails"]: @Model.InvoiceDetails</p> }
@@ -33,10 +32,9 @@
 {
     <p class="my-3">Товарителница / Waybill: <strong>@Model.WaybillNumber</strong></p>
 }
-@foreach(var service in Algara.Data.Models.AgreedOffer.Services(Model.ServicesJson)){<p>@service.Name: @service.Amount.ToString("N2") €</p>}
 @if(Model.InquiryN.HasValue){
 <section class="card card-body my-3"><h2 class="h5">Договорена изработка / Agreed specification</h2>
-@foreach(var item in Model.OrderItems){<p><strong>@item.ProductName @item.VariantName @item.Sku</strong> · @item.Quantity × @item.UnitPrice.ToString("N2") €</p><p style="white-space:pre-wrap">@item.ExecutionComment</p>}
+@foreach(var item in Model.OrderItems.Where(i=>!i.IsService)){<p><strong>@item.ProductName @item.VariantName @item.Sku</strong> · @item.Quantity × @item.UnitPrice.ToString("N2") €</p><p style="white-space:pre-wrap">@item.ExecutionComment</p>}
 </section>}
 
 @if(Model.InquiryOfferN.HasValue){

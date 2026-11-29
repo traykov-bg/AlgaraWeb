@@ -1,0 +1,39 @@
+﻿@model Algara.Web.ViewModels.Admin.OrderEditHistory
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<OrderEditingResources> E
+@inject Algara.Web.Services.ClientTimeDisplay Times
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = E["HistoryTitle", Model.OrderN];
+}
+<h1 class="h4">@E["HistoryTitle", Model.OrderN]</h1>
+<a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN" class="btn btn-link mb-3">@E["Back"]</a>
+@if (Model.Revisions.Count == 0) { <p>@E["HistoryEmpty"]</p> }
+@foreach (var entry in Model.Revisions)
+{
+    var r = entry.Revision;
+    var when = await Times.FormatAsync(r.AgreedAtUtc);
+    <article class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6">@E["AgreedAt"]: <time data-client-time data-time-zone="@when.Zone" datetime="@DateTime.SpecifyKind(r.AgreedAtUtc, DateTimeKind.Utc).ToString("O")">@when.Text</time></h2>
+            <p class="small">@E["Actor"]: @entry.ActorName</p>
+            <p>@r.Reason</p>
+            <p>@E["CurrentTotal"] @r.BeforeTotal.ToString("N2") € → @E["NewTotal"] <strong>@r.AfterTotal.ToString("N2") €</strong></p>
+            <details>
+                <summary>@E["Details"]</summary>
+                @foreach (var side in new[] { (Title: "Before", Lines: entry.Before), (Title: "After", Lines: entry.After) })
+                {
+                    <h3 class="h6 mt-3">@E[side.Title]</h3>
+                    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>@E["Name"]</th><th>@E["Quantity"]</th><th>@E["UnitPrice"]</th><th>@E["LineTotal"]</th></tr></thead><tbody>
+                    @foreach (var line in side.Lines)
+                    {
+                        <tr><td>@line.ProductName <small>@line.VariantName @line.Sku</small>@if (!string.IsNullOrEmpty(line.ExecutionComment)) { <p class="small mb-0">@line.ExecutionComment</p> }</td>
+                            <td>@line.Quantity</td><td>@line.UnitPrice.ToString("N2") €</td><td>@((line.Quantity * line.UnitPrice).ToString("N2")) €</td></tr>
+                    }
+                    </tbody></table></div>
+                }
+            </details>
+        </div>
+    </article>
+}
+@section Scripts { <script src="~/js/client-time.js" asp-append-version="true"></script> }

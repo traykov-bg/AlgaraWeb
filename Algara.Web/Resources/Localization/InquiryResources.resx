@@ -118,4 +118,8 @@
 <data name="FieldPrice" xml:space="preserve"><value>Въведете положителна цена с до два знака след десетичния разделител.</value></data>
 <data name="FieldComment" xml:space="preserve"><value>Опишете изработката или основанието за променената цена.</value></data>
 <data name="FieldItems" xml:space="preserve"><value>Добавете поне един артикул.</value></data>
+<data name="ServiceType" xml:space="preserve"><value>Вид услуга</value></data>
+<data name="AssemblyService" xml:space="preserve"><value>Монтаж</value></data>
+<data name="AdditionalService" xml:space="preserve"><value>Друга услуга</value></data>
+<data name="ServiceNotConfigured" xml:space="preserve"><value>Изберете служебен артикул за този вид услуга в „Служебни артикули за услуги“.</value></data>
 </root>

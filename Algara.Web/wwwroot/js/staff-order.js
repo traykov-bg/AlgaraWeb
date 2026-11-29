@@ -12,6 +12,42 @@
         const agreement = form.querySelector('input[type="checkbox"][name="CustomerAgreed"]');
         if (agreement) agreement.checked = false;
     };
+    form.addEventListener("input", event => {
+        if (!["CustomerAgreed", "ProductSearch", "PartnerSearch"].includes(event.target.name)) invalidate();
+    });
+    form.addEventListener("change", event => { if (event.target.tagName === "SELECT") invalidate(); });
+    const services = form.querySelector("[data-staff-service-editor]");
+    if (services) {
+        const list = services.querySelector("[data-offer-services]"), template = services.querySelector("[data-service-template]");
+        const rows = () => [...list.querySelectorAll("[data-offer-service]")];
+        const update = () => {
+            let total=0,valid=true;
+            rows().forEach((row,index) => {
+                for(const input of row.querySelectorAll("[data-field]")) {
+                    input.name="Services["+index+"]."+input.dataset.field;
+                    input.id="service-"+index+"-"+input.dataset.field;
+                }
+                for(const label of row.querySelectorAll("[data-label-field]")) label.htmlFor="service-"+index+"-"+label.dataset.labelField;
+                const remove=row.querySelector('[data-offer-action="remove-service"]');remove.type="button";remove.value="RemoveService:"+index;
+                const amount=row.querySelector('[data-field="Amount"]').value.trim();
+                if(!/^\d{1,9}(?:[.,]\d{1,2})?$/.test(amount))valid=false;
+                else {const parts=amount.replace(",",".").split(".");total+=Number(parts[0])*100+Number((parts[1]||"").padEnd(2,"0"));}
+            });
+            const add=services.querySelector('[data-offer-action="add-service"]');add.type="button";add.disabled=rows().length>=20;
+            services.querySelector("[data-service-subtotal]").textContent=valid?new Intl.NumberFormat(document.documentElement.lang||"bg",{style:"currency",currency:"EUR"}).format(total/100):"—";
+        };
+        services.addEventListener("click",event=>{
+            const button=event.target.closest("[data-offer-action]");if(!button)return;
+            event.preventDefault();
+            if(button.dataset.offerAction==="add-service"&&rows().length<20){const row=template.content.firstElementChild.cloneNode(true);list.append(row);update();row.querySelector('[data-field="Name"]').focus();}
+            else if(button.dataset.offerAction==="remove-service"){button.closest("[data-offer-service]").remove();update();}
+            invalidate();
+        });
+        services.addEventListener("input",update);
+        update();
+    }
+    const firstError=form.querySelector(".input-validation-error");
+    if(firstError)window.requestAnimationFrame(()=>{firstError.focus();firstError.scrollIntoView({block:"center"});});
     const updateDestination = () => {
         const isOffice = [2,4].includes(Number(field("Destination.Method").value));
         const pickup = Number(field("Destination.Method").value) === 0;

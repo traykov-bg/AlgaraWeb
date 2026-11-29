@@ -5,6 +5,8 @@
         public int N { get; set; }
         public int OrderN { get; set; }
         public int ProductN { get; set; }
+        public bool IsService { get; set; }
+        public string? ServiceRole { get; set; }
         public int Quantity { get; set; }
         public int? VariantN { get; set; }
         public string? ProductName { get; set; }

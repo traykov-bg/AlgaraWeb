@@ -118,4 +118,8 @@
 <data name="FieldPrice" xml:space="preserve"><value>Enter a positive price with up to two decimal places.</value></data>
 <data name="FieldComment" xml:space="preserve"><value>Describe the custom work or reason for the changed price.</value></data>
 <data name="FieldItems" xml:space="preserve"><value>Add at least one item.</value></data>
+<data name="ServiceType" xml:space="preserve"><value>Service type</value></data>
+<data name="AssemblyService" xml:space="preserve"><value>Assembly</value></data>
+<data name="AdditionalService" xml:space="preserve"><value>Other service</value></data>
+<data name="ServiceNotConfigured" xml:space="preserve"><value>Assign a product for this service type in Service products.</value></data>
 </root>

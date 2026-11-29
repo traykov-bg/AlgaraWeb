@@ -1,5 +1,7 @@
 ﻿<!DOCTYPE html>
 <html lang="bg">
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> ServiceProductText
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.SchedulingResources> ScheduleText
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -133,9 +135,14 @@
                     </a>
                 </li>
                 <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Order") == true ? "active" : "")"
+                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Admin" && ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Order") == true ? "active" : "")"
                        asp-controller="Admin" asp-action="Orders" staff-permission="Orders.View">
                         <i class="bi bi-bag-check"></i> Поръчки
+                    </a>
+                </li>
+                <li staff-permission="Orders.View,Scheduling.View">
+                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() is "AdminSchedule" or "AdminScheduleTeams" ? "active" : "")" asp-controller="AdminSchedule" asp-action="Index">
+                        <i class="bi bi-calendar-week"></i> @ScheduleText["Title"]
                     </a>
                 </li>
                 <li>
@@ -158,6 +165,7 @@
                 <li staff-permission="Access.ViewHistory"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminAccess" && ViewContext.RouteData.Values["action"]?.ToString() == "History" ? "active" : "")" href="@Url.Content("~/admin/access/history")"><i class="bi bi-clock-history"></i> История на достъпа</a></li>
                 <li staff-permission="Payments.View,Orders.View"><a class="nav-link" asp-controller="AdminPayments" asp-action="Index">Плащания / Payments</a></li>
                 <li staff-permission="Settings.Manage"><a class="nav-link" asp-controller="AdminPaymentSettings" asp-action="Index">Настройки за плащания / Payment settings</a></li>
+                <li staff-permission="Settings.Manage"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminServiceProducts" ? "active" : "")" asp-controller="AdminServiceProducts" asp-action="Index"><i class="bi bi-tools"></i> @ServiceProductText["Title"]</a></li>
                 <li staff-permission="Settings.Manage"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminEmailSettings" ? "active" : "")" asp-controller="AdminEmailSettings" asp-action="Index"><i class="bi bi-envelope"></i> Имейл настройки</a></li>
                 <li staff-permission="Settings.Manage"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminDeliverySettings" ? "active" : "")" asp-controller="AdminDeliverySettings" asp-action="Index"><i class="bi bi-truck"></i> Настройки за доставка</a></li>
             </ul>

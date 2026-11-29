@@ -1,0 +1,110 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Delivery and assembly schedule</value></data>
+  <data name="Teams" xml:space="preserve"><value>Teams and crew</value></data>
+  <data name="WeekNavigation" xml:space="preserve"><value>Choose a week</value></data>
+  <data name="PreviousWeek" xml:space="preserve"><value>Previous week</value></data>
+  <data name="ThisWeek" xml:space="preserve"><value>This week</value></data>
+  <data name="NextWeek" xml:space="preserve"><value>Next week</value></data>
+  <data name="ChooseDay" xml:space="preserve"><value>Date within the week</value></data>
+  <data name="Show" xml:space="preserve"><value>Show</value></data>
+  <data name="NoVisits" xml:space="preserve"><value>No visits</value></data>
+  <data name="DayOnly" xml:space="preserve"><value>Time to be agreed</value></data>
+  <data name="DeliveryAssembly" xml:space="preserve"><value>Delivery and assembly</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Own-transport delivery</value></data>
+  <data name="Assembly" xml:space="preserve"><value>Assembly</value></data>
+  <data name="Provisional" xml:space="preserve"><value>Provisional</value></data>
+  <data name="Confirmed" xml:space="preserve"><value>Confirmed</value></data>
+  <data name="Completed" xml:space="preserve"><value>Completed</value></data>
+  <data name="Cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="Backlog" xml:space="preserve"><value>Orders to schedule</value></data>
+  <data name="SearchLabel" xml:space="preserve"><value>Order number, name or phone</value></data>
+  <data name="Find" xml:space="preserve"><value>Search</value></data>
+  <data name="NoBacklog" xml:space="preserve"><value>No orders to schedule match this search.</value></data>
+  <data name="OrderNumber" xml:space="preserve"><value>Order</value></data>
+  <data name="Contact" xml:space="preserve"><value>Customer</value></data>
+  <data name="ToPlan" xml:space="preserve"><value>To schedule</value></data>
+  <data name="Plan" xml:space="preserve"><value>Schedule</value></data>
+  <data name="PreviousPage" xml:space="preserve"><value>Previous page</value></data>
+  <data name="NextPage" xml:space="preserve"><value>Next page</value></data>
+  <data name="OrderFormat" xml:space="preserve"><value>Order #{0}</value></data>
+  <data name="NotReadyNotice" xml:space="preserve"><value>The goods are not ready yet. A provisional visit can be scheduled.</value></data>
+  <data name="DepositNotice" xml:space="preserve"><value>Check the deposit before dispatch.</value></data>
+  <data name="Shortfall" xml:space="preserve"><value>Deposit shortfall {0} €.</value></data>
+  <data name="OrderVisits" xml:space="preserve"><value>Visits for order #{0}</value></data>
+  <data name="OrderLink" xml:space="preserve"><value>Delivery and assembly visits</value></data>
+  <data name="BackCalendar" xml:space="preserve"><value>Back to calendar</value></data>
+  <data name="NewVisit" xml:space="preserve"><value>New visit</value></data>
+  <data name="NoOrderVisits" xml:space="preserve"><value>No visits have been scheduled for this order.</value></data>
+  <data name="EditVisit" xml:space="preserve"><value>Edit visit</value></data>
+  <data name="FinishOrCancel" xml:space="preserve"><value>Complete or cancel</value></data>
+  <data name="StateReason" xml:space="preserve"><value>Completion note or required reason for cancellation</value></data>
+  <data name="Complete" xml:space="preserve"><value>Mark as completed</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel visit</value></data>
+  <data name="History" xml:space="preserve"><value>Visit history</value></data>
+  <data name="EventCreated" xml:space="preserve"><value>Visit created</value></data>
+  <data name="EventChanged" xml:space="preserve"><value>Visit changed</value></data>
+  <data name="EventCompleted" xml:space="preserve"><value>Completion recorded</value></data>
+  <data name="EventCancelled" xml:space="preserve"><value>Visit cancelled</value></data>
+  <data name="EventOrderScopeChanged" xml:space="preserve"><value>Visit work changed following an order change</value></data>
+  <data name="EventOrderAddressChanged" xml:space="preserve"><value>Delivery address changed. The appointment needs to be agreed again.</value></data>
+  <data name="EventOrderCancelled" xml:space="preserve"><value>Visit cancelled following an order change</value></data>
+  <data name="Before" xml:space="preserve"><value>Before</value></data>
+  <data name="After" xml:space="preserve"><value>After</value></data>
+  <data name="AgreementRecorded" xml:space="preserve"><value>Customer agreement recorded by staff.</value></data>
+  <data name="ConflictingVisits" xml:space="preserve"><value>Overlaps with visits {0}.</value></data>
+  <data name="EditTitle" xml:space="preserve"><value>Edit visit for order #{0}</value></data>
+  <data name="NewTitle" xml:space="preserve"><value>New visit for order #{0}</value></data>
+  <data name="BackVisits" xml:space="preserve"><value>Back to order visits</value></data>
+  <data name="Work" xml:space="preserve"><value>Work on this visit</value></data>
+  <data name="TogetherHint" xml:space="preserve"><value>For separate visits, select one activity. The other will remain available to schedule.</value></data>
+  <data name="Appointment" xml:space="preserve"><value>Arrival date and time</value></data>
+  <data name="Date" xml:space="preserve"><value>Visit date</value></data>
+  <data name="ArrivalFrom" xml:space="preserve"><value>Arrival from</value></data>
+  <data name="ArrivalTo" xml:space="preserve"><value>Until</value></data>
+  <data name="DayOnlyHint" xml:space="preserve"><value>A provisional plan only needs a date.</value></data>
+  <data name="Crew" xml:space="preserve"><value>Assigned crew</value></data>
+  <data name="Team" xml:space="preserve"><value>Regular team</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>Unassigned</value></data>
+  <data name="UseDefaultTeam" xml:space="preserve"><value>Load regular team members</value></data>
+  <data name="Members" xml:space="preserve"><value>People on this visit</value></data>
+  <data name="SetUpCrew" xml:space="preserve"><value>Add people in the team register</value></data>
+  <data name="Agreement" xml:space="preserve"><value>Customer agreement</value></data>
+  <data name="Note" xml:space="preserve"><value>Visit note</value></data>
+  <data name="MarkConfirmed" xml:space="preserve"><value>Confirmed appointment</value></data>
+  <data name="CustomerAgreed" xml:space="preserve"><value>I agreed the work, date and arrival window with the customer in store or by phone.</value></data>
+  <data name="ConflictException" xml:space="preserve"><value>Exception for an overlapping arrival window</value></data>
+  <data name="OverrideReason" xml:space="preserve"><value>Reason for allowing the overlap</value></data>
+  <data name="SaveVisit" xml:space="preserve"><value>Save visit</value></data>
+  <data name="VisitSaved" xml:space="preserve"><value>Visit saved.</value></data>
+  <data name="VisitCompleted" xml:space="preserve"><value>Completion recorded.</value></data>
+  <data name="VisitCancelled" xml:space="preserve"><value>Visit cancelled.</value></data>
+  <data name="ScheduleDenied" xml:space="preserve"><value>You do not have permission to make this change.</value></data>
+  <data name="ScheduleStale" xml:space="preserve"><value>The visit or order has changed. Reopen the order’s visits and check the current details.</value></data>
+  <data name="ScheduleInvalidRequest" xml:space="preserve"><value>The visit information is invalid. Reopen the form.</value></data>
+  <data name="ScheduleOrderUnavailable" xml:space="preserve"><value>The order status does not allow this visit.</value></data>
+  <data name="ScheduleWorkUnavailable" xml:space="preserve"><value>Select an available activity on this order.</value></data>
+  <data name="ScheduleWorkCovered" xml:space="preserve"><value>A visit already covers this work. Check the order’s visits.</value></data>
+  <data name="ScheduleDateRequired" xml:space="preserve"><value>Enter the visit date.</value></data>
+  <data name="ScheduleDatePast" xml:space="preserve"><value>Choose today or a future date for the visit.</value></data>
+  <data name="ScheduleWindowInvalid" xml:space="preserve"><value>Enter both arrival times, with the end later than the start. For a provisional plan, both may be left empty.</value></data>
+  <data name="ScheduleEndAfterStart" xml:space="preserve"><value>The end time must be later than the start time.</value></data>
+  <data name="ScheduleTeamRequired" xml:space="preserve"><value>Choose a team for the confirmed appointment.</value></data>
+  <data name="ScheduleTeamInactive" xml:space="preserve"><value>Choose an active team.</value></data>
+  <data name="ScheduleMembersRequired" xml:space="preserve"><value>Select at least one person.</value></data>
+  <data name="ScheduleMembersInactive" xml:space="preserve"><value>Select active crew members without duplicates.</value></data>
+  <data name="ScheduleAgreementRequired" xml:space="preserve"><value>Confirm that you agreed the appointment with the customer.</value></data>
+  <data name="ScheduleNoteTooLong" xml:space="preserve"><value>Enter a note of up to 1,000 characters.</value></data>
+  <data name="ScheduleReasonRequired" xml:space="preserve"><value>Enter the reason for cancellation.</value></data>
+  <data name="ScheduleReasonTooLong" xml:space="preserve"><value>Enter a reason of up to 1,000 characters.</value></data>
+  <data name="ScheduleConflict" xml:space="preserve"><value>The team or a crew member has another confirmed appointment in this window. Change the time or crew.</value></data>
+  <data name="ScheduleConflictReason" xml:space="preserve"><value>The window overlaps another appointment. Change the time or crew, or enter an exception reason.</value></data>
+  <data name="ScheduleGoodsNotReady" xml:space="preserve"><value>The goods are not ready. Save a provisional visit.</value></data>
+  <data name="ScheduleStateInvalid" xml:space="preserve"><value>The current visit status does not allow this change.</value></data>
+  <data name="ScheduleFutureCompletion" xml:space="preserve"><value>A future visit cannot be marked as completed.</value></data>
+  <data name="Inactive" xml:space="preserve"><value>(inactive)</value></data>
+</root>

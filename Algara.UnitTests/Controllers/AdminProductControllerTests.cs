@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Algara.Data.Models;
 using Algara.Data.Repositories;
 using Algara.Identity.Data;
+using Algara.Identity.Authorization;
 using Algara.Web.Controllers;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.Hosting;
@@ -23,6 +24,119 @@ namespace Algara.UnitTests.Controllers;
 // authorization, database constraints and rendered forms are separate integration checks.
 public sealed class AdminProductControllerTests
 {
+    [Fact]
+    public async Task ServiceCreateGetSelectsAdministrativeService()
+    {
+        using var fixture = new Fixture();
+        Assert.True(Model(await fixture.Controller.ProductCreate(service: true)).IsService);
+    }
+
+    [Fact]
+    public async Task ServiceCreateAllowsZeroAndIgnoresForgedPhysicalInputsWithoutExtraPermissions()
+    {
+        using var fixture = new Fixture(new StaffAccessTestContext(StaffRoles.CatalogEditor,
+            [PermissionCatalog.Products.View, PermissionCatalog.Products.Create, PermissionCatalog.Products.ChangePrice]));
+        var form = Form();
+        form.IsService = true;
+        form.Price = 0;
+        form.StockQuantity = 100;
+        form.OptionKind = ProductOptionKind.Fabric;
+        form.WidthCm = 42;
+        form.Materials = "Irrelevant";
+        form.IsStaffOnly = form.IsCustomizable = form.IsFeatured = true;
+        form.AllowsCourier = form.UseCatalogDimensionsForShipping = true;
+        form.ShippingParcels = [new() { WeightKg = -2 }];
+        form.Variants = [new() { CatalogColorN = -1, StockQuantity = 50, Surcharge = 100 }];
+        form.FabricSurcharges = [new() { FabricN = -1, Surcharge = 100 }];
+        fixture.Controller.ModelState.AddModelError(nameof(form.WidthCm), "Invalid posted dimension");
+        fixture.Controller.ModelState.AddModelError("ShippingParcels[0].WeightKg", "Invalid posted parcel");
+
+        Redirect(await fixture.Controller.ProductCreate(form));
+
+        var saved = Assert.Single(fixture.Added);
+        Assert.True(saved.IsService);
+        Assert.Equal(0, saved.Price);
+        Assert.Null(saved.StockQuantity);
+        Assert.Null(saved.WidthCm);
+        Assert.Null(saved.Materials);
+        Assert.Equal(ProductOptionKind.None, saved.OptionKind);
+        Assert.False(saved.IsUpholstered || saved.IsCustomizable || saved.IsFeatured || saved.IsStaffOnly);
+        Assert.False(saved.AllowsCourier || saved.UseCatalogDimensionsForShipping);
+        Assert.Empty(saved.Variants);
+        Assert.Empty(saved.FabricSurcharges);
+        Assert.Empty(saved.ShippingParcels);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExistingProductTypeCannotBeChanged(bool service)
+    {
+        var saved = Existing();
+        saved.IsService = service;
+        using var fixture = new Fixture(saved);
+        var form = Form(saved.N);
+        form.IsService = !service;
+
+        Model(await fixture.Controller.ProductEdit(form));
+
+        AssertError(fixture, nameof(form.IsService));
+        Assert.Equal(service, saved.IsService);
+        Assert.Equal(service, form.IsService);
+        Assert.Empty(fixture.Updated);
+    }
+
+    [Fact]
+    public async Task ServiceEditRoundTripPreservesTypeAndChecksVersion()
+    {
+        var saved = Existing();
+        saved.IsService = true;
+        saved.RowVersion = [1, 2, 3];
+        using var fixture = new Fixture(saved);
+        var form = Model(await fixture.Controller.ProductEdit(saved.N));
+        Assert.True(form.IsService);
+        Assert.Equal(Convert.ToBase64String(saved.RowVersion), form.RowVersion);
+        form.Price = 0;
+        Redirect(await fixture.Controller.ProductEdit(form));
+        Assert.Equal(0, saved.Price);
+        Assert.True(saved.IsService);
+    }
+
+    [Fact]
+    public async Task RegisteredServiceCannotBeDeactivatedThroughEditOrToggle()
+    {
+        var saved = Existing();
+        saved.IsService = true;
+        using var fixture = new Fixture(saved);
+        fixture.Db.ServiceRegisters.Add(new() { Register = ServiceProductRoles.Assembly, ProductN = saved.N });
+        var form = Form(saved.N);
+        form.IsService = true;
+        form.IsActive = false;
+        Model(await fixture.Controller.ProductEdit(form));
+        AssertError(fixture, nameof(form.IsActive));
+        Assert.True(saved.IsActive);
+        Assert.Empty(fixture.Updated);
+
+        Redirect(await fixture.Controller.ProductToggle(saved.N));
+        Assert.NotNull(fixture.Controller.TempData["Error"]);
+        Assert.True(saved.IsActive);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, -1)]
+    [InlineData(true, 0.001)]
+    public async Task InvalidPricesAreRejectedByControllerWithoutMvc(bool service, double price)
+    {
+        using var fixture = new Fixture();
+        var form = Form();
+        form.IsService = service;
+        form.Price = (decimal)price;
+        Model(await fixture.Controller.ProductCreate(form));
+        AssertError(fixture, nameof(form.Price));
+        Assert.Empty(fixture.Added);
+    }
+
     [Fact]
     public async Task ShippingCreateStoresSeparateParcelDataAndExplicitEligibility()
     {
@@ -550,7 +664,7 @@ public sealed class AdminProductControllerTests
 
     private sealed class Fixture : IDisposable
     {
-        private readonly StaffAccessTestContext _identityDb = new();
+        private readonly StaffAccessTestContext _identityDb;
         private readonly string _testRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "Algara.AdminProduct.Tests"));
         private readonly string _root;
         private readonly ServiceProvider _services;
@@ -561,8 +675,11 @@ public sealed class AdminProductControllerTests
         public string? SkuBeforeSave { get; private set; }
         public AdminController Controller { get; }
 
-        public Fixture(params Product[] products)
+        public Fixture(params Product[] products) : this(new StaffAccessTestContext(), products) { }
+
+        public Fixture(StaffAccessTestContext identityDb, params Product[] products)
         {
+            _identityDb = identityDb;
             Db = new ProductAdminTestContext(products,
                 [new() { N = 1, Name = "Category A", IsActive = true }, new() { N = 2, Name = "Category B", IsActive = true },
                  new() { N = 3, Name = "Category C", IsActive = false }],

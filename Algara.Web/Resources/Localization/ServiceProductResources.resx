@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Служебни артикули за услуги</value></data>
+  <data name="Intro" xml:space="preserve"><value>Свържете услугите с предназначението им в поръчките.</value></data>
+  <data name="Products" xml:space="preserve"><value>Артикули</value></data>
+  <data name="Saved" xml:space="preserve"><value>Настройките са записани успешно.</value></data>
+  <data name="Assignments" xml:space="preserve"><value>Предназначение на услугите</value></data>
+  <data name="AssignmentHelp" xml:space="preserve"><value>За всяко предназначение изберете различен активен артикул с отметка „Услуга“.</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Доставка</value></data>
+  <data name="Assembly" xml:space="preserve"><value>Монтаж</value></data>
+  <data name="Additional" xml:space="preserve"><value>Друга услуга</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>Не е избран артикул</value></data>
+  <data name="DeliveryHelp" xml:space="preserve"><value>Артикул за изчислената или договорена доставка.</value></data>
+  <data name="AssemblyHelp" xml:space="preserve"><value>Артикул за договорения монтаж.</value></data>
+  <data name="AdditionalHelp" xml:space="preserve"><value>Един общ артикул за отделни услуги с конкретни имена и цени.</value></data>
+  <data name="EmptyHelp" xml:space="preserve"><value>Може да оставите предназначение без артикул и да го настроите по-късно.</value></data>
+  <data name="Save" xml:space="preserve"><value>Запази</value></data>
+  <data name="CreateService" xml:space="preserve"><value>Създай услуга</value></data>
+  <data name="InvalidService" xml:space="preserve"><value>Изберете съществуваща активна услуга.</value></data>
+  <data name="Stale" xml:space="preserve"><value>Настройките са променени. Презаредете страницата и проверете избора си.</value></data>
+  <data name="DuplicateService" xml:space="preserve"><value>За всяко предназначение изберете различна услуга.</value></data>
+  <data name="Denied" xml:space="preserve"><value>Нямате актуално право за промяна на тези настройки.</value></data>
+  <data name="Busy" xml:space="preserve"><value>Настройките се обработват от друго действие. Опитайте отново.</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>неактивен или неподходящ артикул</value></data>
+  <data name="MissingProduct" xml:space="preserve"><value>Липсващ артикул №{0}</value></data>
+</root>

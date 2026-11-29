@@ -41,7 +41,7 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         form.ProductSelection = null;
         if (!form.ProductN.HasValue) return form.VariantN == null;
         var product = await new Algara.Data.Repositories.ProductRepository(db).GetByNAsync(form.ProductN.Value);
-        if (product == null || product.IsStaffOnly) return false;
+        if (product == null || product.IsStaffOnly || product.IsService) return false;
         var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         form.ProductSelection = InquiryProductSelection.Describe(product, form.VariantN, form.Quantity, language);
         if (form.ProductSelection == null) return false;
@@ -121,7 +121,7 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
     {
         var choices = new List<AgreedOfferLine>();
         if (search?.Trim() is not { Length: >= 2 and <= 100 } query) return choices;
-        var ids = await db.Products.AsNoTracking().Where(p => p.IsActive &&
+        var ids = await db.Products.AsNoTracking().Where(p => p.IsActive && !p.IsService &&
             (p.Name.Contains(query) || p.Sku.Contains(query) || p.Variants.Any(v => v.Sku.Contains(query))))
             .OrderBy(p => p.Name).ThenBy(p => p.N).Select(p => p.N).Take(15).ToListAsync(Ct);
         var repository = new Algara.Data.Repositories.ProductRepository(db);
@@ -251,8 +251,11 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
                     else if ((catalog.IndividualManufacture || line.IndividualManufacture || catalog.CatalogUnitPrice != line.UnitPrice) && string.IsNullOrWhiteSpace(line.Comment)) ModelState.AddModelError(key+".Comment", "FieldComment");
                     if (line.Comment?.Length > 6000) ModelState.AddModelError(key+".Comment", "FieldInvalid");
                 }
+                var serviceRegistry = await OrderServiceLines.LoadRegistryAsync(db, Ct);
                 for (var i = 0; i < form.Services.Count; i++) {
                     var item = form.Services[i];
+                    if (item.ServiceRole is not (ServiceProductRoles.Assembly or ServiceProductRoles.Additional)) ModelState.AddModelError($"Services[{i}].ServiceRole", "FieldInvalid");
+                    else if (!serviceRegistry.ContainsKey(item.ServiceRole)) ModelState.AddModelError($"Services[{i}].ServiceRole", "ServiceNotConfigured");
                     if (string.IsNullOrWhiteSpace(item.Name)) ModelState.AddModelError($"Services[{i}].Name", "FieldRequired");
                     else if (item.Name.Length > 100 || item.Name.Any(char.IsControl)) ModelState.AddModelError($"Services[{i}].Name", "FieldInvalid");
                     if (!AgreedOffer.Money(item.Amount,true)) ModelState.AddModelError($"Services[{i}].Amount", "FieldInvalid");

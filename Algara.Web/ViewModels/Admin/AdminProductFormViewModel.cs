@@ -4,9 +4,20 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Algara.Web.ViewModels.Admin
 {
-    public class AdminProductFormViewModel
+    public class AdminProductFormViewModel : IValidatableObject
     {
         public int N { get; set; }
+
+        [Display(Name = "Услуга (само за администрацията)")]
+        public bool IsService { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!IsService && Price < 0.01m)
+                yield return new ValidationResult("Цената на стока трябва да е поне 0,01 евро.", [nameof(Price)]);
+            if (decimal.Round(Price, 2) != Price)
+                yield return new ValidationResult("Цената допуска най-много два десетични знака.", [nameof(Price)]);
+        }
 
         [MaxLength(64)]
         [Display(Name = "Артикулен код")]
@@ -56,7 +67,7 @@ namespace Algara.Web.ViewModels.Admin
         public List<AdminProductShippingParcelViewModel> ShippingParcels { get; set; } = [];
 
         [Required(ErrorMessage = "Цената е задължителна")]
-        [Range(0.01, 9_999_999, ErrorMessage = "Невалидна цена")]
+        [Range(typeof(decimal), "0", "9999999", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true, ErrorMessage = "Невалидна цена")]
         [Display(Name = "Цена (€)")]
         public decimal Price { get; set; }
 

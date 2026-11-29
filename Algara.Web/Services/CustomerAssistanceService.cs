@@ -320,7 +320,7 @@ public sealed class CustomerAssistanceService(ShopDbContext shop, ICustomerManag
                 .Select(o => new ProfileOrderRowViewModel
                 {
                     N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt,
-                    UpdatedAt = o.UpdatedAt, ItemCount = o.OrderItems.Sum(i => i.Quantity)
+                    UpdatedAt = o.UpdatedAt, ItemCount = o.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity)
                 }).ToListAsync(cancellationToken)
             : [];
         foreach (var order in orders) { order.StatusLabel = StatusLabel(order.Status); order.StatusCssClass = StatusCssClass(order.Status); }

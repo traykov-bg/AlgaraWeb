@@ -1,0 +1,54 @@
+﻿@model Algara.Web.ViewModels.Admin.ScheduleRosterForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ScheduleRosterResources> T
+@{
+    Layout = "_AdminLayout";
+    var editing = ViewContext.RouteData.Values.ContainsKey("n");
+    var saveRoute = Model.IsTeam ? (editing ? "ScheduleTeamEdit" : "ScheduleTeamNew") : (editing ? "SchedulePersonEdit" : "SchedulePersonNew");
+    var memberErrors = ViewData.ModelState[nameof(Model.MemberNs)]?.Errors.Count > 0;
+    ViewData["Title"] = Model.IsTeam ? T[editing ? "EditTeam" : "AddTeam"] : T[editing ? "EditPerson" : "AddPerson"];
+}
+<div class="algara-settings-page">
+    <header class="algara-settings-toolbar">
+        <h1 class="h4 mb-0">@ViewData["Title"]</h1>
+        <a class="btn btn-outline-secondary btn-sm" asp-action="Index">@T["Roster"]</a>
+    </header>
+    <form method="post" asp-route="@saveRoute" asp-route-n='@ViewContext.RouteData.Values["n"]' asp-antiforgery="true">
+        <input asp-for="Version" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+        <div class="algara-settings-section p-3">
+            <div class="mb-3" style="max-width:28rem">
+                <label asp-for="Name" class="form-label">@T["Name"]</label>
+                <input asp-for="Name" class="form-control" maxlength="120" required />
+                <span asp-validation-for="Name" class="small text-danger"></span>
+            </div>
+            <div class="form-check">
+                <input asp-for="IsActive" class="form-check-input" />
+                <label asp-for="IsActive" class="form-check-label">@T[Model.IsTeam ? "TeamActive" : "PersonActive"]</label>
+            </div>
+            @if (Model.IsTeam)
+            {
+                <fieldset class="mt-3 @(memberErrors ? "input-validation-error" : null)" tabindex="-1" aria-describedby="member-errors">
+                    <legend class="h6">@T["Members"]</legend>
+                    @if (Model.People.Count == 0)
+                    {
+                        <p class="small text-muted mb-0">@T["EmptyChoice"]</p>
+                    }
+                    @foreach (var person in Model.People)
+                    {
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" name="MemberNs" value="@person.N"
+                                   checked="@Model.MemberNs.Contains(person.N)" id="member-@person.N" />
+                            <label class="form-check-label" for="member-@person.N">@person.Name @if (!person.IsActive) { <small class="text-muted">(@T["Inactive"])</small> }</label>
+                        </div>
+                    }
+                    <span asp-validation-for="MemberNs" id="member-errors" class="small text-danger d-block"></span>
+                </fieldset>
+            }
+        </div>
+        <div class="algara-settings-actions">
+            <button class="btn btn-success btn-sm px-4" type="submit">@T["Save"]</button>
+            <a class="btn btn-outline-secondary btn-sm" asp-action="Index">@T["Cancel"]</a>
+        </div>
+    </form>
+</div>
+<script src="~/js/admin-form-errors.js" asp-append-version="true" defer></script>

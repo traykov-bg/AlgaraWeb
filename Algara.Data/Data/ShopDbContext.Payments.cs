@@ -1,5 +1,6 @@
 ﻿using Algara.Data.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 namespace Algara.Data.Data;
 public partial class ShopDbContext
 {
@@ -8,16 +9,88 @@ public partial class ShopDbContext
  public DbSet<PaymentPolicy> PaymentPolicies => Set<PaymentPolicy>();
  public override int SaveChanges(bool acceptAllChangesOnSuccess)
  {
-  ProtectPaymentLedger(); return base.SaveChanges(acceptAllChangesOnSuccess);
+  ProtectPaymentLedger();
+  var affected = OrdersAffectedByLineChanges();
+  using var transaction = affected.Count > 0 && Database.IsRelational() && Database.CurrentTransaction == null
+   ? Database.BeginTransaction() : null;
+  var outer = affected.Count > 0 ? Database.CurrentTransaction : null;
+  var savepoint = transaction == null && outer?.SupportsSavepoints == true ? "AlgaraOrderLines" + Guid.NewGuid().ToString("N")[..12] : null;
+  if (savepoint != null) outer!.CreateSavepoint(savepoint);
+  try
+  {
+  using var writer = OrderMetadataWriter(affected, out var pending);
+  var result = 0;
+  if (writer != null)
+  {
+   writer.Database.UseTransaction(Database.CurrentTransaction!.GetDbTransaction());
+   result += writer.SaveChanges();
+   AcceptOrderMetadata(pending);
+  }
+  result += base.SaveChanges(acceptAllChangesOnSuccess);
+  foreach (var entry in affected)
+  {
+   var values = entry.GetDatabaseValues();
+   if (values != null) RefreshGeneratedOrderValues(entry, values);
+  }
+  transaction?.Commit();
+  if (savepoint != null) outer!.ReleaseSavepoint(savepoint);
+  if (!acceptAllChangesOnSuccess) RestoreUnacceptedOrderMetadata(pending);
+  return result;
+  }
+  catch
+  {
+   try { if (savepoint != null) outer!.RollbackToSavepoint(savepoint); else outer?.Rollback(); }
+   catch { try { outer?.Rollback(); } catch { /* Preserve the original write failure if SQL already aborted the transaction. */ } }
+   finally { if (affected.Count > 0) ChangeTracker.Clear(); }
+   throw;
+  }
  }
- public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken=default)
+ public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken=default)
  {
-  ProtectPaymentLedger(); return base.SaveChangesAsync(acceptAllChangesOnSuccess,cancellationToken);
+  ProtectPaymentLedger();
+  var affected = OrdersAffectedByLineChanges();
+  await using var transaction = affected.Count > 0 && Database.IsRelational() && Database.CurrentTransaction == null
+   ? await Database.BeginTransactionAsync(cancellationToken) : null;
+  var outer = affected.Count > 0 ? Database.CurrentTransaction : null;
+  var savepoint = transaction == null && outer?.SupportsSavepoints == true ? "AlgaraOrderLines" + Guid.NewGuid().ToString("N")[..12] : null;
+  if (savepoint != null) await outer!.CreateSavepointAsync(savepoint, cancellationToken);
+  try
+  {
+  await using var writer = OrderMetadataWriter(affected, out var pending);
+  var result = 0;
+  if (writer != null)
+  {
+   await writer.Database.UseTransactionAsync(Database.CurrentTransaction!.GetDbTransaction(), cancellationToken);
+   result += await writer.SaveChangesAsync(cancellationToken);
+   AcceptOrderMetadata(pending);
+  }
+  result += await base.SaveChangesAsync(acceptAllChangesOnSuccess,cancellationToken);
+  foreach (var entry in affected)
+  {
+   var values = await entry.GetDatabaseValuesAsync(cancellationToken);
+   if (values != null) RefreshGeneratedOrderValues(entry, values);
+  }
+  if (transaction != null) await transaction.CommitAsync(cancellationToken);
+  if (savepoint != null) await outer!.ReleaseSavepointAsync(savepoint, cancellationToken);
+  if (!acceptAllChangesOnSuccess) RestoreUnacceptedOrderMetadata(pending);
+  return result;
+  }
+  catch
+  {
+   try { if (savepoint != null) await outer!.RollbackToSavepointAsync(savepoint, CancellationToken.None); else if (outer != null) await outer.RollbackAsync(CancellationToken.None); }
+   catch { try { if (outer != null) await outer.RollbackAsync(CancellationToken.None); } catch { /* SQL may already have aborted the transaction. */ } }
+   finally { if (affected.Count > 0) ChangeTracker.Clear(); }
+   throw;
+  }
  }
  private void ProtectPaymentLedger()
  {
   if(ChangeTracker.Entries<OrderPayment>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
    throw new InvalidOperationException("Posted payments are immutable. Add a reversal instead.");
+  if(ChangeTracker.Entries<OrderRevision>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+   throw new InvalidOperationException("Agreed order revisions are immutable. Record a new revision instead.");
+  if(ChangeTracker.Entries<ScheduleVisitEvent>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+   throw new InvalidOperationException("Visit history is immutable. Record a new event instead.");
  }
  private static void ConfigurePayments(ModelBuilder model)
  {

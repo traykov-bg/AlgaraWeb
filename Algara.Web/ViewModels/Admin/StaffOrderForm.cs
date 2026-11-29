@@ -15,6 +15,7 @@ public sealed class StaffOrderForm
     public string? InquiryVersion { get; set; }
     [BindNever, ValidateNever] public List<AgreedOfferLine> AgreedLines { get; set; } = [];
     [BindNever, ValidateNever] public List<AgreedService> AgreedServices { get; set; } = [];
+    [MaxLength(20)] public List<AgreedService> Services { get; set; } = [];
     public bool Storefront { get; set; }
     [Range(1, int.MaxValue)] public int? CopiedFromOrderN { get; set; }
     public int? CustomerUserN { get; set; }

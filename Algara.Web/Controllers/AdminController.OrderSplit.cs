@@ -27,12 +27,13 @@ public partial class AdminController
   {
    var child=await split.RunAsync(n,form,User,command=="submit",HttpContext.RequestAborted);
    if(child!=null){TempData["Success"]=$"Поръчката е разделена. Нова поръчка #{child}.";return RedirectToAction(nameof(OrderDetail),new{n=child});}
+   foreach(var error in form.FieldErrors)ModelState.AddModelError(error.Key,error.Value);
   }
   else {form.Error="Проверете въведените данни.";form.PreviewToken=null;}
   form.EnabledCouriers=await _identityDb.CourierConfigurations.AsNoTracking().Where(c=>c.Enabled).Select(c=>c.Id).ToListAsync();
   ModelState.Remove(nameof(form.PreviewToken));
   // Agreement applies only to the exact preview; a new preview always requires a fresh check.
-  form.CustomerAgreed=false;ModelState.Remove(nameof(form.CustomerAgreed));
+  form.CustomerAgreed=false;ModelState.SetModelValue(nameof(form.CustomerAgreed),new Microsoft.AspNetCore.Mvc.ModelBinding.ValueProviderResult("false"));
   return View(form);
  }
 }

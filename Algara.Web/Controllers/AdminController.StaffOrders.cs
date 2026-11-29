@@ -24,7 +24,8 @@ public partial class AdminController
     {
         if(form.InquiryN.HasValue && (!await new StaffAccessService(_identityDb).HasPermissionAsync(User,PermissionCatalog.Inquiries.View,HttpContext.RequestAborted) || !await new StaffAccessService(_identityDb).HasPermissionAsync(User,PermissionCatalog.Inquiries.Manage,HttpContext.RequestAborted))) return Forbid();
         if(form.InquiryN.HasValue && (command?.StartsWith("add:")==true || command?.StartsWith("remove:")==true)) return BadRequest();
-        if(form.Lines.Count>CartService.MaxLines) return BadRequest();
+        if(form.Lines.Count>CartService.MaxLines || form.Services.Count>20) return BadRequest();
+        if(form.InquiryN.HasValue && (command=="AddService" || command?.StartsWith("RemoveService:")==true)) return BadRequest();
         if(command?.StartsWith("add:",StringComparison.Ordinal)==true)
         {
             var parts=command.Split(':');
@@ -39,6 +40,8 @@ public partial class AdminController
         else if(command?.StartsWith("remove:",StringComparison.Ordinal)==true && int.TryParse(command[7..],out var remove)&&remove>=0&&remove<form.Lines.Count) form.Lines.RemoveAt(remove);
         else if(command?.StartsWith("partner:",StringComparison.Ordinal)==true && int.TryParse(command[8..],out var partner))
         { form.PartnerN=partner;form.CustomerUserN=null; }
+        else if(command=="AddService" && form.Services.Count<20) form.Services.Add(new("",0));
+        else if(command?.StartsWith("RemoveService:",StringComparison.Ordinal)==true && int.TryParse(command[14..],out var serviceIndex) && serviceIndex>=0 && serviceIndex<form.Services.Count) form.Services.RemoveAt(serviceIndex);
         else if(command=="offices")
         {
             form.Cart=await service.ReadCartAsync(form);
@@ -53,6 +56,16 @@ public partial class AdminController
         }
         else if(command is "preview" or "submit")
         {
+            if(!form.InquiryN.HasValue) {
+                var registry=await OrderServiceLines.LoadRegistryAsync(_shopDb,HttpContext.RequestAborted);
+                for(var i=0;i<form.Services.Count;i++) {
+                    var item=form.Services[i];
+                    if(item.ServiceRole is not (ServiceProductRoles.Assembly or ServiceProductRoles.Additional)) ModelState.AddModelError($"Services[{i}].ServiceRole","Изберете вид услуга.");
+                    else if(!registry.ContainsKey(item.ServiceRole)) ModelState.AddModelError($"Services[{i}].ServiceRole","Липсва настроен служебен артикул за този вид услуга.");
+                    if(string.IsNullOrWhiteSpace(item.Name) || item.Name.Length>100 || item.Name.Any(char.IsControl)) ModelState.AddModelError($"Services[{i}].Name","Въведете име на услугата до 100 знака.");
+                    if(!AgreedOffer.Money(item.Amount,true)) ModelState.AddModelError($"Services[{i}].Amount","Въведете сума от 0 до 999999999 с до два знака след десетичната запетая.");
+                }
+            }
             if(ModelState.IsValid)
             {
                 var n=await service.RunAsync(form,User,command=="submit",HttpContext.RequestAborted);
@@ -62,7 +75,8 @@ public partial class AdminController
         }
         if(command is not ("preview" or "submit"))form.PreviewToken=null;
         form.CustomerAgreed=false;
-        ModelState.Clear();
+        if(command is not ("preview" or "submit")) ModelState.Clear();
+        else { ModelState.Remove(nameof(form.PreviewToken));ModelState.Remove(nameof(form.CustomerAgreed)); }
         form.Cart=await service.ReadCartAsync(form);
         await LoadStaffOrderAsync(form);
         if(command?.StartsWith("partner:",StringComparison.Ordinal)==true && form.Customers.SingleOrDefault(c=>c.N==form.CustomerUserN) is {} selected)
@@ -111,12 +125,12 @@ public partial class AdminController
             return Json(matches.Select(p=>new {command="partner:"+p.N,label=p.Code+" — "+p.SiteName}));
         }
         if(kind!="products")return BadRequest();
-        var ids=await _shopDb.Products.AsNoTracking().Where(p=>p.IsActive&&!p.IsStaffOnly&&(p.Name.Contains(q)||p.Sku.Contains(q)||p.Variants.Any(v=>v.Sku.Contains(q))))
+        var ids=await _shopDb.Products.AsNoTracking().Where(p=>p.IsActive&&!p.IsStaffOnly&&!p.IsService&&(p.Name.Contains(q)||p.Sku.Contains(q)||p.Variants.Any(v=>v.Sku.Contains(q))))
             .OrderBy(p=>p.Name).Select(p=>p.N).Take(20).ToListAsync(ct);
         var choices=new List<object>();var repo=new ProductRepository(_shopDb);
         foreach(var id in ids)
         {
-            var p=await repo.GetByNAsync(id);if(p==null)continue;
+            var p=await repo.GetByNAsync(id);if(p==null || !p.IsActive || p.IsStaffOnly || p.IsService)continue;
             if(p.OptionKind==ProductOptionKind.None)choices.Add(new {command=$"add:{p.N}:0",label=p.Name+" — "+p.Sku,stock=p.StockQuantity?.ToString()??"неизвестна"});
             else foreach(var v in p.GetSelectableVariants())choices.Add(new {command=$"add:{p.N}:{v.N}",label=p.Name+" — "+v.Color?.Fabric?.GetName()+" / "+v.Color?.GetName()+" — "+v.Sku,stock=v.StockQuantity?.ToString()??"неизвестна"});
         }

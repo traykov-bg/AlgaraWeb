@@ -7,11 +7,10 @@
     <p class="fw-bold">@C[Model.Status.ToString()]</p>
     @if (Model.Status == Algara.Data.Models.OrderStatus.Pending) { <p>@C["PendingHelp"]</p> }
     <p>@Model.ContactName · @Model.ContactEmail · @Model.ContactPhone</p>
-    @foreach (var item in Model.OrderItems)
+    @foreach (var item in Model.OrderItems.OrderBy(i=>i.IsService).ThenBy(i=>i.N))
     {
         <div class="card card-body mb-2"><strong>@item.ProductName</strong><span>@item.VariantName · @item.Sku</span><span>@item.Quantity × @item.UnitPrice.ToString("N2") €</span></div>
     }
-    <p>@T["Delivery"]: @Model.DeliveryAmount.ToString("N2") €</p>
     <p class="fs-5">@T["Total"]: <strong>@Model.TotalAmount.ToString("N2") €</strong></p>
     <partial name="_OrderDelivery" model="Model" />
     @if (Model.UserN == null)

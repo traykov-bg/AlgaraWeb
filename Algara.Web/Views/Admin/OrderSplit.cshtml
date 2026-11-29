@@ -11,21 +11,29 @@
 @if(Model.Error!=null){<div class="alert alert-danger">@Model.Error</div>}
 <form method="post" asp-controller="Admin" asp-action="OrderSplit" asp-route-n="@Model.Order.N">
  <input asp-for="Version" type="hidden" /><input asp-for="PreviewToken" type="hidden" />
- <div asp-validation-summary="All" class="text-danger"></div>
+ <div asp-validation-summary="ModelOnly" class="text-danger" tabindex="-1"></div>
  <table class="table"><thead><tr><th>Артикул</th><th>Поръчани</th><th>Налична част</th><th>Отделяне</th></tr></thead><tbody>
- @foreach(var item in Model.Order.OrderItems){
- <tr><td>@item.ProductName @item.VariantName @item.Sku <p>@item.ExecutionComment</p></td><td>@item.Quantity</td><td>@OrderSplitService.ReadyQuantity(item)</td><td><input class="form-control" type="number" min="0" max="@OrderSplitService.ReadyQuantity(item)" name="Quantities[@item.N]" value="@Model.Quantities.GetValueOrDefault(item.N)" /></td></tr>
+ @foreach(var item in Model.Order.OrderItems.Where(i=>!i.IsService)){
+ <tr><td>@item.ProductName @item.VariantName @item.Sku <p>@item.ExecutionComment</p></td><td>@item.Quantity</td><td>@OrderSplitService.ReadyQuantity(item)</td><td>
+ @Html.TextBox($"Quantities[{item.N}]",Model.Quantities.GetValueOrDefault(item.N),new { type="number", min="0", max=OrderSplitService.ReadyQuantity(item), @class="form-control", aria_label="Количество за отделяне: " + item.ProductName })
+ @Html.ValidationMessage($"Quantities[{item.N}]",null,new { @class="text-danger small" })</td></tr>
  }
  </tbody></table>
  <div class="alert alert-success" staff-permission="Payments.View"><label asp-for="PaymentAmount">Получено общо: @Model.Paid.ToString("N2") €. Сума за отделената поръчка</label><input asp-for="PaymentAmount" inputmode="decimal" class="form-control" /><span asp-validation-for="PaymentAmount" class="text-danger"></span><p>Остатъкът остава по първоначалната поръчка.</p></div>
  <div class="mb-3" staff-permission="Payments.Override"><label asp-for="PaymentException">Причина за изключение при недостатъчно капаро след разделяне</label><textarea asp-for="PaymentException" class="form-control" maxlength="1000"></textarea><span asp-validation-for="PaymentException" class="text-danger"></span></div>
  <h2 class="h5">Разпределение на услугите</h2>
- @{ var services=Algara.Data.Models.AgreedOffer.Services(Model.Order.ServicesJson); }
- @for(var i=0;i<services.Count;i++){
- <div class="mb-2"><label>@services[i].Name — общо @services[i].Amount.ToString("N2") €; сума за отделената поръчка</label>
- @Html.TextBox($"ServiceAmounts[{i}]",Model.ServiceAmounts.GetValueOrDefault(i),new { inputmode="decimal", @class="form-control" })</div>
+ @{ var services=OrderServiceLines.Services(Model.Order).ToList(); }
+ @foreach(var service in services){
+ <div class="mb-2">
+ @if(service.UnitPrice==0){
+ <label class="form-check"><input class="form-check-input" type="checkbox" name="ZeroServiceItems" value="@service.N" checked="@Model.ZeroServiceItems.Contains(service.N)" /> @service.ProductName — 0,00 € · премести услугата към отделената поръчка</label>
+ }else{
+ <label for="ServiceAmounts_@service.N">@service.ProductName — общо @service.UnitPrice.ToString("N2") €; сума за отделената поръчка</label>
+ @Html.TextBox($"ServiceAmounts[{service.N}]",Model.ServiceAmounts.GetValueOrDefault(service.N),new { id="ServiceAmounts_"+service.N, inputmode="decimal", @class="form-control" })
+ @Html.ValidationMessage($"ServiceAmounts[{service.N}]",null,new { @class="text-danger small" })
+ }</div>
  }
- <p class="small text-muted">Остатъкът остава в първоначалната поръчка. Общата стойност на услугите не се променя.</p>
+ <p class="small text-muted">Остатъкът остава в първоначалната поръчка. Общата стойност на услугите не се променя. Услугите с нулева цена остават там, освен ако изрично ги преместите.</p>
  <div class="row">
  @foreach(var prefix in new[]{"Remaining","Separated"}){
  var dest=prefix=="Remaining"?Model.Remaining:Model.Separated;
@@ -47,7 +55,7 @@
  </section>
  }
  </div>
- <label asp-for="Reason" class="form-label">Основание за разделяне</label><input asp-for="Reason" maxlength="500" required class="form-control mb-3" />
+ <label asp-for="Reason" class="form-label">Основание за разделяне</label><input asp-for="Reason" maxlength="500" required class="form-control mb-1" /><span asp-validation-for="Reason" class="text-danger d-block mb-3"></span>
  <button name="command" value="preview" class="btn btn-outline-primary">Изчисли двете доставки</button>
  @if(Model.RemainingQuote!=null && Model.SeparatedQuote!=null && Model.PreviewToken!=null){
  @if (Model.RemainingQuote.IsTest || Model.SeparatedQuote.IsTest)
@@ -57,7 +65,9 @@
  <tr><td>Отделена</td><td>@Model.SeparatedQuote.GoodsAmount.ToString("N2") €</td><td>@Model.SeparatedQuote.DeliveryAmount.ToString("N2") €</td><td>@Model.SeparatedQuote.ServicesAmount.ToString("N2") €</td><td>@Model.SeparatedQuote.Total.ToString("N2") €</td></tr>
  </tbody></table>
  <label class="form-check my-3"><input asp-for="CustomerAgreed" class="form-check-input" /> Клиентът прие разделянето и двете нови крайни суми.</label>
+ <span asp-validation-for="CustomerAgreed" class="text-danger d-block mb-2"></span>
  <button name="command" value="submit" class="btn btn-primary">Потвърди разделянето</button>
  }
 </form>
+<script src="~/js/admin-form-errors.js" asp-append-version="true" defer></script>
 <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" class="btn btn-link mt-3">Обратно към поръчката</a>

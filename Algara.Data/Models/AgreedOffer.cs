@@ -14,13 +14,13 @@ public sealed class AgreedOfferLine
     public string? Comment { get; set; } = "";
     public bool IndividualManufacture { get; set; }
 }
-public sealed record AgreedService(string Name, decimal Amount);
+public sealed record AgreedService(string Name, decimal Amount, string ServiceRole = ServiceProductRoles.Additional, int? ProductN = null);
 public static class AgreedOffer
 {
     public static List<AgreedOfferLine> Lines(string? json) => json == null ? [] : JsonSerializer.Deserialize<List<AgreedOfferLine>>(json)!;
     public static List<AgreedService> Services(string? json) => json == null ? [] : JsonSerializer.Deserialize<List<AgreedService>>(json)!;
     public static bool Money(decimal amount, bool zero = false) => amount >= (zero ? 0m : 0.01m) && amount <= 999999999m && decimal.Round(amount, 2) == amount;
-    public static bool ValidServices(IReadOnlyList<AgreedService> services) => services.Count <= 20 && services.All(s => s != null && !string.IsNullOrWhiteSpace(s.Name) && s.Name.Length <= 100 && !s.Name.Any(char.IsControl) && Money(s.Amount, true));
+    public static bool ValidServices(IReadOnlyList<AgreedService> services) => services.Count <= 20 && services.All(s => s != null && !string.IsNullOrWhiteSpace(s.Name) && s.Name.Length <= 100 && !s.Name.Any(char.IsControl) && s.ServiceRole is ServiceProductRoles.Assembly or ServiceProductRoles.Additional && Money(s.Amount, true));
     public static (List<AgreedService> Remaining, List<AgreedService> Separated)? SplitServices(IReadOnlyList<AgreedService> services, IReadOnlyDictionary<int, decimal> amounts)
     {
         if (amounts.Keys.Any(i => i < 0 || i >= services.Count)) return null;

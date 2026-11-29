@@ -4,7 +4,7 @@ public static class OrderSplitQuantities
 {
  public static OrderItem Transfer(OrderItem source,int quantity)
  {
-  if(quantity<=0 || quantity>source.Quantity || quantity>OrderSplitService.ReadyQuantity(source)) throw new ArgumentOutOfRangeException(nameof(quantity));
+  if(source.IsService || quantity<=0 || quantity>source.Quantity || quantity>OrderSplitService.ReadyQuantity(source)) throw new ArgumentOutOfRangeException(nameof(quantity));
   var deducted=Math.Min(quantity,source.DeductedQuantity);var reserved=Math.Min(quantity,source.ReservedQuantity);
   var child=new OrderItem{ProductN=source.ProductN,VariantN=source.VariantN,ProductName=source.ProductName,VariantName=source.VariantName,Sku=source.Sku,
    ExecutionComment=source.ExecutionComment,CatalogUnitPrice=source.CatalogUnitPrice,IndividualManufacture=source.IndividualManufacture,ReadyQuantity=source.IndividualManufacture?quantity:0,

@@ -92,6 +92,7 @@
             agreementError.hidden = true;
         }
         function fieldError(name, message) {
+            for (const old of form.querySelectorAll('[data-field-error]')) if(old.dataset.fieldError===name) old.remove();
             const input = Array.from(form.elements).find(e => e.name === name && e.type !== 'hidden');
             if (!input) return null;
             input.setAttribute('aria-invalid', 'true');
@@ -236,7 +237,7 @@
             if (event.target === searchInput) return;
             if (editor.contains(event.target) || ['Terms', 'Description'].includes(event.target.name)) changed();
         });
-        form.addEventListener('change', event => { if (editor.contains(event.target) && event.target.type === 'checkbox') changed(); });
+        form.addEventListener('change', event => { if (editor.contains(event.target) && (event.target.type === 'checkbox' || event.target.tagName === 'SELECT')) changed(); });
         form.addEventListener('submit', () => {
             reindex();
             const scroll = form.querySelector('[name="ScrollY"]');

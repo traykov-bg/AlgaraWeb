@@ -755,7 +755,9 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("date");
 
                     b.Property<decimal>("DeliveryAmount")
-                        .HasColumnType("decimal(18,2)");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<string>("DeliverySnapshot")
                         .HasMaxLength(4000)
@@ -767,6 +769,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<decimal?>("DepositPercent")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
+
+                    b.Property<bool>("DepositRecheckRequired")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("DepositRequired")
                         .HasColumnType("bit");
@@ -804,9 +809,6 @@ namespace Algara.Web.ShopMigrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
-                    b.Property<string>("ServicesJson")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<int?>("SplitFromN")
                         .HasColumnType("int");
 
@@ -820,7 +822,9 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("datetime2");
 
                     b.Property<decimal>("TotalAmount")
-                        .HasColumnType("decimal(18,2)");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
@@ -920,6 +924,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<bool>("IndividualManufacture")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsService")
+                        .HasColumnType("bit");
+
                     b.Property<int>("OrderN")
                         .HasColumnType("int");
 
@@ -942,6 +949,10 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("ReservedQuantity")
                         .HasColumnType("int");
 
+                    b.Property<string>("ServiceRole")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<string>("Sku")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -960,16 +971,28 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("OrderN");
 
+                    b.HasIndex("OrderN", "ServiceRole")
+                        .IsUnique()
+                        .HasFilter("[IsService] = 1 AND [ServiceRole] = N'Stoka.Dostavka'");
+
                     b.HasIndex("ProductN", "VariantN");
 
                     b.ToTable("OrderItems", null, t =>
                         {
+                            t.HasTrigger("TR_OrderItems_OrderTotals");
+
+                            t.HasCheckConstraint("CK_OrderItems_Amount", "[Quantity] > 0 AND [UnitPrice] >= 0");
+
                             t.HasCheckConstraint("CK_OrderItems_DeductedQuantity", "[DeductedQuantity] >= 0 AND [DeductedQuantity] <= [Quantity]");
 
                             t.HasCheckConstraint("CK_OrderItems_IndividualReady", "[ReadyQuantity] >= 0 AND [ReadyQuantity] <= [Quantity] AND ([IndividualManufacture] = 1 OR [ReadyQuantity] = 0) AND ([IndividualManufacture] = 0 OR ([ReservedQuantity] = 0 AND [DeductedQuantity] = 0))");
 
                             t.HasCheckConstraint("CK_OrderItems_ReservedQuantity", "[ReservedQuantity] >= 0 AND [ReservedQuantity] <= [Quantity]");
+
+                            t.HasCheckConstraint("CK_OrderItems_Service", "([IsService] = 0 AND [ServiceRole] IS NULL) OR ([IsService] = 1 AND [ServiceRole] IS NOT NULL AND [ServiceRole] IN (N'Stoka.Dostavka',N'Stoka.Montaj',N'Stoka.DrugaUsluga') AND [Quantity] = 1 AND [VariantN] IS NULL AND [ReservedQuantity] = 0 AND [DeductedQuantity] = 0 AND [ReadyQuantity] = 0 AND [IndividualManufacture] = 0 AND [RequiresManufacturing] = 0)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("Algara.Data.Models.OrderPayment", b =>
@@ -1049,6 +1072,53 @@ namespace Algara.Web.ShopMigrations
                         {
                             t.HasCheckConstraint("CK_OrderPayments_Amount", "[Amount] <> 0 AND (([Kind] = 0 AND [Amount] > 0 AND [MethodN] IS NOT NULL AND [ReversesN] IS NULL) OR ([Kind] = 1 AND [ReversesN] IS NOT NULL) OR ([Kind] = 2 AND [Amount] < 0 AND [ReversesN] IS NOT NULL) OR ([Kind] = 3 AND [RelatedOrderN] IS NOT NULL))");
                         });
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.OrderRevision", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("AfterJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("AfterTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("AgreedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("BeforeJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("BeforeTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("OrderN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("OrderN", "N");
+
+                    b.ToTable("OrderRevisions");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.Partner", b =>
@@ -1418,6 +1488,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<bool>("IsFeatured")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsService")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsStaffOnly")
                         .HasColumnType("bit");
 
@@ -1476,6 +1549,8 @@ namespace Algara.Web.ShopMigrations
                             t.HasCheckConstraint("CK_Products_HeightCm", "[HeightCm] IS NULL OR ([HeightCm] > 0 AND [HeightCm] <= 100000)");
 
                             t.HasCheckConstraint("CK_Products_OptionKind", "[OptionKind] IN (0, 1, 2)");
+
+                            t.HasCheckConstraint("CK_Products_Service", "[IsService] = 0 OR ([StockQuantity] IS NULL AND [OptionKind] = 0 AND [IsUpholstered] = 0 AND [AllowsCourier] = 0 AND [UseCatalogDimensionsForShipping] = 0)");
 
                             t.HasCheckConstraint("CK_Products_Sku", "DATALENGTH([Sku]) BETWEEN 2 AND 128 AND [Sku] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^-A-Z0-9_]%'");
 
@@ -1745,6 +1820,265 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("Promotions", (string)null);
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.SchedulePerson", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("SchedulePeople");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleTeam", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("ScheduleTeams");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleTeamMember", b =>
+                {
+                    b.Property<int>("TeamN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PersonN")
+                        .HasColumnType("int");
+
+                    b.HasKey("TeamN", "PersonN");
+
+                    b.HasIndex("PersonN");
+
+                    b.ToTable("ScheduleTeamMembers");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleVisit", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<TimeOnly?>("ArrivalFrom")
+                        .HasPrecision(0)
+                        .HasColumnType("time(0)");
+
+                    b.Property<TimeOnly?>("ArrivalTo")
+                        .HasPrecision(0)
+                        .HasColumnType("time(0)");
+
+                    b.Property<bool>("Assembly")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("Delivery")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("OrderN")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("TeamN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TeamName")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("OrderN");
+
+                    b.HasIndex("SubmissionId")
+                        .IsUnique();
+
+                    b.HasIndex("TeamN");
+
+                    b.HasIndex("Date", "Status");
+
+                    b.HasIndex(new[] { "OrderN" }, "IX_ScheduleVisits_OrderAssembly")
+                        .IsUnique()
+                        .HasFilter("[Assembly] = 1 AND [Status] <> 3");
+
+                    b.HasIndex(new[] { "OrderN" }, "IX_ScheduleVisits_OrderDelivery")
+                        .IsUnique()
+                        .HasFilter("[Delivery] = 1 AND [Status] <> 3");
+
+                    b.ToTable("ScheduleVisits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ScheduleVisits_Agreed", "[Status] NOT IN (1, 2) OR ([TeamN] IS NOT NULL AND [ArrivalFrom] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ScheduleVisits_Arrival", "([ArrivalFrom] IS NULL AND [ArrivalTo] IS NULL) OR ([ArrivalFrom] IS NOT NULL AND [ArrivalTo] IS NOT NULL AND [ArrivalFrom] < [ArrivalTo])");
+
+                            t.HasCheckConstraint("CK_ScheduleVisits_Scope", "[Delivery] = 1 OR [Assembly] = 1");
+
+                            t.HasCheckConstraint("CK_ScheduleVisits_Status", "[Status] BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleVisitEvent", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("nvarchar(48)");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("VisitN")
+                        .HasColumnType("int");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("VisitN", "AtUtc");
+
+                    b.ToTable("ScheduleVisitEvents");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleVisitMember", b =>
+                {
+                    b.Property<int>("VisitN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PersonN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PersonName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("VisitN", "PersonN");
+
+                    b.HasIndex("PersonN");
+
+                    b.ToTable("ScheduleVisitMembers");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ServiceProductRegister", b =>
+                {
+                    b.Property<string>("Register")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int?>("ProductN")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Register");
+
+                    b.HasIndex("ProductN")
+                        .IsUnique()
+                        .HasFilter("[ProductN] IS NOT NULL");
+
+                    b.ToTable("ServiceProductRegisters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ServiceProductRegisters_Role", "[Register] IN ('Stoka.Dostavka', 'Stoka.Montaj', 'Stoka.DrugaUsluga')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Register = "Stoka.Dostavka"
+                        },
+                        new
+                        {
+                            Register = "Stoka.Montaj"
+                        },
+                        new
+                        {
+                            Register = "Stoka.DrugaUsluga"
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.SubCategory", b =>
                 {
                     b.Property<int>("N")
@@ -2011,6 +2345,17 @@ namespace Algara.Web.ShopMigrations
                         .WithMany()
                         .HasForeignKey("ReversesN")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.OrderRevision", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Order");
                 });
@@ -2284,6 +2629,83 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.ScheduleTeamMember", b =>
+                {
+                    b.HasOne("Algara.Data.Models.SchedulePerson", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.ScheduleTeam", "Team")
+                        .WithMany("Members")
+                        .HasForeignKey("TeamN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Person");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleVisit", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.ScheduleTeam", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleVisitEvent", b =>
+                {
+                    b.HasOne("Algara.Data.Models.ScheduleVisit", "Visit")
+                        .WithMany("Events")
+                        .HasForeignKey("VisitN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleVisitMember", b =>
+                {
+                    b.HasOne("Algara.Data.Models.SchedulePerson", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.ScheduleVisit", "Visit")
+                        .WithMany("Members")
+                        .HasForeignKey("VisitN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Person");
+
+                    b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ServiceProductRegister", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.SubCategory", b =>
                 {
                     b.HasOne("Algara.Data.Models.Category", "Category")
@@ -2345,6 +2767,18 @@ namespace Algara.Web.ShopMigrations
             modelBuilder.Entity("Algara.Data.Models.Promotion", b =>
                 {
                     b.Navigation("ProductPromotions");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleTeam", b =>
+                {
+                    b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.ScheduleVisit", b =>
+                {
+                    b.Navigation("Events");
+
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.SubCategory", b =>

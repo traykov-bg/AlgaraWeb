@@ -188,11 +188,19 @@ namespace Algara.Web.Controllers
         [RequirePermission("Products.View", "Products.Deactivate")]
         public async Task<IActionResult> ProductToggle(int n)
         {
-            var product = await _shopDb.Products.FindAsync(n);
+            await using var write = await GalleryWriteLock.AcquireAsync(n, HttpContext.RequestAborted);
+            var product = await _shopDb.Products.FirstOrDefaultAsync(p => p.N == n);
             if (product == null) return NotFound();
+
+            if (product.IsActive && await _shopDb.ServiceProductRegisters.AnyAsync(r => r.ProductN == n))
+            {
+                TempData["Error"] = "Услугата се използва в служебните регистри. Първо премахнете или сменете връзката в „Служебни артикули за услуги“.";
+                return RedirectToAction(nameof(Products));
+            }
 
             product.IsActive = !product.IsActive;
             await _shopDb.SaveChangesAsync();
+            await write.CommitAsync(HttpContext.RequestAborted);
 
             TempData["Success"] = product.IsActive
                 ? $"\"{product.Name}\" е активиран."
@@ -586,7 +594,7 @@ namespace Algara.Web.Controllers
             if (await CanAsync("Orders.ChangeStatus"))
             {
                 vm.CanOverridePayment = await CanAsync("Payments.Override");
-                foreach (var target in new[] { OrderStatus.Confirmed, OrderStatus.Delivered })
+                foreach (var target in new[] { OrderStatus.Confirmed, OrderStatus.Shipped, OrderStatus.Delivered })
                 {
                     var notice = await StatusPaymentNoticeAsync(order, target, vm.CanOverridePayment);
                     if (notice != null) vm.PaymentNotices[target] = notice;
@@ -604,7 +612,8 @@ namespace Algara.Web.Controllers
             var preview = new Order
             {
                 Status = order.Status, TotalAmount = order.TotalAmount, DepositPercent = order.DepositPercent,
-                DepositRequired = order.DepositRequired, DeliverySnapshot = order.DeliverySnapshot, OrderItems = order.OrderItems
+                DepositRequired = order.DepositRequired, DepositRecheckRequired = order.DepositRecheckRequired,
+                DeliverySnapshot = order.DeliverySnapshot, OrderItems = order.OrderItems
             };
             if (preview.DepositPercent == null) await PaymentRules.InitializeAsync(_shopDb, preview, ct);
             var paid = await _shopDb.OrderPayments.Where(p => p.OrderN == order.N).SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
@@ -623,7 +632,7 @@ namespace Algara.Web.Controllers
             var today=Algara.Web.Services.Payments.PaymentRules.Today(HttpContext.RequestServices.GetRequiredService<TimeProvider>());
             if(status==OrderStatus.Delivered && (!deliveredOn.HasValue || deliveredOn>today || deliveredOn<DateOnly.FromDateTime(current.CreatedAt)))
                 ModelState.AddModelError("deliveredOn","Посочете действителна дата между създаването на поръчката и днес.");
-            if(status is OrderStatus.Confirmed or OrderStatus.Delivered) {
+            if(status is OrderStatus.Confirmed or OrderStatus.Shipped or OrderStatus.Delivered) {
                 var canOverride = await CanAsync("Payments.Override");
                 var notice = await StatusPaymentNoticeAsync(current, status, canOverride);
                 if (notice != null && (!canOverride || string.IsNullOrWhiteSpace(paymentException) || paymentException.Length > 1000))

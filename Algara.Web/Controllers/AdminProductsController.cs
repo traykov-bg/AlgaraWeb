@@ -15,8 +15,8 @@ public partial class AdminController
 
     [HttpGet("products/create")]
     [RequirePermission("Products.View", "Products.Create", "Products.ChangePrice")]
-    public async Task<IActionResult> ProductCreate()
-        => View(await PrepareProductFormAsync(new AdminProductFormViewModel()));
+    public async Task<IActionResult> ProductCreate(bool service = false)
+        => View(await PrepareProductFormAsync(new AdminProductFormViewModel { IsService = service }));
 
     [HttpPost("products/create")]
     [ValidateAntiForgeryToken]
@@ -41,7 +41,7 @@ public partial class AdminController
             EnglishMaterials = english?.Materials,
             WidthCm = product.WidthCm, HeightCm = product.HeightCm, DepthCm = product.DepthCm,
             Price = product.Price, IsCustomizable = product.IsCustomizable,
-            IsFeatured = product.IsFeatured, IsActive = product.IsActive, IsStaffOnly = product.IsStaffOnly, CategoryN = product.CategoryN,
+            IsFeatured = product.IsFeatured, IsActive = product.IsActive, IsStaffOnly = product.IsStaffOnly, IsService = product.IsService, CategoryN = product.CategoryN,
             SelectedSubCategoryNs = product.ProductSubCategories.Select(s => s.SubCategoryN).ToList(),
             Images = ImageRows(product)
         };
@@ -84,6 +84,7 @@ public partial class AdminController
         vm.Variants ??= [];
         vm.FabricSurcharges ??= [];
         vm.ShippingParcels ??= [];
+        PrepareServiceProductInput(vm, existing);
         if (!await ProductFieldPermissionsAsync(vm, existing)) return Forbid();
         vm.Sku = ProductSku.Normalize(vm.Sku);
         vm.Name = vm.Name?.Trim() ?? string.Empty;
@@ -195,6 +196,13 @@ public partial class AdminController
     {
         if (string.IsNullOrWhiteSpace(vm.Name))
             ModelState.AddModelError(nameof(vm.Name), "Името е задължително.");
+        if (vm.Price < (vm.IsService ? 0m : 0.01m) || vm.Price > 9_999_999m || decimal.Round(vm.Price, 2) != vm.Price)
+            ModelState.AddModelError(nameof(vm.Price), vm.IsService
+                ? "Цената на услугата трябва да е от 0 до 9 999 999 евро, с най-много два десетични знака."
+                : "Цената трябва да е от 0,01 до 9 999 999 евро, с най-много два десетични знака.");
+        if (existing is { IsService: true, IsActive: true } && !vm.IsActive &&
+            await _shopDb.ServiceProductRegisters.AnyAsync(r => r.ProductN == existing.N))
+            ModelState.AddModelError(nameof(vm.IsActive), "Услугата се използва в служебните регистри. Първо премахнете или сменете връзката в „Служебни артикули за услуги“.");
         if (!string.IsNullOrEmpty(vm.Sku) && !ProductSku.IsValid(vm.Sku))
             ModelState.AddModelError(nameof(vm.Sku), "Използвайте до 64 латински букви, цифри, тире или долна черта.");
         else if (!string.IsNullOrEmpty(vm.Sku) &&
@@ -232,6 +240,7 @@ public partial class AdminController
         product.IsFeatured = vm.IsFeatured;
         product.IsActive = vm.IsActive;
         product.IsStaffOnly = vm.IsStaffOnly;
+        product.IsService = vm.IsService;
         product.CategoryN = vm.CategoryN;
         var english = product.Translations.FirstOrDefault(t => t.Language == "en");
         var name = EmptyToNull(vm.EnglishName);

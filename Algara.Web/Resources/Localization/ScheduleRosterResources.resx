@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Roster" xml:space="preserve"><value>Екипи и участници</value></data>
+  <data name="Calendar" xml:space="preserve"><value>График</value></data>
+  <data name="Teams" xml:space="preserve"><value>Постоянни екипи</value></data>
+  <data name="People" xml:space="preserve"><value>Участници</value></data>
+  <data name="Team" xml:space="preserve"><value>Екип</value></data>
+  <data name="AddTeam" xml:space="preserve"><value>Добави екип</value></data>
+  <data name="AddPerson" xml:space="preserve"><value>Добави участник</value></data>
+  <data name="EditTeam" xml:space="preserve"><value>Редакция на екип</value></data>
+  <data name="EditPerson" xml:space="preserve"><value>Редакция на участник</value></data>
+  <data name="Name" xml:space="preserve"><value>Име</value></data>
+  <data name="Members" xml:space="preserve"><value>Обичаен състав</value></data>
+  <data name="Inactive" xml:space="preserve"><value>неактивен</value></data>
+  <data name="TeamActive" xml:space="preserve"><value>Активен екип</value></data>
+  <data name="PersonActive" xml:space="preserve"><value>Активен участник</value></data>
+  <data name="Edit" xml:space="preserve"><value>Редакция</value></data>
+  <data name="Save" xml:space="preserve"><value>Запази</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Отказ</value></data>
+  <data name="NoTeams" xml:space="preserve"><value>Все още няма въведени екипи.</value></data>
+  <data name="NoPeople" xml:space="preserve"><value>Все още няма въведени участници.</value></data>
+  <data name="EmptyChoice" xml:space="preserve"><value>Можете да запишете екипа и да добавите участници по-късно.</value></data>
+  <data name="Saved" xml:space="preserve"><value>Промените са запазени.</value></data>
+  <data name="InvalidName" xml:space="preserve"><value>Въведете име до 120 знака.</value></data>
+  <data name="InvalidMembers" xml:space="preserve"><value>Изберете съществуващи активни участници. При промяна на списъка презаредете формуляра.</value></data>
+  <data name="DuplicateName" xml:space="preserve"><value>Името вече се използва. Въведете друго име.</value></data>
+  <data name="Denied" xml:space="preserve"><value>Нямате право да променяте екипите и участниците.</value></data>
+  <data name="Stale" xml:space="preserve"><value>Данните са променени. Презаредете формуляра и проверете промените.</value></data>
+  <data name="Busy" xml:space="preserve"><value>Графикът се обновява. Опитайте отново.</value></data>
+</root>

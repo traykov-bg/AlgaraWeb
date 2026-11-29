@@ -44,6 +44,30 @@ public class OrderSplitTests
   using var doc=System.Text.Json.JsonDocument.Parse(json);Assert.True(doc.RootElement.GetProperty("IsTest").GetBoolean());
  }
  [Fact]
+ public void DeliverySnapshotKeepsCyrillicVisibleAndPreservesOfficeAddress()
+ {
+  const string city = "Велико Търново";
+  var office = new Algara.Web.Services.Shipping.Carriers.CourierOffice(
+      "042", "Централен офис", city, "ул. \"Шипка\" 7\nвход Б");
+  var destination = new Algara.Web.ViewModels.Admin.SplitDestination
+  {
+   Method = Algara.Web.Services.Shipping.DeliveryMethod.EcontOffice,
+   City = city
+  };
+  var quote = new Algara.Web.Services.Shipping.DeliveryQuote(20, 5, DateTimeOffset.UtcNow, Office: office);
+  var json = OrderSplitService.DestinationSnapshot(destination, quote);
+
+  Assert.Contains(city, json);
+  Assert.Contains(office.Name, json);
+  Assert.Contains("Шипка", json);
+  using var document = System.Text.Json.JsonDocument.Parse(json);
+  Assert.Equal(office.Address, document.RootElement.GetProperty("Office").GetProperty("Address").GetString());
+  var restored = OrderSplitService.ReadDestination(json);
+  Assert.Equal(destination.Method, restored.Method);
+  Assert.Equal(city, restored.City);
+  Assert.Equal(office.Code, restored.OfficeCode);
+ }
+ [Fact]
  public void DispatchedOrWaybilledOrdersCannotSplit()
  {
   var order=new Order{SubmissionId=Guid.NewGuid(),Status=OrderStatus.Confirmed};Assert.True(OrderSplitService.CanSplit(order));

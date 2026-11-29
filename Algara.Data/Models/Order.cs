@@ -14,6 +14,7 @@
         public int N { get; set; }
         public decimal? DepositPercent { get; set; }
         public bool DepositRequired { get; set; }
+        public bool DepositRecheckRequired { get; set; }
         public bool? DepositExempt { get; set; }
         public int? DeferredPaymentDays { get; set; }
         public DateOnly? DeliveredOn { get; set; }
@@ -27,7 +28,6 @@
         public int? UserN { get; set; }
         public int? InquiryN { get; set; }
         public int? InquiryOfferN { get; set; }
-        public string? ServicesJson { get; set; }
         public int? SplitFromN { get; set; }
         public int? PartnerN { get; set; }
         public string? PartnerSnapshot { get; set; }

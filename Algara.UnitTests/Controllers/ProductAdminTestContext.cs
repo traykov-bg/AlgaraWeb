@@ -12,6 +12,7 @@ namespace Algara.UnitTests.Controllers;
 internal sealed class ProductAdminTestContext : ShopDbContext
 {
     private readonly Func<int>? _save;
+    public List<ServiceProductRegister> ServiceRegisters { get; } = [];
 
     public ProductAdminTestContext(Product[] products, Category[] categories, SubCategory[] subCategories,
         Fabric[]? fabrics = null, CatalogColor[]? colors = null, Func<int>? save = null)
@@ -26,6 +27,7 @@ internal sealed class ProductAdminTestContext : ShopDbContext
         Fabrics = CreateSet(fabrics ?? []);
         CatalogColors = CreateSet(colors ?? []);
         ProductVariants = CreateSet(products.SelectMany(p => p.Variants));
+        ServiceProductRegisters = CreateSet(ServiceRegisters);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

@@ -22,6 +22,10 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         _ => false
     };
 
+    public static bool RechecksDeposit(Order order, OrderStatus target) =>
+        order.Status == OrderStatus.Confirmed && order.DepositRecheckRequired &&
+        target is OrderStatus.Shipped or OrderStatus.Delivered;
+
     public async Task<bool> ChangeAsync(int n, OrderStatus status, string? version, ClaimsPrincipal actor, CancellationToken ct, string? waybill = null, string? paymentException = null, DateOnly? deliveredOn = null)
     {
         try { return await ChangeCoreAsync(n, status, version, actor, ct, waybill, paymentException: paymentException, deliveredOn: deliveredOn); }
@@ -55,7 +59,7 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         if (order == null || Convert.ToBase64String(order.RowVersion) != version) return false;
         if(readyItem.HasValue) {
             var item=order.OrderItems.SingleOrDefault(i=>i.N==readyItem);
-            if(order.Status!=OrderStatus.Confirmed || !string.IsNullOrEmpty(order.WaybillNumber) || item?.IndividualManufacture!=true || readyQuantity<0 || readyQuantity>item.Quantity || string.IsNullOrWhiteSpace(readyNote) || readyNote.Length>1000) return false;
+            if(order.Status!=OrderStatus.Confirmed || !string.IsNullOrEmpty(order.WaybillNumber) || item?.IsService!=false || !item.IndividualManufacture || readyQuantity<0 || readyQuantity>item.Quantity || string.IsNullOrWhiteSpace(readyNote) || readyNote.Length>1000) return false;
             var previous=item.ReadyQuantity; item.ReadyQuantity=readyQuantity; order.UpdatedAt=clock.GetUtcNow().UtcDateTime;
             db.Add(new OrderEvent { OrderN=n,Action="ManufactureReady",ActorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!,Status=order.Status,OccurredAtUtc=order.UpdatedAt.Value,
                 Details=System.Text.Json.JsonSerializer.Serialize(new { ItemN=item.N,Previous=previous,Ready=readyQuantity,Note=readyNote }) });
@@ -71,6 +75,15 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         var now = clock.GetUtcNow().UtcDateTime;
         var paid=await db.OrderPayments.Where(p=>p.OrderN==n).SumAsync(p=>(decimal?)p.Amount,ct)??0m;
         if (order.Status == OrderStatus.Pending && order.ExpiresAtUtc <= now && paid<=0) return false;
+        var recheckDeposit = !trackingOnly && RechecksDeposit(order, status);
+        if (recheckDeposit && paid < Algara.Web.Services.Payments.PaymentRules.Deposit(order, order.DepositExempt == true))
+        {
+            if (string.IsNullOrWhiteSpace(paymentException) || paymentException.Length > 1000 ||
+                !await access.HasPermissionAsync(actor, PermissionCatalog.Payments.Override, ct)) return false;
+            db.Add(new OrderEvent { OrderN = n, Action = "PaymentException", Status = status,
+                ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, OccurredAtUtc = now,
+                Details = System.Text.Json.JsonSerializer.Serialize(new { Reason = paymentException.Trim(), Stage = "RevisedOrderDispatchDeposit" }) });
+        }
         if(!trackingOnly && status is OrderStatus.Confirmed or OrderStatus.Delivered)
         {
             if(order.DepositPercent==null) await Algara.Web.Services.Payments.PaymentRules.InitializeAsync(db,order,ct);
@@ -97,7 +110,7 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         if (order.SubmissionId != null && !trackingOnly &&
             (status == OrderStatus.Confirmed || order.Status == OrderStatus.Confirmed))
         {
-            foreach (var item in order.OrderItems.OrderBy(i => i.ProductN).ThenBy(i => i.VariantN))
+            foreach (var item in order.OrderItems.Where(i => !i.IsService).OrderBy(i => i.ProductN).ThenBy(i => i.VariantN))
             {
                 if(item.IndividualManufacture) {
                     if(status is OrderStatus.Shipped or OrderStatus.Delivered && item.ReadyQuantity<item.Quantity) return false;
@@ -137,6 +150,9 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         }
         db.Set<OrderEvent>().Add(new OrderEvent { OrderN = order.N, Action = trackingOnly ? "WaybillUpdated" : "StatusChanged", ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, Status = status, OccurredAtUtc = now });
         order.Status = status;
+        if (status == OrderStatus.Cancelled)
+            await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, null, ct);
+        if (recheckDeposit || status == OrderStatus.Cancelled) order.DepositRecheckRequired = false;
         order.UpdatedAt = now;
         if (status == OrderStatus.Confirmed) order.ConfirmedAtUtc = now;
         var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order);

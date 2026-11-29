@@ -78,7 +78,7 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
                 !await access.HasPermissionAsync(actor, PermissionCatalog.Inquiries.Create, ct))) { form.Error = "AccessDenied"; return null; }
             var existing = await db.Set<FurnitureInquiry>().AsNoTracking().SingleOrDefaultAsync(x => x.SubmissionId == ticket.Id, ct);
             if (existing != null) return existing;
-            var product = form.ProductN.HasValue ? await db.Products.AsNoTracking().Include(x => x.Translations).Include(x => x.FabricSurcharges).Include(x => x.Variants).ThenInclude(x => x.Color).ThenInclude(x => x.Fabric).SingleOrDefaultAsync(x => x.N == form.ProductN && x.IsActive && !x.IsStaffOnly, ct) : null;
+            var product = form.ProductN.HasValue ? await db.Products.AsNoTracking().Include(x => x.Translations).Include(x => x.FabricSurcharges).Include(x => x.Variants).ThenInclude(x => x.Color).ThenInclude(x => x.Fabric).SingleOrDefaultAsync(x => x.N == form.ProductN && x.IsActive && !x.IsStaffOnly && !x.IsService, ct) : null;
             if (form.ProductN.HasValue && product == null) { form.Error = "ProductUnavailable"; return null; }
             var selection = product == null ? null : InquiryProductSelection.Describe(product, form.VariantN, form.Quantity, language);
             if ((product != null && selection == null) || (product == null && form.VariantN != null)) { form.Error = "ProductUnavailable"; return null; }

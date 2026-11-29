@@ -21,8 +21,10 @@ public sealed class OrderSplitForm
  public string PaymentAmount { get; set; } = "0";
  [BindNever, ValidateNever] public decimal Paid { get; set; }
  public string Version { get; set; } = "";
- [Microsoft.AspNetCore.Mvc.ModelBinder(BinderType=typeof(Algara.Web.Services.Inquiries.ServiceAmountsBinder))]
+ [Microsoft.AspNetCore.Mvc.ModelBinder(BinderType=typeof(Algara.Web.Services.Checkout.OrderServiceAmountsBinder))]
  public Dictionary<int,decimal> ServiceAmounts { get; set; } = [];
+ public List<int> ZeroServiceItems { get; set; } = [];
+ [BindNever, ValidateNever] public Dictionary<string,string> FieldErrors { get; set; } = [];
  public Dictionary<int,int> Quantities { get; set; } = [];
  public SplitDestination Remaining { get; set; } = new();
  public SplitDestination Separated { get; set; } = new();

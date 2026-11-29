@@ -2,7 +2,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Security.Cryptography;
-using System.Text.Json;
 using Algara.Data.Data;
 using Algara.Data.Models;
 using Algara.Identity.Data;
@@ -98,7 +97,7 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
                 Comment = form.Comment?.Trim(), InvoiceDetails = form.InvoiceRequested ? form.InvoiceDetails?.Trim() : null,
                 CreatedAt = now, ExpiresAtUtc = now.AddDays(7), TermsAcceptedAtUtc = now,
                 DeliveryAmount = result.Quote.DeliveryAmount, TotalAmount = result.Quote.Total,
-                DeliverySnapshot = JsonSerializer.Serialize(new
+                DeliverySnapshot = DeliverySnapshotJson.Serialize(new
                 {
                     form.Method, Currency = "EUR", Payment = "OnReceipt", TermsPolicyVersion = "1.0",
                     City = form.Method == DeliveryMethod.Pickup ? null : form.City?.Trim(),
@@ -106,7 +105,7 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
                     Address = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.Address?.Trim(),
                     AddressDetails = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.AddressDetails?.Trim(),
                     result.Quote.Office, result.Quote.ResolvedAddress, result.Quote.DistanceKm
-                }, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All) })
+                })
             };
             foreach (var line in snapshot.Lines)
             {
@@ -116,6 +115,11 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
                 order.OrderItems.Add(new OrderItem { ProductN = line.Entry.ProductN, VariantN = line.Entry.VariantN, Quantity = line.Entry.Quantity,
                     UnitPrice = line.UnitPrice!.Value, ProductName = line.Name, VariantName = line.VariantName, Sku = line.Sku,
                     ReservedQuantity = quantity, RequiresManufacturing = quantity < line.Entry.Quantity });
+            }
+            if(form.Method!=DeliveryMethod.Pickup)
+            {
+                var registry=await OrderServiceLines.LoadRegistryAsync(db,ct);
+                order.OrderItems.Add(OrderServiceLines.Create(registry,ServiceProductRoles.Delivery,null,result.Quote.DeliveryAmount));
             }
             await Algara.Web.Services.Payments.PaymentRules.InitializeAsync(db,order,ct);
             db.Orders.Add(order);
@@ -128,6 +132,7 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
             await tx.CommitAsync(ct);
             return new(order, ticket.GuestSecret);
         }
+        catch (ServiceProductConfigurationException) { db.ChangeTracker.Clear(); return new(ErrorKey: "ServiceUnavailable"); }
         catch (DbUpdateException) { db.ChangeTracker.Clear(); return new(ErrorKey: "Retry"); }
         catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear(); return new(ErrorKey: "Retry"); }
         finally { form.Password = form.ConfirmPassword = null; }

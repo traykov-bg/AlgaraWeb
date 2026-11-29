@@ -144,8 +144,8 @@ public partial class AdminController
     {
         // Fabric selection supplies the manufacturing classification. Preserve an
         // existing non-fabric classification until the option kind is changed.
-        product.IsUpholstered = vm.OptionKind == ProductOptionKind.Fabric ||
-            product.N > 0 && product.OptionKind == vm.OptionKind && product.IsUpholstered;
+        product.IsUpholstered = !vm.IsService && (vm.OptionKind == ProductOptionKind.Fabric ||
+            product.N > 0 && product.OptionKind == vm.OptionKind && product.IsUpholstered);
         product.OptionKind = vm.OptionKind;
         product.StockQuantity = vm.OptionKind == ProductOptionKind.None ? vm.StockQuantity : null;
         // Keep stable variant identities even when temporarily removed from the selection.

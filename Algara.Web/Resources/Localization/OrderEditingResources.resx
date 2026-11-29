@@ -1,0 +1,75 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="EditOrder" xml:space="preserve"><value>Редакция на поръчката</value></data>
+  <data name="Title" xml:space="preserve"><value>Редакция на поръчка #{0}</value></data>
+  <data name="Back" xml:space="preserve"><value>Обратно към поръчката</value></data>
+  <data name="Intro" xml:space="preserve"><value>Подгответе крайните стоки и услуги, прегледайте сумата и я съгласувайте с клиента преди запис. Първоначалната оферта и плащанията се запазват.</value></data>
+  <data name="GoodsAndServices" xml:space="preserve"><value>Стоки и услуги</value></data>
+  <data name="SearchProducts" xml:space="preserve"><value>Добавяне на стока — търсете по име или код</value></data>
+  <data name="SearchRequiresJavascript" xml:space="preserve"><value>За търсене и добавяне на стоки включете JavaScript в браузъра.</value></data>
+  <data name="Add" xml:space="preserve"><value>Добави</value></data>
+  <data name="Remove" xml:space="preserve"><value>Премахни</value></data>
+  <data name="Quantity" xml:space="preserve"><value>Количество</value></data>
+  <data name="UnitPrice" xml:space="preserve"><value>Единична цена</value></data>
+  <data name="LineTotal" xml:space="preserve"><value>Стойност</value></data>
+  <data name="ServiceName" xml:space="preserve"><value>Име на услугата</value></data>
+  <data name="Specification" xml:space="preserve"><value>Уточнения за изпълнение</value></data>
+  <data name="CustomManufacture" xml:space="preserve"><value>Индивидуална изработка</value></data>
+  <data name="AddAssembly" xml:space="preserve"><value>Добави монтаж</value></data>
+  <data name="AddService" xml:space="preserve"><value>Добави друга услуга</value></data>
+  <data name="PricesHelp" xml:space="preserve"><value>Цените на съществуващите редове се запазват. Новите стоки се зареждат с текущата каталожна цена. Промени в цените и изпълнението опишете в основанието.</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Доставка</value></data>
+  <data name="DeliveryHelp" xml:space="preserve"><value>Начинът на доставка и адресът остават уговорените по поръчката. Може да уточните договорената цена на собствения транспорт. При вземане от магазина доставката е нула.</value></data>
+  <data name="CourierHelp" xml:space="preserve"><value>Куриерската доставка се преизчислява при преглед според стоките и съществуващия адрес или офис.</value></data>
+  <data name="DeliveryPrice" xml:space="preserve"><value>Цена за доставка</value></data>
+  <data name="Reason" xml:space="preserve"><value>Основание и съгласувани промени</value></data>
+  <data name="DraftTotal" xml:space="preserve"><value>Текущ сбор на въведените редове</value></data>
+  <data name="Preview" xml:space="preserve"><value>Преглед на крайната поръчка</value></data>
+  <data name="PreviewStale" xml:space="preserve"><value>Има промени след прегледа. Прегледайте отново крайната поръчка преди запис.</value></data>
+  <data name="CurrentTotal" xml:space="preserve"><value>Предишна обща сума:</value></data>
+  <data name="NewTotal" xml:space="preserve"><value>Нова обща сума:</value></data>
+  <data name="DepositShortfall" xml:space="preserve"><value>Остават {0} € до необходимото капаро. Може да запишете съгласуваната промяна; изпращането ще изчака доплащането или разрешено изключение с причина.</value></data>
+  <data name="Overpaid" xml:space="preserve"><value>След промяната има надплатени {0} €. Плащанията остават записани; уредете разликата чрез възстановяване.</value></data>
+  <data name="Agreement" xml:space="preserve"><value>Клиентът предварително прие окончателните стоки, услуги, цени и обща сума след разговор в магазина или по телефона.</value></data>
+  <data name="Save" xml:space="preserve"><value>Запиши съгласуваната поръчка</value></data>
+  <data name="Saved" xml:space="preserve"><value>Съгласуваната промяна по поръчката е записана.</value></data>
+  <data name="SearchError" xml:space="preserve"><value>Търсенето не успя. Опитайте отново.</value></data>
+  <data name="NoResults" xml:space="preserve"><value>Няма намерени стоки.</value></data>
+  <data name="LineLimit" xml:space="preserve"><value>Поръчката трябва да съдържа от 1 до 30 стоки и до 20 услуги.</value></data>
+  <data name="ReasonRequired" xml:space="preserve"><value>Посочете основание и съгласуваните промени, до 1000 знака.</value></data>
+  <data name="ServiceConfiguration" xml:space="preserve"><value>Проверете картотеката „Служебни артикули за услуги“ — нужен е активен свързан артикул.</value></data>
+  <data name="Changed" xml:space="preserve"><value>Поръчката е променена. Отворете я отново, за да работите с актуалните данни.</value></data>
+  <data name="Busy" xml:space="preserve"><value>Поръчката се обработва. Опитайте отново.</value></data>
+  <data name="NoPermission" xml:space="preserve"><value>Нямате право за редакция на поръчки.</value></data>
+  <data name="NotEditable" xml:space="preserve"><value>Редакция е възможна само преди изпращане на чакаща или потвърдена поръчка.</value></data>
+  <data name="WaybillExists" xml:space="preserve"><value>Поръчката има товарителница. Първо уредете отмяната ѝ, за да не остане документ с неактуални стоки или сума.</value></data>
+  <data name="Expired" xml:space="preserve"><value>Срокът на чакащата поръчка е изтекъл.</value></data>
+  <data name="InvalidLine" xml:space="preserve"><value>Редът не съответства на текущата поръчка.</value></data>
+  <data name="InvalidAmount" xml:space="preserve"><value>Въведете допустима сума с до два знака след десетичния разделител.</value></data>
+  <data name="InvalidQuantity" xml:space="preserve"><value>Въведете количество от 1 до 99; за услуга количеството е 1.</value></data>
+  <data name="InvalidComment" xml:space="preserve"><value>Уточнението може да съдържа до 6000 знака.</value></data>
+  <data name="ServiceNameRequired" xml:space="preserve"><value>Посочете конкретно име на услугата, до 100 знака.</value></data>
+  <data name="UnavailableProduct" xml:space="preserve"><value>Стоката или избраният вариант не са активни или не са налични в каталога.</value></data>
+  <data name="SpecificationRequired" xml:space="preserve"><value>Посочете уточнение за индивидуалната изработка.</value></data>
+  <data name="PickupZero" xml:space="preserve"><value>При вземане от магазина цената за доставка трябва да е нула.</value></data>
+  <data name="DeliveryUnavailable" xml:space="preserve"><value>Доставката не може да бъде изчислена за тези стоки. Проверете транспорта и данните по поръчката.</value></data>
+  <data name="TestDeliveryUnavailable" xml:space="preserve"><value>Тестова куриерска калкулация е разрешена само в среда Development.</value></data>
+  <data name="InvalidTotal" xml:space="preserve"><value>Общата сума трябва да е положителна и до 999 999 999 €.</value></data>
+  <data name="AgreementRequired" xml:space="preserve"><value>Потвърдете, че клиентът предварително е приел окончателната поръчка и сума.</value></data>
+  <data name="PreviewRequired" xml:space="preserve"><value>Прегледайте отново актуалната поръчка и потвърдете съгласието на клиента.</value></data>
+  <data name="UnknownStock" xml:space="preserve"><value>Не може да се определи наличността за избрана стока. Проверете складовата наличност.</value></data>
+  <data name="InsufficientStock" xml:space="preserve"><value>Количеството надвишава наличното, след резервите за други поръчки.</value></data>
+  <data name="History" xml:space="preserve"><value>История на съгласуваните промени</value></data>
+  <data name="HistoryTitle" xml:space="preserve"><value>Промени по поръчка #{0}</value></data>
+  <data name="HistoryEmpty" xml:space="preserve"><value>Няма записани редакции на поръчката.</value></data>
+  <data name="AgreedAt" xml:space="preserve"><value>Съгласувано и записано</value></data>
+  <data name="Actor" xml:space="preserve"><value>Служител</value></data>
+  <data name="Before" xml:space="preserve"><value>Преди промяната</value></data>
+  <data name="After" xml:space="preserve"><value>След промяната</value></data>
+  <data name="Name" xml:space="preserve"><value>Стока или услуга</value></data>
+  <data name="Details" xml:space="preserve"><value>Подробности по редовете</value></data>
+<data name="EditedAction" xml:space="preserve"><value>Редактирана по съгласуване</value></data></root>

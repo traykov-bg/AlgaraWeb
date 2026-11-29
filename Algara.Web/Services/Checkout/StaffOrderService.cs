@@ -31,7 +31,9 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         Channel=order.CreationChannel=="InStore"?"InStore":"Phone",
         Reason=$"Копие на поръчка #{order.N}",Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
         Destination=OrderSplitService.ReadDestination(order.DeliverySnapshot),
-        Lines=order.OrderItems.OrderBy(i=>i.N).GroupBy(i=>new {i.ProductN,i.VariantN})
+        Services=order.OrderItems.Where(i=>i.IsService && i.ServiceRole!=ServiceProductRoles.Delivery).OrderBy(i=>i.N)
+            .Select(i=>new AgreedService(i.ProductName??"",i.UnitPrice*i.Quantity,i.ServiceRole??ServiceProductRoles.Additional)).ToList(),
+        Lines=order.OrderItems.Where(i=>!i.IsService).OrderBy(i=>i.N).GroupBy(i=>new {i.ProductN,i.VariantN})
             .Select(g=>new CartEntry(g.Key.ProductN,g.Key.VariantN,g.Sum(i=>i.Quantity))).ToList()
     };
     public static bool Valid(StaffOrderForm form)
@@ -44,7 +46,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         !form.ContactName.Any(char.IsControl) && !form.Phone.Any(char.IsControl) && !form.Reason.Any(char.IsControl) &&
         (string.IsNullOrWhiteSpace(form.Email) || AccountEmailRules.NormalizeEmail(form.Email) != null) &&
         form.Lines.Count is > 0 and <= CartService.MaxLines && (form.InquiryN.HasValue ? form.Lines.All(l=>l.ProductN>0 && (l.VariantN==null||l.VariantN>0)) : AccountCartStore.ValidIdentities(form.Lines)) &&
-        form.Lines.All(l => l.Quantity is > 0 and <= CartService.MaxQuantity) &&
+        form.Lines.All(l => l.Quantity is > 0 and <= CartService.MaxQuantity) && AgreedOffer.ValidServices(form.Services) &&
         (form.InquiryN.HasValue || form.Lines.Select(l => (l.ProductN,l.VariantN)).Distinct().Count() == form.Lines.Count);
     }
 
@@ -64,7 +66,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         var priced = CheckoutTokens.Fingerprint(cart,new CheckoutForm { Method=destination.Method,City=destination.City,
             PostalCode=destination.PostalCode,Address=destination.Address,OfficeCode=destination.OfficeCode },quote);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
-            priced, form.InquiryN,form.InquiryOfferN,form.InquiryVersion,quote.ServicesAmount,form.Storefront,form.CopiedFromOrderN,form.Channel,form.PartnerN,form.CustomerUserN,form.ContactName,form.Email,form.Phone,form.Reason,
+            priced, Services=form.InquiryN.HasValue?form.AgreedServices:form.Services, form.InquiryN,form.InquiryOfferN,form.InquiryVersion,quote.ServicesAmount,form.Storefront,form.CopiedFromOrderN,form.Channel,form.PartnerN,form.CustomerUserN,form.ContactName,form.Email,form.Phone,form.Reason,
             form.Comment,form.InvoiceDetails,destination.AddressDetails,partnerSnapshot,linkVersion
         }))));
     }
@@ -72,6 +74,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
     {
         form.Error=null; form.Quote=null;
         try { return await RunCoreAsync(form,actor,submit,ct); }
+        catch(ServiceProductConfigurationException ex) { db.ChangeTracker.Clear();form.Error=ex.Message;form.PreviewToken=null;return null; }
         catch(DbUpdateException) { db.ChangeTracker.Clear();form.Error="Данните са променени. Изчислете отново.";form.PreviewToken=null;return null; }
         catch(SqlException ex) when(ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear();form.Error="Поръчката се обработва. Опитайте отново.";form.PreviewToken=null;return null; }
     }
@@ -155,10 +158,19 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
                 return Fail("Проверете транспорта, населеното място и адреса.");
             result=new(new DeliveryQuote(form.Cart.GoodsSubtotal,fixedDelivery,clock.GetUtcNow()));
         } else result=await delivery.CalculateAsync(form.Cart,d.Method,d.City,d.PostalCode,d.Address,d.OfficeCode,ct);
-        if(result.Quote!=null && acceptedOffer!=null) result=new(result.Quote with {
-            DeliveryAmount=acceptedOffer.DeliveryAmount??result.Quote.DeliveryAmount,
-            ServicesAmount=AgreedOffer.Services(acceptedOffer.ServicesJson).Sum(x=>x.Amount) });
+        var serviceInputs=acceptedOffer==null?form.Services:form.AgreedServices;
+        var serviceRows=await BuildServiceRowsAsync(serviceInputs,acceptedOffer!=null,ct);
+        var resolvedServices=serviceRows.Select(i=>new AgreedService(i.ProductName!,i.UnitPrice,i.ServiceRole!,i.ProductN)).ToList();
+        if(acceptedOffer==null) form.Services=resolvedServices; else form.AgreedServices=resolvedServices;
+        if(result.Quote!=null) result=new(result.Quote with {
+            DeliveryAmount=acceptedOffer?.DeliveryAmount??result.Quote.DeliveryAmount,
+            ServicesAmount=serviceRows.Sum(x=>x.UnitPrice) });
         if(result.Quote==null) return Fail("Доставката не може да бъде изчислена. Проверете транспорта, адреса и офиса.");
+        OrderItem? deliveryRow=null;
+        if(d.Method!=DeliveryMethod.Pickup) {
+            var registry=await OrderServiceLines.LoadRegistryAsync(db,ct);
+            deliveryRow=OrderServiceLines.Create(registry,ServiceProductRoles.Delivery,null,result.Quote.DeliveryAmount);
+        }
         form.Quote=result.Quote;
         if(result.Quote.IsTest && !OrderSplitService.AllowsSandbox(environment?.EnvironmentName)) return Fail("Тестова куриерска цена е разрешена само в среда Development.");
         var fingerprint=Fingerprint(form,form.Cart,result.Quote,partnerSnapshot,linkVersion);
@@ -169,12 +181,20 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         if(email!=null&&site==null) return Fail("Настройте изпращането на имейли преди запис на поръчка с имейл.");
         AccountEmailRules.TryParse(ticket.GuestSecret,out _,out var secret);
         var now=clock.GetUtcNow().UtcDateTime;
-        var order=new Order { InquiryN=inquiry?.N,InquiryOfferN=acceptedOffer?.N,ServicesJson=acceptedOffer?.ServicesJson,PartnerN=partner.N,PartnerSnapshot=partnerSnapshot,UserN=form.CustomerUserN,
+        var order=new Order { InquiryN=inquiry?.N,InquiryOfferN=acceptedOffer?.N,PartnerN=partner.N,PartnerSnapshot=partnerSnapshot,UserN=form.CustomerUserN,
             CreatedByStaffId=CheckoutService.Owner(actor),CreationChannel=form.Channel,SubmissionId=ticket.Id,
             GuestTokenHash=email==null?null:Convert.ToHexString(SHA256.HashData(secret)),
             ContactName=form.ContactName.Trim(),ContactEmail=email,ContactPhone=form.Phone.Trim(),
             Comment=form.Comment?.Trim(),InvoiceDetails=form.InvoiceDetails?.Trim(),CreatedAt=now,ExpiresAtUtc=now.AddDays(7),
-            DeliverySnapshot=JsonSerializer.Serialize(new { d.Method,Currency="EUR",Payment="OnReceipt",City=d.Method==DeliveryMethod.Pickup?null:d.City,PostalCode=d.Method==DeliveryMethod.Pickup?null:d.PostalCode,Address=d.Method==DeliveryMethod.Pickup||DeliveryQuoteService.IsOffice(d.Method)?null:d.Address,AddressDetails=d.Method==DeliveryMethod.Pickup||DeliveryQuoteService.IsOffice(d.Method)?null:d.AddressDetails,result.Quote.Office,result.Quote.ResolvedAddress,result.Quote.DistanceKm,result.Quote.IsTest }),DeliveryAmount=result.Quote.DeliveryAmount,TotalAmount=result.Quote.Total };
+            DeliverySnapshot = DeliverySnapshotJson.Serialize(new
+            {
+                d.Method, Currency = "EUR", Payment = "OnReceipt",
+                City = d.Method == DeliveryMethod.Pickup ? null : d.City,
+                PostalCode = d.Method == DeliveryMethod.Pickup ? null : d.PostalCode,
+                Address = d.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(d.Method) ? null : d.Address,
+                AddressDetails = d.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(d.Method) ? null : d.AddressDetails,
+                result.Quote.Office, result.Quote.ResolvedAddress, result.Quote.DistanceKm, result.Quote.IsTest
+            }),DeliveryAmount=result.Quote.DeliveryAmount,TotalAmount=result.Quote.Total };
         foreach(var pair in form.Cart.Lines.Select((line,index)=>(line,index)))
         {
             var line=pair.line;
@@ -187,9 +207,11 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
                 CatalogUnitPrice=agreed?.CatalogUnitPrice,ExecutionComment=agreed?.Comment,IndividualManufacture=agreed?.IndividualManufacture??false,
                 ReservedQuantity=quantity,RequiresManufacturing=quantity<line.Entry.Quantity });
         }
+        foreach(var serviceRow in serviceRows) order.OrderItems.Add(serviceRow);
+        if(deliveryRow!=null) order.OrderItems.Add(deliveryRow);
         if(inquiry!=null && acceptedOffer!=null) {
             // The final destination and total are a new, explicitly phone/on-site agreed version.
-            var finalized=new InquiryOffer { InquiryN=inquiry.N,LinesJson=acceptedOffer.LinesJson,ServicesJson=acceptedOffer.ServicesJson,
+            var finalized=new InquiryOffer { InquiryN=inquiry.N,LinesJson=acceptedOffer.LinesJson,ServicesJson=JsonSerializer.Serialize(resolvedServices,new JsonSerializerOptions { Encoder=System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All) }),
                 DeliveryAmount=result.Quote.DeliveryAmount,Price=result.Quote.Total,Terms=acceptedOffer.Terms,Description=acceptedOffer.Description,
                 AtUtc=now,ActorId=order.CreatedByStaffId! };
             db.Add(finalized);await db.SaveChangesAsync(ct);order.InquiryOfferN=finalized.N;

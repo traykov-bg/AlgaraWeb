@@ -150,4 +150,5 @@
   <data name="ToOffice" xml:space="preserve">
     <value>До офис</value>
   </data>
+<data name="ServiceUnavailable" xml:space="preserve"><value>Доставката временно не може да бъде записана. Свържете се с магазина.</value></data>
 </root>

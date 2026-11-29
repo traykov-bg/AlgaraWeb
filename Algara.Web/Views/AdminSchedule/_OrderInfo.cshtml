@@ -1,0 +1,17 @@
+﻿@model ScheduleOrderInfo
+<section class="schedule-context mb-3">
+    <div class="d-flex flex-wrap gap-2 align-items-baseline">
+        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" class="fw-semibold">@T["OrderFormat", Model.Order.N]</a>
+        <span>@Model.Order.ContactName</span>
+        @if (!string.IsNullOrEmpty(Model.Order.ContactPhone)) { <span>@Model.Order.ContactPhone</span> }
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Address)) { <p class="mb-0 mt-1"><i class="bi bi-geo-alt" aria-hidden="true"></i> @Model.Address</p> }
+    @if (Model.Order.Status == OrderStatus.Confirmed && !Model.Ready)
+    {
+        <p class="alert alert-warning py-2 mt-2 mb-0">@T["NotReadyNotice"]</p>
+    }
+    @if (Model.DepositReview)
+    {
+        <p class="small mb-0 mt-2">@T["DepositNotice"] @if (Model.Shortfall is decimal amount) { <strong>@T["Shortfall", amount.ToString("N2")]</strong> }</p>
+    }
+</section>

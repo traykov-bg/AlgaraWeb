@@ -1,0 +1,18 @@
+﻿.order-editor { max-width: 1100px; }
+.order-editor-section { background: #fff; border: 1px solid #ddd6cb; border-radius: .6rem; padding: 1.25rem; margin-bottom: 1.25rem; }
+.order-editor-section h2 { color: #255940; }
+.order-edit-line { background: #faf7f1; border: 1px solid #e4d8c4; border-left: 4px solid #b87d49; border-radius: .4rem; padding: 1rem; margin-bottom: .8rem; }
+.order-edit-service { background: #f0f7f2; border-color: #c5dbc8; border-left-color: #47805b; }
+.order-edit-name { flex: 1; min-width: 180px; }
+.order-edit-fields { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem; margin: .75rem 0; }
+.order-edit-fields > div { flex: 0 1 160px; }
+.order-edit-fields .order-edit-line-total { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; padding-top: .25rem; gap: .5rem; }
+.order-edit-price { max-width: 180px; }
+.order-editor-search { position: relative; }
+.order-editor-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 10; max-height: 320px; overflow: auto; padding: .5rem; border: 1px solid #ccc; background: #fff; box-shadow: 0 4px 12px #0002; }
+.order-editor-results button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: .6rem; }
+.order-editor-results button:hover, .order-editor-results button:focus { background: #eef6f0; }
+.order-editor-total { display: flex; justify-content: space-between; gap: 1rem; background: #f5ebd1; padding: .8rem 1rem; border-radius: .4rem; }
+.order-editor-preview { padding: 1rem; border: 2px solid #bfa360; border-radius: .4rem; }
+.order-editor .validation-summary-valid { display: none; }
+@media (max-width: 560px) { .order-editor-section { padding: .8rem; } .order-edit-fields > div { flex-basis: 110px; } .order-edit-fields .order-edit-line-total { margin-left: 0; align-items: flex-start; } }

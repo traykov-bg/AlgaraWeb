@@ -1,0 +1,124 @@
+﻿@model ScheduleEditor
+@{
+    var orderN = Model.Info.Order.N;
+    ViewData["Title"] = T[Model.Form.VisitN.HasValue ? "EditTitle" : "NewTitle", orderN];
+    var memberError = ViewData.ModelState["Form.MemberNs"]?.Errors.Count > 0;
+}
+@section Styles { <link rel="stylesheet" href="~/css/schedule.css" asp-append-version="true" /> }
+<div class="schedule-editor">
+    <a asp-action="Order" asp-route-orderN="@orderN" class="btn btn-sm btn-outline-secondary mb-3">@T["BackVisits"]</a>
+    <h1 class="h3 mb-3">@ViewData["Title"]</h1>
+    <partial name="_OrderInfo" model="Model.Info" />
+    <form asp-action="Save" asp-route-orderN="@orderN" method="post" data-visit-editor novalidate>
+        <input asp-for="Form.VisitN" type="hidden" />
+        <input asp-for="Form.OrderN" type="hidden" />
+        <input asp-for="Form.Version" type="hidden" />
+        <input asp-for="Form.OrderVersion" type="hidden" />
+        <input asp-for="Form.SubmissionId" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-2" tabindex="-1"></div>
+        @if (Model.Conflicts.Count > 0)
+        {
+            <div class="alert alert-warning">
+                @foreach (var overlap in Model.Conflicts)
+                {
+                    <div><a asp-action="Order" asp-route-orderN="@overlap.OrderN" asp-fragment="visit-@overlap.N" target="_blank" rel="noopener">@T["OrderFormat", overlap.OrderN] · #@overlap.N</a>
+                        · @overlap.Date.ToString("dd.MM.yyyy") @($"{overlap.From:HH:mm}–{overlap.To:HH:mm}") · @overlap.Team</div>
+                }
+            </div>
+        }
+        <fieldset class="schedule-panel mb-3">
+            <legend>@T["Work"]</legend>
+            <div class="d-flex flex-wrap gap-3">
+                @if (Model.Info.Delivery || Model.Form.Delivery)
+                {
+                    <label class="form-check"><input asp-for="Form.Delivery" class="form-check-input" /> @T["Delivery"]</label>
+                }
+                @if (Model.Info.Assembly || Model.Form.Assembly)
+                {
+                    <label class="form-check"><input asp-for="Form.Assembly" class="form-check-input" /> @T["Assembly"]</label>
+                }
+            </div>
+            <span asp-validation-for="Form.Delivery" class="text-danger"></span>
+            <span asp-validation-for="Form.Assembly" class="text-danger"></span>
+            @if (Model.Info.Delivery && Model.Info.Assembly) { <p class="form-text mb-0">@T["TogetherHint"]</p> }
+        </fieldset>
+        <fieldset class="schedule-panel mb-3">
+            <legend>@T["Appointment"]</legend>
+            <div class="schedule-arrival-fields">
+                <div>
+                    <label asp-for="Form.Date" class="form-label">@T["Date"]</label>
+                    <input asp-for="Form.Date" type="date" min="@Model.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" max="9998-12-31" asp-format="{0:yyyy-MM-dd}" class="form-control" aria-describedby="visit-date-error" />
+                    <span asp-validation-for="Form.Date" id="visit-date-error" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="Form.ArrivalFrom" class="form-label">@T["ArrivalFrom"]</label>
+                    <input asp-for="Form.ArrivalFrom" type="time" asp-format="{0:HH:mm}" class="form-control" aria-describedby="visit-arrival-from-error" />
+                    <span asp-validation-for="Form.ArrivalFrom" id="visit-arrival-from-error" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="Form.ArrivalTo" class="form-label">@T["ArrivalTo"]</label>
+                    <input asp-for="Form.ArrivalTo" type="time" asp-format="{0:HH:mm}" class="form-control" aria-describedby="visit-arrival-to-error" />
+                    <span asp-validation-for="Form.ArrivalTo" id="visit-arrival-to-error" class="text-danger"></span>
+                </div>
+            </div>
+            <p class="form-text mb-0">@T["DayOnlyHint"]</p>
+        </fieldset>
+        <fieldset class="schedule-panel mb-3">
+            <legend>@T["Crew"]</legend>
+            <div class="mb-3">
+                <label asp-for="Form.TeamN" class="form-label">@T["Team"]</label>
+                <select asp-for="Form.TeamN" class="form-select schedule-team-select" data-team>
+                    <option value="">@T["Unassigned"]</option>
+                    @foreach (var team in Model.Teams)
+                    {
+                        <option value="@team.N" data-members="@string.Join(",", team.Members)">@team.Name @(!team.IsActive ? T["Inactive"].Value : "")</option>
+                    }
+                </select>
+                <span asp-validation-for="Form.TeamN" class="text-danger"></span>
+                <noscript><button class="btn btn-sm btn-outline-secondary mt-2" type="submit" name="command" value="team">@T["UseDefaultTeam"]</button></noscript>
+            </div>
+            <fieldset class="border-0 p-0 m-0">
+                <legend class="fs-6 fw-normal mb-1">@T["Members"]</legend>
+                @if (Model.People.Count == 0) { <a asp-controller="AdminScheduleTeams" asp-action="Index">@T["SetUpCrew"]</a> }
+                <div class="schedule-members">
+                    @foreach (var person in Model.People)
+                    {
+                        <label class="form-check">
+                            <input type="checkbox" name="Form.MemberNs" value="@person.N" checked="@Model.Form.MemberNs.Contains(person.N)" data-person class="form-check-input @(memberError ? "input-validation-error" : "")" />
+                            @person.Name @(!person.IsActive ? T["Inactive"].Value : "")
+                        </label>
+                    }
+                </div>
+                <span asp-validation-for="Form.MemberNs" class="text-danger @(memberError && Model.People.Count == 0 ? "input-validation-error" : "")" tabindex="-1"></span>
+            </fieldset>
+        </fieldset>
+        <fieldset class="schedule-panel mb-3">
+            <legend>@T["Agreement"]</legend>
+            <div class="mb-3">
+                <label asp-for="Form.Note" class="form-label">@T["Note"]</label>
+                <textarea asp-for="Form.Note" maxlength="1000" rows="2" class="form-control"></textarea>
+                <span asp-validation-for="Form.Note" class="text-danger"></span>
+            </div>
+            <label class="form-check"><input asp-for="Form.Confirmed" class="form-check-input" data-confirmed /> @T["MarkConfirmed"]</label>
+            <span asp-validation-for="Form.Confirmed" class="text-danger"></span>
+            <div data-confirmed-fields class="mt-2">
+                <label class="form-check"><input asp-for="Form.CustomerAgreed" class="form-check-input" data-agreement /> @T["CustomerAgreed"]</label>
+                <span asp-validation-for="Form.CustomerAgreed" class="text-danger"></span>
+                @if (Model.CanOverride)
+                {
+                    <details class="mt-2" open="@(!string.IsNullOrEmpty(Model.Form.OverrideReason) || ViewData.ModelState["Form.OverrideReason"]?.Errors.Count > 0)">
+                        <summary>@T["ConflictException"]</summary>
+                        <label asp-for="Form.OverrideReason" class="form-label mt-2">@T["OverrideReason"]</label>
+                        <textarea asp-for="Form.OverrideReason" rows="2" maxlength="1000" class="form-control"></textarea>
+                        <span asp-validation-for="Form.OverrideReason" class="text-danger"></span>
+                    </details>
+                }
+            </div>
+        </fieldset>
+        <button type="submit" name="command" value="save" class="btn btn-primary">@T["SaveVisit"]</button>
+    </form>
+</div>
+@section Scripts {
+    <script src="~/js/schedule-editor.js" asp-append-version="true"></script>
+    <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
+}

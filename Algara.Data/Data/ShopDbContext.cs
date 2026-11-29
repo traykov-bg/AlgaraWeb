@@ -28,6 +28,9 @@ namespace Algara.Data.Data
         {
             ConfigurePartnerCatalog(modelBuilder);
             ConfigurePayments(modelBuilder);
+            ConfigureServiceProducts(modelBuilder);
+            ConfigureOrderLines(modelBuilder);
+            ConfigureScheduling(modelBuilder);
             ConfigureCustomerDossiers(modelBuilder);
             modelBuilder.HasSequence<long>("ProductSkuNumbers").StartsAt(1).IncrementsBy(1);
             modelBuilder.HasSequence<long>("ProductVariantSkuNumbers").StartsAt(1).IncrementsBy(1);

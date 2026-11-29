@@ -550,7 +550,7 @@ namespace Algara.Web.Controllers
             TotalAmount = order.TotalAmount,
             CreatedAt = order.CreatedAt,
             UpdatedAt = order.UpdatedAt,
-            ItemCount = order.OrderItems.Sum(i => i.Quantity),
+            ItemCount = order.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity),
             StatusLabel = StatusLabel(order.Status),
             StatusCssClass = StatusCssClass(order.Status)
         };

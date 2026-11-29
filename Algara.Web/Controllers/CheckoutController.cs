@@ -62,8 +62,8 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         {
             SetAccess(result.GuestSecret!);
             var current = await cart.GetAsync();
-            if (current.Lines.Count == result.Order.OrderItems.Count && current.Lines.All(l => result.Order.OrderItems.Any(i =>
-                i.ProductN == l.Entry.ProductN && i.VariantN == l.Entry.VariantN && i.Quantity == l.Entry.Quantity))) cart.Clear();
+            if (current.Lines.Count == result.Order.OrderItems.Count(i=>!i.IsService) && current.Lines.All(l => result.Order.OrderItems.Any(i =>
+                !i.IsService && i.ProductN == l.Entry.ProductN && i.VariantN == l.Entry.VariantN && i.Quantity == l.Entry.Quantity))) cart.Clear();
             return RedirectToAction(nameof(Details), new { n = result.Order.N });
         }
         form.EnabledCouriers = await EnabledCouriersAsync();

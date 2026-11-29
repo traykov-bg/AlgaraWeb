@@ -5,7 +5,7 @@
 <p>Получател: @Model.ContactName · @Model.ContactPhone</p>
 <p>Поръчката очаква потвърждение.</p>
 <table class="table"><thead><tr><th>Артикул</th><th>Количество</th><th>Цена</th></tr></thead><tbody>
-@foreach(var item in Model.OrderItems){<tr><td>@item.ProductName @item.VariantName</td><td>@item.Quantity</td><td>@item.UnitPrice.ToString("N2") €</td></tr>}
+@foreach(var item in Model.OrderItems.OrderBy(i=>i.IsService).ThenBy(i=>i.N)){<tr><td>@item.ProductName @item.VariantName</td><td>@item.Quantity</td><td>@item.UnitPrice.ToString("N2") €</td></tr>}
 </tbody></table>
 <partial name="_OrderDelivery" model="Model" />
 <p>Общо: @Model.TotalAmount.ToString("N2") €</p>

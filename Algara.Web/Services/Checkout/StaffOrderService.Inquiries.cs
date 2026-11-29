@@ -20,7 +20,7 @@ public sealed partial class StaffOrderService
         {
             var p = await new ProductRepository(db).GetByNAsync(agreed.ProductN);
             var v = p?.GetSelectableVariants().SingleOrDefault(v => v.N == agreed.VariantN);
-            var valid = p is { IsActive:true } && (p.OptionKind == ProductOptionKind.None ? agreed.VariantN == null : v != null);
+            var valid = p is { IsActive:true, IsService:false } && (p.OptionKind == ProductOptionKind.None ? agreed.VariantN == null : v != null);
             // Catalog package dimensions do not describe an individual build.
 
             lines.Add(new() { Entry=new(agreed.ProductN,agreed.VariantN,agreed.Quantity),Product=p,Variant=v,UnitPrice=agreed.UnitPrice,

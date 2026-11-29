@@ -1,0 +1,110 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>График за доставки и монтажи</value></data>
+  <data name="Teams" xml:space="preserve"><value>Екипи и участници</value></data>
+  <data name="WeekNavigation" xml:space="preserve"><value>Избор на седмица</value></data>
+  <data name="PreviousWeek" xml:space="preserve"><value>Предишна седмица</value></data>
+  <data name="ThisWeek" xml:space="preserve"><value>Тази седмица</value></data>
+  <data name="NextWeek" xml:space="preserve"><value>Следваща седмица</value></data>
+  <data name="ChooseDay" xml:space="preserve"><value>Дата в седмицата</value></data>
+  <data name="Show" xml:space="preserve"><value>Покажи</value></data>
+  <data name="NoVisits" xml:space="preserve"><value>Няма посещения</value></data>
+  <data name="DayOnly" xml:space="preserve"><value>Без уговорен час</value></data>
+  <data name="DeliveryAssembly" xml:space="preserve"><value>Доставка и монтаж</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Доставка със собствен транспорт</value></data>
+  <data name="Assembly" xml:space="preserve"><value>Монтаж</value></data>
+  <data name="Provisional" xml:space="preserve"><value>Предварително</value></data>
+  <data name="Confirmed" xml:space="preserve"><value>Уговорено</value></data>
+  <data name="Completed" xml:space="preserve"><value>Изпълнено</value></data>
+  <data name="Cancelled" xml:space="preserve"><value>Отменено</value></data>
+  <data name="Backlog" xml:space="preserve"><value>Поръчки за планиране</value></data>
+  <data name="SearchLabel" xml:space="preserve"><value>Номер, име или телефон</value></data>
+  <data name="Find" xml:space="preserve"><value>Търси</value></data>
+  <data name="NoBacklog" xml:space="preserve"><value>Няма поръчки за планиране по този критерий.</value></data>
+  <data name="OrderNumber" xml:space="preserve"><value>Поръчка</value></data>
+  <data name="Contact" xml:space="preserve"><value>Клиент</value></data>
+  <data name="ToPlan" xml:space="preserve"><value>За планиране</value></data>
+  <data name="Plan" xml:space="preserve"><value>Планирай</value></data>
+  <data name="PreviousPage" xml:space="preserve"><value>Предишна страница</value></data>
+  <data name="NextPage" xml:space="preserve"><value>Следваща страница</value></data>
+  <data name="OrderFormat" xml:space="preserve"><value>Поръчка #{0}</value></data>
+  <data name="NotReadyNotice" xml:space="preserve"><value>Стоките още не са готови. Посещението може да се планира предварително.</value></data>
+  <data name="DepositNotice" xml:space="preserve"><value>Проверете капарото преди изпращане.</value></data>
+  <data name="Shortfall" xml:space="preserve"><value>За доплащане {0} €.</value></data>
+  <data name="OrderVisits" xml:space="preserve"><value>Посещения по поръчка #{0}</value></data>
+  <data name="OrderLink" xml:space="preserve"><value>Посещения за доставка и монтаж</value></data>
+  <data name="BackCalendar" xml:space="preserve"><value>Към календара</value></data>
+  <data name="NewVisit" xml:space="preserve"><value>Ново посещение</value></data>
+  <data name="NoOrderVisits" xml:space="preserve"><value>Все още няма записани посещения по тази поръчка.</value></data>
+  <data name="EditVisit" xml:space="preserve"><value>Промени посещението</value></data>
+  <data name="FinishOrCancel" xml:space="preserve"><value>Изпълнение или отмяна</value></data>
+  <data name="StateReason" xml:space="preserve"><value>Бележка при изпълнение или задължителна причина за отмяна</value></data>
+  <data name="Complete" xml:space="preserve"><value>Отбележи като изпълнено</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Отмени посещението</value></data>
+  <data name="History" xml:space="preserve"><value>История на посещението</value></data>
+  <data name="EventCreated" xml:space="preserve"><value>Създадено посещение</value></data>
+  <data name="EventChanged" xml:space="preserve"><value>Промяна на посещението</value></data>
+  <data name="EventCompleted" xml:space="preserve"><value>Отбелязано изпълнение</value></data>
+  <data name="EventCancelled" xml:space="preserve"><value>Отменено посещение</value></data>
+  <data name="EventOrderScopeChanged" xml:space="preserve"><value>Променени дейности след редакция на поръчката</value></data>
+  <data name="EventOrderAddressChanged" xml:space="preserve"><value>Адресът за доставка е променен. Посещението е върнато за уговаряне.</value></data>
+  <data name="EventOrderCancelled" xml:space="preserve"><value>Отменено посещение след промяна в поръчката</value></data>
+  <data name="Before" xml:space="preserve"><value>Преди</value></data>
+  <data name="After" xml:space="preserve"><value>След</value></data>
+  <data name="AgreementRecorded" xml:space="preserve"><value>Служителят е потвърдил уговорката с клиента.</value></data>
+  <data name="ConflictingVisits" xml:space="preserve"><value>Съвпадение с посещения {0}.</value></data>
+  <data name="EditTitle" xml:space="preserve"><value>Промяна на посещение по поръчка #{0}</value></data>
+  <data name="NewTitle" xml:space="preserve"><value>Ново посещение по поръчка #{0}</value></data>
+  <data name="BackVisits" xml:space="preserve"><value>Към посещенията по поръчката</value></data>
+  <data name="Work" xml:space="preserve"><value>Дейности при посещението</value></data>
+  <data name="TogetherHint" xml:space="preserve"><value>За отделни посещения изберете само едната дейност. Другата ще остане за планиране.</value></data>
+  <data name="Appointment" xml:space="preserve"><value>Дата и час на пристигане</value></data>
+  <data name="Date" xml:space="preserve"><value>Ден на посещението</value></data>
+  <data name="ArrivalFrom" xml:space="preserve"><value>Пристигане от</value></data>
+  <data name="ArrivalTo" xml:space="preserve"><value>До</value></data>
+  <data name="DayOnlyHint" xml:space="preserve"><value>За предварителен план е достатъчно да посочите ден.</value></data>
+  <data name="Crew" xml:space="preserve"><value>Екип за посещението</value></data>
+  <data name="Team" xml:space="preserve"><value>Постоянен екип</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>Без избран екип</value></data>
+  <data name="UseDefaultTeam" xml:space="preserve"><value>Зареди състава на екипа</value></data>
+  <data name="Members" xml:space="preserve"><value>Участници за това посещение</value></data>
+  <data name="SetUpCrew" xml:space="preserve"><value>Добавете участници в картотеката на екипите</value></data>
+  <data name="Agreement" xml:space="preserve"><value>Уговорка с клиента</value></data>
+  <data name="Note" xml:space="preserve"><value>Бележка за посещението</value></data>
+  <data name="MarkConfirmed" xml:space="preserve"><value>Окончателно уговорено посещение</value></data>
+  <data name="CustomerAgreed" xml:space="preserve"><value>Съгласувах дейностите, деня и часа на пристигане с клиента в магазина или по телефона.</value></data>
+  <data name="ConflictException" xml:space="preserve"><value>Изключение при застъпване на часове</value></data>
+  <data name="OverrideReason" xml:space="preserve"><value>Причина за разрешаване на изключението</value></data>
+  <data name="SaveVisit" xml:space="preserve"><value>Запиши посещението</value></data>
+  <data name="VisitSaved" xml:space="preserve"><value>Посещението е записано.</value></data>
+  <data name="VisitCompleted" xml:space="preserve"><value>Изпълнението е отбелязано.</value></data>
+  <data name="VisitCancelled" xml:space="preserve"><value>Посещението е отменено.</value></data>
+  <data name="ScheduleDenied" xml:space="preserve"><value>Нямате право за тази промяна.</value></data>
+  <data name="ScheduleStale" xml:space="preserve"><value>Посещението или поръчката са променени. Отворете отново посещенията по поръчката и проверете актуалните данни.</value></data>
+  <data name="ScheduleInvalidRequest" xml:space="preserve"><value>Данните за посещението са невалидни. Отворете отново формата.</value></data>
+  <data name="ScheduleOrderUnavailable" xml:space="preserve"><value>Състоянието на поръчката не позволява това посещение.</value></data>
+  <data name="ScheduleWorkUnavailable" xml:space="preserve"><value>Изберете налична дейност по поръчката.</value></data>
+  <data name="ScheduleWorkCovered" xml:space="preserve"><value>За тази дейност вече има посещение. Проверете посещенията по поръчката.</value></data>
+  <data name="ScheduleDateRequired" xml:space="preserve"><value>Посочете ден на посещението.</value></data>
+  <data name="ScheduleDatePast" xml:space="preserve"><value>Изберете днешна или бъдеща дата за посещението.</value></data>
+  <data name="ScheduleWindowInvalid" xml:space="preserve"><value>Посочете начало и край на пристигането, като краят е след началото. При предварителен план и двете полета могат да са празни.</value></data>
+  <data name="ScheduleEndAfterStart" xml:space="preserve"><value>Крайният час трябва да е след началния.</value></data>
+  <data name="ScheduleTeamRequired" xml:space="preserve"><value>Изберете екип за окончателната уговорка.</value></data>
+  <data name="ScheduleTeamInactive" xml:space="preserve"><value>Изберете активен екип.</value></data>
+  <data name="ScheduleMembersRequired" xml:space="preserve"><value>Изберете поне един участник.</value></data>
+  <data name="ScheduleMembersInactive" xml:space="preserve"><value>Изберете активни участници без повторения.</value></data>
+  <data name="ScheduleAgreementRequired" xml:space="preserve"><value>Отбележете, че сте съгласували посещението с клиента.</value></data>
+  <data name="ScheduleNoteTooLong" xml:space="preserve"><value>Въведете бележка до 1000 знака.</value></data>
+  <data name="ScheduleReasonRequired" xml:space="preserve"><value>Посочете причина за отмяната.</value></data>
+  <data name="ScheduleReasonTooLong" xml:space="preserve"><value>Въведете причина до 1000 знака.</value></data>
+  <data name="ScheduleConflict" xml:space="preserve"><value>Екипът или участник има друго окончателно уговорено посещение по същото време. Променете часа или състава.</value></data>
+  <data name="ScheduleConflictReason" xml:space="preserve"><value>Часът се застъпва с друга уговорка. Променете часа или състава, или посочете причина за изключение.</value></data>
+  <data name="ScheduleGoodsNotReady" xml:space="preserve"><value>Стоките още не са готови. Запишете предварително посещение.</value></data>
+  <data name="ScheduleStateInvalid" xml:space="preserve"><value>Тази промяна не е възможна при текущото състояние на посещението.</value></data>
+  <data name="ScheduleFutureCompletion" xml:space="preserve"><value>За бъдещо посещение още не може да се отбележи изпълнение.</value></data>
+  <data name="Inactive" xml:space="preserve"><value>(неактивен)</value></data>
+</root>

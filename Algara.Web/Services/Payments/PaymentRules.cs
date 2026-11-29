@@ -8,7 +8,7 @@ public static class PaymentRules
  public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia")).DateTime);
  public static bool RequiresDeposit(Order order)
  {
-  if(order.OrderItems.Any(i => i.IndividualManufacture || i.RequiresManufacturing)) return true;
+  if(order.OrderItems.Any(i => !i.IsService && (i.IndividualManufacture || i.RequiresManufacturing))) return true;
   if(string.IsNullOrEmpty(order.DeliverySnapshot)) return false;
   try { using var doc=JsonDocument.Parse(order.DeliverySnapshot); return !doc.RootElement.TryGetProperty("Method",out var m) || m.ValueKind!=JsonValueKind.Number || !m.TryGetInt32(out var value) || value is <0 or >5 or 1; }
   catch(JsonException) { return true; }

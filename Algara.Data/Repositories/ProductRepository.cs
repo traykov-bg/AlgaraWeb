@@ -27,26 +27,26 @@ namespace Algara.Data.Repositories
 
         public async Task<IEnumerable<Product>> GetAllAsync()
             => await WithPromotions(_context.Products.Include(p => p.Category))
-                .Where(p => p.IsActive && !p.IsStaffOnly)
+                .Where(p => p.IsActive && !p.IsStaffOnly && !p.IsService)
                 .OrderBy(p => p.Name)
                 .ToListAsync();
 
         public async Task<IEnumerable<Product>> GetFeaturedAsync(int count = 4)
             => await WithPromotions(_context.Products.Include(p => p.Category))
-                .Where(p => p.IsFeatured && p.IsActive && !p.IsStaffOnly)
+                .Where(p => p.IsFeatured && p.IsActive && !p.IsStaffOnly && !p.IsService)
                 .OrderByDescending(p => p.CreatedAt)
                 .Take(count)
                 .ToListAsync();
 
         public async Task<IEnumerable<Product>> GetByCategoryAsync(int categoryN)
             => await WithPromotions(_context.Products.Include(p => p.Category))
-                .Where(p => p.CategoryN == categoryN && p.IsActive && !p.IsStaffOnly)
+                .Where(p => p.CategoryN == categoryN && p.IsActive && !p.IsStaffOnly && !p.IsService)
                 .OrderBy(p => p.Name)
                 .ToListAsync();
 
         public async Task<IEnumerable<Product>> GetBySubCategoryAsync(int subCategoryN)
             => await WithPromotions(_context.Products.Include(p => p.Category))
-                .Where(p => p.IsActive && !p.IsStaffOnly && p.ProductSubCategories.Any(psc => psc.SubCategoryN == subCategoryN))
+                .Where(p => p.IsActive && !p.IsStaffOnly && !p.IsService && p.ProductSubCategories.Any(psc => psc.SubCategoryN == subCategoryN))
                 .OrderBy(p => p.Name)
                 .ToListAsync();
 
@@ -146,12 +146,16 @@ namespace Algara.Data.Repositories
 
         public async Task DeleteAsync(int n)
         {
+            await using var transaction = await BeginCatalogWriteAsync();
             var product = await _context.Products.FindAsync(n);
             if (product != null)
             {
+                if (await _context.Set<ServiceProductRegister>().AnyAsync(r => r.ProductN == n))
+                    throw new InvalidOperationException("Услугата се използва в регистър. Първо сменете или премахнете връзката в регистрите.");
                 product.IsActive = false; // мек delete — запазва исторически данни от поръчки
                 await _context.SaveChangesAsync();
             }
+            if (transaction != null) await transaction.CommitAsync();
         }
     }
 }

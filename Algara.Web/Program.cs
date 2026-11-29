@@ -101,9 +101,13 @@ try
     builder.Services.AddScoped<Algara.Web.Services.Checkout.CheckoutService>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.OrderLifecycleService>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.OrderSplitService>();
+    builder.Services.AddScoped<Algara.Web.Services.Checkout.OrderEditingService>();
+    builder.Services.AddScoped<Algara.Web.Services.Scheduling.VisitSchedulingService>();
+    builder.Services.AddScoped<Algara.Web.Services.Scheduling.ScheduleRosterService>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.StaffOrderService>();
     builder.Services.AddScoped<Algara.Web.Services.Inquiries.InquiryService>();
     builder.Services.AddScoped<Algara.Web.Services.ClientTimeDisplay>();
+    builder.Services.AddScoped<Algara.Web.Services.ServiceProductSettingsService>();
     builder.Services.AddScoped<Algara.Web.Services.Inquiries.InquiryFiles>();
     builder.Services.AddScoped<Algara.Web.Services.ProductImageStorage>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.GuestOrderLinkService>();

@@ -2,6 +2,17 @@
 @{ var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Products.Deactivate"); }
 @model Algara.Web.ViewModels.Admin.AdminProductFormViewModel
 
+<input type="hidden" asp-for="RowVersion" />
+<div class="border rounded p-3 mb-4">
+    <div class="form-check">
+        @if (Model.N != 0) { <input type="hidden" name="IsService" value="@Model.IsService.ToString().ToLowerInvariant()" /> }
+        <input asp-for="IsService" class="form-check-input" disabled="@(Model.N != 0)" data-product-kind />
+        <label asp-for="IsService" class="form-check-label fw-semibold"></label>
+    </div>
+    <p class="form-text mb-0">Видът се избира при създаване и остава постоянен. Услугите са достъпни само в администрацията и нямат складова наличност.</p>
+    <span asp-validation-for="IsService" class="text-danger small d-block"></span>
+</div>
+
 <div class="mb-4">
     <label asp-for="Sku" class="form-label fw-semibold"></label>
     <input asp-for="Sku" class="form-control" maxlength="64" placeholder="Автоматично при запис" />
@@ -22,11 +33,11 @@
     <span asp-validation-for="Description" class="text-danger small"></span>
 </div>
 
-<div class="mb-3">
+<fieldset class="mb-3" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
     <label asp-for="Materials" class="form-label fw-semibold"></label>
     <textarea asp-for="Materials" class="form-control" rows="2"></textarea>
     <span asp-validation-for="Materials" class="text-danger small"></span>
-</div>
+</fieldset>
 
 <details class="border rounded p-3 mb-4" open="@(Model.EnglishName != null || Model.EnglishDescription != null || Model.EnglishMaterials != null)">
     <summary class="fw-semibold">English — превод</summary>
@@ -40,13 +51,14 @@
         <label asp-for="EnglishDescription" class="form-label"></label>
         <textarea asp-for="EnglishDescription" class="form-control" rows="3" lang="en"></textarea>
     </div>
-    <div>
+    <fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
         <label asp-for="EnglishMaterials" class="form-label"></label>
         <textarea asp-for="EnglishMaterials" class="form-control" rows="2" lang="en"></textarea>
         <span asp-validation-for="EnglishMaterials" class="text-danger small"></span>
-    </div>
+    </fieldset>
 </details>
 
+<fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
 <div class="row g-3 mb-4">
     <div class="col-sm-4">
         <label asp-for="WidthCm" class="form-label"></label>
@@ -67,12 +79,13 @@
 </div>
 
 @await Html.PartialAsync("_ProductShipping", Model)
+</fieldset>
 
 <div class="row g-3 mb-3">
     <div class="col-sm-6">
         <label asp-for="Price" class="form-label fw-semibold"></label>
         <div class="input-group">
-            <input readonly="@(!await StaffAccess.HasPermissionAsync(User, "Products.ChangePrice"))" asp-for="Price" class="form-control" type="number" step="0.01" min="0" />
+            <input readonly="@(!await StaffAccess.HasPermissionAsync(User, "Products.ChangePrice"))" asp-for="Price" class="form-control" type="number" step="0.01" min="0" data-product-price />
             <span class="input-group-text">€</span>
         </div>
         <span asp-validation-for="Price" class="text-danger small"></span>
@@ -117,8 +130,11 @@
     </div>
 </div>
 
+<fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
 @await Html.PartialAsync("_ProductVariants", Model)
+</fieldset>
 
+<div data-product-goods hidden="@Model.IsService">
 <section class="algara-image-editor border rounded p-3 mb-4" aria-labelledby="galleryHeading"
          data-product-gallery data-product-n="@Model.N" data-draft-id="@Model.GalleryDraftId"
          data-upload-url="@Url.Content("~/admin/products/images/upload")"
@@ -162,7 +178,9 @@
     <p class="small mb-0 mt-2" role="status" aria-live="polite" data-gallery-status></p>
     <noscript><p class="text-danger small mt-2">За качване, изтриване и подреждане на снимки е необходим JavaScript.</p></noscript>
 </section>
+</div>
 <div class="d-flex flex-wrap gap-4 mt-2">
+    <fieldset class="@(Model.IsService ? "d-none" : "d-flex") flex-wrap gap-4" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
     <div class="form-check">
         <input class="form-check-input" asp-for="IsCustomizable" />
         <label class="form-check-label" asp-for="IsCustomizable">Възможност за индивидуална поръчка</label>
@@ -171,13 +189,15 @@
         <input class="form-check-input" asp-for="IsFeatured" />
         <label class="form-check-label" asp-for="IsFeatured">Препоръчан на начална страница</label>
     </div>
+    </fieldset>
     <div class="form-check">
         @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
 <input disabled="@(!canChangeActive)" class="form-check-input" asp-for="IsActive" />
         <label class="form-check-label" asp-for="IsActive">Активен</label>
+        <span asp-validation-for="IsActive" class="text-danger small d-block"></span>
     </div>
-    <div class="form-check">
+    <fieldset class="form-check" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
         @if (!canChangeActive) { <input type="hidden" name="IsStaffOnly" value="@Model.IsStaffOnly.ToString().ToLowerInvariant()" /> }
         <input disabled="@(!canChangeActive)" class="form-check-input" asp-for="IsStaffOnly" /><label class="form-check-label" asp-for="IsStaffOnly">Само за служебни оферти (скрит от каталога)</label>
-    </div>
+    </fieldset>
 </div>

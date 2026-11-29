@@ -5,7 +5,7 @@ public static class InquiryProductSelection
 {
     public static string? Describe(Product product, int? variantN, int quantity, string language)
     {
-        if (!product.IsActive || quantity is < 1 or > 99) return null;
+        if (!product.IsActive || product.IsService || quantity is < 1 or > 99) return null;
         var variant = product.GetSelectableVariants().SingleOrDefault(x => x.N == variantN);
         if (product.OptionKind == ProductOptionKind.None ? variantN != null : variant == null) return null;
         var en = language == "en";

@@ -6,6 +6,7 @@
     Layout=Model.Storefront?"_Layout":"_AdminLayout"; ViewData["Title"]="Нова служебна поръчка";
     string MethodName(DeliveryMethod m)=>m switch { DeliveryMethod.Pickup=>"Вземане от магазина",DeliveryMethod.OwnTransport=>"Собствен транспорт",DeliveryMethod.EcontOffice=>"Еконт до офис",DeliveryMethod.EcontAddress=>"Еконт до адрес",DeliveryMethod.SpeedyOffice=>"Спиди до офис",_=>"Спиди до адрес" };
 }
+<link rel="stylesheet" href="~/css/inquiry-editor.css" asp-append-version="true" />
 <h1 class="h4">Нова служебна поръчка</h1>
 <p class="alert alert-info">Поръчката се записва като чакаща. При изработка или собствен транспорт отчетете капарото от „Плащания“ преди потвърждаване, освен при освобождаване на контрагента или разрешено изключение.</p>
 @if(Model.CopiedFromOrderN.HasValue){<div class="alert alert-info">Копие на поръчка #@Model.CopiedFromOrderN. Проверете клиента и данните за доставка. Цените и наличностите са актуални; нужен е нов преглед и съгласуване с клиента преди запис.</div>}
@@ -70,7 +71,18 @@
  </td><td><input asp-for="Lines[i].Quantity" type="number" min="1" max="99" readonly="@(Model.InquiryN.HasValue)" class="form-control"/></td><td>@line?.UnitPrice?.ToString("N2") €</td><td><button hidden="@(Model.InquiryN.HasValue)" name="command" value="remove:@i" formnovalidate class="btn btn-outline-danger btn-sm">Премахни</button></td></tr>
 }
 </tbody></table></div></div></div></section>
+@if(Model.InquiryN.HasValue) {
+<section class="card card-body mb-3"><h2 class="h5">Договорени услуги</h2>
 @foreach(var service in Model.AgreedServices){<p>@service.Name: @service.Amount.ToString("N2") €</p>}
+</section>
+} else {
+<section class="card card-body mb-3 offer-editor" data-staff-service-editor><h2 class="h5">Услуги</h2>
+<div data-offer-services>@for(var i=0;i<Model.Services.Count;i++){<partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@((i.ToString(),Model.Services[i]))" />}</div>
+<button name="command" value="AddService" formnovalidate data-offer-action="add-service" class="btn btn-outline-primary align-self-start">+ Добави услуга</button>
+<p class="mt-3 mb-0">Услуги общо: <strong data-service-subtotal>—</strong></p>
+<template data-service-template><partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@(("__index__",new AgreedService("",0)))" /></template>
+</section>
+}
 @if(Model.Quote!=null&&Model.PreviewToken!=null){
 <section class="card card-body mb-3"><h2 class="h5">Преглед преди запис</h2>
 @if(Model.Quote.IsTest){<div class="alert alert-warning">TEST — Тестова куриерска цена (Development). Записът създава поръчка в текущата база и при имейл подготвя TEST уведомление.</div>}<p>Стоки: @Model.Quote.GoodsAmount.ToString("N2") € · Доставка: @Model.Quote.DeliveryAmount.ToString("N2") € · Услуги: @Model.Quote.ServicesAmount.ToString("N2") € · <strong>Общо: @Model.Quote.Total.ToString("N2") €</strong></p>

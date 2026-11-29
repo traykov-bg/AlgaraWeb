@@ -22,6 +22,7 @@
         public byte[] RowVersion { get; set; } = [];
         public bool IsFeatured { get; set; } = false;
         public bool IsStaffOnly { get; set; }
+        public bool IsService { get; set; }
         public bool IsActive { get; set; } = true;
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
@@ -104,6 +105,7 @@
 
         public ProductAvailability GetAvailability(ProductVariant? variant = null)
         {
+            if (IsService) return ProductAvailability.Unknown;
             if (OptionKind == ProductOptionKind.None)
                 return variant == null ? DeliveryPolicy.GetAvailability(StockQuantity, IsUpholstered) : ProductAvailability.Unknown;
 
