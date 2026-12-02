@@ -18,7 +18,8 @@ public static class PermissionCatalog
     public static class Products
     {
         public const string View = "Products.View", Create = "Products.Create", Edit = "Products.Edit",
-            ChangePrice = "Products.ChangePrice", ChangeStock = "Products.ChangeStock", Deactivate = "Products.Deactivate";
+            ChangePrice = "Products.ChangePrice", ChangeStock = "Products.ChangeStock", Deactivate = "Products.Deactivate",
+            Export = "Products.Export", Import = "Products.Import";
     }
     public static class Options { public const string View = "Options.View", Create = "Options.Create", Edit = "Options.Edit", Deactivate = "Options.Deactivate"; }
     public static class Categories { public const string View = "Categories.View", Create = "Categories.Create", Edit = "Categories.Edit", Deactivate = "Categories.Deactivate", Delete = "Categories.Delete"; }
@@ -48,6 +49,7 @@ public static class PermissionCatalog
         new PermissionDefinition(Dashboard.View,"Табло","Преглед"),
         new(Products.View,"Продукти","Преглед"), new(Products.Create,"Продукти","Създаване"), new(Products.Edit,"Продукти","Редакция"),
         new(Products.ChangePrice,"Продукти","Промяна на цени"), new(Products.ChangeStock,"Продукти","Промяна на наличности"), new(Products.Deactivate,"Продукти","Активиране и деактивиране"),
+        new(Products.Export,"Продукти","Експорт на каталог"), new(Products.Import,"Продукти","Импорт на каталог и наличности"),
         new(Options.View,"Дамаски и цветове","Преглед"), new(Options.Create,"Дамаски и цветове","Създаване"), new(Options.Edit,"Дамаски и цветове","Редакция"), new(Options.Deactivate,"Дамаски и цветове","Активиране и деактивиране"),
         new(Categories.View,"Категории","Преглед"), new(Categories.Create,"Категории","Създаване"), new(Categories.Edit,"Категории","Редакция"), new(Categories.Deactivate,"Категории","Активиране и деактивиране"), new(Categories.Delete,"Категории","Изтриване"),
         new(Content.View,"Съдържание","Преглед"), new(Content.Create,"Съдържание","Създаване"), new(Content.Edit,"Съдържание","Редакция"), new(Content.Deactivate,"Съдържание","Активиране и деактивиране"),
@@ -91,7 +93,7 @@ public static class PermissionCatalog
             (Users.ViewDossier or Users.AddNotes or Users.ManagePartnerLinks or Users.ViewDossierHistory or Users.SendAccountEmails or Users.ManageInvitations or
              Users.EditProfile or Users.ManageAddresses or Users.Unlock or Users.SuspendAccess or Users.ViewSessions or Users.RevokeSessions or
              Users.PreviewCustomer or Users.AssistCustomer or Users.ResetPassword or Orders.Split or Orders.Create or Orders.Edit or Inquiries.View or Inquiries.Create or Inquiries.Manage or Payments.View or Payments.Record or Payments.Correct or Payments.Override or
-             Scheduling.View or Scheduling.Manage or Scheduling.Override))
+             Scheduling.View or Scheduling.Manage or Scheduling.Override or Products.Export or Products.Import))
         .Where(p => role switch
     {
         StaffRoles.Admin => true,

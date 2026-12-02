@@ -1,4 +1,5 @@
-﻿@model Algara.Web.ViewModels.Admin.AdminProductListViewModel
+﻿@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
+@model Algara.Web.ViewModels.Admin.AdminProductListViewModel
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Продукти";
@@ -22,9 +23,18 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <span class="text-muted small">Страница @Model.CurrentPage от @Model.TotalPages</span>
-    <a asp-action="ProductCreate" class="btn btn-sm btn-primary" staff-permission="Products.View,Products.Create,Products.ChangePrice">
-        <i class="bi bi-plus-lg me-1"></i>Нов продукт
-    </a>
+    <div class="d-flex flex-wrap gap-2">
+        @if (await StaffAccess.HasPermissionAsync(User, "Products.View") &&
+            (await StaffAccess.HasPermissionAsync(User, "Products.Import") || await StaffAccess.HasPermissionAsync(User, "Products.Export")))
+        {
+            <a href="/admin/catalog-transfer" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Импорт / експорт
+            </a>
+        }
+        <a asp-action="ProductCreate" class="btn btn-sm btn-primary" staff-permission="Products.View,Products.Create,Products.ChangePrice">
+            <i class="bi bi-plus-lg me-1"></i>Нов продукт
+        </a>
+    </div>
 </div>
 
 <input type="hidden" id="currentSort" value="@Model.Sort" />

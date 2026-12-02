@@ -1,0 +1,93 @@
+﻿@model Algara.Web.ViewModels.Admin.CatalogTransferViewModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = Model.Stock ? "Импорт и експорт на наличности" : "Импорт и експорт на каталог";
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h4 mb-0">@ViewData["Title"]</h1>
+    <a asp-action="Products" class="btn btn-outline-secondary btn-sm">Към продуктите</a>
+</div>
+<nav class="nav nav-pills gap-2 mb-3" aria-label="Операция">
+    <a asp-action="CatalogTransfer" asp-route-stock="false" class="nav-link @(!Model.Stock ? "active" : "")">Каталог и цени</a>
+    <a asp-action="CatalogTransfer" asp-route-stock="true" class="nav-link @(Model.Stock ? "active" : "")">Складови количества</a>
+</nav>
+<div class="alert alert-info">
+    @if (Model.Stock)
+    {
+        <span>Файлът задава <strong>новото физическо количество</strong>, включително резервираните бройки. Не въвеждайте свободното количество или разликата. Празно количество означава неизвестна наличност. Услугите нямат складови количества.</span>
+    }
+    else
+    {
+        <span>Редактирайте експорта в Excel и го качете за проверка. Наличностите се променят в отделната операция. Снимките и данните за опаковки се запазват и се редактират в продуктовата форма.</span>
+    }
+    <p class="mb-0 mt-2">Категориите, подкатегориите, цветовете и дамаските се посочват по име. За отметките използвайте „Да“ или празна клетка. Артикулният код разпознава продукта; сменяйте съществуващ код от продуктовия редактор. Липсващите редове не изтриват данни. Формули не се приемат — поставете изчислените стойности. До 500 продукта и 8 MB на файл.</p>
+</div>
+@if (Model.Errors.Count > 0)
+{
+    <div class="alert alert-danger" role="alert" tabindex="-1" id="import-errors">
+        <strong>Няма записани промени. Коригирайте файла и го качете отново.</strong>
+        <ul class="mb-0 mt-2">@foreach (var error in Model.Errors) { <li>@error</li> }</ul>
+    </div>
+}
+@if (Model.CanExport)
+{
+    <section class="card mb-3 border-success">
+        <div class="card-header bg-success-subtle"><h2 class="h6 mb-0">1. Изтегляне на Excel файл</h2></div>
+        <form asp-action="CatalogExport" method="get" class="card-body d-flex flex-wrap align-items-end gap-3">
+            <input type="hidden" name="stock" value="@Model.Stock.ToString().ToLowerInvariant()" />
+            <div><label for="category" class="form-label">Категория</label>
+                <select name="category" id="category" class="form-select" style="max-width:22rem"><option value="">Всички категории</option>
+                    @foreach (var category in Model.Categories) { <option value="@category.N">@category.Name</option> }
+                </select>
+            </div>
+            <div><label for="search" class="form-label">Код или наименование</label><input id="search" name="search" class="form-control" maxlength="300" /></div>
+            <button type="submit" class="btn btn-success">Експорт .xlsx</button>
+            @if (!Model.Stock) { <button type="submit" name="template" value="true" class="btn btn-outline-success">Празен шаблон</button> }
+        </form>
+    </section>
+}
+@if (Model.CanImport)
+{
+    <section class="card mb-3">
+        <div class="card-header"><h2 class="h6 mb-0">2. Качване и проверка</h2></div>
+        <form asp-action="CatalogPreviewFile" method="post" enctype="multipart/form-data" class="card-body">
+            <input type="hidden" name="stock" value="@Model.Stock.ToString().ToLowerInvariant()" />
+            <div class="d-flex flex-wrap align-items-end gap-3">
+                <div style="max-width:30rem"><label for="file" class="form-label">Редактираният Excel файл</label><input type="file" name="file" id="file" accept=".xlsx" required class="form-control" aria-describedby="file-note" /></div>
+                <button class="btn btn-primary" type="submit">Преглед на промените</button>
+            </div>
+            <p class="small text-muted mt-2 mb-0" id="file-note">Качването само проверява данните. Прегледът важи 20 минути; записът изисква отделно потвърждение.</p>
+        </form>
+    </section>
+}
+@if (Model.Changes.Count > 0 || Model.Unchanged > 0)
+{
+    <section class="card mb-3 border-warning">
+        <div class="card-header bg-warning-subtle"><h2 class="h6 mb-0">3. Предварителен преглед — промени: @Model.Changes.Count; непроменени продукти: @Model.Unchanged</h2></div>
+        <div class="table-responsive" style="max-height:32rem">
+            <table class="table table-sm table-striped align-middle mb-0"><thead class="sticky-top table-light"><tr><th>Лист / ред</th><th>Продукт</th><th>Поле</th><th>Преди</th><th>След</th></tr></thead><tbody>
+                @foreach (var change in Model.Changes)
+                {
+                    <tr><td>@change.Location</td><td>@change.Product</td><td>@change.Field</td><td style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:10rem;max-width:25rem">@change.Before</td><td style="white-space:pre-wrap;overflow-wrap:anywhere;min-width:10rem;max-width:25rem">@change.After</td></tr>
+                }
+            </tbody></table>
+        </div>
+        @if (Model.PreviewId != null && Model.Errors.Count == 0 && Model.CanImport)
+        {
+            <form asp-action="CatalogCommit" method="post" class="card-body" id="catalog-confirm">
+                <input type="hidden" name="previewId" value="@Model.PreviewId" />
+                <div class="mb-3" style="max-width:42rem">
+                    <label asp-for="Reason" class="form-label">Основание за импорта</label>
+                    <textarea asp-for="Reason" class="form-control" rows="2" maxlength="1000" required></textarea>
+                    <span asp-validation-for="Reason" class="text-danger"></span>
+                </div>
+                <div class="form-check"><input asp-for="Agreement" class="form-check-input" /><label asp-for="Agreement" class="form-check-label">Проверих промените и потвърждавам записването им.</label></div>
+                <span asp-validation-for="Agreement" class="text-danger d-block"></span>
+                <button type="submit" class="btn btn-success mt-3">Запиши всички промени</button>
+            </form>
+        }
+    </section>
+}
+@section Scripts {
+    <script src="~/js/catalog-transfer.js" asp-append-version="true"></script>
+}
