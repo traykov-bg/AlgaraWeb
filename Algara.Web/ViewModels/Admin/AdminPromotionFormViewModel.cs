@@ -26,9 +26,10 @@ namespace Algara.Web.ViewModels.Admin
         [Display(Name = "Активна")]
         public bool IsActive { get; set; } = true;
 
-        /// <summary>
-        /// Всички продукти като редове. Маркираните (Included=true) ще се запишат в ProductPromotions.
-        /// </summary>
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+        public List<Category> Categories { get; set; } = new();
+
+        /// <summary>Редовете в текущата промоция. Каталогът за добавяне се зарежда отделно.</summary>
         public List<AdminPromotionProductRowViewModel> ProductRows { get; set; } = new();
     }
 }

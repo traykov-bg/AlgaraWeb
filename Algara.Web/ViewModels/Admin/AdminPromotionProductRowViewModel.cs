@@ -32,6 +32,8 @@
         public string? Note { get; set; }
 
         // ── Само за рендер на формата, не се пост-ват обратно ──
+        public string Sku { get; set; } = string.Empty;
+        public bool IsAvailable { get; set; } = true;
         public string ProductName { get; set; } = string.Empty;
         public string? ImageUrl { get; set; }
 

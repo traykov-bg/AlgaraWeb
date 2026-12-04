@@ -141,13 +141,20 @@
     document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('productSearch').addEventListener('input', window.algaraPromoFilter);
 
-        // Ред: промени на отделните полета
-        document.querySelectorAll('#promoTable tbody tr').forEach(function (tr) {
-            tr.querySelector('.row-percent').addEventListener('input',  function () { recalcFromPercent(tr); });
-            tr.querySelector('.row-promo').addEventListener('input',    function () { recalcFromPromo(tr); });
-            tr.querySelector('.row-amount').addEventListener('input',   function () { recalcFromAmount(tr); });
-            tr.querySelector('.row-include').addEventListener('change', updateCount);
-        });
+        window.algaraPromoRowsChanged = function () {
+            document.querySelectorAll('#promoTable tbody tr').forEach(function (tr) {
+                if (tr.promoWired) return;
+                tr.promoWired = true;
+                tr.querySelector('.row-percent').addEventListener('input', function () { recalcFromPercent(tr); });
+                tr.querySelector('.row-promo').addEventListener('input', function () { recalcFromPromo(tr); });
+                tr.querySelector('.row-amount').addEventListener('input', function () { recalcFromAmount(tr); });
+                tr.querySelector('.row-include').addEventListener('change', updateCount);
+            });
+            applyModeToUi();
+            updateCount();
+            window.algaraPromoFilter();
+        };
+        window.algaraPromoRowsChanged();
 
         // Режим (radio)
         document.getElementById('typePercent').addEventListener('change', applyModeToUi);

@@ -40,24 +40,18 @@ public sealed class AdminPromotionControllerTests
     }
 
     [Fact]
-    public async Task CreateGet_NewRowsStartAtCatalogPriceWithoutDiscount()
+    public async Task CreateGet_StartsWithEmptyPromotion()
     {
         using var fixture = new Fixture([Product(1, 99.49m), Product(2, 150.79m, active: false)]);
 
         var model = Model(await fixture.Controller.PromotionCreate());
 
-        var row = Assert.Single(model.ProductRows);
-        Assert.Equal(1, row.ProductN);
-        Assert.False(row.Included);
-        Assert.Equal(99.49m, row.CurrentPrice);
-        Assert.Equal(99.49m, row.OriginalPrice);
-        Assert.Equal(99.49m, row.PromoPrice);
-        Assert.Equal(0m, row.DiscountPercent);
+        Assert.Empty(model.ProductRows);
         Assert.Equal(0, fixture.Db.SaveCount);
     }
 
     [Fact]
-    public async Task EditGet_ExistingRowsKeepSnapshotAndNewRowsStartWithoutDiscount()
+    public async Task EditGet_ContainsOnlyIncludedRowsAndKeepsSnapshot()
     {
         var promotion = ExistingPromotion(original: 999.95m, promo: 99.49m);
         using var fixture = new Fixture([Product(1, 149.99m), Product(2, 150.79m)], promotion);
@@ -70,10 +64,7 @@ public sealed class AdminPromotionControllerTests
         Assert.Equal(149.99m, existing.CurrentPrice);
         Assert.Equal(999.95m, existing.OriginalPrice);
         Assert.Equal(99.49m, existing.PromoPrice);
-        var added = Assert.Single(model.ProductRows, r => r.ProductN == 2);
-        Assert.False(added.Included);
-        Assert.Equal(150.79m, added.PromoPrice);
-        Assert.Equal(0m, added.DiscountPercent);
+        Assert.Single(model.ProductRows);
     }
 
     [Fact]
@@ -242,9 +233,87 @@ public sealed class AdminPromotionControllerTests
         Assert.Equal(99.49m, posted.CurrentPrice);
         Assert.Equal(99.49m, posted.OriginalPrice);
         Assert.Equal(79.49m, posted.PromoPrice);
-        var missing = Assert.Single(returned.ProductRows, r => r.ProductN == 2);
-        Assert.False(missing.Included);
-        Assert.Equal(150.79m, missing.PromoPrice);
+        Assert.Single(returned.ProductRows);
+        Assert.Equal(0, fixture.Db.SaveCount);
+    }
+
+    [Fact]
+    public async Task Picker_FiltersByCodeCategoryAndSubcategoryAndExcludesServices()
+    {
+        var first = Product(1, 123.45m); first.Sku = "000123"; first.CategoryN = 5;
+        first.ProductSubCategories.Add(new ProductSubCategory { ProductN = 1, SubCategoryN = 8 });
+        var service = Product(2, 20m); service.IsService = true; service.Sku = "000123-service";
+        using var fixture = new Fixture([first, service, Product(3, 10m, active: false), Product(4, 50m)]);
+        var result = Assert.IsType<PartialViewResult>(await fixture.Controller.PromotionProducts(search: "000123", categoryN: 5, subCategoryN: 8));
+        var row = Assert.Single(Assert.IsType<AdminPromotionPickerViewModel>(result.Model).ProductRows);
+        Assert.Equal(1, row.ProductN);
+        Assert.Equal(123.45m, row.OriginalPrice);
+        Assert.Equal(123.45m, row.PromoPrice);
+        Assert.True(row.Included);
+        var all = Assert.IsType<AdminPromotionPickerViewModel>(Assert.IsType<PartialViewResult>(await fixture.Controller.PromotionProducts()).Model);
+        Assert.Equal(new[] { 1, 4 }, all.ProductRows.Select(r => r.ProductN));
+        var mismatch = Assert.IsType<AdminPromotionPickerViewModel>(Assert.IsType<PartialViewResult>(await fixture.Controller.PromotionProducts(categoryN: 6, subCategoryN: 8)).Model);
+        Assert.Empty(mismatch.ProductRows);
+        Assert.Equal(0, fixture.Db.SaveCount);
+    }
+
+    [Fact]
+    public async Task Picker_PagesDeterministicallyAndRestoresSavedSnapshot()
+    {
+        var promotion = ExistingPromotion(200m, 150m);
+        using var fixture = new Fixture(Enumerable.Range(1, 21).Select(n => new Product { N = n, Name = "Same", Price = 300m }).ToArray(), promotion);
+        var first = Assert.IsType<AdminPromotionPickerViewModel>(Assert.IsType<PartialViewResult>(await fixture.Controller.PromotionProducts(promotionN: 7)).Model);
+        Assert.Equal(20, first.ProductRows.Count); Assert.True(first.HasNext);
+        Assert.Equal(200m, first.ProductRows[0].OriginalPrice); Assert.Equal(150m, first.ProductRows[0].PromoPrice);
+        var second = Assert.IsType<AdminPromotionPickerViewModel>(Assert.IsType<PartialViewResult>(await fixture.Controller.PromotionProducts(page: 2)).Model);
+        Assert.Equal(21, Assert.Single(second.ProductRows).ProductN); Assert.False(second.HasNext);
+    }
+
+    [Fact]
+    public async Task Picker_RejectsInvalidRequestsAndMissingPromotion()
+    {
+        using var fixture = new Fixture([]);
+        Assert.IsType<BadRequestResult>(await fixture.Controller.PromotionProducts(page: 0));
+        Assert.IsType<BadRequestResult>(await fixture.Controller.PromotionProducts(page: int.MaxValue));
+        Assert.IsType<BadRequestResult>(await fixture.Controller.PromotionProducts(search: new string('x', 201)));
+        Assert.IsType<NotFoundResult>(await fixture.Controller.PromotionProducts(promotionN: 123));
+    }
+
+    [Fact]
+    public async Task FailedPost_PreservesOrderMissingRowsAndFieldErrors()
+    {
+        using var fixture = new Fixture([Product(1, 100m), Product(2, 150m)]);
+        var vm = Form(Row(2, 90m), Row(999, 40m), Row(1, 75m));
+        vm.ProductRows[0].Note = "Draft";
+        fixture.Controller.ModelState.SetModelValue("ProductRows[2].PromoPrice", "invalid", "invalid");
+        fixture.Controller.ModelState.AddModelError("ProductRows[2].PromoPrice", "Invalid number");
+        var returned = Model(await fixture.Controller.PromotionCreate(vm));
+        Assert.Equal(new[] { 2, 999, 1 }, returned.ProductRows.Select(r => r.ProductN));
+        Assert.Equal("Draft", returned.ProductRows[0].Note);
+        Assert.False(returned.ProductRows[1].IsAvailable);
+        Assert.Equal("invalid", fixture.Controller.ModelState["ProductRows[2].PromoPrice"]!.AttemptedValue);
+        Assert.Equal(0, fixture.Db.SaveCount);
+    }
+
+    [Fact]
+    public async Task EditGet_ShowsInactiveIncludedProductInsteadOfSilentlyDroppingIt()
+    {
+        var promotion = ExistingPromotion(100m, 80m);
+        using var fixture = new Fixture([Product(1, 100m, active: false)], promotion);
+        fixture.Promotions.Setup(p => p.GetByNWithProductsAsync(7)).ReturnsAsync(promotion);
+        var row = Assert.Single(Model(await fixture.Controller.PromotionEdit(7)).ProductRows);
+        Assert.False(row.IsAvailable); Assert.Equal(80m, row.PromoPrice);
+    }
+
+    [Fact]
+    public async Task Post_RejectsServiceProductsAndOversizedNotes()
+    {
+        var service = Product(1, 100m); service.IsService = true;
+        using var fixture = new Fixture([service, Product(2, 100m)]);
+        var vm = Form(Row(1, 80m), Row(2, 80m)); vm.ProductRows[1].Note = new string('x', 501);
+        Assert.IsType<ViewResult>(await fixture.Controller.PromotionCreate(vm));
+        Assert.NotEmpty(fixture.Controller.ModelState["ProductRows[0].Included"]!.Errors);
+        Assert.NotEmpty(fixture.Controller.ModelState["ProductRows[1].Note"]!.Errors);
         Assert.Equal(0, fixture.Db.SaveCount);
     }
 
@@ -294,8 +363,10 @@ public sealed class AdminPromotionControllerTests
             Db = new PromotionTestContext(products, promotion == null ? [] : [promotion]);
             _services = _identityDb.AddServices(new ServiceCollection()).BuildServiceProvider();
             var http = new DefaultHttpContext { RequestServices = _services, User = StaffAccessTestContext.Principal() };
+            var categories = new Mock<ICategoryRepository>(MockBehavior.Strict);
+            categories.Setup(c => c.GetAllWithSubCategoriesAsync()).ReturnsAsync(Array.Empty<Category>());
             Controller = new AdminController(Db, _identityDb,
-                Mock.Of<IProductRepository>(MockBehavior.Strict), Mock.Of<ICategoryRepository>(MockBehavior.Strict),
+                Mock.Of<IProductRepository>(MockBehavior.Strict), categories.Object,
                 Mock.Of<IOrderRepository>(MockBehavior.Strict), Mock.Of<IHeroSlideRepository>(MockBehavior.Strict),
                 Promotions.Object, Mock.Of<IUserService>(MockBehavior.Strict), NullLogger<AdminController>.Instance,
                 Mock.Of<IWebHostEnvironment>(MockBehavior.Strict))

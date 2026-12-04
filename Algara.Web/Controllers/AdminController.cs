@@ -753,14 +753,8 @@ namespace Algara.Web.Controllers
         [RequirePermission("Promotions.View", "Promotions.Create")]
         public async Task<IActionResult> PromotionCreate()
         {
-            var vm = new AdminPromotionFormViewModel
-            {
-                ProductRows = await LoadProductRowsAsync(
-                    existing: new Dictionary<int, ProductPromotion>(),
-                    startDate: DateTime.Today,
-                    endDate:   DateTime.Today.AddDays(7),
-                    excludePromotionN: null),
-            };
+            var vm = new AdminPromotionFormViewModel();
+            await LoadPromotionCategoriesAsync(vm);
             return View(vm);
         }
 
@@ -831,6 +825,7 @@ namespace Algara.Web.Controllers
                 IsActive    = promotion.IsActive,
                 ProductRows = await LoadProductRowsAsync(existingMap, promotion.StartDate, promotion.EndDate, promotion.N),
             };
+            await LoadPromotionCategoriesAsync(vm);
             return View(vm);
         }
 
@@ -940,10 +935,10 @@ namespace Algara.Web.Controllers
             for (var i = 0; i < vm.ProductRows.Count; i++)
             {
                 var row = vm.ProductRows[i];
-                if (!products.TryGetValue(row.ProductN, out var product) || !product.IsActive)
+                if (!products.TryGetValue(row.ProductN, out var product) || !product.IsActive || product.IsService)
                 {
                     if (row.Included)
-                        ModelState.AddModelError($"ProductRows[{i}].Included", "Избраният продукт вече не е активен или не съществува.");
+                        ModelState.AddModelError($"ProductRows[{i}].Included", "Избраният продукт не е активна стока или не съществува.");
                     continue;
                 }
                 if (row.Included && !selected.Add(row.ProductN))
@@ -975,6 +970,8 @@ namespace Algara.Web.Controllers
         /// <summary>Валидира периода, редовете и припокриването на промоция.</summary>
         private async Task ValidatePromotionAsync(AdminPromotionFormViewModel vm, int? excludePromotionN)
         {
+            if (!Enum.IsDefined(vm.Type))
+                ModelState.AddModelError(nameof(vm.Type), "Изберете валиден режим.");
             if (vm.EndDate < vm.StartDate)
                 ModelState.AddModelError(nameof(vm.EndDate), "Крайната дата трябва да е след началната.");
 
@@ -987,6 +984,8 @@ namespace Algara.Web.Controllers
             {
                 var row = vm.ProductRows[i];
                 if (!row.Included) continue;
+                if (row.Note?.Length > 500)
+                    ModelState.AddModelError($"ProductRows[{i}].Note", "Бележката може да съдържа най-много 500 знака.");
 
                 if (row.OriginalPrice <= 0)
                 {
@@ -1050,105 +1049,57 @@ namespace Algara.Web.Controllers
                 .ToList();
         }
 
-        /// <summary>
-        /// Строи списъка с редове от ВСИЧКИ активни продукти — markирайки вече включените в текущата
-        /// промоция (existing) и показвайки warning за продукти, попадащи в друга припокриваща промоция.
-        /// </summary>
+        private async Task LoadPromotionCategoriesAsync(AdminPromotionFormViewModel vm)
+            => vm.Categories = (await _categoryRepo.GetAllWithSubCategoriesAsync()).OrderBy(c => c.Name).ToList();
+
+        private static AdminPromotionProductRowViewModel PromotionRow(Product p, ProductPromotion? saved = null)
+            => new()
+            {
+                ProductN = p.N, ProductName = p.Name, Sku = p.Sku,
+                ImageUrl = p.GetMainImageUrl(), CurrentPrice = p.Price,
+                Included = true, OriginalPrice = saved?.OriginalPrice ?? p.Price,
+                PromoPrice = saved?.PromoPrice ?? p.Price, DiscountPercent = saved?.DiscountPercent ?? 0m,
+                Note = saved?.Note, IsAvailable = p.IsActive && !p.IsService
+            };
+
+        // Unavailable saved rows remain visible so they cannot disappear silently.
         private async Task<List<AdminPromotionProductRowViewModel>> LoadProductRowsAsync(
-            IDictionary<int, ProductPromotion> existing,
-            DateTime startDate,
-            DateTime endDate,
-            int? excludePromotionN)
+            IDictionary<int, ProductPromotion> existing, DateTime startDate, DateTime endDate, int? excludePromotionN)
         {
-            var products = await _shopDb.Products
-                .Where(p => p.IsActive)
-                .OrderBy(p => p.Name)
-                .ToListAsync();
-
-            var overlaps = (await GetOverlappingPromotionsAsync(
-                products.Select(p => p.N), startDate, endDate, excludePromotionN))
+            var ids = existing.Keys.ToList();
+            var products = await _shopDb.Products.Include(p => p.Images).Where(p => ids.Contains(p.N))
+                .OrderBy(p => p.Name).ThenBy(p => p.N).ToListAsync();
+            var overlaps = (await GetOverlappingPromotionsAsync(ids, startDate, endDate, excludePromotionN))
                 .ToDictionary(x => x.ProductN, x => x.PromotionName);
-
             return products.Select(p =>
             {
-                var row = new AdminPromotionProductRowViewModel
-                {
-                    ProductN     = p.N,
-                    ProductName  = p.Name,
-                    ImageUrl     = p.ImageUrl,
-                    CurrentPrice = p.Price,
-                };
-
-                if (existing.TryGetValue(p.N, out var pp))
-                {
-                    row.Included        = true;
-                    row.OriginalPrice   = pp.OriginalPrice;
-                    row.PromoPrice      = pp.PromoPrice;
-                    row.DiscountPercent = pp.DiscountPercent;
-                    row.Note            = pp.Note;
-                }
-                else
-                {
-                    row.OriginalPrice = p.Price;
-                    row.PromoPrice = p.Price;
-                }
-
-                if (overlaps.TryGetValue(p.N, out var otherName))
-                    row.OverlappingPromotionName = otherName;
-
+                var row = PromotionRow(p, existing[p.N]);
+                row.OverlappingPromotionName = overlaps.GetValueOrDefault(p.N);
                 return row;
             }).ToList();
         }
 
-        /// <summary>
-        /// След неуспешен POST — попълва в ProductRows прозводните полета (ProductName, ImageUrl,
-        /// CurrentPrice, OverlappingPromotionName), които не се пост-ват обратно от формата.
-        /// </summary>
-        private async Task RehydrateProductRowsAsync(
-            AdminPromotionFormViewModel vm,
-            IDictionary<int, ProductPromotion> existingMap,
-            int? excludePromotionN)
+        // Preserve submitted order/indices and raw ModelState values for correctly placed errors.
+        private async Task RehydrateProductRowsAsync(AdminPromotionFormViewModel vm,
+            IDictionary<int, ProductPromotion> existingMap, int? excludePromotionN)
         {
-            var products = await _shopDb.Products
-                .Where(p => p.IsActive)
-                .OrderBy(p => p.Name)
-                .ToListAsync();
-
-            var postedByN = vm.ProductRows.GroupBy(r => r.ProductN).ToDictionary(g => g.Key, g => g.First());
-
-            var overlaps = (await GetOverlappingPromotionsAsync(
-                products.Select(p => p.N), vm.StartDate, vm.EndDate, excludePromotionN))
+            var ids = vm.ProductRows.Select(r => r.ProductN).Distinct().ToList();
+            var products = await _shopDb.Products.Include(p => p.Images).Where(p => ids.Contains(p.N)).ToDictionaryAsync(p => p.N);
+            var overlaps = (await GetOverlappingPromotionsAsync(ids, vm.StartDate, vm.EndDate, excludePromotionN))
                 .ToDictionary(x => x.ProductN, x => x.PromotionName);
-
-            var rebuilt = new List<AdminPromotionProductRowViewModel>(products.Count);
-            foreach (var p in products)
+            foreach (var row in vm.ProductRows)
             {
-                AdminPromotionProductRowViewModel row;
-                if (postedByN.TryGetValue(p.N, out var posted))
-                {
-                    row = posted;
-                }
-                else
-                {
-                    row = new AdminPromotionProductRowViewModel
-                    {
-                        ProductN      = p.N,
-                        OriginalPrice = existingMap.TryGetValue(p.N, out var saved) ? saved.OriginalPrice : p.Price,
-                        PromoPrice    = existingMap.TryGetValue(p.N, out saved) ? saved.PromoPrice : p.Price,
-                        DiscountPercent = existingMap.TryGetValue(p.N, out saved) ? saved.DiscountPercent : 0m,
-                    };
-                }
-
-                row.ProductName  = p.Name;
-                row.ImageUrl     = p.ImageUrl;
-                row.CurrentPrice = p.Price;
-
-                if (overlaps.TryGetValue(p.N, out var otherName))
-                    row.OverlappingPromotionName = otherName;
-
-                rebuilt.Add(row);
+                products.TryGetValue(row.ProductN, out var p);
+                row.ProductName = p?.Name ?? "Недостъпен продукт";
+                row.Sku = p?.Sku ?? string.Empty;
+                row.ImageUrl = p?.GetMainImageUrl();
+                row.IsAvailable = p is { IsActive: true, IsService: false };
+                row.CurrentPrice = p?.Price ?? 0m;
+                row.OriginalPrice = existingMap.TryGetValue(row.ProductN, out var saved) && !row.RefreshOriginalPrice
+                    ? saved.OriginalPrice : row.CurrentPrice;
+                row.OverlappingPromotionName = overlaps.GetValueOrDefault(row.ProductN);
             }
-            vm.ProductRows = rebuilt;
+            await LoadPromotionCategoriesAsync(vm);
         }
 
         /// <summary>Връща N на текущо логнатия админ; 1 при неуспех (safe fallback).</summary>

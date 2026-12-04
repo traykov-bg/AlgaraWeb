@@ -1,0 +1,21 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminPromotionPickerViewModel
+<div class="list-group" style="max-height:360px; overflow-y:auto;">
+@foreach (var row in Model.ProductRows)
+{
+    <label class="list-group-item d-flex gap-3 align-items-start">
+        <input type="checkbox" class="form-check-input picker-select" data-product-n="@row.ProductN" />
+        <span class="flex-grow-1"><strong>@row.ProductName</strong> <span class="text-muted">@row.Sku</span>
+            @if (!string.IsNullOrEmpty(row.OverlappingPromotionName)) { <span class="d-block text-warning">Участва в „@row.OverlappingPromotionName“ през избрания период.</span> }
+            <span class="picker-included text-success" hidden>Вече е добавен</span>
+        </span>
+        <span class="text-nowrap">@row.CurrentPrice.ToString("0.00") €</span>
+    </label>
+}
+</div>
+@if (Model.ProductRows.Count == 0) { <p class="text-muted">Няма продукти по избраните условия.</p> }
+<div class="d-flex gap-2 align-items-center mt-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-picker-page="@(Model.Page - 1)" disabled="@(Model.Page <= 1)">Назад</button>
+    <span>Страница @Model.Page</span>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-picker-page="@(Model.Page + 1)" disabled="@(!Model.HasNext)">Напред</button>
+</div>
+<template class="picker-rows"><table><tbody>@await Html.PartialAsync("_PromotionProductRows", Model.ProductRows)</tbody></table></template>

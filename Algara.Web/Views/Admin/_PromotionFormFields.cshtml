@@ -3,7 +3,7 @@
 @model Algara.Web.ViewModels.Admin.AdminPromotionFormViewModel
 @using Algara.Data.Models
 
-<div asp-validation-summary="All" class="alert alert-danger mb-3"></div>
+<div asp-validation-summary="All" tabindex="-1" class="alert alert-danger mb-3"></div>
 
 @Html.HiddenFor(m => m.N)
 
@@ -123,6 +123,34 @@
         }
     </style>
 
+    <div class="col-12" id="promoPicker" hidden data-url="@Url.Action("PromotionProducts")" data-promotion-n="@Model.N">
+        <section class="card border-success shadow-sm" aria-labelledby="promoPickerTitle">
+            <div class="card-header bg-success-subtle d-flex align-items-center gap-2">
+                <h2 id="promoPickerTitle" class="h6 mb-0">Добавяне от каталога</h2>
+                <button type="button" id="closePromoPicker" class="btn btn-outline-secondary btn-sm ms-auto">Затвори</button>
+            </div>
+            <div class="card-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-md-4"><label for="pickerSearch" class="form-label">Име или код</label><input id="pickerSearch" type="search" maxlength="200" class="form-control" /></div>
+                    <div class="col-md-4"><label for="pickerCategory" class="form-label">Категория</label><select id="pickerCategory" class="form-select"><option value="">Всички категории</option>
+                        @foreach (var category in Model.Categories) { <option value="@category.N">@category.Name</option> }
+                    </select></div>
+                    <div class="col-md-4"><label for="pickerSubCategory" class="form-label">Подкатегория</label><select id="pickerSubCategory" class="form-select"><option value="">Всички подкатегории</option>
+                        @foreach (var category in Model.Categories) { foreach (var sub in category.SubCategories.OrderBy(s => s.Name)) { <option value="@sub.N" data-category="@category.N">@sub.Name</option> } }
+                    </select></div>
+                </div>
+                <p class="small text-muted">Отбележете продукти от една или повече страници и ги добавете. Цените и бележките се записват с бутона за запис на промоцията.</p>
+                <p id="pickerStatus" role="status" aria-live="polite"></p>
+                <div id="pickerResults"></div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <button id="pickerAdd" type="button" class="btn btn-success" disabled>Добави избраните (0)</button>
+                    <button id="pickerRetry" type="button" class="btn btn-outline-secondary">Обнови резултатите</button>
+                </div>
+            </div>
+        </section>
+    </div>
+    <noscript><p class="alert alert-info">За добавяне и премахване на продукти включете JavaScript.</p></noscript>
+
     @* Продукти в промоцията *@
     <div class="col-12">
         <div class="card shadow-sm">
@@ -130,9 +158,11 @@
                 <div>
                     <i class="bi bi-box-seam me-1"></i>
                     Продукти в промоцията
+                    <span id="includedCount" class="badge bg-success ms-2">@Model.ProductRows.Count продукта</span>
                     <span id="selectedCount" class="badge bg-primary ms-2">0 избрани</span>
                 </div>
 
+                <button type="button" class="btn btn-success btn-sm" id="openPromoPicker" aria-expanded="false" aria-controls="promoPicker">Добави продукти</button>
                 @* Bulk toolbar *@
                 <div class="ms-auto d-flex flex-wrap gap-2 align-items-center">
                     <div class="input-group input-group-sm" style="width:auto;">
@@ -158,12 +188,14 @@
                 <p class="small text-muted px-2 mb-2">
                     „Преди отстъпка“ се взема автоматично от ценоразписа и се запазва с промоцията.
                     За обновяване използвайте „По ценоразпис“.
+                    Отстъпката важи за базовия модел; доплащането за дамаска/цвят се добавя изцяло.
+                    Отметките избират редове само за масова промяна. Премахването става с кошчето.
                 </p>
                 <div class="mb-2 px-2 d-flex gap-2">
                     <i class="bi bi-search text-muted ms-1"></i>
                     <input type="text" id="productSearch" class="form-control form-control-sm"
-                           placeholder="Търси продукт..."
-                           style="width:25%;" />
+                           aria-label="Търси във включените продукти" placeholder="Име или код във включените..."
+                           style="max-width:320px;" />
                     <button type="button" class="btn btn-outline-secondary btn-sm"
                             onclick="document.getElementById('productSearch').value='';algaraPromoFilter();"
                             title="Изчисти">
@@ -171,8 +203,10 @@
                     </button>
                 </div>
 
+                <p id="promoEmpty" class="text-muted px-2" hidden="@(Model.ProductRows.Count > 0)">Няма добавени продукти. Използвайте „Добави продукти“.</p>
+                <div id="promoUndo" class="px-2 mb-2" hidden><span>Продуктът е премахнат от черновата.</span> <button type="button" id="promoUndoButton" class="btn btn-link btn-sm">Възстанови последния</button></div>
                 <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
-                    <table class="table table-sm align-middle mb-0" id="promoTable">
+                    <table class="table table-sm align-middle mb-0" id="promoTable" style="min-width:1100px;">
                         <thead class="table-light" style="position: sticky; top: 0; z-index: 1;">
                             <tr>
                                 <th style="width:36px;">
@@ -184,106 +218,11 @@
                                 <th class="text-center" style="width:140px;">Отстъпка (%)</th>
                                 <th class="text-center" style="width:140px;">Отстъпка (€)</th>
                                 <th class="text-end" style="width:140px;">Нова цена</th>
+                                <th><span class="visually-hidden">Премахни</span></th>
                             </tr>
                         </thead>
                         <tbody>
-                        @for (int i = 0; i < Model.ProductRows.Count; i++)
-                        {
-                            var row = Model.ProductRows[i];
-                            <tr class="promo-row"
-                                data-product-name="@row.ProductName.ToLower()"
-                                data-current-price="@row.CurrentPrice.ToString(System.Globalization.CultureInfo.InvariantCulture)">
-
-                                <td>
-                                    <input type="hidden" name="ProductRows[@i].ProductN" value="@row.ProductN" />
-                                    <input type="hidden" name="ProductRows[@i].RefreshOriginalPrice"
-                                           value="@row.RefreshOriginalPrice.ToString().ToLowerInvariant()"
-                                           class="row-refresh-original" />
-                                    <input type="checkbox" name="ProductRows[@i].Included" value="true"
-                                           class="form-check-input row-include"
-                                           @(row.Included ? "checked" : "") />
-                                    <input type="hidden" name="ProductRows[@i].Included" value="false" />
-                                </td>
-
-                                <td>
-                                    <div class="d-flex align-items-start gap-2">
-                                        @if (!string.IsNullOrEmpty(row.ImageUrl))
-                                        {
-                                            <img src="@row.ImageUrl" width="32" height="32"
-                                                 style="object-fit:cover; border-radius:4px; flex-shrink:0;" />
-                                        }
-                                        else
-                                        {
-                                            <div style="width:32px;height:32px;background:#eee;border-radius:4px;flex-shrink:0;"></div>
-                                        }
-                                        <div class="flex-grow-1" style="min-width:0; max-width:360px;">
-                                            <div class="fw-semibold small text-truncate">@row.ProductName</div>
-                                            @if (!string.IsNullOrEmpty(row.OverlappingPromotionName))
-                                            {
-                                                <div class="small text-warning text-truncate" title="Участва в промоция „@row.OverlappingPromotionName“">
-                                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                                                    В промоция „<span class="fw-semibold">@row.OverlappingPromotionName</span>“
-                                                </div>
-                                            }
-                                            <input type="text" maxlength="500"
-                                                   name="ProductRows[@i].Note"
-                                                   value="@row.Note"
-                                                   placeholder="Бележка (напр. „+2 табуретки безплатно“)"
-                                                   class="form-control form-control-sm mt-1 row-note"
-                                                   style="font-size:.8rem;" />
-                                        </div>
-                                    </div>
-                                </td>
-
-                                <td class="text-end text-muted small">
-                                    <span class="row-current">@row.CurrentPrice.ToString("0.00")</span> €
-                                </td>
-
-                                <td>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" step="0.01" min="0" readonly
-                                               aria-label="Цена преди отстъпка"
-                                               value="@row.OriginalPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
-                                               class="form-control form-control-sm text-end row-original promo-readonly" />
-                                        <span class="input-group-text">€</span>
-                                    </div>
-                                    @Html.ValidationMessage($"ProductRows[{i}].OriginalPrice", null, new { @class = "text-danger small" })
-                                </td>
-
-                                <td>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" step="0.001" min="0" max="99.999"
-                                               name="ProductRows[@i].DiscountPercent"
-                                               value="@row.DiscountPercent.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)"
-                                               class="form-control form-control-sm text-end row-percent" />
-                                        <input type="hidden" name="__Invariant" value="ProductRows[@i].DiscountPercent" />
-                                        <span class="input-group-text">%</span>
-                                    </div>
-                                    @Html.ValidationMessage($"ProductRows[{i}].DiscountPercent", null, new { @class = "text-danger small" })
-                                </td>
-
-                                <td>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" step="0.01" min="0"
-                                               value="@((row.OriginalPrice - row.PromoPrice).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))"
-                                               class="form-control form-control-sm text-end row-amount" />
-                                        <span class="input-group-text">€</span>
-                                    </div>
-                                </td>
-
-                                <td>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" step="0.01" min="0"
-                                               name="ProductRows[@i].PromoPrice"
-                                               value="@row.PromoPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
-                                               class="form-control form-control-sm text-end fw-bold row-promo" />
-                                        <input type="hidden" name="__Invariant" value="ProductRows[@i].PromoPrice" />
-                                        <span class="input-group-text">€</span>
-                                    </div>
-                                    @Html.ValidationMessage($"ProductRows[{i}].PromoPrice", null, new { @class = "text-danger small" })
-                                </td>
-                            </tr>
-                        }
+                        @await Html.PartialAsync("_PromotionProductRows", Model.ProductRows)
                         </tbody>
                     </table>
                 </div>
@@ -291,34 +230,8 @@
         </div>
     </div>
 
-    @* Конфликти — изброява маркирани продукти, попадащи в друга активна промоция *@
-    @{
-        var overlapErrors = Model.ProductRows
-            .Where(r => r.Included && !string.IsNullOrEmpty(r.OverlappingPromotionName))
-            .ToList();
-    }
-    @if (overlapErrors.Any())
-    {
-        <div class="col-12">
-            <div class="alert alert-danger mb-0">
-                <div class="fw-bold mb-2">
-                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                    Конфликт с други активни промоции — не може да се запази:
-                </div>
-                <ul class="mb-0 ps-4">
-                    @foreach (var err in overlapErrors)
-                    {
-                        <li>
-                            <strong>@err.ProductName</strong>
-                            вече участва в промоция „<strong>@err.OverlappingPromotionName</strong>"
-                            през избрания период.
-                        </li>
-                    }
-                </ul>
-            </div>
-        </div>
-    }
 
 </div>
 
+<script src="~/js/admin-promotion-picker.js" asp-append-version="true"></script>
 <script src="~/js/admin-promotions.js" asp-append-version="true"></script>

@@ -66,6 +66,7 @@ function form(mode = 'percent', data = [{}]) {
     ready();
     return {
         ids, rows,
+        rowsChanged() { window.algaraPromoRowsChanged(); },
         switchMode(newMode) {
             ids.typeAmount.checked = newMode === 'amount';
             ids.typePercent.checked = newMode === 'percent';
@@ -184,4 +185,35 @@ test('select all retains edited prices and only selects visible products', () =>
     assert.equal(ui.rows[0].fields.include.checked, true);
     assert.equal(ui.rows[1].fields.include.checked, false);
     assert.equal(ui.rows[0].fields.promo.value, '87.15');
+});
+
+test('new catalog rows receive pricing handlers in the current mode without resetting prior edits', () => {
+    const ui = form('amount', [{ original: 100, included: true }]);
+    ui.input(0, 'promo', '74.25');
+    const added = form('percent', [{ original: 200, included: true }]).rows[0];
+    added.promoWired = false;
+    ui.rows.push(added);
+    ui.rowsChanged();
+    assert.equal(ui.rows[0].fields.promo.value, '74.25');
+    assert.equal(added.fields.promo.readOnly, false);
+    assert.equal(added.fields.percent.readOnly, true);
+    ui.input(1, 'amount', '25.50');
+    assert.equal(added.fields.promo.value, '174.50');
+    assert.equal(ui.ids.selectedCount.textContent, '2 избрани');
+    ui.rowsChanged();
+    assert.equal(added.fields.promo.value, '174.50');
+});
+
+test('removing and restoring a draft row keeps its raw values and applies the current search', () => {
+    const ui = form('amount', [{ name: 'sofa', included: true }, { name: 'chair', included: true }]);
+    ui.input(0, 'promo', '70.15');
+    const removed = ui.rows.shift();
+    ui.rowsChanged();
+    assert.equal(ui.ids.selectedCount.textContent, '1 избрани');
+    ui.ids.productSearch.value = 'chair';
+    ui.rows.push(removed);
+    ui.rowsChanged();
+    assert.equal(removed.fields.promo.value, '70.15');
+    assert.equal(removed.classList.contains('d-none'), true);
+    assert.equal(ui.ids.selectedCount.textContent, '2 избрани');
 });
