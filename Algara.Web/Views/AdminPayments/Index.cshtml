@@ -1,6 +1,10 @@
 ﻿@model Algara.Web.ViewModels.Admin.PaymentReport
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.PaymentMovementText> MovementText
 @{Layout="_AdminLayout";ViewData["Title"]="Справка за плащания / Payment report";}
-<h1 class="h3">Справка за плащания / Payment report</h1>
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Справка за плащания / Payment report</h1>
+    <a asp-action="Movements" class="btn btn-outline-success">@MovementText["Title"]</a>
+</div>
 <form method="get" class="row g-2 mb-3">
 <div class="col-md-4"><label asp-for="Search">Поръчка, име, телефон / Order, name, phone</label><input asp-for="Search" class="form-control"/></div>
 <div class="col-md-4"><label asp-for="State">Състояние / State</label><select asp-for="State" class="form-select"><option value="">Всички / All</option><option value="Outstanding">Очакват плащане / Outstanding</option><option value="Unpaid">Неплатени / Unpaid</option><option value="Partial">Частично платени / Partial</option><option value="Paid">Изплатени / Paid</option><option value="Overdue">Просрочени / Overdue</option><option value="RefundDue">Отказани със средства / Cancelled with funds</option><option value="Legacy">Стари без платежна история / Legacy without ledger</option><option value="Overpaid">Надплатени / Overpaid</option></select></div>

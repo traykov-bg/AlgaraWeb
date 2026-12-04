@@ -74,6 +74,29 @@ public class CatalogXlsxTests
     }
 
     [Fact]
+    public void TypedExportKeepsSignedMoneyAndDatesNumericWithoutConvertingOtherCells()
+    {
+        var sheet = new CatalogSheet("Движения", ["Запис", "Дата", "Сума", "Бележка"],
+            [["1234567890123456789", "2026-12-05", "-12.34", "=1+2"]])
+        {
+            ColumnFormats = new Dictionary<int, XlsxColumnFormat> { [1] = XlsxColumnFormat.Date, [2] = XlsxColumnFormat.Money }
+        };
+        var bytes = CatalogXlsx.Write([sheet]);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var xml = Load(zip, SheetPath);
+        var cells = xml.Descendants(S + "row").Last().Elements(S + "c").ToArray();
+        Assert.Equal("1234567890123456789", cells[0].Value);
+        Assert.Equal("inlineStr", (string?)cells[0].Attribute("t"));
+        Assert.Equal("n", (string?)cells[1].Attribute("t"));
+        Assert.Equal("46361", cells[1].Value);
+        Assert.Equal("n", (string?)cells[2].Attribute("t"));
+        Assert.Equal("-12.34", cells[2].Value);
+        Assert.Equal("inlineStr", (string?)cells[3].Attribute("t"));
+        Assert.Equal("=1+2", cells[3].Value);
+        Assert.Empty(xml.Descendants(S + "f"));
+    }
+
+    [Fact]
     public void ReadsExcelSharedStringsRichTextNumericAndBooleanCells()
     {
         var bytes = Modify(Basic(), zip =>

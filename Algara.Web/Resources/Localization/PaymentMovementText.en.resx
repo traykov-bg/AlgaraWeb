@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Payment movements</value></data>
+  <data name="Balances" xml:space="preserve"><value>Order balances</value></data>
+  <data name="Export" xml:space="preserve"><value>Export to Excel</value></data>
+  <data name="From" xml:space="preserve"><value>Payment from</value></data>
+  <data name="To" xml:space="preserve"><value>Payment to</value></data>
+  <data name="Method" xml:space="preserve"><value>Method</value></data>
+  <data name="Location" xml:space="preserve"><value>Location</value></data>
+  <data name="LocationHint" xml:space="preserve"><value>Part of the location</value></data>
+  <data name="Kind" xml:space="preserve"><value>Movement type</value></data>
+  <data name="Order" xml:space="preserve"><value>Order no.</value></data>
+  <data name="Apply" xml:space="preserve"><value>Filter</value></data>
+  <data name="Clear" xml:space="preserve"><value>Clear</value></data>
+  <data name="All" xml:space="preserve"><value>All</value></data>
+  <data name="Unbounded" xml:space="preserve"><value>No limit</value></data>
+  <data name="Inactive" xml:space="preserve"><value>inactive</value></data>
+  <data name="PaidOn" xml:space="preserve"><value>Payment date</value></data>
+  <data name="Amount" xml:space="preserve"><value>Amount (€)</value></data>
+  <data name="Note" xml:space="preserve"><value>Note</value></data>
+  <data name="Staff" xml:space="preserve"><value>Staff member</value></data>
+  <data name="Entry" xml:space="preserve"><value>Entry</value></data>
+  <data name="OriginalEntry" xml:space="preserve"><value>Original entry</value></data>
+  <data name="RelatedOrder" xml:space="preserve"><value>Related order</value></data>
+  <data name="KindReceipt" xml:space="preserve"><value>Receipt</value></data>
+  <data name="KindCorrection" xml:space="preserve"><value>Correction</value></data>
+  <data name="KindRefund" xml:space="preserve"><value>Refund</value></data>
+  <data name="KindAllocation" xml:space="preserve"><value>Allocation</value></data>
+  <data name="TotalNet" xml:space="preserve"><value>Net payments</value></data>
+  <data name="TotalReceipt" xml:space="preserve"><value>Receipts</value></data>
+  <data name="TotalCorrection" xml:space="preserve"><value>Corrections</value></data>
+  <data name="TotalRefund" xml:space="preserve"><value>Refunds</value></data>
+  <data name="TotalAllocation" xml:space="preserve"><value>Allocations</value></data>
+  <data name="TotalsExplanation" xml:space="preserve"><value>Totals cover all filtered entries. Allocations between orders are shown separately from net payments.</value></data>
+  <data name="Empty" xml:space="preserve"><value>No movements match these filters.</value></data>
+  <data name="ResultCount" xml:space="preserve"><value>Matching entries: {0:N0}</value></data>
+  <data name="Count" xml:space="preserve"><value>Total entries</value></data>
+  <data name="CountColumn" xml:space="preserve"><value>Entries</value></data>
+  <data name="Summary" xml:space="preserve"><value>Summary</value></data>
+  <data name="DetailSheet" xml:space="preserve"><value>Movements</value></data>
+  <data name="Metric" xml:space="preserve"><value>Metric or filter</value></data>
+  <data name="FilterValue" xml:space="preserve"><value>Filter value</value></data>
+  <data name="Page" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="Pagination" xml:space="preserve"><value>Report pages</value></data>
+  <data name="Previous" xml:space="preserve"><value>Previous</value></data>
+  <data name="Next" xml:space="preserve"><value>Next</value></data>
+  <data name="DateRangeError" xml:space="preserve"><value>Enter an end date on or after the start date.</value></data>
+  <data name="MethodError" xml:space="preserve"><value>Select a method from the list.</value></data>
+  <data name="KindError" xml:space="preserve"><value>Select a movement type from the list.</value></data>
+  <data name="OrderError" xml:space="preserve"><value>Enter a positive order number.</value></data>
+  <data name="LocationError" xml:space="preserve"><value>Enter up to 200 characters for the location.</value></data>
+  <data name="ExportLimit" xml:space="preserve"><value>An Excel file can contain up to {0:N0} entries. Narrow the date range or another filter.</value></data>
+  <data name="ExportDataError" xml:space="preserve"><value>Excel could not export these results. Try a narrower filter.</value></data>
+</root>

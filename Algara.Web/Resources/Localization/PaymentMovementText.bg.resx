@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Движения по плащания</value></data>
+  <data name="Balances" xml:space="preserve"><value>Остатъци по поръчки</value></data>
+  <data name="Export" xml:space="preserve"><value>Експорт в Excel</value></data>
+  <data name="From" xml:space="preserve"><value>Плащане от</value></data>
+  <data name="To" xml:space="preserve"><value>Плащане до</value></data>
+  <data name="Method" xml:space="preserve"><value>Начин</value></data>
+  <data name="Location" xml:space="preserve"><value>Място</value></data>
+  <data name="LocationHint" xml:space="preserve"><value>Част от името</value></data>
+  <data name="Kind" xml:space="preserve"><value>Вид движение</value></data>
+  <data name="Order" xml:space="preserve"><value>№ на поръчка</value></data>
+  <data name="Apply" xml:space="preserve"><value>Филтрирай</value></data>
+  <data name="Clear" xml:space="preserve"><value>Изчисти</value></data>
+  <data name="All" xml:space="preserve"><value>Всички</value></data>
+  <data name="Unbounded" xml:space="preserve"><value>Без ограничение</value></data>
+  <data name="Inactive" xml:space="preserve"><value>неактивен</value></data>
+  <data name="PaidOn" xml:space="preserve"><value>Дата на плащане</value></data>
+  <data name="Amount" xml:space="preserve"><value>Сума (€)</value></data>
+  <data name="Note" xml:space="preserve"><value>Бележка</value></data>
+  <data name="Staff" xml:space="preserve"><value>Служител</value></data>
+  <data name="Entry" xml:space="preserve"><value>Запис</value></data>
+  <data name="OriginalEntry" xml:space="preserve"><value>Оригинален запис</value></data>
+  <data name="RelatedOrder" xml:space="preserve"><value>Свързана поръчка</value></data>
+  <data name="KindReceipt" xml:space="preserve"><value>Постъпление</value></data>
+  <data name="KindCorrection" xml:space="preserve"><value>Корекция</value></data>
+  <data name="KindRefund" xml:space="preserve"><value>Възстановяване</value></data>
+  <data name="KindAllocation" xml:space="preserve"><value>Разпределение</value></data>
+  <data name="TotalNet" xml:space="preserve"><value>Нетно плащане</value></data>
+  <data name="TotalReceipt" xml:space="preserve"><value>Постъпления</value></data>
+  <data name="TotalCorrection" xml:space="preserve"><value>Корекции</value></data>
+  <data name="TotalRefund" xml:space="preserve"><value>Възстановявания</value></data>
+  <data name="TotalAllocation" xml:space="preserve"><value>Разпределения</value></data>
+  <data name="TotalsExplanation" xml:space="preserve"><value>Сумите обхващат всички филтрирани записи. Разпределенията между поръчки се показват отделно от нетното плащане.</value></data>
+  <data name="Empty" xml:space="preserve"><value>Няма движения по избраните филтри.</value></data>
+  <data name="ResultCount" xml:space="preserve"><value>Записи по филтрите: {0:N0}</value></data>
+  <data name="Count" xml:space="preserve"><value>Общ брой записи</value></data>
+  <data name="CountColumn" xml:space="preserve"><value>Брой записи</value></data>
+  <data name="Summary" xml:space="preserve"><value>Обобщение</value></data>
+  <data name="DetailSheet" xml:space="preserve"><value>Движения</value></data>
+  <data name="Metric" xml:space="preserve"><value>Показател или филтър</value></data>
+  <data name="FilterValue" xml:space="preserve"><value>Стойност на филтъра</value></data>
+  <data name="Page" xml:space="preserve"><value>Страница {0} от {1}</value></data>
+  <data name="Pagination" xml:space="preserve"><value>Страници на справката</value></data>
+  <data name="Previous" xml:space="preserve"><value>Предишна</value></data>
+  <data name="Next" xml:space="preserve"><value>Следваща</value></data>
+  <data name="DateRangeError" xml:space="preserve"><value>Крайната дата трябва да е на или след началната.</value></data>
+  <data name="MethodError" xml:space="preserve"><value>Изберете начин от списъка.</value></data>
+  <data name="KindError" xml:space="preserve"><value>Изберете вид движение от списъка.</value></data>
+  <data name="OrderError" xml:space="preserve"><value>Въведете положителен номер на поръчка.</value></data>
+  <data name="LocationError" xml:space="preserve"><value>Въведете до 200 знака за място.</value></data>
+  <data name="ExportLimit" xml:space="preserve"><value>Един Excel файл побира до {0:N0} записа. Стеснете периода или друг филтър.</value></data>
+  <data name="ExportDataError" xml:space="preserve"><value>Excel файлът не може да се създаде за тези резултати. Опитайте с по-тесен филтър.</value></data>
+</root>

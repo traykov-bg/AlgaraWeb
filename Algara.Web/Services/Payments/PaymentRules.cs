@@ -15,6 +15,14 @@ public static class PaymentRules
  }
  public static decimal Deposit(Order o, bool exempt) => o.DepositRequired && !exempt ? Math.Ceiling(o.TotalAmount * (o.DepositPercent ?? 50m))/100m : 0m;
  public static bool Money(decimal value) => value>0 && value<=999999999m && decimal.Round(value,2)==value;
+
+ public static bool CanReverse(PaymentEntryKind action, OrderPayment original) => action switch
+ {
+  PaymentEntryKind.Correction => original.Kind is PaymentEntryKind.Receipt or PaymentEntryKind.Refund,
+  PaymentEntryKind.Refund => original.Amount > 0 && (original.Kind is PaymentEntryKind.Receipt or PaymentEntryKind.Allocation),
+  _ => false
+ };
+
  public static async Task InitializeAsync(ShopDbContext db, Order order, CancellationToken ct)
  {
   order.DepositPercent=await db.PaymentPolicies.Where(p=>p.N==1).Select(p=>p.DepositPercent).SingleAsync(ct);

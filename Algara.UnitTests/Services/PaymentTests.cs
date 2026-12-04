@@ -37,4 +37,18 @@ public class PaymentTests
  {
   foreach(var key in new[]{PermissionCatalog.Payments.View,PermissionCatalog.Payments.Record,PermissionCatalog.Payments.Correct,PermissionCatalog.Payments.Override})Assert.DoesNotContain(key,PermissionCatalog.DefaultGrants(role));
  }
+
+ [Theory]
+ [InlineData(PaymentEntryKind.Receipt, 100, true, true)]
+ [InlineData(PaymentEntryKind.Refund, -30, true, false)]
+ [InlineData(PaymentEntryKind.Correction, 30, false, false)]
+ [InlineData(PaymentEntryKind.Correction, -30, false, false)]
+ [InlineData(PaymentEntryKind.Allocation, 30, false, true)]
+ [InlineData(PaymentEntryKind.Allocation, -30, false, false)]
+ public void OriginalEntryEligibilityDependsOnTheAction(PaymentEntryKind kind, int amount, bool canCorrect, bool canRefund)
+ {
+  var payment = new OrderPayment { Kind = kind, Amount = amount };
+  Assert.Equal(canCorrect, PaymentRules.CanReverse(PaymentEntryKind.Correction, payment));
+  Assert.Equal(canRefund, PaymentRules.CanReverse(PaymentEntryKind.Refund, payment));
+ }
 }

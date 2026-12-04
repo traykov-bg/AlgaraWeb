@@ -15,7 +15,7 @@ namespace Algara.Web.Controllers;
 [ResponseCache(Duration=0,Location=ResponseCacheLocation.None,NoStore=true)]
 [Route("admin/payments")]
 [RequirePermission("Payments.View","Orders.View")]
-public sealed class AdminPaymentsController(ShopDbContext db,PaymentService service,TimeProvider clock) : Controller
+public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentService service,TimeProvider clock) : Controller
 {
  [HttpGet("")]
  public async Task<IActionResult> Index(string? search,string? state,int? partnerN,int? methodN,DateOnly? from,DateOnly? to,int page=1)
@@ -71,14 +71,13 @@ public sealed class AdminPaymentsController(ShopDbContext db,PaymentService serv
   if(f.Kind==PaymentEntryKind.Receipt && f.MethodN==null)ModelState.AddModelError(nameof(f.MethodN),"Изберете начин на плащане. / Select a method.");
   if(f.Kind is PaymentEntryKind.Correction or PaymentEntryKind.Refund) {
    if(string.IsNullOrWhiteSpace(f.Note))ModelState.AddModelError(nameof(f.Note),"Посочете причина. / Enter a reason.");
-   if(!f.ReversesN.HasValue)ModelState.AddModelError(nameof(f.ReversesN),"Изберете оригинално плащане. / Select the original receipt.");
   }
   if(!await Fill(n,f))return NotFound();
   if(f.Kind is not (PaymentEntryKind.Receipt or PaymentEntryKind.Correction or PaymentEntryKind.Refund)) ModelState.AddModelError(nameof(f.Kind),"Невалидно действие. / Invalid action.");
   if(f.Kind!=PaymentEntryKind.Correction && !f.Methods.Any(m=>m.N==f.MethodN)) ModelState.AddModelError(nameof(f.MethodN),"Изберете активен начин. / Select an active method.");
   if(f.Kind==PaymentEntryKind.Receipt && amount>f.Order.TotalAmount-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава остатъка. / Amount exceeds balance.");
   if(f.Kind is PaymentEntryKind.Correction or PaymentEntryKind.Refund) {
-   var original=f.Order.Payments.SingleOrDefault(p=>p.N==f.ReversesN && (f.Kind==PaymentEntryKind.Correction ? p.Kind!=PaymentEntryKind.Allocation : p.Amount>0));
+   var original=f.Order.Payments.SingleOrDefault(p=>p.N==f.ReversesN && PaymentRules.CanReverse(f.Kind,p));
    if(original==null) ModelState.AddModelError(nameof(f.ReversesN),"Изберете допустим оригинален запис. / Select an eligible original entry.");
    else if(amount>Math.Abs(original.Amount)-f.Order.Payments.Where(p=>p.ReversesN==original.N).Sum(p=>Math.Abs(p.Amount)) || (f.Kind==PaymentEntryKind.Refund || original.Amount>0) && amount>f.Paid || f.Kind==PaymentEntryKind.Correction && original.Amount<0 && f.Order.Status!=OrderStatus.Cancelled && amount>f.Order.TotalAmount-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава наличното за връщане или корекция. / Amount exceeds reversible balance.");
   }

@@ -3,12 +3,25 @@
     const form = document.querySelector('[data-payment-form]');
     if (form) {
         const kind = form.querySelector('[name="Kind"]');
+        const method = form.querySelector('[name="MethodN"]');
+        const original = form.querySelector('[name="ReversesN"]');
+        const [placeholder, ...options] = original.options;
         const sync = () => {
-            const reversal = kind.value !== '0';
+            const correction = kind.value === '1';
+            const reversal = correction || kind.value === '2';
+            form.querySelector('[data-payment-method]').hidden = correction;
+            method.disabled = correction;
+            method.required = !correction;
             form.querySelector('[data-reversal]').hidden = !reversal;
-            form.querySelector('[name="ReversesN"]').required = reversal;
+            original.disabled = !reversal;
+            original.required = reversal;
             form.querySelector('[name="Note"]').required = reversal;
-            form.querySelector('[name="MethodN"]').required = kind.value !== '1';
+            if (reversal) {
+                const selected = original.value;
+                const eligible = options.filter(option => (correction ? option.dataset.canCorrect : option.dataset.canRefund) === 'true');
+                original.replaceChildren(placeholder, ...eligible);
+                original.value = eligible.some(option => option.value === selected) ? selected : '';
+            }
         };
         kind.addEventListener('change', sync);
         sync();

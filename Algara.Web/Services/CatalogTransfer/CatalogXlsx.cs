@@ -7,7 +7,14 @@ using System.Xml.Linq;
 
 namespace Algara.Web.Services.CatalogTransfer;
 
-public sealed record CatalogSheet(string Name, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows, bool Hidden = false);
+public enum XlsxColumnFormat { Number, Money, Date }
+
+public sealed record CatalogSheet(string Name, IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows, bool Hidden = false)
+{
+    // Columns are text unless explicitly formatted. Catalog codes must keep their leading zeros.
+    public IReadOnlyDictionary<int, XlsxColumnFormat>? ColumnFormats { get; init; }
+    public IReadOnlyDictionary<int, int>? ColumnWidths { get; init; }
+}
 
 /// <summary>A bounded SpreadsheetML interchange format. Uploaded formulas are never evaluated.</summary>
 public static partial class CatalogXlsx
@@ -68,7 +75,7 @@ public static partial class CatalogXlsx
             SaveXml(zip, "xl/_rels/workbook.xml.rels", new XElement(P + "Relationships",
                 sheets.Select((_, i) => Relationship($"rId{i + 1}", "worksheet", $"worksheets/sheet{i + 1}.xml")),
                 Relationship("styles", "styles", "styles.xml")));
-            SaveXml(zip, "xl/styles.xml", Styles());
+            SaveXml(zip, "xl/styles.xml", Styles(sheets.Any(s => s.ColumnFormats is { Count: > 0 })));
             foreach (var (sheet, index) in sheets.Select((s, i) => (s, i)))
             {
                 var range = $"A1:{ColumnName(sheet.Headers.Count)}{sheet.Rows.Count + 1}";
@@ -77,8 +84,10 @@ public static partial class CatalogXlsx
                     new XElement(S + "sheetViews", new XElement(S + "sheetView", new XAttribute("workbookViewId", "0"),
                         new XElement(S + "pane", new XAttribute("ySplit", "1"), new XAttribute("topLeftCell", "A2"), new XAttribute("activePane", "bottomLeft"), new XAttribute("state", "frozen")))),
                     new XElement(S + "cols", Enumerable.Range(1, sheet.Headers.Count).Select(i => new XElement(S + "col",
-                        new XAttribute("min", i), new XAttribute("max", i), new XAttribute("width", Math.Clamp(sheet.Headers[i - 1].Length + 4, 16, 38)), new XAttribute("customWidth", "1")))),
-                    new XElement(S + "sheetData", MakeRow(sheet.Headers, 1, true), sheet.Rows.Select((row, i) => MakeRow(row, i + 2, false))),
+                        new XAttribute("min", i), new XAttribute("max", i), new XAttribute("width", ColumnWidth(sheet, i - 1)),
+                        new XAttribute("customWidth", "1")))),
+                    new XElement(S + "sheetData", MakeRow(sheet.Headers, 1, true),
+                        sheet.Rows.Select((row, i) => MakeRow(row, i + 2, false, sheet.ColumnFormats))),
                     new XElement(S + "autoFilter", new XAttribute("ref", range))));
             }
         }
@@ -348,10 +357,38 @@ public static partial class CatalogXlsx
         return result;
     }
 
-    private static XElement MakeRow(IReadOnlyList<string> values, int row, bool header)
-        => new(S + "row", new XAttribute("r", row), values.Select((value, col) => new XElement(S + "c",
-            new XAttribute("r", ColumnName(col + 1) + row), new XAttribute("s", header ? "1" : "0"), new XAttribute("t", "inlineStr"),
-            new XElement(S + "is", new XElement(S + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), Encode(value))))));
+    private static int ColumnWidth(CatalogSheet sheet, int column)
+        => sheet.ColumnWidths != null && sheet.ColumnWidths.TryGetValue(column, out var width)
+            ? width : Math.Clamp(sheet.Headers[column].Length + 4, 16, 38);
+
+    private static XElement MakeRow(IReadOnlyList<string> values, int row, bool header,
+        IReadOnlyDictionary<int, XlsxColumnFormat>? columnFormats = null)
+        => new(S + "row", new XAttribute("r", row), values.Select((value, col) =>
+            MakeCell(ColumnName(col + 1) + row, value, header,
+                columnFormats != null && columnFormats.TryGetValue(col, out var format) ? format : null)));
+
+    private static XElement MakeCell(string address, string value, bool header, XlsxColumnFormat? format)
+    {
+        if (format is { } typed && value.Length != 0)
+        {
+            var (style, number) = typed switch
+            {
+                XlsxColumnFormat.Date when DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                    DateTimeStyles.None, out var day) && day.Year >= 1900
+                    => (3, (decimal)day.ToDateTime(TimeOnly.MinValue).ToOADate() - (day < new DateOnly(1900, 3, 1) ? 1m : 0m)),
+                XlsxColumnFormat.Number or XlsxColumnFormat.Money when decimal.TryParse(value,
+                    NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
+                    => (typed == XlsxColumnFormat.Money ? 2 : 4, parsed),
+                _ => throw Invalid($"Невалидна числова стойност в клетка {address}.")
+            };
+            return new XElement(S + "c", new XAttribute("r", address), new XAttribute("s", style),
+                new XAttribute("t", "n"), new XElement(S + "v", number.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return new XElement(S + "c", new XAttribute("r", address), new XAttribute("s", header ? "1" : "0"),
+            new XAttribute("t", "inlineStr"), new XElement(S + "is",
+                new XElement(S + "t", new XAttribute(XNamespace.Xml + "space", "preserve"), Encode(value))));
+    }
 
     private static XElement ContentType(string part, string type) => new(C + "Override", new XAttribute("PartName", part), new XAttribute("ContentType", type));
     private static XElement Relationship(string id, string type, string target) => new(P + "Relationship", new XAttribute("Id", id), new XAttribute("Type", R.NamespaceName + "/" + type), new XAttribute("Target", target));
@@ -362,7 +399,9 @@ public static partial class CatalogXlsx
         new XDocument(new XDeclaration("1.0", "utf-8", "yes"), root).Save(writer);
     }
 
-    private static XElement Styles() => new(S + "styleSheet",
+    private static XElement Styles(bool typed) => new(S + "styleSheet",
+        typed ? new XElement(S + "numFmts", new XAttribute("count", "1"), new XElement(S + "numFmt",
+            new XAttribute("numFmtId", "164"), new XAttribute("formatCode", "yyyy-mm-dd"))) : null,
         new XElement(S + "fonts", new XAttribute("count", "2"), new XElement(S + "font", new XElement(S + "sz", new XAttribute("val", "11")), new XElement(S + "name", new XAttribute("val", "Calibri"))),
             new XElement(S + "font", new XElement(S + "b"), new XElement(S + "color", new XAttribute("rgb", "FFFFFFFF")), new XElement(S + "sz", new XAttribute("val", "11")), new XElement(S + "name", new XAttribute("val", "Calibri")))),
         new XElement(S + "fills", new XAttribute("count", "3"), new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "none"))),
@@ -370,8 +409,11 @@ public static partial class CatalogXlsx
             new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "solid"), new XElement(S + "fgColor", new XAttribute("rgb", "FF285347")), new XElement(S + "bgColor", new XAttribute("indexed", "64"))))),
         new XElement(S + "borders", new XAttribute("count", "1"), new XElement(S + "border", new XElement(S + "left"), new XElement(S + "right"), new XElement(S + "top"), new XElement(S + "bottom"), new XElement(S + "diagonal"))),
         new XElement(S + "cellStyleXfs", new XAttribute("count", "1"), new XElement(S + "xf", new XAttribute("numFmtId", "0"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"))),
-        new XElement(S + "cellXfs", new XAttribute("count", "2"), new XElement(S + "xf", new XAttribute("numFmtId", "49"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0"), new XAttribute("applyNumberFormat", "1")),
-            new XElement(S + "xf", new XAttribute("numFmtId", "49"), new XAttribute("fontId", "1"), new XAttribute("fillId", "2"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0"), new XAttribute("applyFont", "1"), new XAttribute("applyFill", "1"), new XAttribute("applyNumberFormat", "1"))),
+        new XElement(S + "cellXfs", new XAttribute("count", typed ? "5" : "2"), new XElement(S + "xf", new XAttribute("numFmtId", "49"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0"), new XAttribute("applyNumberFormat", "1")),
+            new XElement(S + "xf", new XAttribute("numFmtId", "49"), new XAttribute("fontId", "1"), new XAttribute("fillId", "2"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0"), new XAttribute("applyFont", "1"), new XAttribute("applyFill", "1"), new XAttribute("applyNumberFormat", "1")),
+            typed ? new[] { 4, 164, 1 }.Select(id => new XElement(S + "xf", new XAttribute("numFmtId", id),
+                new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"),
+                new XAttribute("xfId", "0"), new XAttribute("applyNumberFormat", "1"))) : null),
         new XElement(S + "cellStyles", new XAttribute("count", "1"), new XElement(S + "cellStyle", new XAttribute("name", "Normal"), new XAttribute("xfId", "0"), new XAttribute("builtinId", "0"))));
 
     private static InvalidDataException Invalid(string message) => new(message);

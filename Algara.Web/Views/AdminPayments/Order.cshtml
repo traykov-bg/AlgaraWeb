@@ -1,5 +1,6 @@
 ﻿@model Algara.Web.ViewModels.Admin.PaymentForm
 @using Algara.Data.Models
+@using Algara.Web.Services.Payments
 @inject Algara.Web.Services.ClientTimeDisplay ClientTime
 @inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @{ Layout="_AdminLayout"; ViewData["Title"]="Плащания / Payments #"+Model.Order.N; }
@@ -22,9 +23,23 @@
 <div class="col-md-4"><label asp-for="Kind">Действие / Action</label><select asp-for="Kind" class="form-select"><option value="0" staff-permission="Payments.Record">Получено плащане / Receipt</option><option value="1" staff-permission="Payments.Correct">Корекция / Correction</option><option value="2" staff-permission="Payments.Correct">Връщане на пари / Refund</option></select><span asp-validation-for="Kind" class="text-danger"></span></div>
 <div class="col-md-4"><label asp-for="Amount">Сума (положителна) / Amount (positive)</label><input asp-for="Amount" inputmode="decimal" class="form-control" required/><span asp-validation-for="Amount" class="text-danger"></span></div>
 <div class="col-md-4"><label asp-for="PaidOn">Дата на плащане / Payment date</label><input asp-for="PaidOn" type="date" class="form-control" required/><span asp-validation-for="PaidOn" class="text-danger"></span></div>
-<div class="col-md-6"><label asp-for="MethodN">Начин / Method</label><select asp-for="MethodN" class="form-select"><option value="">—</option>@foreach(var m in Model.Methods){<option value="@m.N">@m.Name / @m.EnglishName</option>}</select><span asp-validation-for="MethodN" class="text-danger"></span></div>
+<div class="col-md-6" data-payment-method><label asp-for="MethodN">Начин / Method</label><select asp-for="MethodN" class="form-select"><option value="">—</option>@foreach(var m in Model.Methods){<option value="@m.N">@m.Name / @m.EnglishName</option>}</select><span asp-validation-for="MethodN" class="text-danger"></span></div>
 <div class="col-md-6"><label asp-for="Location">Място / Location</label><input asp-for="Location" class="form-control" maxlength="200" list="payment-locations" required/><datalist id="payment-locations"><option value="Каса в магазина / Store cash desk"></option><option value="При доставка / On delivery"></option><option value="Банкова сметка / Bank account"></option><option value="Куриер / Courier"></option></datalist><span asp-validation-for="Location" class="text-danger"></span></div>
-<div class="col-12" data-reversal><label asp-for="ReversesN">Оригинален запис / Original entry</label><select asp-for="ReversesN" class="form-select"><option value="">—</option>@foreach(var p in Model.Order.Payments.Where(p=>p.Amount>0 || p.Kind!=PaymentEntryKind.Allocation)){<option value="@p.N">#@p.N — @p.PaidOn.ToString("dd.MM.yyyy") — @p.Amount.ToString("N2") € — @p.MethodName</option>}</select><span asp-validation-for="ReversesN" class="text-danger"></span></div>
+<div class="col-12" data-reversal>
+    <label asp-for="ReversesN">Оригинален запис / Original entry</label>
+    <select asp-for="ReversesN" class="form-select">
+        <option value="">—</option>
+        @foreach (var payment in Model.Order.Payments.OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N))
+        {
+            var canCorrect = PaymentRules.CanReverse(PaymentEntryKind.Correction, payment);
+            var canRefund = PaymentRules.CanReverse(PaymentEntryKind.Refund, payment);
+            if (!canCorrect && !canRefund) { continue; }
+            var suffix = payment.Kind == PaymentEntryKind.Refund ? " · Връщане на пари / Refund" : "";
+            <option value="@payment.N" data-can-correct="@(canCorrect ? "true" : "false")" data-can-refund="@(canRefund ? "true" : "false")">#@payment.N — @payment.PaidOn.ToString("dd.MM.yyyy") — @payment.Amount.ToString("N2") € — @payment.MethodName@suffix</option>
+        }
+    </select>
+    <span asp-validation-for="ReversesN" class="text-danger"></span>
+</div>
 <div class="col-12"><label asp-for="Note">Бележка / референция; задължителна причина за обратен запис / Note; reason required for reversal</label><textarea asp-for="Note" class="form-control" maxlength="1000"></textarea><span asp-validation-for="Note" class="text-danger"></span></div>
 </div><button class="btn btn-success mt-3">Запиши / Save</button>
 </form></div></div>
