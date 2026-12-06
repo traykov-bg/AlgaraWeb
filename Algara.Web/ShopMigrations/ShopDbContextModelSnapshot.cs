@@ -1074,6 +1074,36 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.OrderPaymentDocument", b =>
+                {
+                    b.Property<long>("OrderPaymentN")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("Contents")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UploadedById")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("OrderPaymentN");
+
+                    b.ToTable("OrderPaymentDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderPaymentDocuments_Size", "DATALENGTH([Contents]) BETWEEN 1 AND 5242880");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.OrderRevision", b =>
                 {
                     b.Property<int>("N")
@@ -2347,6 +2377,17 @@ namespace Algara.Web.ShopMigrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.OrderPaymentDocument", b =>
+                {
+                    b.HasOne("Algara.Data.Models.OrderPayment", "OrderPayment")
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.OrderPaymentDocument", "OrderPaymentN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OrderPayment");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.OrderRevision", b =>

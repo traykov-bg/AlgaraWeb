@@ -5,6 +5,7 @@ using Algara.Data.Models;
 using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Authorization;
+using Algara.Web.Services;
 using Algara.Web.Services.Payments;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.Mvc;
@@ -48,17 +49,20 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
  {
   var o=await db.Orders.AsNoTracking().Include(o=>o.OrderItems).Include(o=>o.Payments).SingleOrDefaultAsync(o=>o.N==n);
   if(o==null)return false; f.Order=o;f.Methods=await db.PaymentMethods.AsNoTracking().Where(m=>m.IsActive).OrderBy(m=>m.Name).ToListAsync();f.Paid=o.Payments.Sum(p=>p.Amount);
+  f.Documents=await db.OrderPaymentDocuments.AsNoTracking().Where(d=>d.OrderPayment.OrderN==n)
+   .Select(d=>new {d.OrderPaymentN,d.FileName}).ToDictionaryAsync(d=>d.OrderPaymentN,d=>d.FileName,HttpContext.RequestAborted);
   var partner=o.DepositExempt.HasValue?null:await PaymentRules.PartnerAsync(db,o,HttpContext.RequestAborted);
   if(o.DepositPercent==null) {o.DepositPercent=await db.PaymentPolicies.Select(p=>p.DepositPercent).SingleAsync();o.DepositRequired=PaymentRules.RequiresDeposit(o);}
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;
  }
  [HttpGet("orders/{n:int}")]
- public async Task<IActionResult> Order(int n)
+ public async Task<IActionResult> Order([FromRoute] int n)
  {
   var f=new PaymentForm{PaidOn=PaymentRules.Today(clock)}; if(!await Fill(n,f))return NotFound();f.Version=Convert.ToBase64String(f.Order.RowVersion);return View(f);
  }
  [HttpPost("orders/{n:int}"),ValidateAntiForgeryToken]
- public async Task<IActionResult> Order(int n,PaymentForm f)
+ [RequestSizeLimit(DocumentRequestLimit), RequestFormLimits(MultipartBodyLengthLimit = DocumentRequestLimit)]
+ public async Task<IActionResult> Order([FromRoute] int n,PaymentForm f)
  {
   // An already posted final instalment remains idempotent even when the current balance is zero.
   if(f.SubmissionId!=Guid.Empty && await db.OrderPayments.AsNoTracking().AnyAsync(p=>p.SubmissionId==f.SubmissionId && p.OrderN==n && p.ActorId==User.FindFirstValue(ClaimTypes.NameIdentifier))) {
@@ -82,7 +86,15 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
    else if(amount>Math.Abs(original.Amount)-f.Order.Payments.Where(p=>p.ReversesN==original.N).Sum(p=>Math.Abs(p.Amount)) || (f.Kind==PaymentEntryKind.Refund || original.Amount>0) && amount>f.Paid || f.Kind==PaymentEntryKind.Correction && original.Amount<0 && f.Order.Status!=OrderStatus.Cancelled && amount>f.Order.TotalAmount-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава наличното за връщане или корекция. / Amount exceeds reversible balance.");
   }
   if(ModelState.IsValid) {
-   var error=await service.RecordAsync(n,f,User,HttpContext.RequestAborted);
+   PreparedPrivateDocument? document=null;
+   if(f.Document!=null) {
+    var access=HttpContext.RequestServices.GetRequiredService<StaffAccessService>();
+    var permission=PaymentService.DocumentPermission(f.Kind);
+    if(permission==null || !await access.HasPermissionAsync(User,permission,HttpContext.RequestAborted))return Forbid();
+    document=await PrepareDocumentAsync(f.Document,nameof(f.Document));
+    if(document==null)return View(f);
+   }
+   var error=await service.RecordAsync(n,f,User,HttpContext.RequestAborted,document);
    if(error==null){TempData["Success"]="Плащането е записано. / Payment recorded.";return RedirectToAction(nameof(Order),new{n});}
    ModelState.AddModelError("",error);
   }

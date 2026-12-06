@@ -14,6 +14,9 @@ public sealed class PaymentForm
  public DateOnly PaidOn { get; set; }
  [StringLength(1000)] public string? Note { get; set; }
  public long? ReversesN { get; set; }
+ public IFormFile? Document { get; set; }
+ [BindNever,ValidateNever] public Dictionary<long,string> Documents { get; set; } = [];
+ [BindNever,ValidateNever] public long? AttachmentPaymentN { get; set; }
  [BindNever,ValidateNever] public Order Order { get; set; } = null!;
  [BindNever,ValidateNever] public List<PaymentMethod> Methods { get; set; } = [];
  [BindNever,ValidateNever] public decimal Paid { get; set; }

@@ -5,6 +5,7 @@ namespace Algara.Data.Data;
 public partial class ShopDbContext
 {
  public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
+ public DbSet<OrderPaymentDocument> OrderPaymentDocuments => Set<OrderPaymentDocument>();
  public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();
  public DbSet<PaymentPolicy> PaymentPolicies => Set<PaymentPolicy>();
  public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -119,6 +120,17 @@ public partial class ShopDbContext
    b.HasOne<OrderPayment>().WithMany().HasForeignKey(p => p.ReversesN).OnDelete(DeleteBehavior.Restrict);
    b.HasOne<Order>().WithMany().HasForeignKey(p => p.RelatedOrderN).OnDelete(DeleteBehavior.Restrict);
    b.ToTable("OrderPayments", t => t.HasCheckConstraint("CK_OrderPayments_Amount", "[Amount] <> 0 AND (([Kind] = 0 AND [Amount] > 0 AND [MethodN] IS NOT NULL AND [ReversesN] IS NULL) OR ([Kind] = 1 AND [ReversesN] IS NOT NULL) OR ([Kind] = 2 AND [Amount] < 0 AND [ReversesN] IS NOT NULL) OR ([Kind] = 3 AND [RelatedOrderN] IS NOT NULL))"));
+  });
+  model.Entity<OrderPaymentDocument>(b =>
+  {
+   b.HasKey(d => d.OrderPaymentN);
+   b.Property(d => d.OrderPaymentN).ValueGeneratedNever();
+   b.Property(d => d.FileName).HasMaxLength(120);
+   b.Property(d => d.UploadedById).HasMaxLength(450);
+   b.HasOne(d => d.OrderPayment).WithOne().HasForeignKey<OrderPaymentDocument>(d => d.OrderPaymentN)
+    .OnDelete(DeleteBehavior.Restrict);
+   b.ToTable("OrderPaymentDocuments", t => t.HasCheckConstraint("CK_OrderPaymentDocuments_Size",
+    "DATALENGTH([Contents]) BETWEEN 1 AND 5242880"));
   });
  }
 }

@@ -11,7 +11,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 namespace Algara.Web.Services.Payments;
-public sealed class PaymentService(ShopDbContext db, TimeProvider clock)
+public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
 {
  public static bool Parse(string? text,out decimal value) => decimal.TryParse(text?.Trim().Replace(',', '.'),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out value);
  public async Task<string?> WriteAsync(ClaimsPrincipal actor,string permission,Func<Task<string?>> write,CancellationToken ct)
@@ -32,12 +32,8 @@ public sealed class PaymentService(ShopDbContext db, TimeProvider clock)
   } catch(DbUpdateException) { db.ChangeTracker.Clear(); return "Записът е променен или вече съществува. Презаредете. / Reload and try again."; }
   catch(SqlException ex) when(ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear();return "Обработва се друга промяна. Опитайте отново. / Please retry."; }
  }
- public Task<string?> RecordAsync(int n,PaymentForm f,ClaimsPrincipal actor,CancellationToken ct) => WriteAsync(actor,f.Kind==PaymentEntryKind.Receipt?PermissionCatalog.Payments.Record:PermissionCatalog.Payments.Correct,async()=> {
-  // Recheck all permissions inside the same access-management transaction.
-  await using var identity=new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(db.Database.GetDbConnection()).Options);
-  await identity.Database.UseTransactionAsync(db.Database.CurrentTransaction!.GetDbTransaction(),ct);
-  var access=new StaffAccessService(identity);
-  if(!await access.HasPermissionAsync(actor,PermissionCatalog.Payments.View,ct) || !await access.HasPermissionAsync(actor,PermissionCatalog.Orders.View,ct)) return "Нямате право за преглед. / Permission denied.";
+ public Task<string?> RecordAsync(int n,PaymentForm f,ClaimsPrincipal actor,CancellationToken ct,PreparedPrivateDocument? document=null) => WriteAsync(actor,f.Kind==PaymentEntryKind.Receipt?PermissionCatalog.Payments.Record:PermissionCatalog.Payments.Correct,async()=> {
+  if(!await CanViewPaymentsAsync(actor,ct)) return "Нямате право за преглед. / Permission denied.";
   var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
   var previous=await db.OrderPayments.SingleOrDefaultAsync(p=>p.SubmissionId==f.SubmissionId,ct);
   if(previous!=null) return previous.OrderN==n && previous.ActorId==actorId ? null : "Невалиден идентификатор. / Invalid submission.";
@@ -68,9 +64,11 @@ public sealed class PaymentService(ShopDbContext db, TimeProvider clock)
 
   }
   var now=clock.GetUtcNow().UtcDateTime;
-  db.OrderPayments.Add(new OrderPayment{OrderN=n,SubmissionId=f.SubmissionId,Kind=f.Kind,Amount=amount,MethodN=methodN,MethodName=methodName,Location=f.Location.Trim(),PaidOn=f.PaidOn,RecordedAtUtc=now,ActorId=actorId,ActorName=actor.Identity?.Name??actorId,Note=f.Note?.Trim(),ReversesN=f.Kind==PaymentEntryKind.Receipt?null:f.ReversesN});
+  var payment=new OrderPayment{OrderN=n,SubmissionId=f.SubmissionId,Kind=f.Kind,Amount=amount,MethodN=methodN,MethodName=methodName,Location=f.Location.Trim(),PaidOn=f.PaidOn,RecordedAtUtc=now,ActorId=actorId,ActorName=actor.Identity?.Name??actorId,Note=f.Note?.Trim(),ReversesN=f.Kind==PaymentEntryKind.Receipt?null:f.ReversesN};
+  db.OrderPayments.Add(payment);
+  if(document!=null) db.OrderPaymentDocuments.Add(CreateDocument(payment,document,actorId,now));
   o.UpdatedAt=now;db.Entry(o).Property(x=>x.UpdatedAt).IsModified=true;
-  db.Set<OrderEvent>().Add(new OrderEvent{OrderN=n,Action="PaymentRecorded",ActorId=actorId,OccurredAtUtc=now,Status=o.Status,Details=JsonSerializer.Serialize(new { f.Kind,f.SubmissionId })});
+  db.Set<OrderEvent>().Add(new OrderEvent{OrderN=n,Action="PaymentRecorded",ActorId=actorId,OccurredAtUtc=now,Status=o.Status,Details=JsonSerializer.Serialize(new { f.Kind,f.SubmissionId,HasDocument=document!=null })});
   return null;
  },ct);
 }
