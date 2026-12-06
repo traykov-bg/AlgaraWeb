@@ -213,7 +213,8 @@ public sealed class CustomerManagementService(ShopDbContext shop) : ICustomerMan
                         new { ReauthenticationSucceeded = false });
 
                 var tokens = await identity.AccountEmailTokens.Where(t => t.UserN == target.N &&
-                    t.ConsumedAtUtc == null && t.RevokedAtUtc == null).ToListAsync(cancellationToken);
+                    t.Purpose != AccountEmailPurpose.EmailChangeUndo && t.ConsumedAtUtc == null && t.RevokedAtUtc == null)
+                    .ToListAsync(cancellationToken);
                 foreach (var token in tokens) token.RevokedAtUtc = now;
                 var tokenIds = tokens.Select(t => t.Id).ToArray();
                 var messages = await identity.EmailOutboxMessages.Where(m => m.TokenId != null && tokenIds.Contains(m.TokenId.Value) &&

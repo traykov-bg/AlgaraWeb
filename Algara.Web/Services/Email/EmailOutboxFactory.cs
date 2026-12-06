@@ -11,6 +11,7 @@ public sealed class EmailOutboxPayload
 {
     public string Text { get; set; } = string.Empty;
     public string? ActionUrl { get; set; }
+    public string? ActionLabel { get; set; }
 }
 
 public sealed class EmailOutboxFactory(IDataProtectionProvider protection)
@@ -18,7 +19,7 @@ public sealed class EmailOutboxFactory(IDataProtectionProvider protection)
     private readonly IDataProtector protector = protection.CreateProtector("Algara.EmailOutbox.Payload.v1");
 
     public EmailOutboxMessage Create(string recipient, string subject, string text, string? actionUrl,
-        DateTime? expiresAtUtc, Guid? tokenId)
+        DateTime? expiresAtUtc, Guid? tokenId, string? actionLabel = null)
     {
         if (!IsMailbox(recipient)) throw new ArgumentException("Invalid recipient.", nameof(recipient));
         if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200 || subject.Any(char.IsControl))
@@ -27,6 +28,9 @@ public sealed class EmailOutboxFactory(IDataProtectionProvider protection)
             throw new ArgumentException("Invalid message body.", nameof(text));
         if (actionUrl != null && !IsActionUrl(actionUrl))
             throw new ArgumentException("Invalid action URL.", nameof(actionUrl));
+        if (actionLabel != null && (actionUrl == null || string.IsNullOrWhiteSpace(actionLabel) ||
+            actionLabel.Length > 200 || actionLabel.Any(char.IsControl)))
+            throw new ArgumentException("Invalid action label.", nameof(actionLabel));
         var now = DateTime.UtcNow;
         if (expiresAtUtc.HasValue && expiresAtUtc.Value <= now)
             throw new ArgumentException("Message already expired.", nameof(expiresAtUtc));
@@ -36,7 +40,10 @@ public sealed class EmailOutboxFactory(IDataProtectionProvider protection)
             CreatedAtUtc = now, NextAttemptAtUtc = now, ExpiresAtUtc = expiresAtUtc
         };
         // Bind the protected body to the immutable recipient, subject and row ID as well as its purpose.
-        message.ProtectedPayload = ForMessage(message).Protect(JsonSerializer.Serialize(new EmailOutboxPayload { Text = text, ActionUrl = actionUrl }));
+        message.ProtectedPayload = ForMessage(message).Protect(JsonSerializer.Serialize(new EmailOutboxPayload
+        {
+            Text = text, ActionUrl = actionUrl, ActionLabel = actionLabel
+        }));
         if (message.ProtectedPayload.Length > 32768)
             throw new ArgumentException("Message body is too large.", nameof(text));
         return message;

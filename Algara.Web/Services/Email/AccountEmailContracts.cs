@@ -5,6 +5,13 @@ namespace Algara.Web.Services.Email;
 
 public sealed record AccountEmailResult(bool Success, string? Error = null);
 
+public interface IAccountEmailChangeService
+{
+    Task<AccountEmailResult> RequestEmailChangeAsync(ClaimsPrincipal actor, string email, string currentPassword, CancellationToken ct = default);
+    Task<AccountEmailResult> ConfirmEmailChangeAsync(string token, CancellationToken ct = default);
+    Task<AccountEmailResult> UndoEmailChangeAsync(string token, string password, CancellationToken ct = default);
+}
+
 public sealed class PartnerInvitationRequest
 {
     public int PartnerN { get; set; }

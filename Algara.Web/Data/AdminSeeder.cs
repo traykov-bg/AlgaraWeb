@@ -32,12 +32,27 @@ namespace Algara.Web.Data
             }
 
             // 3. Default admin потребител (само за чисто нова среда)
-            if (!await identityDb.UserRoles.AnyAsync(r => r.Role.Name == StaffRoles.Admin && r.User.IsActive)
-                && !identityDb.Users.Any(u => u.UserName == "admin@algara.bg"))
+            const string address = "admin@algara.bg";
+            if (await identityDb.UserRoles.AnyAsync(r => r.Role.Name == StaffRoles.Admin && r.User.IsActive))
+                return;
+
+            await using (var transaction = await identityDb.Database.BeginTransactionAsync())
             {
-                await userService.RegisterUserAsync("admin@algara.bg", "admin@algara.bg", "Admin@algara1");
-                await new AccessManagementService(identityDb).BootstrapAdminAsync("admin@algara.bg");
+                await identityDb.Database.ExecuteSqlRawAsync("""
+                    DECLARE @result int;
+                    EXEC @result = sys.sp_getapplock @Resource=N'Algara.AccessManagement', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
+                    IF @result < 0 THROW 51004, 'Access management is busy.', 1;
+                    """);
+
+                if (await identityDb.UserRoles.AnyAsync(r => r.Role.Name == StaffRoles.Admin && r.User.IsActive) ||
+                    await AccountEmailAvailability.IsReservedAsync(identityDb, address, DateTime.UtcNow) ||
+                    !await userService.RegisterUserAsync(address, address, "Admin@algara1"))
+                    return;
+
+                await transaction.CommitAsync();
             }
+
+            await new AccessManagementService(identityDb).BootstrapAdminAsync(address);
         }
     }
 }

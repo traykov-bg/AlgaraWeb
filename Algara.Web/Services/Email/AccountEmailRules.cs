@@ -1,5 +1,6 @@
 ﻿using System.Net.Mail;
 using System.Security.Cryptography;
+using Algara.Identity.Models;
 using Microsoft.AspNetCore.WebUtilities;
 
 namespace Algara.Web.Services.Email;
@@ -50,4 +51,15 @@ public static class AccountEmailRules
     }
 
     public static bool ValidPassword(string? password) => password?.Length is >= 6 and <= 1024;
+
+    public static bool MatchesTokenUser(AccountEmailToken token, ApplicationUser? user)
+    {
+        if (user is not { IsActive: true }) return false;
+        var expectedEmail = token.Purpose is AccountEmailPurpose.EmailChangeConfirmation or AccountEmailPurpose.EmailChangeUndo
+            ? token.ExpectedEmail
+            : token.Email;
+        if (!string.Equals(user.Email, expectedEmail, StringComparison.OrdinalIgnoreCase)) return false;
+
+        return token.Purpose == AccountEmailPurpose.EmailChangeUndo || user.SecurityStamp == token.ExpectedSecurityStamp;
+    }
 }

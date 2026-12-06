@@ -36,8 +36,9 @@ public sealed class AccountSmtpEmailSender : IAccountEmailSender
             WebUtility.HtmlEncode(payload.Text).Replace("\r\n", "\n").Replace("\n", "<br>") + "</p>";
         if (payload.ActionUrl != null)
         {
-            plainText += "\n\n" + payload.ActionUrl;
-            html += "<p><a href=\"" + WebUtility.HtmlEncode(payload.ActionUrl) + "\">Продължи в Алгара</a></p>";
+            var label = payload.ActionLabel ?? "Продължи в Алгара";
+            plainText += "\n\n" + (payload.ActionLabel == null ? "" : label + "\n") + payload.ActionUrl;
+            html += "<p><a href=\"" + WebUtility.HtmlEncode(payload.ActionUrl) + "\">" + WebUtility.HtmlEncode(label) + "</a></p>";
         }
         html += "</body></html>";
         mail.Body = new BodyBuilder { TextBody = plainText, HtmlBody = html }.ToMessageBody();

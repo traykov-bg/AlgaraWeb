@@ -1,4 +1,5 @@
-﻿using Algara.Identity.Services;
+﻿using Algara.Identity.Models;
+using Algara.Identity.Services;
 using Algara.Web.Services.Email;
 using Microsoft.AspNetCore.Cryptography.KeyDerivation;
 
@@ -68,5 +69,28 @@ public sealed class AccountEmailRulesTests
         var expected = KeyDerivation.Pbkdf2("парола тест", Convert.FromBase64String(first.Salt),
             KeyDerivationPrf.HMACSHA256, 10000, 32);
         Assert.Equal(Convert.ToBase64String(expected), first.Hash);
+    }
+
+    [Theory]
+    [InlineData(AccountEmailPurpose.PasswordReset, "recipient@example.test", "issued-stamp", true)]
+    [InlineData(AccountEmailPurpose.PasswordReset, "current@example.test", "issued-stamp", false)]
+    [InlineData(AccountEmailPurpose.EmailChangeConfirmation, "current@example.test", "issued-stamp", true)]
+    [InlineData(AccountEmailPurpose.EmailChangeConfirmation, "recipient@example.test", "issued-stamp", false)]
+    [InlineData(AccountEmailPurpose.EmailChangeConfirmation, "current@example.test", "rotated-stamp", false)]
+    [InlineData(AccountEmailPurpose.EmailChangeUndo, "current@example.test", "rotated-stamp", true)]
+    [InlineData(AccountEmailPurpose.EmailChangeUndo, "another@example.test", "rotated-stamp", false)]
+    public void TokenDeliveryAndConsumptionUseTheExpectedCurrentAccount(
+        AccountEmailPurpose purpose, string currentAddress, string stamp, bool matches)
+    {
+        var token = new AccountEmailToken
+        {
+            Purpose = purpose, Email = "recipient@example.test", ExpectedEmail = "current@example.test",
+            ExpectedSecurityStamp = purpose == AccountEmailPurpose.EmailChangeUndo ? null : "issued-stamp"
+        };
+        var user = new ApplicationUser { IsActive = true, Email = currentAddress, SecurityStamp = stamp };
+
+        Assert.Equal(matches, AccountEmailRules.MatchesTokenUser(token, user));
+        user.IsActive = false;
+        Assert.False(AccountEmailRules.MatchesTokenUser(token, user));
     }
 }

@@ -13,8 +13,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Algara.Web.Services.Email;
 
-public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory outbox,
-    EmailDeliveryReadiness readiness, TimeProvider clock) : IAccountEmailService
+public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxFactory outbox,
+    EmailDeliveryReadiness readiness, TimeProvider clock) : IAccountEmailService, IAccountEmailChangeService
 {
     private const string Unavailable = "Изпращането на имейли временно не е достъпно. Опитайте по-късно.";
     private const string StaffEmailUnavailable = "Изпращането на имейли не е настроено. Администратор трябва да провери публичния адрес на сайта, включването на SMTP и запазената парола в „Имейл настройки“.";
@@ -24,7 +24,7 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
     internal async Task<ApplicationUser?> RegisterCheckoutAsync(IdentityDbContext identity, RegistrationData data, string site, CancellationToken ct)
     {
         var email = AccountEmailRules.NormalizeEmail(data.Email);
-        if (email == null || !ValidRegistration(data) || await identity.Users.AnyAsync(u => u.Email == email || u.UserName == email, ct)) return null;
+        if (email == null || !ValidRegistration(data) || await AddressInUseAsync(identity, email, ct)) return null;
         var user = await CreateUserAsync(identity, email, data, false, ct);
         await IssueForUserAsync(identity, user, AccountEmailPurpose.EmailConfirmation, site, null, "Checkout registration", ct);
         return user;
@@ -40,7 +40,7 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
             if (site == null) return new(false, Unavailable);
             return await ExecuteAsync(async identity =>
             {
-                if (await identity.Users.AnyAsync(u => u.Email == email || u.UserName == email, cancellationToken))
+                if (await AddressInUseAsync(identity, email, cancellationToken))
                     return new(false, "Имейлът вече е регистриран. Използвайте вход или повторно потвърждение.");
                 var user = await CreateUserAsync(identity, email, data, confirmed: false, cancellationToken);
                 await IssueForUserAsync(identity, user, AccountEmailPurpose.EmailConfirmation, site, null, "Нова регистрация", cancellationToken);
@@ -139,7 +139,7 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
             var token = await LoadTokenAsync(identity, id, cancellationToken);
             if (!ValidToken(token, purpose, secret) || token!.UserN == null) return new(false, AccountEmailRules.InvalidLink);
             var user = await LoadUserAsync(identity, token.UserN.Value, cancellationToken);
-            if (!MatchesUser(token, user)) return new(false, AccountEmailRules.InvalidLink);
+            if (!AccountEmailRules.MatchesTokenUser(token, user)) return new(false, AccountEmailRules.InvalidLink);
             var now = Now;
             token.ConsumedAtUtc = now;
             if (purpose == AccountEmailPurpose.PasswordReset)
@@ -150,7 +150,8 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
                 user.FailedLoginAttempts = 0; user.LockoutUntil = null;
                 foreach (var session in await identity.UserSessions.Where(s => s.UserN == user.N && s.IsActive).ToListAsync(cancellationToken))
                     session.IsActive = false;
-                await RevokeAsync(identity, identity.AccountEmailTokens.Where(t => t.UserN == user.N), cancellationToken);
+                await RevokeAsync(identity, identity.AccountEmailTokens.Where(t => t.UserN == user.N &&
+                    t.Purpose != AccountEmailPurpose.EmailChangeUndo), cancellationToken);
                 // Notification has no token and cannot grant access. Queue atomically with the password change.
                 identity.EmailOutboxMessages.Add(outbox.Create(user.Email, "Паролата ви в Алгара е променена",
                     "Паролата на вашия акаунт беше променена. Ако не сте поискали промяната, свържете се с магазина.", null,
@@ -184,7 +185,7 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
             var partner = await LoadPartnerAsync(request.PartnerN, cancellationToken);
             if (partner == null || !partner.IsActive || Convert.ToBase64String(partner.RowVersion) != request.ExpectedPartnerVersion)
                 return new(false, "Контрагентът е променен или не е активен. Презаредете и проверете избора.");
-            if (await identity.Users.AnyAsync(u => u.Email == email || u.UserName == email, cancellationToken))
+            if (await AddressInUseAsync(identity, email, cancellationToken))
                 return new(false, "Имейлът вече има акаунт. Използвайте провереното свързване от клиентското досие.");
             if (!await MayIssueAsync(identity, email, AccountEmailPurpose.PartnerInvitation, cancellationToken)) return new(false, RateLimited);
             partner.AllowAccountLinks = true;
@@ -208,7 +209,7 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
             if (!EditableInvitation(token, expectedVersion)) return new(false, "Поканата е променена, приета или отменена.");
             var partner = await LoadPartnerAsync(token!.PartnerN!.Value, cancellationToken);
             if (!MatchesPartner(token, partner)) return new(false, "Контрагентът е променен. Направете нова проверка и нова покана.");
-            if (await identity.Users.AnyAsync(u => u.Email == token.Email || u.UserName == token.Email, cancellationToken))
+            if (await AddressInUseAsync(identity, token.Email, cancellationToken))
                 return new(false, "Имейлът вече има акаунт. Използвайте провереното свързване.");
             if (!await MayIssueAsync(identity, token.Email, AccountEmailPurpose.PartnerInvitation, cancellationToken)) return new(false, RateLimited);
             await IssueInvitationAsync(identity, partner!, token.Email, staff, token.VerificationMethod!, token.Reason!, site, cancellationToken);
@@ -247,7 +248,7 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
                 if (!ValidToken(token, AccountEmailPurpose.PartnerInvitation, secret)) return new(false, AccountEmailRules.InvalidLink);
                 var partner = await LoadPartnerAsync(token!.PartnerN!.Value, cancellationToken);
                 if (!MatchesPartner(token, partner)) return new(false, AccountEmailRules.InvalidLink);
-                if (await identity.Users.AnyAsync(u => u.Email == token.Email || u.UserName == token.Email, cancellationToken))
+                if (await AddressInUseAsync(identity, token.Email, cancellationToken))
                     return new(false, "За този имейл вече има акаунт. Влезте в него и се свържете с магазина за проверено свързване.");
                 var user = await CreateUserAsync(identity, token.Email, data, true, cancellationToken);
                 token.UserN = user.N; token.ConsumedAtUtc = Now;
@@ -328,10 +329,13 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
         }
     }
 
-    private async Task<bool> MayIssueAsync(IdentityDbContext identity, string email, AccountEmailPurpose purpose, CancellationToken cancellationToken)
+    private Task<bool> MayIssueAsync(IdentityDbContext identity, string email, AccountEmailPurpose purpose, CancellationToken cancellationToken)
+        => MayIssueAsync(identity.AccountEmailTokens.Where(t => t.Email == email && t.Purpose == purpose), cancellationToken);
+
+    private async Task<bool> MayIssueAsync(IQueryable<AccountEmailToken> scope, CancellationToken cancellationToken)
     {
         var since = Now.AddHours(-1); var cooldown = Now.AddMinutes(-1);
-        var recent = identity.AccountEmailTokens.Where(t => t.Email == email && t.Purpose == purpose && t.CreatedAtUtc >= since);
+        var recent = scope.Where(t => t.CreatedAtUtc >= since);
         return await recent.CountAsync(cancellationToken) < 5 && !await recent.AnyAsync(t => t.CreatedAtUtc >= cooldown, cancellationToken);
     }
 
@@ -392,10 +396,6 @@ public sealed class AccountEmailService(ShopDbContext shop, EmailOutboxFactory o
     private bool ValidToken(AccountEmailToken? token, AccountEmailPurpose purpose, byte[] secret) =>
         token != null && token.Purpose == purpose && token.ConsumedAtUtc == null && token.RevokedAtUtc == null &&
         token.ExpiresAtUtc > Now && AccountEmailRules.MatchesHash(secret, token.TokenHash);
-
-    private static bool MatchesUser(AccountEmailToken token, ApplicationUser? user) =>
-        user != null && user.IsActive && user.SecurityStamp == token.ExpectedSecurityStamp &&
-        string.Equals(user.Email, token.Email, StringComparison.OrdinalIgnoreCase);
 
     private static bool MatchesPartner(AccountEmailToken token, Partner? partner) =>
         partner != null && partner.IsActive && partner.AllowAccountLinks && token.PartnerVersion != null &&

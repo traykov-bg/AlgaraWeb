@@ -1,5 +1,6 @@
 ﻿@model Algara.Web.ViewModels.ProfileViewModel
 @using System.Text.Encodings.Web
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @{
     ViewData["Title"] = "Моят профил";
     var assistance = Model.Assistance;
@@ -8,6 +9,8 @@
     var canEditProfile = assistance?.CanEditProfile ?? true;
     var canManageAddresses = assistance?.CanManageAddresses ?? true;
     var canViewOrders = assistance?.CanViewOrders ?? true;
+    var canChangeLoginEmail = assistance == null && User.Identity?.IsAuthenticated == true
+        && !await StaffAccess.IsStaffAsync(User, Context.RequestAborted);
     var activeTab = Model.ActiveTab;
     string Active(string tab) => activeTab == tab ? "active" : "";
     string Selected(string tab) => activeTab == tab ? "true" : "false";
@@ -178,7 +181,6 @@
             <div class="algara-profile-panel">
                 <div class="algara-profile-panel__header">
                     <h2 class="h5 mb-0">Лични данни</h2>
-                    <span class="text-muted small">Имейлът не може да се променя от профила.</span>
                 </div>
                 @if (canEditProfile)
                 {
@@ -204,7 +206,14 @@
                     </div>
                     <div class="col-md-6">
                         <label asp-for="Details.Email" class="form-label"></label>
-                        <input asp-for="Details.Email" class="form-control" disabled />
+                        <div class="input-group">
+                            <input asp-for="Details.Email" class="form-control" disabled />
+                            @if (canChangeLoginEmail)
+                            {
+                                <a asp-controller="AccountEmailChange" asp-action="ChangeEmail"
+                                   class="btn algara-btn-primary-sm d-inline-flex align-items-center text-nowrap">Смени имейла</a>
+                            }
+                        </div>
                     </div>
                     <div class="col-12">
                         <button type="submit" class="btn algara-btn-primary">

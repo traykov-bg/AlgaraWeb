@@ -96,8 +96,7 @@ public sealed class EmailOutboxDispatcher(IdentityDbContext db, ISmtpSecretProte
             !string.Equals(token.Email, message.Recipient, StringComparison.OrdinalIgnoreCase)) return false;
         if (!token.UserN.HasValue) return true;
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.N == token.UserN, cancellationToken);
-        return user is { IsActive: true } && user.SecurityStamp == token.ExpectedSecurityStamp &&
-            string.Equals(user.Email, token.Email, StringComparison.OrdinalIgnoreCase);
+        return AccountEmailRules.MatchesTokenUser(token, user);
     }
 
     private Task<int> FinishAsync(EmailOutboxMessage message, string state, string? error, CancellationToken cancellationToken)

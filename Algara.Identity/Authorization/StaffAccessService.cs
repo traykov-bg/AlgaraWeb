@@ -47,7 +47,7 @@ public sealed class StaffAccessService(IdentityDbContext db)
             .Select(p => p.PermissionKey).ToHashSet(StringComparer.Ordinal));
     }
 
-    internal static async Task<ApplicationUser?> FindAuthenticatedUserAsync(IdentityDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken)
+    public static async Task<ApplicationUser?> FindAuthenticatedUserAsync(IdentityDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         var id = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         var stamp = principal.FindFirstValue("SecurityStamp");

@@ -1,6 +1,13 @@
 ﻿namespace Algara.Identity.Models;
 
-public enum AccountEmailPurpose { PasswordReset = 1, EmailConfirmation = 2, PartnerInvitation = 3 }
+public enum AccountEmailPurpose
+{
+    PasswordReset = 1,
+    EmailConfirmation = 2,
+    PartnerInvitation = 3,
+    EmailChangeConfirmation = 4,
+    EmailChangeUndo = 5
+}
 
 public sealed class AccountEmailToken
 {
@@ -9,8 +16,10 @@ public sealed class AccountEmailToken
     public int? UserN { get; set; }
     public int? PartnerN { get; set; }
     public string Email { get; set; } = string.Empty;
+    public string? ExpectedEmail { get; set; }
     public string TokenHash { get; set; } = string.Empty;
     public string? ExpectedSecurityStamp { get; set; }
+    public string? RequestSessionId { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
     public DateTime? ConsumedAtUtc { get; set; }

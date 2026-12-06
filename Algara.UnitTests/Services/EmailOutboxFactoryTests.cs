@@ -12,11 +12,13 @@ public sealed class EmailOutboxFactoryTests
     public void Payload_IsProtectedAndBoundToTheMessageRecipientSubjectAndToken()
     {
         var factory = Factory();
-        var message = factory.Create("recipient@example.test", "Subject", "Private body", "https://example.test/Account/ResetPassword#test-token", DateTime.UtcNow.AddHours(1), Guid.NewGuid());
+        var message = factory.Create("recipient@example.test", "Subject", "Private body",
+            "https://example.test/Account/ResetPassword#test-token", DateTime.UtcNow.AddHours(1), Guid.NewGuid(), "Confirm link");
         Assert.DoesNotContain("test-token", message.ProtectedPayload!);
         Assert.DoesNotContain("Private body", message.ProtectedPayload!);
         Assert.True(factory.TryReadPayload(message, out var read));
         Assert.Equal("Private body", read.Text);
+        Assert.Equal("Confirm link", read.ActionLabel);
         Assert.EndsWith("#test-token", read.ActionUrl);
         message.Recipient = "someoneelse@example.test";
         Assert.False(factory.TryReadPayload(message, out _));
@@ -68,7 +70,11 @@ public sealed class EmailOutboxFactoryTests
     public void MimeMessage_EncodesHtmlAndHasOnlyTheConfiguredRecipientWithAStableMessageId()
     {
         var message = new EmailOutboxMessage { Recipient = "recipient@example.test", Subject = "Subject", CreatedAtUtc = DateTime.UtcNow };
-        var payload = new EmailOutboxPayload { Text = "<script>alert('x')</script>\nSecond line", ActionUrl = "https://example.test/Account/Reset#token\"&value" };
+        var payload = new EmailOutboxPayload
+        {
+            Text = "<script>alert('x')</script>\nSecond line", ActionUrl = "https://example.test/Account/Reset#token\"&value",
+            ActionLabel = "<Confirm>"
+        };
         var settings = new SmtpConfiguration { FromEmail = "sender@example.test", FromName = "Алгара" };
         using var first = AccountSmtpEmailSender.BuildMessage(settings, message, payload);
         using var retry = AccountSmtpEmailSender.BuildMessage(settings, message, payload);
@@ -79,8 +85,10 @@ public sealed class EmailOutboxFactoryTests
         Assert.DoesNotContain("<script>", first.HtmlBody);
         Assert.Contains("&lt;script&gt;", first.HtmlBody);
         Assert.Contains("&quot;&amp;value", first.HtmlBody);
+        Assert.Contains("&lt;Confirm&gt;", first.HtmlBody);
         Assert.Contains(payload.Text, first.TextBody!.Replace("\r\n", "\n"));
         Assert.Contains(payload.ActionUrl, first.TextBody);
+        Assert.Contains(payload.ActionLabel, first.TextBody);
     }
 
     [Fact]

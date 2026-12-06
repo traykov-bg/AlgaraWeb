@@ -90,7 +90,9 @@ try
     builder.Services.AddSingleton<IAccountEmailSender, AccountSmtpEmailSender>();
     builder.Services.AddScoped<EmailDeliveryReadiness>();
     builder.Services.AddScoped<EmailOutboxDispatcher>();
-    builder.Services.AddScoped<IAccountEmailService, AccountEmailService>();
+    builder.Services.AddScoped<AccountEmailService>();
+    builder.Services.AddScoped<IAccountEmailService>(sp => sp.GetRequiredService<AccountEmailService>());
+    builder.Services.AddScoped<IAccountEmailChangeService>(sp => sp.GetRequiredService<AccountEmailService>());
     builder.Services.AddHostedService<EmailOutboxWorker>();
     builder.Services.AddScoped<Algara.Web.Services.Cart.ProtectedCookieCartStore>();
     builder.Services.AddScoped<Algara.Web.Services.Cart.AccountCartStore>();
@@ -137,6 +139,12 @@ try
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = 30, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true
+            }));
+        options.AddPolicy("AccountEmailChangeRequest", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true
             }));
     });
     builder.Services.AddSingleton<IAuthorizationPolicyProvider, StaffPolicyProvider>();
@@ -221,6 +229,7 @@ try
             }
             else
             {
+                AccountCookieClaims.RefreshLoginAddress(context, user);
                 logger.LogInformation("✅ SessionId е валиден, продължаваме сесията.");
             }
         };

@@ -309,6 +309,7 @@ namespace Algara.Identity.Services
             if (user.SecurityStamp == null || !user.IsActive || (user.RequireEmailConfirmation && !user.EmailConfirmed))
                 throw new InvalidOperationException("The account is not eligible to sign in.");
             var expectedStamp = user.SecurityStamp;
+            var expectedUserName = user.UserName;
             await using var transaction = await _context.Database.BeginTransactionAsync();
             await _context.Database.ExecuteSqlRawAsync("""
                 DECLARE @result int;
@@ -317,6 +318,7 @@ namespace Algara.Identity.Services
                 """);
             await _context.Entry(user).ReloadAsync();
             if (_context.Entry(user).State == EntityState.Detached || user.SecurityStamp != expectedStamp ||
+                !string.Equals(user.UserName, expectedUserName, StringComparison.Ordinal) ||
                 !user.IsActive || (user.RequireEmailConfirmation && !user.EmailConfirmed))
                 throw new InvalidOperationException("The account is not eligible to sign in.");
 
