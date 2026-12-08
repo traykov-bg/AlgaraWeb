@@ -434,6 +434,76 @@ body {
 .algara-profile-form--password {
     max-width: 42rem;
 }
+.algara-profile-details-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+.algara-profile-links {
+    width: 100%;
+    max-width: 32rem;
+}
+.algara-profile-linked-providers + .algara-profile-link-panel {
+    margin-top: .75rem;
+}
+.algara-profile-linked-providers {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: .5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.algara-profile-link-panel {
+    padding: 1rem;
+    border: 1px solid var(--algara-border);
+    border-radius: 8px;
+    background: var(--algara-subtle);
+}
+.algara-profile-linked {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .3rem .6rem;
+    border: 1px solid var(--algara-border);
+    border-radius: 999px;
+    font-size: .85rem;
+}
+.algara-profile-linked-mark {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+}
+.algara-profile-linked-mark--facebook {
+    background: #0866ff;
+}
+.algara-profile-linked-mark--apple {
+    background: #000;
+}
+.algara-profile-linked-mark--apple img {
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
+}
+.algara-profile-linked-status {
+    color: #176247;
+}
+@media (min-width: 992px) {
+    .algara-profile-details-layout {
+        flex-direction: row;
+        align-items: start;
+    }
+    .algara-profile-details-layout > .algara-profile-form--details {
+        flex: 1 1 42rem;
+        min-width: 0;
+    }
+    .algara-profile-links {
+        flex: 0 0 clamp(16rem, 25vw, 20rem);
+    }
+}
 .algara-profile-form--privacy {
     max-width: none;
 }
@@ -682,6 +752,125 @@ body {
 .algara-login-modal .algara-btn-primary {
     padding: .55rem 1rem;
     font-weight: 500;
+}
+
+/* ───── External sign-in ───── */
+.algara-account-login {
+    max-width: 29rem;
+    margin: 2rem auto;
+    padding: clamp(1.25rem, 3vw, 2rem);
+    border: 1px solid var(--algara-border);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 8px 26px rgb(26 26 26 / 6%);
+}
+
+.algara-external-actions {
+    display: grid;
+    gap: .625rem;
+}
+
+.algara-external-actions--link {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.75rem), 1fr));
+}
+
+.algara-account-login--link {
+    max-width: 46rem;
+}
+
+.algara-account-login--link .form-control {
+    max-width: 24rem;
+}
+
+.algara-external-divider {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    margin: 1.15rem 0;
+    color: var(--algara-muted);
+    font-size: .85rem;
+}
+
+.algara-external-divider::before,
+.algara-external-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px solid var(--algara-border);
+}
+
+.algara-provider-button {
+    --provider-bg: #fff;
+    --provider-border: #747775;
+    --provider-hover-border: #343734;
+    --provider-text: #1f1f1f;
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) 20px;
+    align-items: center;
+    gap: .55rem;
+    min-width: 0;
+    min-height: 46px;
+    padding: .3rem .75rem;
+    border: 1px solid var(--provider-border);
+    border-radius: 8px;
+    background: var(--provider-bg);
+    color: var(--provider-text);
+    font: 600 .9rem/1.3 system-ui, sans-serif;
+    text-align: center;
+    transition: background-color .15s, border-color .15s, box-shadow .15s, opacity .15s;
+}
+
+.algara-provider-button--google {
+    font-family: "Google Sans", Arial, sans-serif;
+    font-weight: 500;
+}
+
+.algara-provider-button--facebook {
+    --provider-bg: #0866ff;
+    --provider-border: #0866ff;
+    --provider-hover-bg: #0757d4;
+    --provider-hover-border: #0757d4;
+    --provider-text: #fff;
+}
+
+.algara-provider-button--apple {
+    --provider-bg: #000;
+    --provider-border: #000;
+    --provider-hover-border: #595959;
+    --provider-text: #fff;
+    padding-block: 0;
+}
+
+.algara-provider-label {
+    grid-column: 2;
+}
+
+.algara-provider-mark {
+    display: block;
+    width: 20px;
+    height: 20px;
+    object-fit: contain;
+}
+
+.algara-provider-button--apple .algara-provider-mark {
+    width: 31px;
+    height: 44px;
+    margin-inline-start: -6px;
+}
+
+.algara-provider-button:not(:disabled):hover {
+    background: var(--provider-hover-bg, var(--provider-bg));
+    border-color: var(--provider-hover-border);
+    box-shadow: 0 2px 6px rgb(26 26 26 / 14%);
+}
+
+.algara-provider-button:focus-visible {
+    outline: 2px solid var(--algara-accent-dk);
+    outline-offset: 3px;
+}
+
+.algara-provider-button:disabled {
+    opacity: .48;
+    cursor: not-allowed;
 }
 
 /* ───── Password reveal toggle ───── */

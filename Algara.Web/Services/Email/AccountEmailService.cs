@@ -73,6 +73,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
                 $"SELECT * FROM [Users] WITH (UPDLOCK,HOLDLOCK) WHERE [Email]={email}")
                 .SingleOrDefaultAsync(cancellationToken);
             if (user == null || !user.IsActive || (purpose == AccountEmailPurpose.EmailConfirmation && user.EmailConfirmed)) return new(true);
+            if (purpose == AccountEmailPurpose.PasswordReset && !ExternalLoginSession.HasLocalPassword(user)) return new(true);
             if (!await MayIssueAsync(identity, email, purpose, cancellationToken)) return new(true);
             await IssueForUserAsync(identity, user, purpose, site, null, "Заявка от публичната форма", cancellationToken);
             return new(true);
@@ -114,6 +115,8 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
                 return new(false, "Само Администратор може да задейства възстановяване за служебен акаунт.");
             if (purpose == AccountEmailPurpose.EmailConfirmation && user.EmailConfirmed)
                 return new(false, "Имейлът вече е потвърден.");
+            if (purpose == AccountEmailPurpose.PasswordReset && !ExternalLoginSession.HasLocalPassword(user))
+                return new(false, "Профилът използва външен доставчик за вход.");
             if (!await MayIssueAsync(identity, user.Email, purpose, cancellationToken)) return new(false, RateLimited);
             if (AccountEmailRules.NormalizeEmail(user.Email) == null) return new(false, "Акаунтът няма валиден имейл адрес.");
             await IssueForUserAsync(identity, user, purpose, site, staff, reason!, cancellationToken);
@@ -139,7 +142,9 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
             var token = await LoadTokenAsync(identity, id, cancellationToken);
             if (!ValidToken(token, purpose, secret) || token!.UserN == null) return new(false, AccountEmailRules.InvalidLink);
             var user = await LoadUserAsync(identity, token.UserN.Value, cancellationToken);
-            if (!AccountEmailRules.MatchesTokenUser(token, user)) return new(false, AccountEmailRules.InvalidLink);
+            if (!AccountEmailRules.MatchesTokenUser(token, user) ||
+                (purpose == AccountEmailPurpose.PasswordReset && !ExternalLoginSession.HasLocalPassword(user!)))
+                return new(false, AccountEmailRules.InvalidLink);
             var now = Now;
             token.ConsumedAtUtc = now;
             if (purpose == AccountEmailPurpose.PasswordReset)
@@ -340,9 +345,9 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
     }
 
     private async Task<ApplicationUser> CreateUserAsync(IdentityDbContext identity, string email, RegistrationData data,
-        bool confirmed, CancellationToken cancellationToken)
+        bool confirmed, CancellationToken cancellationToken, bool externalOnly = false)
     {
-        var credential = AccountPasswordCodec.Create(data.Password);
+        var credential = externalOnly ? (Hash: string.Empty, Salt: string.Empty) : AccountPasswordCodec.Create(data.Password);
         var name = $"{data.FirstName.Trim()} {data.LastName.Trim()}";
         var user = new ApplicationUser
         {

@@ -142,7 +142,7 @@ namespace Algara.Identity.Services
             // A controller lookup may already track the user. Re-read inside the shared lock
             // before checking credentials or changing counters, including after a staff unlock.
             await _context.Entry(user).ReloadAsync();
-            if (_context.Entry(user).State == EntityState.Detached) return false;
+            if (_context.Entry(user).State == EntityState.Detached || !ExternalLoginSession.HasLocalPassword(user)) return false;
             if (!user.IsActive)
             {
                 _logger.LogWarning($"Опит за вход в деактивиран акаунт: {username}");
@@ -212,6 +212,7 @@ namespace Algara.Identity.Services
 
         public async Task<bool> ChangePasswordAsync(string username, string newPassword, ClaimsPrincipal actor)
         {
+            if (ExternalLoginSession.IsExternal(actor)) return false;
             if (newPassword?.Length is not (>= 6 and <= 1024)) return false;
             var user = await _context.Users.FirstOrDefaultAsync(u => u.UserName == username);
             if (user == null || !user.IsActive || (user.RequireEmailConfirmation && !user.EmailConfirmed) || user.SecurityStamp == null)
@@ -264,7 +265,7 @@ namespace Algara.Identity.Services
         public async Task<bool> VerifyPasswordAsync(string username, string password)
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.UserName == username);
-            if (user == null || !user.IsActive)
+            if (user == null || !user.IsActive || !ExternalLoginSession.HasLocalPassword(user))
                 return false;
 
             string hashedPassword = HashPassword(password, user.Salt);
@@ -302,7 +303,21 @@ namespace Algara.Identity.Services
             }
         }
 
-        public async Task SignInAsync(HttpContext httpContext, ApplicationUser user, bool rememberMe, int? timeZoneOffset = null)
+        public Task SignInAsync(HttpContext httpContext, ApplicationUser user, bool rememberMe, int? timeZoneOffset = null)
+            => SignInCoreAsync(httpContext, user, rememberMe, timeZoneOffset, null, null, null);
+
+        public async Task SignInExternalAsync(HttpContext httpContext, string provider, string subject, Guid grantId)
+        {
+            if (!ExternalLoginSession.IsValidIdentity(provider, subject))
+                throw new InvalidOperationException("The external identity is invalid.");
+            var user = await _context.UserExternalLogins.Where(l => l.Provider == provider && l.Subject == subject)
+                .Select(l => l.User).SingleOrDefaultAsync(httpContext.RequestAborted);
+            if (user == null) throw new InvalidOperationException("The external identity is not linked.");
+            await SignInCoreAsync(httpContext, user, false, null, provider, subject, grantId);
+        }
+
+        private async Task SignInCoreAsync(HttpContext httpContext, ApplicationUser user, bool rememberMe, int? timeZoneOffset,
+            string? provider, string? subject, Guid? grantId)
         {
             // Preserve the version whose credentials the caller checked. Reload must not upgrade
             // an old-password login to a new stamp after a concurrent password reset.
@@ -321,6 +336,15 @@ namespace Algara.Identity.Services
                 !string.Equals(user.UserName, expectedUserName, StringComparison.Ordinal) ||
                 !user.IsActive || (user.RequireEmailConfirmation && !user.EmailConfirmed))
                 throw new InvalidOperationException("The account is not eligible to sign in.");
+
+            if (provider != null)
+            {
+                var staff = Algara.Identity.Authorization.StaffRoles.All.ToArray();
+                if (!await _context.UserExternalLogins.AnyAsync(l => l.UserN == user.N && l.Provider == provider && l.Subject == subject) ||
+                    await _context.UserRoles.AnyAsync(r => r.UserN == user.N && staff.Contains(r.Role.Name)) ||
+                    grantId is not Guid id || !await ExternalLoginGrants.ConsumeAsync(_context, id, httpContext.RequestAborted))
+                    throw new InvalidOperationException("The account is not eligible for external sign-in.");
+            }
 
             var activeSessions = await _context.UserSessions
                 .Where(us => us.UserN == user.N && us.IsActive)
@@ -362,6 +386,7 @@ namespace Algara.Identity.Services
 
             var roles = await GetRolesAsync(user);
             claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+            if (provider != null) claims.Add(new Claim(ExternalLoginSession.ProviderClaim, provider));
 
             var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             

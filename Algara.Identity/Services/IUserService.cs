@@ -14,6 +14,7 @@ public interface IUserService
     Task<bool> ValidateUserAsync(string username, string password);
     Task ValidateSecurityStampAsync(CookieValidatePrincipalContext context);
     Task SignInAsync(HttpContext httpContext, ApplicationUser user, bool rememberMe, int? timeZoneOffset = null);
+    Task SignInExternalAsync(HttpContext httpContext, string provider, string subject, Guid grantId);
     Task SignOutAsync(HttpContext httpContext);
     Task<UserSession?> GetActiveSessionAsync(int userN, string sessionId);
     Task ForceSignOutAllSessionsAsync(string userId);

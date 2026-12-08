@@ -200,6 +200,9 @@ public sealed class CustomerManagementService(ShopDbContext shop) : ICustomerMan
 
             return await ExecuteAsync(actor, userN, request, PermissionCatalog.Users.ResetPassword, async (identity, target, authenticated) =>
             {
+                if (!ExternalLoginSession.HasLocalPassword(target) &&
+                    await identity.UserExternalLogins.AnyAsync(l => l.UserN == target.N, cancellationToken))
+                    return Change.Reject("Профилът използва външен доставчик за вход.");
                 var now = DateTime.UtcNow;
                 var since = now.AddMinutes(-15);
                 var failedAttempts = await shop.CustomerDossierEvents.AsNoTracking().Where(e =>

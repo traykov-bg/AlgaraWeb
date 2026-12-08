@@ -1,4 +1,5 @@
 ﻿using Algara.Identity.Authorization;
+using Algara.Identity.Services;
 using Algara.Web.Services.Email;
 using Algara.Web.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -21,7 +22,7 @@ public sealed class AccountEmailChangeController(IAccountEmailChangeService emai
     [Authorize, HttpGet("ChangeEmail")]
     public async Task<IActionResult> ChangeEmail()
     {
-        if (await staffAccess.IsStaffAsync(User, HttpContext.RequestAborted)) return Forbid();
+        if (ExternalLoginSession.IsExternal(User) || await staffAccess.IsStaffAsync(User, HttpContext.RequestAborted)) return Forbid();
         return View(new ChangeLoginEmailForm());
     }
 
@@ -29,7 +30,7 @@ public sealed class AccountEmailChangeController(IAccountEmailChangeService emai
     public async Task<IActionResult> ChangeEmail([FromForm] ChangeLoginEmailForm form)
     {
         var ct = HttpContext.RequestAborted;
-        if (await staffAccess.IsStaffAsync(User, ct)) return Forbid();
+        if (ExternalLoginSession.IsExternal(User) || await staffAccess.IsStaffAsync(User, ct)) return Forbid();
 
         if (ModelState.IsValid)
         {

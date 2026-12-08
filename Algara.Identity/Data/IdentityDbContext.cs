@@ -9,6 +9,8 @@ namespace Algara.Identity.Data
             : base(options) { }
 
         public DbSet<ApplicationUser> Users { get; set; }
+        public DbSet<UserExternalLogin> UserExternalLogins { get; set; }
+        public DbSet<ExternalLoginGrant> ExternalLoginGrants { get; set; }
         public DbSet<ApplicationRole> Roles { get; set; }
         public DbSet<UserRole> UserRoles { get; set; }
         public DbSet<UserSession> UserSessions { get; set; }
@@ -48,6 +50,30 @@ namespace Algara.Identity.Data
             modelBuilder.Entity<ApplicationUser>()
                 .HasIndex(u => u.Email, "IX_Users_Email")
                 .IsUnique();
+
+            modelBuilder.Entity<UserExternalLogin>(b =>
+            {
+                b.ToTable("UserExternalLogins", table =>
+                {
+                    table.HasCheckConstraint("CK_UserExternalLogins_Provider",
+                        "[Provider] IN ('google', 'facebook', 'apple') AND DATALENGTH([Provider]) = LEN([Provider])");
+                    table.HasCheckConstraint("CK_UserExternalLogins_Subject",
+                        "DATALENGTH([Subject]) > 0 AND DATALENGTH([Subject]) = DATALENGTH(LTRIM(RTRIM([Subject])))");
+                });
+                b.HasKey(login => new { login.Provider, login.Subject });
+                b.HasIndex(login => new { login.UserN, login.Provider }).IsUnique();
+                b.Property(login => login.Provider).HasMaxLength(16).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
+                b.Property(login => login.Subject).HasMaxLength(255).UseCollation("Latin1_General_100_BIN2");
+                b.HasOne(login => login.User).WithMany().HasForeignKey(login => login.UserN).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<ExternalLoginGrant>(b =>
+            {
+                b.ToTable("ExternalLoginGrants");
+                b.HasKey(grant => grant.Id);
+                b.Property(grant => grant.Id).ValueGeneratedNever();
+                b.HasIndex(grant => grant.ExpiresAtUtc);
+            });
 
             modelBuilder.Entity<ApplicationRole>()
                 .HasKey(r => r.N); // Казваме, че Primary Key е N

@@ -6,6 +6,7 @@ using Algara.Identity.Services;
 using Algara.Identity.Authorization;
 using Algara.Web.ViewModels;
 using Algara.Web.Services.Email;
+using Algara.Web.Services.ExternalLogin;
 using Algara.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -24,19 +25,22 @@ namespace Algara.Web.Controllers
         private readonly IOrderRepository _orderRepository;
         private readonly IAccountEmailService _accountEmail;
         private readonly ICustomerManagementService _customerManagement;
+        private readonly IExternalLoginProtocol _externalLogin;
 
         public AccountController(
             IUserService userService,
             IdentityDbContext identityDb,
             IOrderRepository orderRepository,
             IAccountEmailService accountEmail,
-            ICustomerManagementService customerManagement)
+            ICustomerManagementService customerManagement,
+            IExternalLoginProtocol externalLogin)
         {
             _userService = userService;
             _identityDb = identityDb;
             _orderRepository = orderRepository;
             _accountEmail = accountEmail;
             _customerManagement = customerManagement;
+            _externalLogin = externalLogin;
         }
 
         [HttpGet]
@@ -290,6 +294,7 @@ namespace Algara.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ChangePassword([Bind(Prefix = "Password")] ChangePasswordViewModel password)
         {
+            if (ExternalLoginSession.IsExternal(User)) return Forbid();
             var user = await GetCurrentUserAsync();
             if (user == null)
                 return RedirectToAction(nameof(Login));
@@ -341,6 +346,7 @@ namespace Algara.Web.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteAccount([Bind(Prefix = "DeleteAccount")] DeleteAccountViewModel deleteAccount)
         {
+            if (ExternalLoginSession.IsExternal(User)) return Forbid();
             var user = await GetCurrentUserAsync();
             if (user == null)
                 return RedirectToAction(nameof(Login));
@@ -477,10 +483,26 @@ namespace Algara.Web.Controllers
                 address.ExpectedAccountVersion = accountVersion;
             }
 
+            var linkedProviderKeys = await _identityDb.UserExternalLogins.AsNoTracking()
+                .Where(login => login.UserN == user.N)
+                .Select(login => login.Provider)
+                .ToListAsync(HttpContext.RequestAborted);
+            var linkedProviders = ExternalLoginProtocol.SupportedProviders
+                .Where(provider => linkedProviderKeys.Contains(provider.Key)).ToArray();
+            ExternalLinkForm? externalLink = null;
+            if (!ExternalLoginSession.IsExternal(User) && ExternalLoginSession.HasLocalPassword(user))
+            {
+                var available = _externalLogin.Providers
+                    .Where(provider => !linkedProviderKeys.Contains(provider.Key)).ToArray();
+                if (available.Length > 0) externalLink = new ExternalLinkForm { AvailableProviders = available };
+            }
+
             return new ProfileViewModel
             {
                 AccountVersion = accountVersion,
                 AddressBookVersion = addressesVersion,
+                ExternalLink = externalLink,
+                ExternalLinkedProviders = linkedProviders,
                 Details = details ?? new ProfileDetailsViewModel
                 {
                     ExpectedVersion = accountVersion,

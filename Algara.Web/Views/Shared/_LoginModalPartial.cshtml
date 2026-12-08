@@ -2,6 +2,7 @@
 @inject IAntiforgery Antiforgery
 @{
     var tokens = Antiforgery.GetAndStoreTokens(Context);
+    var returnUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
 }
 
 <div class="modal fade" id="loginModal" tabindex="-1" aria-labelledby="loginModalLabel" aria-hidden="true">
@@ -13,6 +14,7 @@
             </div>
             <div class="modal-body pt-2">
                 <div id="loginModalAlert" class="alert alert-danger d-none" role="alert"></div>
+                <partial name="_ExternalLoginButtons" model="@returnUrl" />
 
                 <form id="loginModalForm" method="post" action="/Account/Login" novalidate>
                     <input type="hidden" name="__RequestVerificationToken" value="@tokens.RequestToken" />

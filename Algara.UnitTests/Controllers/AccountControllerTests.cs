@@ -7,6 +7,7 @@ using Algara.Identity.Models;
 using Algara.Identity.Services;
 using Algara.Web.Controllers;
 using Algara.Web.Services.Email;
+using Algara.Web.Services.ExternalLogin;
 using Algara.Web.Services;
 using Algara.Web.ViewModels;
 using Microsoft.AspNetCore.Http;
@@ -32,7 +33,8 @@ public sealed class AccountControllerTests : IDisposable
 
     public AccountControllerTests()
     {
-        _controller = new AccountController(_users.Object, _identityDb, _orders.Object, _email.Object, _customerManagement.Object)
+        _controller = new AccountController(_users.Object, _identityDb, _orders.Object, _email.Object,
+            _customerManagement.Object, Mock.Of<IExternalLoginProtocol>())
         {
             ControllerContext = new ControllerContext { HttpContext = _http, RouteData = new RouteData() }
         };

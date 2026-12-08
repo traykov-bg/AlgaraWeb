@@ -1,0 +1,19 @@
+﻿@model (Algara.Web.Services.ExternalLogin.ExternalLoginProvider Provider, string Label)
+@{
+    var logo = Model.Provider.Key switch
+    {
+        "google" => "google-g.png",
+        "facebook" => "facebook-login.svg",
+        "apple" => "apple-white.png",
+        _ => null
+    };
+}
+<button type="submit" name="provider" value="@Model.Provider.Key"
+        class="algara-provider-button algara-provider-button--@Model.Provider.Key" data-provider-submit>
+    @if (logo != null)
+    {
+        <img class="algara-provider-mark" src="@Url.Content($"~/images/external-login/{logo}")"
+             alt="" width="20" height="20" />
+    }
+    <span class="algara-provider-label">@Model.Label</span>
+</button>

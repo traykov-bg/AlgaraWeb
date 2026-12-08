@@ -1,0 +1,18 @@
+﻿@model string
+@inject Algara.Web.Services.ExternalLogin.IExternalLoginProtocol ExternalLoginProtocol
+@if (User.Identity?.IsAuthenticated != true && ExternalLoginProtocol.Providers.Any())
+{
+    var en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    <form asp-controller="ExternalLogin" asp-action="Start" method="post" class="algara-external-auth"
+          aria-label="@(en ? "Sign in with a provider" : "Вход чрез външен доставчик")">
+        <input type="hidden" name="returnUrl" value="@Model" />
+        <div class="algara-external-actions">
+            @foreach (var provider in ExternalLoginProtocol.Providers)
+            {
+                var label = en ? $"Continue with {provider.Name}" : $"Продължи с {provider.Name}";
+                <partial name="_ExternalProviderButton" model="@((provider, label))" />
+            }
+        </div>
+    </form>
+    <div class="algara-external-divider">@(en ? "or use email" : "или с имейл")</div>
+}

@@ -1,6 +1,7 @@
 ﻿using Algara.Data.Models;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Algara.Web.Services.ExternalLogin;
 
 namespace Algara.Web.ViewModels
 {
@@ -8,6 +9,8 @@ namespace Algara.Web.ViewModels
     {
         public CustomerAssistanceViewModel? Assistance { get; set; }
         public ProfileDetailsViewModel Details { get; set; } = new();
+        public ExternalLinkForm? ExternalLink { get; set; }
+        public IReadOnlyList<ExternalLoginProvider> ExternalLinkedProviders { get; set; } = [];
         public ChangePasswordViewModel Password { get; set; } = new();
         public AddressFormViewModel Address { get; set; } = new();
         public DeleteAccountViewModel DeleteAccount { get; set; } = new();

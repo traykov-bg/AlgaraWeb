@@ -31,6 +31,9 @@ public sealed class AccessManagementService(IdentityDbContext db)
         if (role == null) return AccessChangeResult.Reject("Ролята не съществува.");
         var assignment = await db.UserRoles.SingleOrDefaultAsync(r => r.UserN == target.N && r.RoleN == role.N, cancellationToken);
         if (add == (assignment != null)) return AccessChangeResult.Success(false);
+        if (add && StaffRoles.IsStaff(roleName) && !Algara.Identity.Services.ExternalLoginSession.HasLocalPassword(target) &&
+            await db.UserExternalLogins.AnyAsync(l => l.UserN == target.N, cancellationToken))
+            return AccessChangeResult.Reject("Служебната роля изисква акаунт с местна парола.");
         if (!add && roleName == StaffRoles.Admin && await IsLastAdministratorAsync(target.N, cancellationToken))
             return AccessChangeResult.Reject("Последният активен администратор трябва да запази ролята си.");
         var before = await RoleNamesAsync(target.N, cancellationToken);
@@ -117,6 +120,7 @@ public sealed class AccessManagementService(IdentityDbContext db)
         user.Email = $"deleted-{user.N}-{Guid.NewGuid():N}@deleted.local"; user.UserName = user.Email;
         user.SecurityStamp = Guid.NewGuid().ToString();
         db.UsersAddresses.RemoveRange(await db.UsersAddresses.Where(a => a.UserN == user.N).ToListAsync(cancellationToken));
+        db.UserExternalLogins.RemoveRange(await db.UserExternalLogins.Where(l => l.UserN == user.N).ToListAsync(cancellationToken));
         foreach (var session in await db.UserSessions.Where(s => s.UserN == user.N && s.IsActive).ToListAsync(cancellationToken)) session.IsActive = false;
         db.UserConsents.Add(new UserConsent { UserN = user.N, ConsentType = ConsentTypes.Marketing, Granted = false, PolicyVersion = "1.0", ConsentedAt = DateTime.UtcNow, IpAddress = ipAddress, UserAgent = userAgent });
         await db.SaveChangesAsync(cancellationToken);

@@ -21,6 +21,7 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Algara.Web.Services.Email;
+using Algara.Web.Services.ExternalLogin;
 
 var logger = LogManager.Setup().LoadConfigurationFromFile().GetCurrentClassLogger();
 logger.Info("Application is starting...");
@@ -94,6 +95,8 @@ try
     builder.Services.AddScoped<IAccountEmailService>(sp => sp.GetRequiredService<AccountEmailService>());
     builder.Services.AddScoped<IAccountEmailChangeService>(sp => sp.GetRequiredService<AccountEmailService>());
     builder.Services.AddHostedService<EmailOutboxWorker>();
+    builder.Services.AddExternalLoginProtocol(builder.Configuration);
+    builder.Services.AddSingleton<ExternalLoginFlow>();
     builder.Services.AddScoped<Algara.Web.Services.Cart.ProtectedCookieCartStore>();
     builder.Services.AddScoped<Algara.Web.Services.Cart.AccountCartStore>();
     builder.Services.AddScoped<Algara.Web.Services.Cart.ICartStore>(sp => sp.GetRequiredService<Algara.Web.Services.Cart.AccountCartStore>());

@@ -17,6 +17,8 @@ public sealed partial class AccountEmailService
     public async Task<AccountEmailResult> RequestEmailChangeAsync(ClaimsPrincipal actor, string email, string currentPassword,
         CancellationToken ct = default)
     {
+        if (ExternalLoginSession.IsExternal(actor))
+            return new(false, "Използвайте вход с местна парола, за да смените имейла.");
         var newEmail = AccountEmailRules.NormalizeEmail(email);
         if (newEmail == null) return new(false, "Въведете валиден нов имейл адрес.");
         var site = await readiness.GetPublicSiteUrlAsync(ct);

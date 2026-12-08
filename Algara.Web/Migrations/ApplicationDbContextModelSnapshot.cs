@@ -631,6 +631,21 @@ namespace Algara.Web.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Identity.Models.ExternalLoginGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.ToTable("ExternalLoginGrants", (string)null);
+                });
+
             modelBuilder.Entity("Algara.Identity.Models.SmtpConfiguration", b =>
                 {
                     b.Property<int>("Id")
@@ -844,6 +859,38 @@ namespace Algara.Web.Migrations
                     b.ToTable("UsersAddresses", (string)null);
                 });
 
+            modelBuilder.Entity("Algara.Identity.Models.UserExternalLogin", b =>
+                {
+                    b.Property<string>("Provider")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTime>("LinkedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserN")
+                        .HasColumnType("int");
+
+                    b.HasKey("Provider", "Subject");
+
+                    b.HasIndex("UserN", "Provider")
+                        .IsUnique();
+
+                    b.ToTable("UserExternalLogins", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UserExternalLogins_Provider", "[Provider] IN ('google', 'facebook', 'apple') AND DATALENGTH([Provider]) = LEN([Provider])");
+
+                            t.HasCheckConstraint("CK_UserExternalLogins_Subject", "DATALENGTH([Subject]) > 0 AND DATALENGTH([Subject]) = DATALENGTH(LTRIM(RTRIM([Subject])))");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Identity.Data.RolePermission", b =>
                 {
                     b.HasOne("Algara.Identity.Data.Permission", "Permission")
@@ -916,6 +963,17 @@ namespace Algara.Web.Migrations
                 {
                     b.HasOne("Algara.Identity.Models.ApplicationUser", "User")
                         .WithMany("Addresses")
+                        .HasForeignKey("UserN")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Algara.Identity.Models.UserExternalLogin", b =>
+                {
+                    b.HasOne("Algara.Identity.Models.ApplicationUser", "User")
+                        .WithMany()
                         .HasForeignKey("UserN")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

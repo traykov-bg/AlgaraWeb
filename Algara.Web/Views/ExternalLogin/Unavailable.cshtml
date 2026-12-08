@@ -1,0 +1,19 @@
+﻿@model string
+@{ ViewData["Title"] = "Външният вход не е завършен"; }
+
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <h1 class="h3">Външният вход не е завършен</h1>
+            <p>@Model</p>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <a asp-controller="Account" asp-action="Profile" asp-route-tab="details" class="btn algara-btn-primary">Към профила</a>
+            }
+            else
+            {
+                <a asp-controller="Account" asp-action="Login" class="btn algara-btn-primary">Към входа</a>
+            }
+        </div>
+    </div>
+</div>
