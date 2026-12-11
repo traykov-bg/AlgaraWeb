@@ -1,7 +1,7 @@
 ﻿using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
-using Algara.Data.Repositories;
+using Algara.Data.Data;
 using Algara.Identity.Data;
 using Algara.Identity.Models;
 using Algara.Identity.Services;
@@ -24,7 +24,7 @@ namespace Algara.UnitTests.Controllers;
 public sealed class AccountControllerTests : IDisposable
 {
     private readonly Mock<IUserService> _users = new(MockBehavior.Strict);
-    private readonly Mock<IOrderRepository> _orders = new(MockBehavior.Strict);
+    private readonly ShopDbContext _shopDb = new(new DbContextOptions<ShopDbContext>());
     private readonly Mock<IAccountEmailService> _email = new(MockBehavior.Strict);
     private readonly Mock<ICustomerManagementService> _customerManagement = new(MockBehavior.Strict);
     private readonly IdentityDbContext _identityDb = new(new DbContextOptions<IdentityDbContext>());
@@ -33,7 +33,7 @@ public sealed class AccountControllerTests : IDisposable
 
     public AccountControllerTests()
     {
-        _controller = new AccountController(_users.Object, _identityDb, _orders.Object, _email.Object,
+        _controller = new AccountController(_users.Object, _identityDb, _shopDb, _email.Object,
             _customerManagement.Object, Mock.Of<IExternalLoginProtocol>())
         {
             ControllerContext = new ControllerContext { HttpContext = _http, RouteData = new RouteData() }
@@ -51,7 +51,6 @@ public sealed class AccountControllerTests : IDisposable
 
         Assert.Same(model, Assert.IsType<ViewResult>(result).Model);
         _users.VerifyNoOtherCalls();
-        _orders.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -118,7 +117,6 @@ public sealed class AccountControllerTests : IDisposable
 
         AssertLoginFailure(result, model, ajax, "Invalid email.", nameof(model.Email));
         _users.VerifyNoOtherCalls();
-        _orders.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -291,7 +289,6 @@ public sealed class AccountControllerTests : IDisposable
 
         Assert.Equal("Login", Assert.IsType<RedirectToActionResult>(result).ActionName);
         _users.VerifyNoOtherCalls();
-        _orders.VerifyNoOtherCalls();
     }
 
     private ApplicationUser ArrangeSuccessfulLogin(LoginViewModel model)
@@ -385,5 +382,9 @@ public sealed class AccountControllerTests : IDisposable
         }
     }
 
-    public void Dispose() => _identityDb.Dispose();
+    public void Dispose()
+    {
+        _identityDb.Dispose();
+        _shopDb.Dispose();
+    }
 }

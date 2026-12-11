@@ -39,7 +39,7 @@ public sealed class CustomerDossierValidationTests
         var service = new CustomerDossierService(db);
         AssertRejected(await service.AddNoteAsync(new ClaimsPrincipal(), 1, version, "Staff note"));
         AssertRejected(await service.LinkAsync(new ClaimsPrincipal(), 1, 2, version, "none", RowVersion, true, true, "in_person", "Verified request"));
-        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, version, RowVersion, "Verified request"));
+        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, 2, version, RowVersion, "Verified request"));
     }
 
     [Theory]
@@ -51,7 +51,7 @@ public sealed class CustomerDossierValidationTests
         var service = new CustomerDossierService(db);
         AssertRejected(await service.AddNoteAsync(new ClaimsPrincipal(), userN, AccountVersion, "Staff note"));
         AssertRejected(await service.LinkAsync(new ClaimsPrincipal(), userN, 2, AccountVersion, "none", RowVersion, true, true, "in_person", "Verified request"));
-        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), userN, AccountVersion, RowVersion, "Verified request"));
+        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), userN, 2, AccountVersion, RowVersion, "Verified request"));
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public sealed class CustomerDossierValidationTests
         var service = new CustomerDossierService(db);
         AssertRejected(await service.LinkAsync(new ClaimsPrincipal(), 1, 2,
             AccountVersion, "none", RowVersion, true, true, "in_person", reason));
-        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, AccountVersion, RowVersion, reason));
+        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, 2, AccountVersion, RowVersion, reason));
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class CustomerDossierValidationTests
         var reason = new string('r', 2001);
         AssertRejected(await service.LinkAsync(new ClaimsPrincipal(), 1, 2,
             AccountVersion, "none", RowVersion, true, true, "in_person", reason));
-        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, AccountVersion, RowVersion, reason));
+        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, 2, AccountVersion, RowVersion, reason));
     }
 
     [Theory]
@@ -114,14 +114,14 @@ public sealed class CustomerDossierValidationTests
         var service = new CustomerDossierService(db);
         AssertRejected(await service.LinkAsync(new ClaimsPrincipal(), 1, 2,
             AccountVersion, version, RowVersion, true, true, "in_person", "Verified request"));
-        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, AccountVersion, version, "Verified request"));
+        AssertRejected(await service.UnlinkAsync(new ClaimsPrincipal(), 1, 2, AccountVersion, version, "Verified request"));
     }
 
     [Fact]
     public async Task Unlinking_RequiresAnExistingLinkVersion()
     {
         using var db = DatabaseWithoutProvider();
-        AssertRejected(await new CustomerDossierService(db).UnlinkAsync(new ClaimsPrincipal(), 1, AccountVersion, "none", "Verified request"));
+        AssertRejected(await new CustomerDossierService(db).UnlinkAsync(new ClaimsPrincipal(), 1, 2, AccountVersion, "none", "Verified request"));
     }
 
     [Theory]

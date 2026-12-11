@@ -46,7 +46,7 @@ public sealed class CustomerDossierVersionTests
     [Fact]
     public void LinkVersion_DistinguishesNeverLinkedFromExistingUnlinkedRow()
     {
-        var previousLink = new PartnerAccountLink { UserN = 5, PartnerN = null, RowVersion = [0, 0, 0, 0, 0, 0, 0, 7] };
+        var previousLink = new PartnerAccountLink { UserN = 5, PartnerN = 3, IsActive = false, RowVersion = [0, 0, 0, 0, 0, 0, 0, 7] };
         Assert.Equal("none", CustomerDossierVersions.Link(null));
         Assert.True(CustomerDossierVersions.IsLinkVersion("none"));
         Assert.Equal("AAAAAAAAAAc=", CustomerDossierVersions.Link(previousLink));

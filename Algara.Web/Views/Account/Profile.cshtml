@@ -55,14 +55,17 @@
         {
         <li class="nav-item" role="presentation">
             <button class="nav-link @Active("current")" id="current-tab" data-bs-toggle="tab" data-bs-target="#current-pane" type="button" role="tab" aria-controls="current-pane" aria-selected="@Selected("current")">
-                Текущи поръчки
+                @(assistance == null ? "Поръчки" : "Текущи поръчки")
             </button>
         </li>
+        @if (assistance != null)
+        {
         <li class="nav-item" role="presentation">
             <button class="nav-link @Active("history")" id="history-tab" data-bs-toggle="tab" data-bs-target="#history-pane" type="button" role="tab" aria-controls="history-pane" aria-selected="@Selected("history")">
                 История на поръчките
             </button>
         </li>
+        }
         }
         <li class="nav-item" role="presentation">
             <button class="nav-link @Active("addresses")" id="addresses-tab" data-bs-toggle="tab" data-bs-target="#addresses-pane" type="button" role="tab" aria-controls="addresses-pane" aria-selected="@Selected("addresses")">
@@ -98,12 +101,50 @@
         <section class="tab-pane fade @Show("current")" id="current-pane" role="tabpanel" aria-labelledby="current-tab" tabindex="0">
             <div class="algara-profile-panel">
                 <div class="algara-profile-panel__header">
-                    <h2 class="h5 mb-0">Текущи поръчки</h2>
+                    <h2 class="h5 mb-0">@(assistance == null ? (Model.OrderScope == "mine" ? "Моите поръчки" : "Поръчки по обект") : "Текущи поръчки")</h2>
+                    @if (Model.CanManageSiteOrders)
+                    {
+                        <a asp-controller="CustomerSiteAccess" asp-action="Index" class="btn btn-sm btn-outline-secondary">Видимост в обекта</a>
+                    }
                 </div>
+                @if (assistance == null && Model.OrderSites.Count > 0)
+                {
+                    <form asp-action="Profile" method="get" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                        <label for="orderScope" class="visually-hidden">Обхват на списъка. Поръчките се обновяват при избор.</label>
+                        <select id="orderScope" name="orderScope" class="form-select w-auto mw-100">
+                            <option value="mine" selected="@(Model.OrderScope == "mine")">Моите поръчки</option>
+                            @if (Model.OrderSites.Count > 1)
+                            {
+                                <option value="sites" selected="@(Model.OrderScope == "sites")">Всички мои обекти</option>
+                            }
+                            @foreach (var site in Model.OrderSites)
+                            {
+                                var value = site.N.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                <option value="@value" selected="@(Model.OrderScope == value)">@site.Label</option>
+                            }
+                        </select>
+                    </form>
+                }
                 @await Html.PartialAsync("~/Views/Account/_ProfileOrdersTable.cshtml", Model.CurrentOrders)
+                @if (assistance == null && (Model.OrderPage > 1 || Model.HasMoreOrders))
+                {
+                    <nav aria-label="Страници с поръчки" class="d-flex gap-2 align-items-center mt-3">
+                        @if (Model.OrderPage > 1)
+                        {
+                            <a asp-action="Profile" asp-route-orderScope="@Model.OrderScope" asp-route-orderPage="@(Model.OrderPage - 1)" class="btn btn-sm btn-outline-secondary">Предишни</a>
+                        }
+                        <span class="small">Страница @Model.OrderPage</span>
+                        @if (Model.HasMoreOrders)
+                        {
+                            <a asp-action="Profile" asp-route-orderScope="@Model.OrderScope" asp-route-orderPage="@(Model.OrderPage + 1)" class="btn btn-sm btn-outline-secondary">Следващи</a>
+                        }
+                    </nav>
+                }
             </div>
         </section>
 
+        @if (assistance != null)
+        {
         <section class="tab-pane fade @Show("history")" id="history-pane" role="tabpanel" aria-labelledby="history-tab" tabindex="0">
             <div class="algara-profile-panel">
                 <div class="algara-profile-panel__header">
@@ -112,6 +153,7 @@
                 @await Html.PartialAsync("~/Views/Account/_ProfileOrdersTable.cshtml", Model.OrderHistory)
             </div>
         </section>
+        }
 
         }
         <section class="tab-pane fade @Show("addresses")" id="addresses-pane" role="tabpanel" aria-labelledby="addresses-tab" tabindex="0">
@@ -498,6 +540,14 @@
         (function () {
             var assistanceContent = document.getElementById('assistance-content');
             if (assistanceContent && assistanceContent.hidden) return;
+
+            var orderScope = document.getElementById('orderScope');
+            if (orderScope) {
+                orderScope.addEventListener('change', function () {
+                    orderScope.form.requestSubmit();
+                });
+            }
+
             var modalEl = document.getElementById('addressModal');
             if (!modalEl || !window.bootstrap) return;
 

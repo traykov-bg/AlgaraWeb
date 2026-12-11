@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using Algara.Data.Data;
 using Algara.Data.Models;
+using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Identity.Services;
 using Algara.Web.Services.Cart;
@@ -69,14 +70,23 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
             await using var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(db.Database.GetDbConnection()).Options);
             await identity.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
             int? userN = null;
+            Partner? partner = null;
             if (Owner(actor) != "guest")
             {
-                var user = await identity.Users.SingleOrDefaultAsync(u => u.Id == Owner(actor), ct);
-                if (user == null || !user.IsActive || user.SecurityStamp != actor.FindFirstValue("SecurityStamp") ||
-                    (user.RequireEmailConfirmation && !user.EmailConfirmed) ||
-                    !await identity.UserSessions.AnyAsync(s => s.UserN == user.N && s.SessionId == actor.FindFirstValue("SessionId") && s.IsActive, ct)) return new(ErrorKey: "Expired");
+                var user = await StaffAccessService.FindAuthenticatedUserAsync(identity, actor, ct);
+                if (user == null) return new(ErrorKey: "Expired");
                 userN = user.N;
+                var memberships = CustomerOrderAccess.SiteMemberships(db).Where(link => link.UserN == user.N);
+                if (form.SiteN is int selectedSite)
+                    memberships = memberships.Where(link => link.PartnerN == selectedSite);
+                var links = await CustomerOrderAccess.IsStaffAsync(identity, user.N, ct) ? [] :
+                    await memberships.AsNoTracking().Include(link => link.Partner).ThenInclude(p => p.Company).Take(2).ToListAsync(ct);
+                if (links.Count == 1)
+                    partner = links[0].Partner;
+                else if (links.Count > 1 || form.SiteN.HasValue)
+                    return new(ErrorKey: "SelectCompanySite");
             }
+            else if (form.SiteN.HasValue) return new(ErrorKey: "SelectCompanySite");
             var snapshot = await cart.GetAsync();
             // Recheck all quote inputs inside the inventory transaction, without network waits under locks.
             if (!snapshot.CanQuote || fingerprint != CheckoutTokens.Fingerprint(snapshot, form, result.Quote)) return new(ErrorKey: "Changed");
@@ -92,7 +102,9 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
             var now = clock.GetUtcNow().UtcDateTime;
             var order = new Order
             {
-                UserN = userN, SubmissionId = ticket.Id, GuestTokenHash = Convert.ToHexString(SHA256.HashData(secret)),
+                UserN = userN, PartnerN = partner?.N,
+                PartnerSnapshot = partner == null ? null : OrderPartnerSnapshot.Create(partner),
+                SubmissionId = ticket.Id, GuestTokenHash = Convert.ToHexString(SHA256.HashData(secret)),
                 ContactName = form.FirstName.Trim() + " " + form.LastName.Trim(), ContactEmail = AccountEmailRules.NormalizeEmail(form.Email), ContactPhone = form.Phone.Trim(),
                 Comment = form.Comment?.Trim(), InvoiceDetails = form.InvoiceRequested ? form.InvoiceDetails?.Trim() : null,
                 CreatedAt = now, ExpiresAtUtc = now.AddDays(7), TermsAcceptedAtUtc = now,

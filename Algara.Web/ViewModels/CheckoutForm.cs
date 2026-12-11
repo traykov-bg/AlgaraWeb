@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Algara.Web.Services.Cart;
+using Algara.Web.Services.Checkout;
 using Algara.Web.Services.Shipping;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
@@ -12,6 +13,7 @@ public sealed class CheckoutForm
     [Required, StringLength(60, MinimumLength = 2)] public string LastName { get; set; } = "";
     [Required, EmailAddress, StringLength(256)] public string Email { get; set; } = "";
     [Required, Phone, StringLength(20)] public string Phone { get; set; } = "";
+    [Range(1, int.MaxValue)] public int? SiteN { get; set; }
     [EnumDataType(typeof(DeliveryMethod))] public DeliveryMethod Method { get; set; }
     [StringLength(100)] public string? City { get; set; }
     [StringLength(10)] public string? PostalCode { get; set; }
@@ -28,6 +30,7 @@ public sealed class CheckoutForm
     [StringLength(10000)] public string? SubmissionToken { get; set; }
     [StringLength(10000)] public string? QuoteToken { get; set; }
     [BindNever, ValidateNever] public IReadOnlyList<int> EnabledCouriers { get; set; } = [];
+    [BindNever, ValidateNever] public IReadOnlyList<CustomerSite> Sites { get; set; } = [];
     [BindNever, ValidateNever] public CartSnapshot Cart { get; set; } = new();
     [BindNever, ValidateNever] public IReadOnlyList<Algara.Web.Services.Shipping.Carriers.CourierOffice> Offices { get; set; } = [];
     [BindNever, ValidateNever] public string? ErrorKey { get; set; }

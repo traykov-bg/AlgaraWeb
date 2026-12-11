@@ -2,6 +2,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Algara.Web.Services.ExternalLogin;
+using Algara.Web.Services.Checkout;
 
 namespace Algara.Web.ViewModels
 {
@@ -22,6 +23,11 @@ namespace Algara.Web.ViewModels
         public IReadOnlyList<ProfileAddressViewModel> Addresses { get; set; } = Array.Empty<ProfileAddressViewModel>();
         public IReadOnlyList<ProfileOrderRowViewModel> CurrentOrders { get; set; } = Array.Empty<ProfileOrderRowViewModel>();
         public IReadOnlyList<ProfileOrderRowViewModel> OrderHistory { get; set; } = Array.Empty<ProfileOrderRowViewModel>();
+        public IReadOnlyList<CustomerSite> OrderSites { get; set; } = [];
+        public bool CanManageSiteOrders { get; set; }
+        public string OrderScope { get; set; } = "mine";
+        public int OrderPage { get; set; } = 1;
+        public bool HasMoreOrders { get; set; }
         public string? StatusMessage { get; set; }
         public string? ErrorMessage { get; set; }
     }
@@ -179,6 +185,7 @@ namespace Algara.Web.ViewModels
     public class ProfileOrderRowViewModel
     {
         public int N { get; set; }
+        public string? SiteName { get; set; }
         public OrderStatus Status { get; set; }
         public decimal TotalAmount { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -191,6 +198,7 @@ namespace Algara.Web.ViewModels
     public class ProfileOrderDetailViewModel
     {
         public CustomerAssistanceViewModel? Assistance { get; set; }
+        public bool IsShared { get; set; }
         public Order Order { get; set; } = null!;
         public string StatusLabel { get; set; } = string.Empty;
         public string StatusCssClass { get; set; } = string.Empty;

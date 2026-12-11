@@ -1,4 +1,5 @@
-﻿using Algara.Web.Authorization;
+﻿using Algara.Data.Data;
+using Algara.Web.Authorization;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -413,7 +414,7 @@ public partial class AdminController
             await CanAsync("Users.ManageInvitations") && await CanAsync("Partners.View");
         if (form.CanViewLinkedAccounts)
         {
-            var numbers = await _shopDb.PartnerAccountLinks.AsNoTracking().Where(l => l.PartnerN == form.N)
+            var numbers = await _shopDb.ActivePartnerLinks().AsNoTracking().Where(l => l.PartnerN == form.N)
                 .OrderBy(l => l.UserN).Skip((form.LinkedAccountsPage - 1) * 20).Take(21)
                 .Select(l => l.UserN).ToListAsync(HttpContext.RequestAborted);
             form.HasMoreLinkedAccounts = numbers.Count > 20;

@@ -20,7 +20,7 @@ public sealed record CustomerDossierResult(bool Success, string? Error = null)
 /// Account validation, partner validation, association and audit share the same SQL connection
 /// and transaction. The lock order also serializes with role changes, self-deletion and catalog edits.
 /// </summary>
-public sealed class CustomerDossierService(ShopDbContext shop)
+public sealed partial class CustomerDossierService(ShopDbContext shop)
 {
     public async Task<CustomerDossierResult> AddNoteAsync(ClaimsPrincipal actor, int userN,
         string? expectedAccountVersion, string? note, CancellationToken cancellationToken = default)
@@ -58,16 +58,22 @@ public sealed class CustomerDossierService(ShopDbContext shop)
             {
                 if (!target.IsActive)
                     return CustomerDossierResult.Reject("Неактивен акаунт не може да се свързва.");
-                var link = await shop.PartnerAccountLinks.SingleOrDefaultAsync(l => l.UserN == userN, cancellationToken);
+                var link = await shop.PartnerAccountLinks.SingleOrDefaultAsync(
+                    l => l.UserN == userN && l.PartnerN == partnerN, cancellationToken);
                 if (link != null) await shop.Entry(link).ReloadAsync(cancellationToken);
                 if (CustomerDossierVersions.Link(link) != expectedLinkVersion)
                     return CustomerDossierResult.Reject("Връзката е променена. Презаредете досието.");
-                if (link?.PartnerN != null)
-                    return CustomerDossierResult.Reject("Акаунтът вече е свързан. Първо прекратете текущата връзка с основание.");
+                if (link?.IsActive == true)
+                    return CustomerDossierResult.Reject("Акаунтът вече е свързан с този контрагент.");
                 var partner = await shop.Partners.SingleOrDefaultAsync(p => p.N == partnerN, cancellationToken);
                 if (partner != null) await shop.Entry(partner).ReloadAsync(cancellationToken);
                 if (partner == null || !partner.IsActive)
                     return CustomerDossierResult.Reject("Избраният контрагент не съществува или не е активен.");
+                if (partner.Kind == PartnerKind.GeneralCustomer)
+                    return CustomerDossierResult.Reject("Общ контрагент за различни купувачи не може да се свързва.");
+                if (partner.Kind == PartnerKind.Person && await shop.ActivePartnerLinks().AnyAsync(
+                        l => l.UserN == userN && l.Partner.Kind == PartnerKind.Person, cancellationToken))
+                    return CustomerDossierResult.Reject("Акаунтът вече е свързан с друг личен контрагент.");
                 if (Convert.ToBase64String(partner.RowVersion) != expectedPartnerVersion)
                     return CustomerDossierResult.Reject("Контрагентът е променен. Презаредете избора и проверете данните.");
 
@@ -75,10 +81,10 @@ public sealed class CustomerDossierService(ShopDbContext shop)
                 partner.AllowAccountLinks = true;
                 if (link == null)
                 {
-                    link = new PartnerAccountLink { UserN = userN };
+                    link = new PartnerAccountLink { UserN = userN, PartnerN = partner.N };
                     shop.PartnerAccountLinks.Add(link);
                 }
-                link.PartnerN = partner.N;
+                link.IsActive = true;
                 AddEvent(staff, userN, "PartnerLinked", reason, verificationMethod,
                     before, Snapshot(partner, linked: true));
                 await shop.SaveChangesAsync(cancellationToken);
@@ -86,28 +92,28 @@ public sealed class CustomerDossierService(ShopDbContext shop)
             }, cancellationToken);
     }
 
-    public async Task<CustomerDossierResult> UnlinkAsync(ClaimsPrincipal actor, int userN,
+    public async Task<CustomerDossierResult> UnlinkAsync(ClaimsPrincipal actor, int userN, int partnerN,
         string? expectedAccountVersion, string? expectedLinkVersion, string? reason,
         CancellationToken cancellationToken = default)
     {
         reason = reason?.Trim();
-        if (!CustomerDossierVersions.IsRowVersion(expectedLinkVersion))
+        if (partnerN <= 0 || !CustomerDossierVersions.IsRowVersion(expectedLinkVersion))
             return CustomerDossierResult.Reject("Липсва или е невалидна версията на връзката. Презаредете досието.");
         if (string.IsNullOrEmpty(reason) || reason.Length > 2000)
             return CustomerDossierResult.Reject("Въведете основание за прекратяване до 2000 знака.");
         return await ExecuteAsync(actor, userN, expectedAccountVersion, PermissionCatalog.Users.ManagePartnerLinks,
             async (identity, target, staff) =>
             {
-                var link = await shop.PartnerAccountLinks.SingleOrDefaultAsync(l => l.UserN == userN, cancellationToken);
+                var link = await shop.ActivePartnerLinks().Include(l => l.Partner).SingleOrDefaultAsync(
+                    l => l.UserN == userN && l.PartnerN == partnerN, cancellationToken);
                 if (link != null) await shop.Entry(link).ReloadAsync(cancellationToken);
-                if (link?.PartnerN == null || CustomerDossierVersions.Link(link) != expectedLinkVersion)
+                if (link?.IsActive != true || CustomerDossierVersions.Link(link) != expectedLinkVersion)
                     return CustomerDossierResult.Reject("Връзката вече е променена или прекратена. Презаредете досието.");
-                var partner = await shop.Partners.SingleAsync(p => p.N == link.PartnerN, cancellationToken);
-                await shop.Entry(partner).ReloadAsync(cancellationToken);
-                var before = Snapshot(partner, linked: true);
-                var after = Snapshot(partner, linked: false);
-                link.PartnerN = null;
-                link.Partner = null;
+                var before = Snapshot(link.Partner, linked: true, link.CanViewSiteOrders, link.CanManageSiteOrderAccess);
+                var after = Snapshot(link.Partner, linked: false);
+                link.IsActive = false;
+                link.CanViewSiteOrders = false;
+                link.CanManageSiteOrderAccess = false;
                 AddEvent(staff, target.N, "PartnerUnlinked", reason, before: before, after: after);
                 await shop.SaveChangesAsync(cancellationToken);
                 return new(true);
@@ -176,19 +182,20 @@ public sealed class CustomerDossierService(ShopDbContext shop)
         catch { await transaction.DisposeAsync(); throw; }
     }
 
-    private static object Snapshot(Partner partner, bool linked) => new
+    private static object Snapshot(Partner partner, bool linked, bool canViewSiteOrders = false, bool canManageSiteOrderAccess = false) => new
     {
         PartnerN = linked ? (int?)partner.N : null,
-        Code = partner.Code, Name = partner.SiteName, partner.AllowAccountLinks
+        Code = partner.Code, Name = partner.SiteName, partner.AllowAccountLinks, CanViewSiteOrders = canViewSiteOrders,
+        CanManageSiteOrderAccess = canManageSiteOrderAccess
     };
 
-    private void AddEvent(ApplicationUser staff, int userN, string action, string reason,
+    private void AddEvent(ApplicationUser actor, int userN, string action, string reason,
         string? verificationMethod = null, object? before = null, object? after = null, string? note = null)
     {
-        var actorName = string.IsNullOrWhiteSpace(staff.DisplayName) ? staff.UserName : staff.DisplayName;
+        var actorName = string.IsNullOrWhiteSpace(actor.DisplayName) ? actor.UserName : actor.DisplayName;
         shop.CustomerDossierEvents.Add(new CustomerDossierEvent
         {
-            UserN = userN, Action = action, ActorId = staff.Id,
+            UserN = userN, Action = action, ActorId = actor.Id,
             ActorName = actorName.Length <= 256 ? actorName : actorName[..256],
             OccurredAtUtc = DateTime.UtcNow, Reason = reason, VerificationMethod = verificationMethod,
             BeforeJson = before == null ? null : JsonSerializer.Serialize(before),

@@ -1,4 +1,5 @@
-﻿using Algara.Data.Models;
+﻿using Algara.Data.Data;
+using Algara.Data.Models;
 using Algara.Web.Authorization;
 using Algara.Web.Services.Checkout;
 using Algara.Web.ViewModels.Admin;
@@ -26,7 +27,7 @@ public partial class AdminController
         if(inquiry.CustomerId!=null) {
             var userN=await _identityDb.Users.Where(u=>u.Id==inquiry.CustomerId&&u.IsActive).Select(u=>(int?)u.N).SingleOrDefaultAsync();
             form.CustomerUserN=userN;
-            if(userN.HasValue)form.PartnerN=await _shopDb.PartnerAccountLinks.Where(l=>l.UserN==userN).Select(l=>l.PartnerN).SingleOrDefaultAsync()??0;
+            if(userN.HasValue)form.PartnerN=await _shopDb.UnambiguousPartnerAsync(userN.Value)??0;
         }
         form.Cart=await service.ReadCartAsync(form);
         if(offer.DeliveryAmount is >0)form.Destination.Method=Services.Shipping.DeliveryMethod.OwnTransport;

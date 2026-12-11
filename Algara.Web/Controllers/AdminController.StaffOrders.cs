@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿using Algara.Data.Data;
+using System.Security.Claims;
 using Algara.Data.Models;
 using Algara.Data.Repositories;
 using Algara.Identity.Authorization;
@@ -95,7 +96,7 @@ public partial class AdminController
         if(order.InquiryN.HasValue){TempData["Error"]="За индивидуална изработка създайте ново запитване и съгласувайте условията.";return RedirectToAction(nameof(OrderDetail),new{n});}
         var form=StaffOrderService.CopyForm(order,tokens.Issue(StaffOrderService.Owner(User)));
         if(form.PartnerN==0&&order.UserN.HasValue)
-            form.PartnerN=await _shopDb.PartnerAccountLinks.Where(l=>l.UserN==order.UserN).Select(l=>l.PartnerN).SingleOrDefaultAsync(ct)??0;
+            form.PartnerN=await _shopDb.UnambiguousPartnerAsync(order.UserN.Value,ct)??0;
         await LoadStaffOrderAsync(form);
         if(form.Partner==null)
         {
@@ -156,13 +157,13 @@ public partial class AdminController
         var ct=HttpContext.RequestAborted;
         form.EnabledCouriers=await _identityDb.CourierConfigurations.AsNoTracking().Where(c=>c.Enabled).Select(c=>c.Id).ToListAsync(ct);
         form.Partner=await _shopDb.Partners.AsNoTracking().SingleOrDefaultAsync(p=>p.N==form.PartnerN&&p.IsActive,ct);
-        var linkedIds=await _shopDb.PartnerAccountLinks.Where(l=>l.PartnerN==form.PartnerN).Select(l=>l.UserN).ToListAsync(ct);
+        var linkedIds=await _shopDb.ActivePartnerLinks().Where(l=>l.PartnerN==form.PartnerN).Select(l=>l.UserN).ToListAsync(ct);
         form.ActiveAccountCount=await _identityDb.Users.CountAsync(u=>linkedIds.Contains(u.N)&&u.IsActive,ct);
         var access=new StaffAccessService(_identityDb);
         if(form.Partner is { AllowAccountLinks:true } && form.Partner.Kind!=PartnerKind.GeneralCustomer &&
             await access.HasPermissionAsync(User,PermissionCatalog.Users.View,ct)&&await access.HasPermissionAsync(User,PermissionCatalog.Users.ViewDossier,ct))
         {
-            var ids=await _shopDb.PartnerAccountLinks.Where(l=>l.PartnerN==form.PartnerN).Select(l=>l.UserN).ToListAsync(ct);
+            var ids=await _shopDb.ActivePartnerLinks().Where(l=>l.PartnerN==form.PartnerN).Select(l=>l.UserN).ToListAsync(ct);
             var actorId=User.FindFirstValue(ClaimTypes.NameIdentifier);
             var actorRoles=await _identityDb.UserRoles.Where(r=>r.User.Id==actorId).Select(r=>r.Role.Name).ToListAsync(ct);
             foreach(var user in await _identityDb.Users.AsNoTracking().Where(u=>ids.Contains(u.N)&&u.IsActive).OrderBy(u=>u.FirstName).ToListAsync(ct))

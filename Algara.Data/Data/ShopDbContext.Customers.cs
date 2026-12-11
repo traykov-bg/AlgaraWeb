@@ -33,11 +33,13 @@ public partial class ShopDbContext
         });
         model.Entity<PartnerAccountLink>(b =>
         {
-            b.HasKey(l => l.UserN);
-            b.Property(l => l.UserN).ValueGeneratedNever();
+            b.HasKey(l => new { l.UserN, l.PartnerN });
             b.Property(l => l.RowVersion).IsRowVersion();
             b.HasOne(l => l.Partner).WithMany().HasForeignKey(l => l.PartnerN)
                 .OnDelete(DeleteBehavior.Restrict);
+            b.ToTable("PartnerAccountLinks", table => table.HasCheckConstraint(
+                "CK_PartnerAccountLinks_RevokedAccess",
+                "[IsActive] = 1 OR ([CanViewSiteOrders] = 0 AND [CanManageSiteOrderAccess] = 0)"));
             // The Users.N foreign key belongs to another context and is added in the migration.
         });
         model.Entity<CustomerDossierEvent>(b =>

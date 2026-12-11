@@ -31,7 +31,7 @@ public static class PaymentRules
  public static async Task<Partner?> PartnerAsync(ShopDbContext db, Order o, CancellationToken ct)
  {
   var partnerN=o.PartnerN;
-  if(!partnerN.HasValue && o.UserN.HasValue) partnerN=await db.PartnerAccountLinks.Where(l=>l.UserN==o.UserN).Select(l=>l.PartnerN).SingleOrDefaultAsync(ct);
+  if(!partnerN.HasValue && o.UserN.HasValue) partnerN=await db.UnambiguousPartnerAsync(o.UserN.Value,ct);
   return partnerN.HasValue ? await db.Partners.SingleOrDefaultAsync(p=>p.N==partnerN && p.IsActive,ct) : null;
  }
  public static string State(Order o, decimal paid, DateOnly today) => o.Status==OrderStatus.Cancelled ? (paid>0?"RefundDue":"Cancelled") : paid>o.TotalAmount?"Overpaid":paid==o.TotalAmount?"Paid":o.PaymentDueOn<today?"Overdue":paid>0?"Partial":"Unpaid";

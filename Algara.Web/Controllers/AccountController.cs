@@ -1,11 +1,12 @@
 ﻿using Algara.Data.Models;
-using Algara.Data.Repositories;
+using Algara.Data.Data;
 using Algara.Identity.Data;
 using Algara.Identity.Models;
 using Algara.Identity.Services;
 using Algara.Identity.Authorization;
 using Algara.Web.ViewModels;
 using Algara.Web.Services.Email;
+using Algara.Web.Services.Checkout;
 using Algara.Web.Services.ExternalLogin;
 using Algara.Web.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -22,7 +23,7 @@ namespace Algara.Web.Controllers
     {
         private readonly IUserService _userService;
         private readonly IdentityDbContext _identityDb;
-        private readonly IOrderRepository _orderRepository;
+        private readonly ShopDbContext _shopDb;
         private readonly IAccountEmailService _accountEmail;
         private readonly ICustomerManagementService _customerManagement;
         private readonly IExternalLoginProtocol _externalLogin;
@@ -30,14 +31,14 @@ namespace Algara.Web.Controllers
         public AccountController(
             IUserService userService,
             IdentityDbContext identityDb,
-            IOrderRepository orderRepository,
+            ShopDbContext shopDb,
             IAccountEmailService accountEmail,
             ICustomerManagementService customerManagement,
             IExternalLoginProtocol externalLogin)
         {
             _userService = userService;
             _identityDb = identityDb;
-            _orderRepository = orderRepository;
+            _shopDb = shopDb;
             _accountEmail = accountEmail;
             _customerManagement = customerManagement;
             _externalLogin = externalLogin;
@@ -167,7 +168,8 @@ namespace Algara.Web.Controllers
 
         [Authorize]
         [HttpGet]
-        public async Task<IActionResult> Profile(string? tab = null)
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Profile(string? tab = null, string? orderScope = null, int orderPage = 1)
         {
             var user = await GetCurrentUserAsync();
             if (user == null)
@@ -176,24 +178,30 @@ namespace Algara.Web.Controllers
                 return RedirectToAction(nameof(Login));
             }
 
-            return View(await BuildProfileViewModelAsync(user, activeTab: tab));
+            return View(await BuildProfileViewModelAsync(user, activeTab: tab, orderScope: orderScope, orderPage: orderPage));
         }
 
         [Authorize]
         [HttpGet]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public async Task<IActionResult> OrderDetails(int n)
         {
             var user = await GetCurrentUserAsync();
             if (user == null)
                 return RedirectToAction(nameof(Login));
 
-            var order = await _orderRepository.GetByNForUserAsync(n, user.N);
+            var ct = HttpContext.RequestAborted;
+            var canUseSiteMemberships = await CanUseSiteMembershipsAsync(user.N);
+            var order = await CustomerOrderAccess.OrdersForDetails(_shopDb, user.N, canUseSiteMemberships)
+                .Include(o => o.OrderItems).ThenInclude(item => item.Product)
+                .SingleOrDefaultAsync(o => o.N == n, ct);
             if (order == null)
                 return NotFound();
 
             return View(new ProfileOrderDetailViewModel
             {
                 Order = order,
+                IsShared = order.UserN != user.N,
                 StatusLabel = StatusLabel(order.Status),
                 StatusCssClass = StatusCssClass(order.Status)
             });
@@ -447,11 +455,39 @@ namespace Algara.Web.Controllers
             AddressFormViewModel? address = null,
             DeleteAccountViewModel? deleteAccount = null,
             string? activeTab = null,
-            bool showAddressModal = false)
+            bool showAddressModal = false,
+            string? orderScope = null,
+            int orderPage = 1)
         {
-            var orders = (await _orderRepository.GetByUserNAsync(user.N))
-                .Select(ToProfileOrderRow)
-                .ToList();
+            const int pageSize = 20;
+            var ct = HttpContext.RequestAborted;
+            var canUseSiteMemberships = await CanUseSiteMembershipsAsync(user.N);
+            var sites = canUseSiteMemberships ? await CustomerOrderAccess.SitesAsync(_shopDb, user.N, ct) : [];
+            if (sites.Count == 1 && !await CustomerOrderAccess.HasSharedSiteOrdersAsync(_shopDb, user.N, ct))
+                sites.Clear();
+            var canManageSiteOrders = canUseSiteMemberships && await CustomerOrderAccess.SiteMemberships(_shopDb)
+                .AnyAsync(link => link.UserN == user.N && link.CanManageSiteOrderAccess, ct);
+            var selectedSite = int.TryParse(orderScope, out var selectedN) ? sites.Find(site => site.N == selectedN) : null;
+            if (orderScope == "sites" && sites.Count == 1)
+                selectedSite = sites[0];
+            var allSites = orderScope == "sites" && sites.Count > 1;
+            var mine = !allSites && selectedSite == null;
+            orderPage = Math.Clamp(orderPage, 1, int.MaxValue / pageSize);
+            var orders = await CustomerOrderAccess.OrderList(_shopDb, user.N, mine, selectedSite?.N)
+                .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N)
+                .Skip((orderPage - 1) * pageSize).Take(pageSize + 1)
+                .Select(o => new ProfileOrderRowViewModel
+                {
+                    N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
+                    ItemCount = o.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity),
+                    SiteName = _shopDb.Partners.Where(p => p.N == o.PartnerN && p.Kind == PartnerKind.CompanySite)
+                        .Select(p => p.SiteName).FirstOrDefault()
+                }).ToListAsync(ct);
+            foreach (var order in orders)
+            {
+                order.StatusLabel = StatusLabel(order.Status);
+                order.StatusCssClass = StatusCssClass(order.Status);
+            }
             var (firstName, lastName) = ResolveProfileNames(user);
             var addressEntities = await _identityDb.UsersAddresses.AsNoTracking()
                 .Where(a => a.UserN == user.N)
@@ -518,12 +554,12 @@ namespace Algara.Web.Controllers
                 ActiveTab = NormalizeProfileTab(activeTab),
                 ShowAddressModal = showAddressModal,
                 Addresses = addresses,
-                CurrentOrders = orders
-                    .Where(o => o.Status is OrderStatus.Pending or OrderStatus.Confirmed or OrderStatus.Shipped)
-                    .ToList(),
-                OrderHistory = orders
-                    .Where(o => o.Status is OrderStatus.Delivered or OrderStatus.Cancelled)
-                    .ToList(),
+                CurrentOrders = orders.Take(pageSize).ToArray(),
+                OrderSites = sites,
+                CanManageSiteOrders = canManageSiteOrders,
+                OrderScope = selectedSite?.N.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? (allSites ? "sites" : "mine"),
+                OrderPage = orderPage,
+                HasMoreOrders = orders.Count > pageSize,
                 StatusMessage = TempData["ProfileStatus"] as string,
                 ErrorMessage = TempData["ProfileError"] as string
             };
@@ -565,17 +601,12 @@ namespace Algara.Web.Controllers
             };
         }
 
-        private static ProfileOrderRowViewModel ToProfileOrderRow(Order order) => new()
+        private async Task<bool> CanUseSiteMembershipsAsync(int userN)
         {
-            N = order.N,
-            Status = order.Status,
-            TotalAmount = order.TotalAmount,
-            CreatedAt = order.CreatedAt,
-            UpdatedAt = order.UpdatedAt,
-            ItemCount = order.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity),
-            StatusLabel = StatusLabel(order.Status),
-            StatusCssClass = StatusCssClass(order.Status)
-        };
+            var ct = HttpContext.RequestAborted;
+            return (await StaffAccessService.FindAuthenticatedUserAsync(_identityDb, User, ct))?.N == userN &&
+                !await CustomerOrderAccess.IsStaffAsync(_identityDb, userN, ct);
+        }
 
         private static string StatusLabel(OrderStatus status) => status switch
         {
@@ -610,7 +641,6 @@ namespace Algara.Web.Controllers
 
         private static string NormalizeProfileTab(string? tab) => tab switch
         {
-            "history" => "history",
             "addresses" => "addresses",
             "details" => "details",
             "password" => "password",

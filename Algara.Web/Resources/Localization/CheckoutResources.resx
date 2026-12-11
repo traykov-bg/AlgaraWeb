@@ -151,4 +151,6 @@
     <value>До офис</value>
   </data>
 <data name="ServiceUnavailable" xml:space="preserve"><value>Доставката временно не може да бъде записана. Свържете се с магазина.</value></data>
+  <data name="CompanySite" xml:space="preserve"><value>Фирмен обект</value></data>
+  <data name="SelectCompanySite" xml:space="preserve"><value>Изберете фирмен обект за поръчката.</value></data>
 </root>

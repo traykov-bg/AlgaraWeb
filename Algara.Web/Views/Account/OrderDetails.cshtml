@@ -85,4 +85,7 @@
     </section>
 </div>
 
-<partial name="_OrderDelivery" model="Model.Order" />
+@if (!Model.IsShared)
+{
+    <partial name="_OrderDelivery" model="Model.Order" />
+}

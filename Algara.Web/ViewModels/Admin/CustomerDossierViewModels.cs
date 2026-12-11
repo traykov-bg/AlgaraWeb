@@ -10,7 +10,8 @@ public sealed class CustomerDossierViewModel
     public List<CustomerAddressViewModel> Addresses { get; set; } = [];
     public int AddressPage { get; set; } = 1;
     public bool HasMoreAddresses { get; set; }
-    public CustomerPartnerViewModel? Partner { get; set; }
+    public List<CustomerMembershipViewModel> Memberships { get; set; } = [];
+    public bool CanManageSiteMembershipAccess { get; set; }
     public List<CustomerOrderViewModel> Orders { get; set; } = [];
     public int OrderPage { get; set; } = 1;
     public bool HasMoreOrders { get; set; }
@@ -182,8 +183,21 @@ public sealed class CustomerLinkForm
     public string? Reason { get; set; }
 }
 
+public sealed record CustomerMembershipViewModel(CustomerPartnerViewModel Partner, PartnerKind Kind, string LinkVersion,
+    bool CanViewSiteOrders, bool CanManageSiteOrderAccess);
+
+public sealed class StaffSiteAccessForm
+{
+    [Range(1, int.MaxValue)] public int PartnerN { get; set; }
+    [BindRequired, Required] public string? ExpectedAccountVersion { get; set; }
+    [BindRequired, Required] public string? ExpectedLinkVersion { get; set; }
+    [BindRequired] public bool ViewAll { get; set; }
+    [BindRequired] public bool ManageAccess { get; set; }
+}
+
 public sealed class CustomerUnlinkForm
 {
+    [Range(1, int.MaxValue)] public int PartnerN { get; set; }
     [BindRequired, Required] public string? ExpectedAccountVersion { get; set; }
     [BindRequired, Required] public string? ExpectedLinkVersion { get; set; }
     [Required(ErrorMessage = "Запишете основание за прекратяване на връзката."), StringLength(2000)]

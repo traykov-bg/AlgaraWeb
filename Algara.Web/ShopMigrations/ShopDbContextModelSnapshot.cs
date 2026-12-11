@@ -1279,8 +1279,17 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("UserN")
                         .HasColumnType("int");
 
-                    b.Property<int?>("PartnerN")
+                    b.Property<int>("PartnerN")
                         .HasColumnType("int");
+
+                    b.Property<bool>("CanManageSiteOrderAccess")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CanViewSiteOrders")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -1288,11 +1297,14 @@ namespace Algara.Web.ShopMigrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
-                    b.HasKey("UserN");
+                    b.HasKey("UserN", "PartnerN");
 
                     b.HasIndex("PartnerN");
 
-                    b.ToTable("PartnerAccountLinks");
+                    b.ToTable("PartnerAccountLinks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PartnerAccountLinks_RevokedAccess", "[IsActive] = 1 OR ([CanViewSiteOrders] = 0 AND [CanManageSiteOrderAccess] = 0)");
+                        });
                 });
 
             modelBuilder.Entity("Algara.Data.Models.PartnerCatalogChange", b =>
@@ -2528,7 +2540,8 @@ namespace Algara.Web.ShopMigrations
                     b.HasOne("Algara.Data.Models.Partner", "Partner")
                         .WithMany()
                         .HasForeignKey("PartnerN")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
                     b.Navigation("Partner");
                 });

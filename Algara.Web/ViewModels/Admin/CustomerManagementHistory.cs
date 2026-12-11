@@ -21,6 +21,8 @@ public static class CustomerManagementHistory
     private static readonly (string Key, string Label)[] PasswordResetFields =
         [("PasswordChanged", "Зададена нова парола"), ("RevokedSessionCount", "Прекратени сесии"),
          ("RevokedTokenCount", "Прекратени връзки за достъп"), ("CancelledEmailCount", "Отменени чакащи имейли")];
+    private static readonly (string Key, string Label)[] SiteOrderAccessFields =
+        [("CanViewSiteOrders", "Всички поръчки на обекта"), ("CanManageSiteOrderAccess", "Отговорник на обекта")];
     private static readonly (string Key, string Label)[] AssistanceFields =
         [("SessionId", "Сесия за съдействие"), ("Mode", "Режим"), ("Operation", "Действие"), ("Result", "Резултат"),
          ("StartedAtUtc", "Начало"), ("ExpiresAtUtc", "Краен срок"), ("EndedAtUtc", "Край"),
@@ -45,6 +47,7 @@ public static class CustomerManagementHistory
                 "AccountUnlocked" or "AccessSuspended" or "AccessRestored" => AccessFields,
                 "SessionRevoked" or "AllSessionsRevoked" => SessionFields,
                 "PasswordResetByStaff" => PasswordResetFields,
+                "SiteOrderAccessChanged" => SiteOrderAccessFields,
                 "AssistanceStarted" or "AssistanceViewed" or "AssistanceOrderViewed" or "AssistanceEnded" or "AssistanceAction" => AssistanceFields,
                 _ => []
             };

@@ -151,4 +151,6 @@
     <value>To office</value>
   </data>
 <data name="ServiceUnavailable" xml:space="preserve"><value>Delivery cannot be recorded at the moment. Please contact the store.</value></data>
+  <data name="CompanySite" xml:space="preserve"><value>Company site</value></data>
+  <data name="SelectCompanySite" xml:space="preserve"><value>Select a company site for the order.</value></data>
 </root>

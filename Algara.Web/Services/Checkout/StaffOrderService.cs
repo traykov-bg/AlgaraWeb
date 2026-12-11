@@ -123,7 +123,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             return Fail("Първоначалната поръчка не е намерена. Отворете нова служебна поръчка.");
         var partner=await db.Partners.AsNoTracking().Include(p=>p.Company).SingleOrDefaultAsync(p=>p.N==form.PartnerN&&p.IsActive,ct);
         if(partner==null) return Fail("Изберете активен контрагент.");
-        var linkedIds=await db.PartnerAccountLinks.Where(l=>l.PartnerN==partner.N).Select(l=>l.UserN).ToListAsync(ct);
+        var linkedIds=await db.ActivePartnerLinks().Where(l=>l.PartnerN==partner.N).Select(l=>l.UserN).ToListAsync(ct);
         var activeIds=await identity.Users.Where(u=>linkedIds.Contains(u.N)&&u.IsActive).Select(u=>u.N).ToListAsync(ct);
         if(activeIds.Count==1 && !form.CustomerUserN.HasValue) form.CustomerUserN=activeIds[0];
         if(activeIds.Count>0 && (!form.CustomerUserN.HasValue || !activeIds.Contains(form.CustomerUserN.Value)))
@@ -133,16 +133,14 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         {
             if(!await access.HasPermissionAsync(actor,PermissionCatalog.Users.View,ct) || !await access.HasPermissionAsync(actor,PermissionCatalog.Users.ViewDossier,ct)) return Fail("Нямате право за избор на клиентски акаунт.");
             var target=await identity.Users.AsNoTracking().SingleOrDefaultAsync(u=>u.N==form.CustomerUserN&&u.IsActive,ct);
-            var link=await db.PartnerAccountLinks.AsNoTracking().SingleOrDefaultAsync(l=>l.UserN==form.CustomerUserN&&l.PartnerN==partner.N,ct);
+            var link=await db.ActivePartnerLinks().AsNoTracking().SingleOrDefaultAsync(l=>l.UserN==form.CustomerUserN&&l.PartnerN==partner.N,ct);
             if(target==null || link==null || partner.Kind==PartnerKind.GeneralCustomer || !partner.AllowAccountLinks) return Fail("Акаунтът няма проверена връзка с този контрагент.");
             var actorRoles=await identity.UserRoles.Where(r=>r.User.Id==CheckoutService.Owner(actor)).Select(r=>r.Role.Name).ToListAsync(ct);
             var targetRoles=await identity.UserRoles.Where(r=>r.UserN==target.N).Select(r=>r.Role.Name).ToListAsync(ct);
             if(!StaffAccountManagementRules.CanManage(actorRoles,targetRoles)) return Fail("Нямате право да обслужвате този акаунт.");
             linkVersion=Convert.ToBase64String(link.RowVersion);
         }
-        var partnerSnapshot=JsonSerializer.Serialize(new { partner.Code,partner.SiteName,partner.Kind,partner.CompanyN,
-            CompanyName=partner.Company?.Name,LegalForm=partner.Company?.LegalForm,RegistrationNumber=partner.Company?.RegistrationNumber,VatNumber=partner.Company?.VatNumber,
-            Version=Convert.ToBase64String(partner.RowVersion) }, new JsonSerializerOptions { Encoder=System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All) });
+        var partnerSnapshot=OrderPartnerSnapshot.Create(partner);
         form.Cart=await ReadCartAsync(form);
         if(!form.Cart.CanQuote) return Fail("Проверете вариантите, цените и наличностите на артикулите.");
         var d=form.Destination;

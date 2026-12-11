@@ -16,7 +16,7 @@
     string ActionLabel(string action) => action switch
     {
         "NoteAdded" => "Добавена служебна бележка", "PartnerLinked" => "Свързване с контрагент",
-        "PartnerUnlinked" => "Прекратяване на връзка", "ProfileUpdated" => "Промяна на профилните данни",
+        "PartnerUnlinked" => "Прекратяване на връзка", "SiteOrderAccessChanged" => "Права за поръчки в обекта", "ProfileUpdated" => "Промяна на профилните данни",
         "AddressCreated" => "Добавен адрес", "AddressUpdated" => "Променен адрес", "AddressDeleted" => "Изтрит адрес",
         "DefaultAddressChanged" => "Сменен основен адрес", "AccountUnlocked" => "Отключени опити за вход",
         "PasswordResetByStaff" => "Зададена нова парола от служител",
@@ -168,10 +168,12 @@
 @if (Model.CanViewPartners)
 {
     <section class="card border-0 shadow-sm mt-3" aria-labelledby="partner-title">
-        <div class="card-header bg-white"><h3 id="partner-title" class="h6 mb-0">Свързан контрагент</h3></div>
+        <div class="card-header bg-white"><h3 id="partner-title" class="h6 mb-0">Свързани контрагенти</h3></div>
         <div class="card-body">
-            @if (Model.Partner is { } partner)
+            @foreach (var membership in Model.Memberships)
             {
+                var partner = membership.Partner;
+                <div class="border-bottom pb-3 mb-3">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <strong>@partner.Code · @partner.Name</strong>
                     <span class="badge @(partner.IsActive ? "bg-success" : "bg-secondary")">@(partner.IsActive ? "Активен" : "Неактивен")</span>
@@ -182,27 +184,61 @@
                     <p class="mb-1">@partner.CompanyName <span class="text-muted">· ЕИК/рег. № @Text(partner.RegistrationNumber)</span></p>
                 }
                 <p class="text-muted">@Address(partner.City, partner.Street, partner.Phone, partner.Email)</p>
+                @if (membership.Kind == PartnerKind.CompanySite)
+                {
+                    @if (Model.CanManageSiteMembershipAccess && partner.IsActive && partner.AllowAccountLinks)
+                    {
+                        <form asp-action="SetSiteAccess" asp-route-n="@customer.N" method="post" class="row g-2 align-items-end mb-3">
+                            <input name="SiteAccess.PartnerN" type="hidden" value="@partner.N" />
+                            <input name="SiteAccess.ExpectedAccountVersion" type="hidden" value="@Model.UnlinkForm.ExpectedAccountVersion" />
+                            <input name="SiteAccess.ExpectedLinkVersion" type="hidden" value="@membership.LinkVersion" />
+                            <div class="col-md-auto">
+                                <label for="view-orders-@partner.N" class="form-label">Видимост на поръчките</label>
+                                <select id="view-orders-@partner.N" name="SiteAccess.ViewAll" class="form-select form-select-sm">
+                                    <option value="false" selected="@(!membership.CanViewSiteOrders)">Само моите поръчки</option>
+                                    <option value="true" selected="@membership.CanViewSiteOrders">Всички поръчки на обекта</option>
+                                </select>
+                            </div>
+                            <div class="col-md-auto">
+                                <label for="manage-orders-@partner.N" class="form-label">Отговорник на обекта</label>
+                                <select id="manage-orders-@partner.N" name="SiteAccess.ManageAccess" class="form-select form-select-sm">
+                                    <option value="false" selected="@(!membership.CanManageSiteOrderAccess)">Не</option>
+                                    <option value="true" selected="@membership.CanManageSiteOrderAccess">Да</option>
+                                </select>
+                            </div>
+                            <div class="col-md-auto"><button type="submit" class="btn btn-sm btn-outline-primary">Запази правата</button></div>
+                        </form>
+                    }
+                    else
+                    {
+                        <p class="small">@(membership.CanViewSiteOrders ? "Всички поръчки на обекта" : "Само моите поръчки")
+                            @if (membership.CanManageSiteOrderAccess) { <span> · Отговорник</span> }
+                        </p>
+                    }
+                }
                 @if (Model.CanManageLinks)
                 {
-                    <details class="border-top pt-3">
+                    <details>
                         <summary class="text-danger">Прекрати връзката с този контрагент</summary>
                         <form asp-action="Unlink" asp-route-n="@customer.N" method="post" class="mt-3">
-                            <input asp-for="UnlinkForm.ExpectedAccountVersion" type="hidden" />
-                            <input asp-for="UnlinkForm.ExpectedLinkVersion" type="hidden" />
+                            <input name="UnlinkForm.PartnerN" type="hidden" value="@partner.N" />
+                            <input name="UnlinkForm.ExpectedAccountVersion" type="hidden" value="@Model.UnlinkForm.ExpectedAccountVersion" />
+                            <input name="UnlinkForm.ExpectedLinkVersion" type="hidden" value="@membership.LinkVersion" />
                             <p>Прекратяване на връзката на <strong>#@customer.N · @customer.UserName · @customer.Email</strong> с <strong>@partner.Code · @partner.Name</strong>.</p>
-                            <label asp-for="UnlinkForm.Reason" class="form-label">Основание *</label>
-                            <textarea asp-for="UnlinkForm.Reason" class="form-control" maxlength="2000" rows="3" required></textarea>
-                            <p class="form-text">Историята се запазва. За друг контрагент първо прекратете текущата връзка, след което направете нова проверка.</p>
+                            <label for="unlink-reason-@partner.N" class="form-label">Основание *</label>
+                            <textarea id="unlink-reason-@partner.N" name="UnlinkForm.Reason" class="form-control mb-2" maxlength="2000" rows="3" required>@(Model.UnlinkForm.PartnerN == partner.N ? Model.UnlinkForm.Reason : null)</textarea>
                             <button type="submit" class="btn btn-outline-danger">Прекрати връзката</button>
                         </form>
                     </details>
                 }
+                </div>
             }
-            else
+            @if (Model.Memberships.Count == 0)
             {
                 <p class="text-muted">Този акаунт няма свързан контрагент.</p>
-                @if (Model.CanManageLinks && customer.IsActive)
-                {
+            }
+            @if (Model.CanManageLinks && customer.IsActive)
+            {
                     <p class="small">Изберете точния човек или обект и проверете принадлежността и искането на клиента. Съвпадение на имейл или телефон само по себе си не е достатъчно.</p>
                     <form asp-action="Dossier" asp-route-n="@customer.N" method="get" class="row g-2 align-items-end mb-3">
                         <div class="col-md-9"><label for="partner-search" class="form-label">Търси активен контрагент</label><input id="partner-search" name="partnerSearch" value="@Model.PartnerSearch" type="search" maxlength="200" class="form-control" placeholder="Код, име на обект, фирма или ЕИК" /></div>
@@ -238,7 +274,7 @@
                         <form asp-action="Link" asp-route-n="@customer.N" method="post" id="link-confirmation" class="border rounded p-3 bg-light">
                             <div class="alert alert-warning">
                             @if(Model.SelectedPartnerOrderCount>0){<strong>Контрагентът има @Model.SelectedPartnerOrderCount съществуващи поръчки.</strong>}
-                            Свързването на акаунт не предоставя автоматично достъп до стари поръчки. Те трябва да бъдат проверени и свързани поотделно. Общ контрагент за различни купувачи (например клиент на дребно) трябва да остане без акаунт.
+                            Новата връзка дава достъп само до собствените поръчки на профила. Правото за всички поръчки на фирмен обект се задава отделно.
                             </div>
                             <input asp-for="LinkForm.PartnerN" type="hidden" />
                             <input asp-for="LinkForm.ExpectedAccountVersion" type="hidden" />
@@ -262,12 +298,10 @@
                             <label asp-for="LinkForm.Reason" class="form-label">Основание и извършена проверка *</label>
                             <textarea asp-for="LinkForm.Reason" class="form-control" rows="3" maxlength="2000" required aria-describedby="link-reason-help"></textarea>
                             <p id="link-reason-help" class="form-text">Опишете искането на клиента, как проверихте принадлежността и при нужда референция към документ. Не записвайте пароли или копия на лични документи.</p>
-                            <p class="small">Контактите и адресите на акаунта и контрагента се поддържат отделно. Поръчките остават към конкретния акаунт.</p>
                             <button type="submit" class="btn btn-primary">Свържи с този контрагент</button>
                             <a asp-action="Dossier" asp-route-n="@customer.N" class="btn btn-outline-secondary">Откажи избора</a>
                         </form>
                     }
-                }
             }
         </div>
     </section>
@@ -377,6 +411,7 @@
                     }
                     else
                     {
+                        @if (item.Action == "SiteOrderAccessChanged") { <div class="small mt-2">Обект: @item.AfterPartner</div> }
                         @if (item.Note?.StartsWith("Сесия за съдействие: ", StringComparison.Ordinal) == true && Guid.TryParse(item.Note[21..], out var assistanceSessionId))
                         {
                             <div class="small text-muted mt-2">Сесия за съдействие: @assistanceSessionId</div>

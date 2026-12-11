@@ -81,7 +81,7 @@ public sealed class AdminCustomersController(
     {
         if (ModelState.IsValid)
         {
-            var result = await dossierService.UnlinkAsync(User, n, form.ExpectedAccountVersion,
+            var result = await dossierService.UnlinkAsync(User, n, form.PartnerN, form.ExpectedAccountVersion,
                 form.ExpectedLinkVersion, form.Reason, HttpContext.RequestAborted);
             if (result.Success)
             {
@@ -94,6 +94,25 @@ public sealed class AdminCustomersController(
         if (vm == null) return NotFound();
         vm.UnlinkForm = form;
         return View("~/Views/Admin/CustomerDossier.cshtml", vm);
+    }
+
+    [HttpPost("site-order-access"), ValidateAntiForgeryToken]
+    [RequirePermission("Users.View", "Users.ViewDossier", "Users.ManagePartnerLinks", "Partners.View")]
+    public async Task<IActionResult> SetSiteAccess([FromRoute] int n, [Bind(Prefix = "SiteAccess")] StaffSiteAccessForm form)
+    {
+        if (ModelState.IsValid)
+        {
+            var result = await dossierService.SetSiteAccessAsync(User, n, form.PartnerN, form.ExpectedAccountVersion,
+                form.ExpectedLinkVersion, form.ViewAll, form.ManageAccess, HttpContext.RequestAborted);
+            if (result.Success)
+            {
+                TempData["Success"] = "Настройките за достъп в обекта са записани.";
+                return RedirectToAction(nameof(Dossier), null, new { n }, "partner-title");
+            }
+            ModelState.AddModelError(string.Empty, result.Error ?? "Настройките не са записани.");
+        }
+        var vm = await LoadAsync(n);
+        return vm == null ? NotFound() : View("~/Views/Admin/CustomerDossier.cshtml", vm);
     }
 
     [HttpPost("send-reset"), ValidateAntiForgeryToken]
@@ -318,6 +337,7 @@ public sealed class AdminCustomersController(
             .Select(r => r.Role.Name).ToArrayAsync(ct);
         var targetRoles = await identityDb.UserRoles.AsNoTracking().Where(r => r.UserN == n)
             .Select(r => r.Role.Name).ToArrayAsync(ct);
+        vm.CanManageSiteMembershipAccess = vm.CanManageLinks && vm.Customer.IsActive && !targetRoles.Any(StaffRoles.IsStaff);
         var otherAccount = source.VersionSource.Id != actorId;
         var canUseCustomerContext = source.Profile.IsActive && !source.Profile.AccessSuspendedAtUtc.HasValue &&
             otherAccount && StaffAccountManagementRules.CanManage(actorRoles, targetRoles);
@@ -437,16 +457,25 @@ public sealed class AdminCustomersController(
 
         if (vm.CanViewPartners)
         {
-            var link = await shopDb.PartnerAccountLinks.AsNoTracking().SingleOrDefaultAsync(l => l.UserN == n, ct);
-            var linkVersion = CustomerDossierVersions.Link(link);
-            vm.LinkForm.ExpectedLinkVersion = linkVersion;
-            vm.UnlinkForm.ExpectedLinkVersion = linkVersion;
-            if (link?.PartnerN != null)
-                vm.Partner = await shopDb.Partners.AsNoTracking().Where(p => p.N == link.PartnerN).Select(PartnerProjection).SingleOrDefaultAsync(ct);
-
-            if (vm.CanManageLinks && vm.Customer.IsActive && link?.PartnerN == null)
+            var links = await shopDb.ActivePartnerLinks().AsNoTracking().Where(link => link.UserN == n)
+                .Select(link => new { link.PartnerN, link.RowVersion, link.Partner.Kind, link.CanViewSiteOrders, link.CanManageSiteOrderAccess })
+                .ToListAsync(ct);
+            var partnerIds = links.Select(link => link.PartnerN).ToArray();
+            var partners = await shopDb.Partners.AsNoTracking().Where(p => partnerIds.Contains(p.N))
+                .OrderBy(p => p.SiteName).ThenBy(p => p.N).Select(PartnerProjection).ToListAsync(ct);
+            var byPartner = links.ToDictionary(link => link.PartnerN);
+            vm.Memberships = partners.Select(partner =>
             {
-                var query = shopDb.Partners.AsNoTracking().Where(p => p.IsActive);
+                var link = byPartner[partner.N];
+                return new CustomerMembershipViewModel(partner, link.Kind, Convert.ToBase64String(link.RowVersion),
+                    link.CanViewSiteOrders, link.CanManageSiteOrderAccess);
+            }).ToList();
+
+            if (vm.CanManageLinks && vm.Customer.IsActive)
+            {
+                var hasPersonalLink = links.Any(link => link.Kind == PartnerKind.Person);
+                var query = shopDb.Partners.AsNoTracking().Where(p => p.IsActive && !partnerIds.Contains(p.N) &&
+                    (p.Kind == PartnerKind.CompanySite || (p.Kind == PartnerKind.Person && !hasPersonalLink)));
                 if (!string.IsNullOrWhiteSpace(vm.PartnerSearch))
                 {
                     var search = vm.PartnerSearch[..Math.Min(vm.PartnerSearch.Length, 200)];
@@ -463,13 +492,16 @@ public sealed class AdminCustomersController(
                 vm.HasMorePartners = choices.Count > 10;
                 if (selectedPartnerN.HasValue)
                 {
-                    vm.SelectedPartner = await shopDb.Partners.AsNoTracking()
-                        .Where(p => p.N == selectedPartnerN && p.IsActive).Select(PartnerProjection).SingleOrDefaultAsync(ct);
+                    vm.SelectedPartner = await query
+                        .Where(p => p.N == selectedPartnerN).Select(PartnerProjection).SingleOrDefaultAsync(ct);
                     if (vm.SelectedPartner != null)
                     {
                         if(await staffAccess.HasPermissionAsync(User,PermissionCatalog.Orders.View,ct))
                             vm.SelectedPartnerOrderCount=await shopDb.Orders.CountAsync(o=>o.PartnerN==vm.SelectedPartner.N,ct);
                         vm.LinkForm.PartnerN = vm.SelectedPartner.N;
+                        var previousLink = await shopDb.PartnerAccountLinks.AsNoTracking()
+                            .SingleOrDefaultAsync(link => link.UserN == n && link.PartnerN == selectedPartnerN.Value, ct);
+                        vm.LinkForm.ExpectedLinkVersion = CustomerDossierVersions.Link(previousLink);
                         vm.LinkForm.ExpectedPartnerVersion = vm.SelectedPartner.RowVersion;
                     }
                     else ModelState.AddModelError(string.Empty, "Избраният контрагент вече не е наличен или е неактивен. Изберете отново.");
@@ -481,7 +513,7 @@ public sealed class AdminCustomersController(
         {
             // History families keep their own visibility gates; never expose raw audit snapshots.
             var query = shopDb.CustomerDossierEvents.AsNoTracking().Where(e => e.UserN == n);
-            if (!vm.CanViewPartners) query = query.Where(e => e.Action != "PartnerLinked" && e.Action != "PartnerUnlinked");
+            if (!vm.CanViewPartners) query = query.Where(e => e.Action != "PartnerLinked" && e.Action != "PartnerUnlinked" && e.Action != "SiteOrderAccessChanged");
             if (!vm.CanViewSessions) query = query.Where(e => e.Action != "SessionRevoked" && e.Action != "AllSessionsRevoked");
             var events = await query.OrderByDescending(e => e.N).Skip((vm.HistoryPage - 1) * 20).Take(21)
                 .Select(e => new { e.N, e.Action, e.ActorName, e.OccurredAtUtc, e.Reason, e.VerificationMethod, e.Note, e.BeforeJson, e.AfterJson })
@@ -491,8 +523,8 @@ public sealed class AdminCustomersController(
             {
                 N = e.N, Action = e.Action, ActorName = e.ActorName, OccurredAtUtc = e.OccurredAtUtc,
                 Reason = e.Reason, VerificationMethod = e.VerificationMethod, Note = e.Note,
-                BeforePartner = e.Action is "PartnerLinked" or "PartnerUnlinked" ? PartnerSnapshotLabel(e.BeforeJson) : null,
-                AfterPartner = e.Action is "PartnerLinked" or "PartnerUnlinked" ? PartnerSnapshotLabel(e.AfterJson) : null,
+                BeforePartner = e.Action is "PartnerLinked" or "PartnerUnlinked" or "SiteOrderAccessChanged" ? PartnerSnapshotLabel(e.BeforeJson) : null,
+                AfterPartner = e.Action is "PartnerLinked" or "PartnerUnlinked" or "SiteOrderAccessChanged" ? PartnerSnapshotLabel(e.AfterJson) : null,
                 Changes = CustomerManagementHistory.Format(e.Action, e.BeforeJson, e.AfterJson)
             }).ToList();
         }

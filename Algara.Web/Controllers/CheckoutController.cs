@@ -1,5 +1,6 @@
 ﻿using System.Security.Claims;
 using Algara.Data.Data;
+using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Localization;
 using Algara.Web.Services.Cart;
@@ -28,7 +29,11 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         {
             var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
             var user = await identity.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == id);
-            if (user != null) { form.FirstName = user.FirstName ?? ""; form.LastName = user.LastName ?? ""; form.Email = user.Email; form.Phone = user.PhoneNumber ?? ""; }
+            if (user != null)
+            {
+                form.FirstName = user.FirstName ?? ""; form.LastName = user.LastName ?? ""; form.Email = user.Email; form.Phone = user.PhoneNumber ?? "";
+                await LoadSitesAsync(form, user.N);
+            }
         }
         form.EnabledCouriers = await EnabledCouriersAsync();
         return View(form);
@@ -68,6 +73,14 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         }
         form.EnabledCouriers = await EnabledCouriersAsync();
         form.Cart = await cart.GetAsync();
+        var user = await StaffAccessService.FindAuthenticatedUserAsync(identity, User, HttpContext.RequestAborted);
+        if (user != null)
+            await LoadSitesAsync(form, user.N);
+        if (!form.Sites.Any(site => site.N == form.SiteN))
+        {
+            form.SiteN = null;
+            ModelState.Remove(nameof(form.SiteN));
+        }
         if (DeliveryQuoteService.IsOffice(form.Method) && form.Cart.CanQuote)
         {
             var offices = await delivery.OfficesAsync(form.Cart, form.Method, form.City, HttpContext.RequestAborted);
@@ -108,6 +121,14 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         var allowed = owner != "guest" && order.UserN != null && await identity.Users.AnyAsync(u => u.N == order.UserN && u.Id == owner);
         if (!allowed && order.SubmissionId != null && AccountEmailRules.TryParse(Request.Cookies["AlgaraOrder_" + order.SubmissionId.Value.ToString("N")], out var id, out var secret))
             allowed = id == order.SubmissionId && order.GuestTokenHash != null && AccountEmailRules.MatchesHash(secret, order.GuestTokenHash);
+        if (!allowed && order.PartnerN.HasValue)
+        {
+            var ct = HttpContext.RequestAborted;
+            var user = await StaffAccessService.FindAuthenticatedUserAsync(identity, User, ct);
+            if (user != null && !await CustomerOrderAccess.IsStaffAsync(identity, user.N, ct) &&
+                await CustomerOrderAccess.OrdersForDetails(db, user.N, canUseSiteMemberships: true).AnyAsync(o => o.N == n, ct))
+                return RedirectToAction(nameof(AccountController.OrderDetails), "Account", new { n });
+        }
         return allowed ? View(order) : NotFound();
     }
 
@@ -121,6 +142,13 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
 
     private Task<List<int>> EnabledCouriersAsync() => identity.CourierConfigurations.AsNoTracking()
         .Where(c => c.Enabled).Select(c => c.Id).ToListAsync(HttpContext.RequestAborted);
+
+    private async Task LoadSitesAsync(CheckoutForm form, int userN)
+    {
+        var ct = HttpContext.RequestAborted;
+        if (!await CustomerOrderAccess.IsStaffAsync(identity, userN, ct))
+            form.Sites = await CustomerOrderAccess.SitesAsync(db, userN, ct);
+    }
 
     private void SetAccess(string secret)
     {

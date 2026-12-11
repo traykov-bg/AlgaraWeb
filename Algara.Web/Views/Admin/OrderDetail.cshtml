@@ -41,6 +41,11 @@
     @if (Model.Order.PartnerSnapshot != null) { using var partnerDoc = System.Text.Json.JsonDocument.Parse(Model.Order.PartnerSnapshot); <span>Контрагент: @partnerDoc.RootElement.GetProperty("Code").GetString() — @partnerDoc.RootElement.GetProperty("SiteName").GetString().</span> }
     <span>Извършител: @Model.ActorNames.GetValueOrDefault(Model.Order.CreatedByStaffId ?? "", "Недостъпен потребител").</span></div>
 }
+@if (Model.Order.CreationChannel == null && Model.Order.PartnerSnapshot != null)
+{
+    using var partnerDoc = System.Text.Json.JsonDocument.Parse(Model.Order.PartnerSnapshot);
+    <p>Фирмен обект · @partnerDoc.RootElement.GetProperty("Code").GetString() — @partnerDoc.RootElement.GetProperty("SiteName").GetString()</p>
+}
 @if(Model.Order.InquiryN.HasValue){<p>Запитване <a asp-controller="Inquiries" asp-action="StaffDetails" asp-route-n="@Model.Order.InquiryN" staff-permission="Inquiries.View">#@Model.Order.InquiryN</a> · Оферта #@Model.Order.InquiryOfferN</p>}
 <p><a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@Model.Order.N" staff-permission="Payments.View,Orders.View" class="btn btn-outline-success">Плащания, капаро и остатък</a></p>
 @if(Model.Order.Status is OrderStatus.Pending or OrderStatus.Confirmed) { <p><a asp-controller="AdminOrderEditing" asp-action="Index" asp-route-n="@Model.Order.N" staff-permission="Orders.View,Orders.Edit" class="btn btn-outline-primary">@E["EditOrder"]</a></p> }

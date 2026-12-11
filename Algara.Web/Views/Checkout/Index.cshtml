@@ -100,6 +100,22 @@
                 </section>
             </div><aside class="col-lg-5"><div class="card card-body">
                 <h2 class="h5">@C["Summary"]</h2>
+                @if (Model.Sites.Count == 1)
+                {
+                    <input type="hidden" name="SiteN" value="@Model.Sites[0].N" />
+                    <p class="mb-3"><strong>@C["CompanySite"]</strong><br />@Model.Sites[0].Label</p>
+                }
+                else if (Model.Sites.Count > 1)
+                {
+                    <label asp-for="SiteN" class="form-label">@C["CompanySite"]</label>
+                    <select asp-for="SiteN" class="form-select mb-3" required>
+                        <option value="">@C["SelectCompanySite"]</option>
+                        @foreach (var site in Model.Sites)
+                        {
+                            <option value="@site.N">@site.Label</option>
+                        }
+                    </select>
+                }
                 <div id="checkout-lines">
                     @foreach (var line in Model.Cart.Lines) { <p>@line.Name <small>@line.VariantName</small><br />@line.Entry.Quantity × @line.UnitPrice?.ToString("N2") €</p> }
                 </div>
