@@ -1,4 +1,5 @@
-﻿@using Microsoft.AspNetCore.Antiforgery
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@using Microsoft.AspNetCore.Antiforgery
 @inject IAntiforgery Antiforgery
 @{
     var tokens = Antiforgery.GetAndStoreTokens(Context);
@@ -9,32 +10,32 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content algara-login-modal">
             <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title" id="loginModalLabel">Вход в акаунт</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Затвори"></button>
+                <h5 class="modal-title" id="loginModalLabel">@Store["SignIn"]</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@Store["Close"]"></button>
             </div>
             <div class="modal-body pt-2">
                 <div id="loginModalAlert" class="alert alert-danger d-none" role="alert"></div>
                 <partial name="_ExternalLoginButtons" model="@returnUrl" />
 
-                <form id="loginModalForm" method="post" action="/Account/Login" novalidate>
+                <form id="loginModalForm" method="post" action="@Url.Action("Login", "Account")" data-error="@Store["Error"]" novalidate>
                     <input type="hidden" name="__RequestVerificationToken" value="@tokens.RequestToken" />
                     <input type="hidden" name="TimeZoneOffset" id="loginModalTzOffset" />
 
                     <div class="mb-3">
-                        <label for="loginModalEmail" class="form-label">Имейл</label>
+                        <label for="loginModalEmail" class="form-label">@Store["Email"]</label>
                         <input type="email" class="form-control" id="loginModalEmail" name="Email"
                                autocomplete="email" required />
                         <div class="invalid-feedback" data-field-error="Email"></div>
                     </div>
 
                     <div class="mb-3">
-                        <label for="loginModalPassword" class="form-label">Парола</label>
+                        <label for="loginModalPassword" class="form-label">@Store["Password"]</label>
                         <div class="input-group has-validation algara-password-group">
                             <input type="password" class="form-control" id="loginModalPassword" name="Password"
                                    autocomplete="current-password" required />
                             <button type="button" tabindex="-1" class="btn algara-password-toggle"
                                     data-password-toggle="#loginModalPassword"
-                                    aria-label="Покажи паролата">
+                                    aria-label="@Store["ShowPassword"]" data-show="@Store["ShowPassword"]" data-hide="@Store["HidePassword"]">
                                 <i class="bi bi-eye"></i>
                             </button>
                             <div class="invalid-feedback" data-field-error="Password"></div>
@@ -45,22 +46,22 @@
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="loginModalRemember"
                                    name="RememberMe" value="true" />
-                            <label class="form-check-label" for="loginModalRemember">Запомни ме</label>
+                            <label class="form-check-label" for="loginModalRemember">@Store["Remember"]</label>
                         </div>
                         <a asp-controller="AccountEmail" asp-action="ForgotPassword" class="algara-link-accent small">
-                            Забравена парола?
+                            @Store["Forgot"]
                         </a>
                     </div>
 
                     <button type="submit" class="btn algara-btn-primary w-100" id="loginModalSubmit">
-                        Вход
+                        @Store["SignIn"]
                     </button>
                 </form>
-                <div class="text-center mt-3"><a asp-controller="AccountEmail" asp-action="ResendConfirmation" class="algara-link-accent small">Ново писмо за потвърждение на имейл</a></div>
+                <div class="text-center mt-3"><a asp-controller="AccountEmail" asp-action="ResendConfirmation" class="algara-link-accent small">@Store["Resend"]</a></div>
 
                 <div class="text-center mt-3 pt-3 border-top">
-                    <span class="text-muted small">Нямаш акаунт?</span>
-                    <a asp-controller="Account" asp-action="Register" class="algara-link-accent">Регистрирай се</a>
+                    <span class="text-muted small">@Store["NoAccount"]</span>
+                    <a asp-controller="Account" asp-action="Register" class="algara-link-accent">@Store["Register"]</a>
                 </div>
             </div>
         </div>
@@ -121,7 +122,7 @@
                 target.type = showing ? 'password' : 'text';
                 var icon = btn.querySelector('i');
                 if (icon) icon.className = showing ? 'bi bi-eye' : 'bi bi-eye-slash';
-                btn.setAttribute('aria-label', showing ? 'Покажи паролата' : 'Скрий паролата');
+                btn.setAttribute('aria-label', showing ? btn.dataset.show : btn.dataset.hide);
             });
         });
 
@@ -162,7 +163,7 @@
                     }
                 })
                 .catch(function () {
-                    alertBox.textContent = 'Възникна грешка. Моля, опитайте отново.';
+                    alertBox.textContent = form.dataset.error;
                     alertBox.classList.remove('d-none');
                     submitBtn.disabled = false;
                 });

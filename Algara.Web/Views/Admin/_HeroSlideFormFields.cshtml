@@ -36,7 +36,8 @@
 <!-- ── Заглавие ── -->
 <div class="mb-3">
     <label asp-for="Title" class="form-label fw-semibold"></label>
-    <input asp-for="Title" class="form-control" />
+    <textarea asp-for="Title" rows="2" class="form-control" aria-describedby="heroTitleHint"></textarea>
+    <div id="heroTitleHint" class="form-text">За акцент започнете втората част на заглавието на нов ред.</div>
     <span asp-validation-for="Title" class="text-danger small"></span>
 </div>
 
@@ -44,6 +45,13 @@
 <div class="mb-3">
     <label asp-for="Subtitle" class="form-label fw-semibold"></label>
     <textarea asp-for="Subtitle" class="form-control" rows="2"></textarea>
+</div>
+
+<div class="mb-3">
+    <label asp-for="ButtonText" class="form-label fw-semibold"></label>
+    <input asp-for="ButtonText" class="form-control" aria-describedby="heroButtonHint" />
+    <div id="heroButtonHint" class="form-text">Този бутон се показва върху снимката и води към адреса по-долу. Бутонът под заглавието винаги отваря каталога.</div>
+    <span asp-validation-for="ButtonText" class="text-danger small"></span>
 </div>
 
 <!-- ── URL при кликане (route picker) ── -->

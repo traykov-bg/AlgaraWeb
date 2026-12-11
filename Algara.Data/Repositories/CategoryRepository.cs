@@ -19,6 +19,24 @@ namespace Algara.Data.Repositories
                 .OrderBy(c => c.Name)
                 .ToListAsync();
 
+        public async Task<IReadOnlyList<HomeCategory>> GetForHomeAsync()
+            => await _context.Categories
+                .Where(c => c.IsActive)
+                .OrderByDescending(c => c.IsFeatured)
+                .ThenBy(c => c.Name)
+                .ThenBy(c => c.N)
+                .Select(c => new HomeCategory(c.N, c.Name, c.Slug, c.IsFeatured,
+                    c.Products
+                        .Where(p => p.IsActive && !p.IsStaffOnly && !p.IsService)
+                        .OrderByDescending(p => p.IsFeatured)
+                        .ThenByDescending(p => p.CreatedAt)
+                        .ThenByDescending(p => p.N)
+                        // Match Product.GetMainImageUrl in SQL without loading each product gallery.
+                        .Select(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N)
+                            .Select(i => i.ImageUrl).FirstOrDefault() ?? p.ImageUrl)
+                        .FirstOrDefault(url => !string.IsNullOrWhiteSpace(url))))
+                .ToListAsync();
+
         public async Task<IEnumerable<Category>> GetAllWithSubCategoriesAsync()
             => await _context.Categories
                 .Include(c => c.SubCategories.Where(sc => sc.IsActive))

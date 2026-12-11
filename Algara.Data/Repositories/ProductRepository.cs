@@ -31,12 +31,24 @@ namespace Algara.Data.Repositories
                 .OrderBy(p => p.Name)
                 .ToListAsync();
 
-        public async Task<IEnumerable<Product>> GetFeaturedAsync(int count = 4)
-            => await WithPromotions(_context.Products.Include(p => p.Category))
+        public async Task<IReadOnlyList<Product>> GetFeaturedAsync()
+            => await WithPromotions(_context.Products.AsNoTracking().Include(p => p.Category))
                 .Where(p => p.IsFeatured && p.IsActive && !p.IsStaffOnly && !p.IsService)
                 .OrderByDescending(p => p.CreatedAt)
-                .Take(count)
+                .ThenByDescending(p => p.N)
                 .ToListAsync();
+
+        public Task<string?> GetPublicFabricImageAsync()
+            // Mirror Product.IsSelectableVariant for fabric options and read only the chosen URL.
+            => (from p in _context.Products
+                where p.IsActive && !p.IsStaffOnly && !p.IsService && p.OptionKind == ProductOptionKind.Fabric
+                from v in p.Variants
+                where v.IsActive && v.Color.IsActive && v.Color.FabricN.HasValue &&
+                    v.Color.Fabric != null && v.Color.Fabric.IsActive &&
+                    p.FabricSurcharges.Any(s => s.FabricN == v.Color.FabricN)
+                orderby p.IsFeatured descending, p.N, v.IsDefault descending, v.N
+                select string.IsNullOrWhiteSpace(v.Color.ImageUrl) ? v.Color.Fabric!.ImageUrl : v.Color.ImageUrl)
+                .FirstOrDefaultAsync(url => !string.IsNullOrWhiteSpace(url));
 
         public async Task<IEnumerable<Product>> GetByCategoryAsync(int categoryN)
             => await WithPromotions(_context.Products.Include(p => p.Category))

@@ -1,0 +1,48 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="MadeToMeasure" xml:space="preserve"><value>Made to measure</value></data>
+  <data name="Menu" xml:space="preserve"><value>Menu</value></data>
+  <data name="AllProducts" xml:space="preserve"><value>All products</value></data>
+  <data name="Subcategories" xml:space="preserve"><value>Subcategories</value></data>
+  <data name="SearchHint" xml:space="preserve"><value>Search by product or code</value></data>
+  <data name="Furniture" xml:space="preserve"><value>Furniture</value></data>
+  <data name="AboutBrand" xml:space="preserve"><value>About Algara</value></data>
+  <data name="Information" xml:space="preserve"><value>Information</value></data>
+  <data name="Terms" xml:space="preserve"><value>Terms</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Privacy</value></data>
+  <data name="Rights" xml:space="preserve"><value>All rights reserved.</value></data>
+  <data name="Skip" xml:space="preserve"><value>Skip to content</value></data>
+  <data name="HomeTitle" xml:space="preserve"><value>Algara furniture</value></data>
+  <data name="Slides" xml:space="preserve"><value>Highlights</value></data>
+  <data name="PreviousSlide" xml:space="preserve"><value>Previous slide</value></data>
+  <data name="NextSlide" xml:space="preserve"><value>Next slide</value></data>
+  <data name="PauseSlides" xml:space="preserve"><value>Pause slideshow</value></data>
+  <data name="PlaySlides" xml:space="preserve"><value>Play slideshow</value></data>
+  <data name="Browse" xml:space="preserve"><value>Browse catalogue</value></data>
+  <data name="Details" xml:space="preserve"><value>Learn more</value></data>
+  <data name="Product" xml:space="preserve"><value>View product</value></data>
+  <data name="Offers" xml:space="preserve"><value>Our recommendations</value></data>
+  <data name="PreviousOffers" xml:space="preserve"><value>Previous recommendations</value></data>
+  <data name="NextOffers" xml:space="preserve"><value>Next recommendations</value></data>
+  <data name="Categories" xml:space="preserve"><value>Categories</value></data>
+  <data name="Count" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="More" xml:space="preserve"><value>Load more</value></data>
+  <data name="Enquiry" xml:space="preserve"><value>Start an enquiry</value></data>
+  <data name="CustomDescription" xml:space="preserve"><value>Have a specific space or idea in mind? Tell us about it and attach a photo or sketch to your enquiry.</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Sign in to your account</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="Email" xml:space="preserve"><value>Email</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="ShowPassword" xml:space="preserve"><value>Show password</value></data>
+  <data name="HidePassword" xml:space="preserve"><value>Hide password</value></data>
+  <data name="Remember" xml:space="preserve"><value>Remember me</value></data>
+  <data name="Forgot" xml:space="preserve"><value>Forgot your password?</value></data>
+  <data name="Resend" xml:space="preserve"><value>Resend confirmation email</value></data>
+  <data name="NoAccount" xml:space="preserve"><value>No account yet?</value></data>
+  <data name="Register" xml:space="preserve"><value>Register</value></data>
+  <data name="Error" xml:space="preserve"><value>Something went wrong. Please try again.</value></data>
+</root>

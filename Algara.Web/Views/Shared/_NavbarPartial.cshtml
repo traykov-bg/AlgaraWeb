@@ -1,5 +1,7 @@
 ﻿@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> Inquiry
 @inject Algara.Data.Repositories.ICategoryRepository _catRepo
 @inject Algara.Web.Services.Cart.ICartStore CartStore
 @inject Algara.Identity.Data.IdentityDbContext _identityDb
@@ -9,7 +11,9 @@
     var selectedLanguage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     var cartCount = CartStore.Read().Sum(entry => entry.Quantity);
     var languageReturnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
-    var navCategories = await _catRepo.GetAllWithSubCategoriesAsync();
+    var navCategories = (await _catRepo.GetAllWithSubCategoriesAsync())
+        .Where(c => c.IsActive).OrderByDescending(c => c.IsFeatured).ThenBy(c => c.Name).ThenBy(c => c.N).ToList();
+    var searchQuery = (ViewData.Model as Algara.Web.ViewModels.CatalogViewModel)?.SearchQuery;
     string? navDisplayName = null;
     string? staffEntryUrl = null;
     if (await StaffAccess.IsStaffAsync(User))
@@ -20,7 +24,8 @@
             ("Content.View", "~/admin/hero-slides"), ("Promotions.View", "~/admin/promotions"),
             ("Inquiries.View", "~/admin/inquiries"), ("Orders.View", "~/admin/orders"), ("Companies.View", "~/admin/companies"),
             ("Partners.View", "~/admin/partners"), ("Users.View", "~/admin/users"),
-            ("Access.ManagePermissions", "~/admin/access"), ("Access.ViewHistory", "~/admin/access/history") })
+            ("Access.ManagePermissions", "~/admin/access"), ("Access.ViewHistory", "~/admin/access/history"),
+            ("Settings.Manage", "~/admin/payment-settings") })
         {
             if (await StaffAccess.HasPermissionAsync(User, entry.Item1))
             {
@@ -54,163 +59,155 @@
         }
     }
 }
-<nav class="navbar navbar-expand-lg border-bottom algara-navbar">
-    <div class="container-fluid px-3 px-lg-4">
-
-        <!-- Hamburger -->
-        <button class="navbar-toggler border-0" type="button"
-                data-bs-toggle="collapse" data-bs-target="#navbarMain"
-                aria-controls="navbarMain" aria-expanded="false" aria-label="@T["ToggleNavigation"]">
-            <span class="navbar-toggler-icon"></span>
+<div class="store-nav">
+    <div class="store-wrap store-nav-top">
+        <button type="button" class="store-nav-icon store-nav-mobile" data-bs-toggle="modal" data-bs-target="#storeMenu"
+                aria-label="@Store["Menu"]" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h12" /></svg>
         </button>
+        <a class="store-brand" asp-controller="Home" asp-action="Index" aria-label="Алгара · @T["Home"]">АЛГАРА</a>
 
-        <!-- Brand for small screens: visible when collapsed, centered -->
-        <a class="navbar-brand algara-navbar-brand d-lg-none mx-auto" asp-controller="Home" asp-action="Index">
-            <img src="~/images/algara-logo.svg" alt="Алгара" height="36" class="d-inline-block align-text-top me-2" />
-        </a>
-
-        <div class="collapse navbar-collapse" id="navbarMain">
-
-            <!-- ── Ляво: основна навигация ── -->
-            <ul class="navbar-nav mb-2 mb-lg-0">
-                <li class="nav-item">
-                    <a class="nav-link" asp-controller="Home" asp-action="Index">@T["Home"]</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" asp-controller="Product" asp-action="Index">@T["Catalog"]</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link text-nowrap" asp-controller="Home" asp-action="About">@T["About"]</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" asp-controller="Home" asp-action="Contact">@T["Contact"]</a>
-                </li>
-                @if (staffEntryUrl != null)
-                {
-                    <li class="nav-item">
-                        <a class="nav-link algara-nav-admin" href="@staffEntryUrl">
-                            <i class="bi bi-shield-lock me-1"></i>@T["Administration"]
-                        </a>
-                    </li>
-                }
-            </ul>
-
-            <!-- ── Център: Brand (само на lg+) -->
-            <a class="navbar-brand algara-navbar-brand d-none d-lg-flex mx-auto align-items-center" asp-controller="Home" asp-action="Index">
-                <img src="~/images/algara-logo.svg" alt="Алгара" height="36" class="d-inline-block align-text-top me-2" />
-            </a>
-
-            <form asp-controller="Language" asp-action="Select" method="post"
-                  class="algara-language-selector mb-2 mb-lg-0 mx-lg-3">
-                <input type="hidden" name="returnUrl" value="@languageReturnUrl" />
-                <div class="btn-group btn-group-sm" role="group" aria-label="@T["Language"]">
-                    <button type="submit" name="language" value="bg" lang="bg"
-                            class="btn @(selectedLanguage == "bg" ? "btn-secondary" : "btn-outline-secondary")"
-                            aria-pressed="@(selectedLanguage == "bg" ? "true" : "false")">БГ</button>
-                    <button type="submit" name="language" value="en" lang="en"
-                            class="btn @(selectedLanguage == "en" ? "btn-secondary" : "btn-outline-secondary")"
-                            aria-pressed="@(selectedLanguage == "en" ? "true" : "false")">EN</button>
-                </div>
+        <div class="algara-search-wrapper">
+            <form asp-controller="Product" asp-action="Index" method="get" role="search" id="algaraSearchForm"
+                  data-search-all-label="@T["SearchAll"]" data-price-locale="bg-BG"
+                  data-search-url="@Url.Action("Search", "Product")" data-catalog-url="@Url.Action("Index", "Product")">
+                <input id="algaraSearchInput" type="search" name="q" value="@searchQuery" autocomplete="off"
+                       placeholder="@Store["SearchHint"]" aria-label="@T["Search"]" aria-controls="algaraSearchDropdown" />
+                <button class="store-nav-icon" type="submit" aria-label="@T["Search"]">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0zm-2 6 6 6" /></svg>
+                </button>
             </form>
-            <!-- ── Търсачка (вътре в collapse — на мобилни се вижда в менюто) -->
-            <div class="algara-search-wrapper position-relative pb-2 pb-lg-0">
-                <form asp-controller="Product" asp-action="Index" method="get"
-                      class="d-flex" id="algaraSearchForm" data-search-all-label="@T["SearchAll"]" data-price-locale="bg-BG"
-                      data-search-url="@Url.Action("Search", "Product")" data-catalog-url="@Url.Action("Index", "Product")">
-                    <input id="algaraSearchInput"
-                           class="form-control form-control-sm algara-search-input"
-                           type="search" name="q"
-                           placeholder="@T["SearchPlaceholder"]"
-                           value="@ViewBag.SearchQuery"
-                           autocomplete="off"
-                           aria-label="@T["Search"]" />
-                    <button class="btn btn-sm algara-search-btn" type="submit" aria-label="@T["Search"]">
-                        <i class="bi bi-search"></i>
-                    </button>
-                </form>
-                <!-- Live-search dropdown — попълва се от JS -->
-                <div id="algaraSearchDropdown" class="algara-search-dropdown" role="listbox"></div>
-            </div>
+            <div class="algara-search-dropdown" id="algaraSearchDropdown"></div>
         </div>
 
-        <!-- ── Количка + потребител: ИЗВЪН collapse — видими на всички резолюции вдясно ── -->
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <a class="algara-cart-btn" asp-controller="Order" asp-action="Index" title="@T["Cart"]">
-                <i class="bi bi-cart3"></i>
-                @if (cartCount > 0)
-                {
-                    <span class="badge rounded-pill bg-secondary">@cartCount</span>
-                }
+        <div class="store-tools">
+            <a class="store-nav-contact" asp-controller="Home" asp-action="Contact">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0zm-5 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z" /></svg>
+                @T["Contact"]
             </a>
-
+            <form id="storeLanguage" asp-controller="Language" asp-action="Select" method="post"
+                  class="algara-language-selector" aria-label="@T["Language"]">
+                <input type="hidden" name="returnUrl" value="@languageReturnUrl" />
+                <button type="submit" name="language" value="bg" lang="bg" title="Български"
+                        aria-pressed="@(selectedLanguage == "bg" ? "true" : "false")">БГ</button>
+                <span aria-hidden="true">/</span>
+                <button type="submit" name="language" value="en" lang="en" title="English"
+                        aria-pressed="@(selectedLanguage == "en" ? "true" : "false")">EN</button>
+            </form>
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <div class="algara-nav-user">
-                    <button type="button" class="algara-nav-user__trigger" aria-haspopup="true" aria-expanded="false">
-                        <i class="bi bi-person-circle me-1"></i>
-                        <span class="d-none d-sm-inline">@(navDisplayName ?? User.Identity.Name)</span>
-                        <i class="bi bi-chevron-down ms-1"></i>
+                <div class="dropdown">
+                    <button class="store-nav-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false"
+                            title="@(navDisplayName ?? User.Identity.Name)" aria-label="@T["Profile"]">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0zM4 21a8 7 0 0 1 16 0" /></svg>
+                        <span class="store-signed-in"></span>
                     </button>
-                    <div class="algara-nav-user__menu">
-                        <a asp-controller="Inquiries" asp-action="Mine" class="algara-nav-user__item"><i class="bi bi-chat-square-text me-2"></i>@(selectedLanguage == "en" ? "My inquiries" : "Моите запитвания")</a>
-                        <a asp-controller="Account" asp-action="Profile" class="algara-nav-user__item">
-                            <i class="bi bi-person-lines-fill me-2"></i>@T["Profile"]
-                        </a>
-                        <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
-                            <button type="submit" class="algara-nav-user__item algara-nav-user__item--button">
-                                <i class="bi bi-box-arrow-right me-2"></i>@T["Logout"]
-                            </button>
+                    <div class="dropdown-menu dropdown-menu-end store-profile">
+                        <div class="store-profile-name">@(navDisplayName ?? User.Identity.Name)</div>
+                        <a class="dropdown-item" asp-controller="Account" asp-action="Profile">@T["Profile"]</a>
+                        <a class="dropdown-item" asp-controller="Inquiries" asp-action="Mine">@Inquiry["Mine"]</a>
+                        @if (staffEntryUrl != null)
+                        {
+                            <a class="dropdown-item" href="@staffEntryUrl">@T["Administration"]</a>
+                        }
+                        <form asp-controller="Account" asp-action="Logout" method="post">
+                            <button type="submit" class="dropdown-item">@T["Logout"]</button>
                         </form>
                     </div>
                 </div>
             }
             else
             {
-                <button type="button" class="btn btn-sm algara-btn-ghost"
-                        data-bs-toggle="modal" data-bs-target="#loginModal">@T["Login"]</button>
-                <a class="btn btn-sm algara-btn-primary-sm" asp-controller="Account" asp-action="Register">@T["Register"]</a>
+                <a class="store-nav-icon" asp-controller="Account" asp-action="Login" aria-haspopup="dialog"
+                   data-bs-toggle="modal" data-bs-target="#loginModal" title="@T["Login"]" aria-label="@T["Login"]">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0zM4 21a8 7 0 0 1 16 0" /></svg>
+                </a>
             }
+            <a class="store-nav-icon algara-cart-btn" asp-controller="Order" asp-action="Index" title="@T["Cart"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7zm4 2V6a4 4 0 0 1 8 0v3" /></svg>
+                <span class="visually-hidden">@T["Cart"]</span>
+                @if (cartCount > 0)
+                {
+                    <span class="badge rounded-pill">@cartCount</span>
+                }
+            </a>
         </div>
     </div>
-</nav>
+
+    <div class="store-nav-strip">
+        <nav class="store-wrap store-nav-links" aria-label="@T["Catalog"]">
+            <a class="store-catalog" asp-controller="Product" asp-action="Index" data-bs-toggle="modal"
+               data-bs-target="#storeMenu" aria-haspopup="dialog">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" /></svg>
+                @T["Catalog"]
+            </a>
+            @foreach (var category in navCategories.Take(4))
+            {
+                <a class="store-shortcut" asp-controller="Product" asp-action="Category" asp-route-slug="@category.Slug"
+                   title="@category.Name">@category.Name</a>
+            }
+            <a class="store-custom-link" asp-controller="Inquiries" asp-action="New">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3" /></svg>
+                @Store["MadeToMeasure"]
+            </a>
+        </nav>
+    </div>
+
+    <div class="modal fade" id="storeMenu" tabindex="-1" aria-labelledby="storeMenuHeading" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="storeMenuHeading">
+                        <span class="store-nav-mobile">@Store["Menu"]</span>
+                        <span class="store-nav-desktop">@T["Catalog"]</span>
+                    </h2>
+                    <button class="store-nav-icon" data-bs-dismiss="modal" type="button" aria-label="@T["Close"]">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5" /></svg>
+                    </button>
+                </div>
+                <nav class="modal-body" aria-labelledby="storeMenuHeading">
+                    <a class="store-all-products" asp-controller="Product" asp-action="Index">
+                        @Store["AllProducts"]
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                    </a>
+                    @foreach (var category in navCategories)
+                    {
+                        var subs = category.SubCategories.Where(sc => sc.IsActive).OrderBy(sc => sc.Name).ToList();
+                        <div class="store-menu-category">
+                            <a asp-controller="Product" asp-action="Category" asp-route-slug="@category.Slug">@category.Name</a>
+                            @if (subs.Count > 0)
+                            {
+                                <details>
+                                    <summary class="store-nav-icon" aria-label="@Store["Subcategories"] · @category.Name">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
+                                    </summary>
+                                    @foreach (var sub in subs)
+                                    {
+                                        <a asp-controller="Product" asp-action="Category" asp-route-slug="@category.Slug" asp-route-sub="@sub.Slug">@sub.Name</a>
+                                    }
+                                </details>
+                            }
+                        </div>
+                    }
+                    <div class="store-nav-mobile store-menu-extras">
+                        <a asp-controller="Inquiries" asp-action="New">@Store["MadeToMeasure"]</a>
+                        <a asp-controller="Home" asp-action="Contact">@T["Contact"]</a>
+                        <a asp-controller="Home" asp-action="Delivery">@T["Delivery"]</a>
+                        <a asp-controller="Home" asp-action="About">@T["About"]</a>
+                        @if (User.Identity?.IsAuthenticated != true)
+                        {
+                            <a asp-controller="Account" asp-action="Register">@T["Register"]</a>
+                        }
+                        <button form="storeLanguage" type="submit" name="language" value="@(selectedLanguage == "bg" ? "en" : "bg")"
+                                lang="@(selectedLanguage == "bg" ? "en" : "bg")">@(selectedLanguage == "bg" ? "English" : "Български")</button>
+                    </div>
+                </nav>
+            </div>
+        </div>
+    </div>
+</div>
 
 @if (User.Identity?.IsAuthenticated != true)
 {
     @await Html.PartialAsync("_LoginModalPartial")
 }
-
-<!-- ── Категорийна лента ── -->
-<nav class="algara-catbar">
-    <div class="container-fluid px-0 px-lg-4 py-0 algara-catbar-scroll">
-        <ul class="nav flex-nowrap flex-lg-wrap justify-content-lg-center">
-            @foreach (var cat in navCategories)
-            {
-                var subCats = cat.SubCategories.Where(sc => sc.IsActive).OrderBy(sc => sc.Name).ToList();
-                if (subCats.Any())
-                {
-                    <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle" href="/kategorii/@cat.Slug">
-                            @cat.Name
-                        </a>
-                        <ul class="dropdown-menu">
-                            @foreach (var sub in subCats)
-                            {
-                                <li>
-                                    <a class="dropdown-item" href="/kategorii/@cat.Slug?sub=@sub.Slug">
-                                        @sub.Name
-                                    </a>
-                                </li>
-                            }
-                        </ul>
-                    </li>
-                }
-                else
-                {
-                    <li class="nav-item">
-                        <a class="nav-link" href="/kategorii/@cat.Slug">@cat.Name</a>
-                    </li>
-                }
-            }
-        </ul>
-    </div>
-</nav>

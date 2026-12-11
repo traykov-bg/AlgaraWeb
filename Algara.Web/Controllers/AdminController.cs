@@ -395,11 +395,7 @@ namespace Algara.Web.Controllers
         [HttpGet("hero-slides")]
         [RequirePermission("Content.View")]
         public async Task<IActionResult> HeroSlides()
-        {
-            var slides = await _heroSlideRepo.GetAllAsync();
-            return View(slides.OrderBy(s => s.Title,
-                StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("bg-BG"), true)).ThenBy(s => s.N));
-        }
+            => View(await _heroSlideRepo.GetAllAsync());
 
         [HttpGet("hero-slides/create")]
         [RequirePermission("Content.View", "Content.Create")]

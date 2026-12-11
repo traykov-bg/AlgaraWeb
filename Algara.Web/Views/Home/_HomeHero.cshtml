@@ -1,0 +1,87 @@
+﻿@using Algara.Web.ViewModels
+@model HomeViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@{
+    var catalog = Url.Action("Index", "Product")!;
+    var detail = Url.Action("Detail", "Product")!;
+    var slides = Model.HeroSlides;
+}
+
+<section id="homeHero" class="home-hero" aria-label="@Store["Slides"]">
+    <div id="homeSlides" aria-live="polite">
+        @for (int index = 0; index < slides.Count; index++)
+        {
+            var slide = slides[index];
+            var title = slide.Title.ReplaceLineEndings("\n").Split('\n', 2, StringSplitOptions.TrimEntries);
+            var image = StorefrontLink.Resolve(slide.ImageUrl, Context.Request.PathBase);
+            var target = StorefrontLink.Resolve(slide.ButtonUrl, Context.Request.PathBase);
+            <article class="home-slide" inert="@(index == 0 ? null : "inert")">
+                <div class="home-scene">
+                    @if (image != null)
+                    {
+                        <img src="@image" alt="" loading="@(index == 0 ? "eager" : "lazy")" />
+                    }
+                </div>
+                <div class="home-intro">
+                    @if (!string.IsNullOrWhiteSpace(slide.EyebrowText))
+                    {
+                        <p class="home-kicker">@slide.EyebrowText</p>
+                    }
+                    <h2 class="@(slide.Title.Length > 30 ? "home-long-title" : null)">
+                        @title[0]
+                        @if (title.Length > 1)
+                        {
+                            <em>@title[1]</em>
+                        }
+                    </h2>
+                    @if (!string.IsNullOrWhiteSpace(slide.Subtitle))
+                    {
+                        <p class="home-subtitle">@slide.Subtitle</p>
+                    }
+                    <a class="home-action" href="@catalog">
+                        @Store["Browse"]
+                        <span class="home-arrow" aria-hidden="true"></span>
+                    </a>
+                    @if (target != null)
+                    {
+                        var label = slide.ButtonText?.Trim();
+                        if (string.IsNullOrEmpty(label) || label == "Разгледай каталога")
+                        {
+                            var path = target.TrimEnd('/');
+                            var isCatalog = path.Equals(catalog, StringComparison.OrdinalIgnoreCase)
+                                || path.Equals(catalog + "/Index", StringComparison.OrdinalIgnoreCase);
+                            var productN = StorefrontLink.ProductNumber(target, detail);
+                            label = productN.HasValue
+                                ? Model.FeaturedProducts.FirstOrDefault(p => p.N == productN.Value)?.GetName() ?? Store["Product"].Value
+                                : Store[isCatalog ? "AllProducts" : "Details"].Value;
+                        }
+                        <a class="home-pin" href="@target">
+                            @label <span class="home-arrow diagonal" aria-hidden="true"></span>
+                        </a>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+    @if (slides.Count > 1)
+    {
+        <div class="home-slide-bar" hidden>
+            <div class="home-controls">
+                <button type="button" aria-controls="homeSlides" aria-label="@Store["PreviousSlide"]">
+                    <span class="home-arrow back" aria-hidden="true"></span>
+                </button>
+                <button type="button" aria-controls="homeSlides" aria-label="@Store["NextSlide"]">
+                    <span class="home-arrow" aria-hidden="true"></span>
+                </button>
+                <button type="button" class="home-autoplay" aria-controls="homeSlides"
+                        aria-label="@Store["PauseSlides"]" data-pause="@Store["PauseSlides"]" data-play="@Store["PlaySlides"]">
+                </button>
+                <div class="home-meter" aria-hidden="true">
+                    <b>01</b>
+                    <progress max="@slides.Count" value="1"></progress>
+                    @slides.Count.ToString("D2")
+                </div>
+            </div>
+        </div>
+    }
+</section>

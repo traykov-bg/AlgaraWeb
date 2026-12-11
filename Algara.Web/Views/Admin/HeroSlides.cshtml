@@ -1,10 +1,13 @@
-﻿@model IEnumerable<Algara.Data.Models.HeroSlide>
+﻿@using Algara.Web.ViewModels
+@model IEnumerable<Algara.Data.Models.HeroSlide>
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Слайдер";
+    var publicPosition = 0;
 }
 
-<div class="d-flex justify-content-end mb-3">
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+    <p class="small text-muted mb-0">Номерата показват реда на активните слайдове на началната страница.</p>
     <a asp-action="HeroSlideCreate" class="btn btn-sm btn-primary" staff-permission="Content.View,Content.Create">
         <i class="bi bi-plus-lg me-1"></i>Нов слайд
     </a>
@@ -15,9 +18,10 @@
         <table class="table table-hover table-sm mb-0 align-middle">
             <thead class="table-light">
                 <tr>
-                    <th style="width:70px">Снимка</th>
-                    <th>Заглавие</th>
-                    <th>Eyebrow</th>
+                    <th class="text-center text-nowrap" style="width:80px">На сайта</th>
+                    <th style="width:130px">Снимка</th>
+                    <th>Съдържание</th>
+                    <th>Бутон и адрес</th>
                     <th class="text-center" style="width:100px">Статус</th>
                     <th class="text-end" style="width:100px">Действия</th>
                 </tr>
@@ -25,20 +29,35 @@
             <tbody>
                 @foreach (var s in Model)
                 {
+                    var image = StorefrontLink.Resolve(s.ImageUrl, Context.Request.PathBase);
                     <tr class="@(!s.IsActive ? "table-secondary text-muted" : "")">
+                        <td class="text-center fw-semibold">@(s.IsActive ? (++publicPosition).ToString() : "—")</td>
                         <td>
-                            @if (!string.IsNullOrWhiteSpace(s.ImageUrl))
+                            @if (image != null)
                             {
-                                <img src="@s.ImageUrl" alt="@s.Title"
-                                     style="width:60px;height:40px;object-fit:cover;border-radius:4px;" />
+                                <img src="@image" alt="@s.Title" title="@s.ImageUrl" loading="lazy"
+                                     width="120" height="75" class="rounded object-fit-cover" />
                             }
                             else
                             {
                                 <span class="text-muted small">—</span>
                             }
                         </td>
-                        <td class="fw-semibold">@s.Title</td>
-                        <td class="small text-muted">@(s.EyebrowText ?? "—")</td>
+                        <td style="min-width:12rem;overflow-wrap:anywhere">
+                            @if (!string.IsNullOrWhiteSpace(s.EyebrowText))
+                            {
+                                <div class="small text-muted">@s.EyebrowText</div>
+                            }
+                            <div class="fw-semibold" style="white-space:pre-line">@s.Title</div>
+                            @if (!string.IsNullOrWhiteSpace(s.Subtitle))
+                            {
+                                <div class="small">@s.Subtitle</div>
+                            }
+                        </td>
+                        <td style="min-width:10rem;overflow-wrap:anywhere">
+                            <div>@s.ButtonText</div>
+                            <div class="small text-muted">@s.ButtonUrl</div>
+                        </td>
                         <td class="text-center">
                             @if (s.IsActive)
                             {
@@ -66,7 +85,7 @@
                 }
                 @if (!Model.Any())
                 {
-                    <tr><td colspan="5" class="text-center text-muted py-4">Няма слайдове.</td></tr>
+                    <tr><td colspan="6" class="text-center text-muted py-4">Няма слайдове.</td></tr>
                 }
             </tbody>
         </table>

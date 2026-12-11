@@ -31,6 +31,12 @@ public class HeroSlideRepository : IHeroSlideRepository
 
     public async Task AddAsync(HeroSlide slide)
     {
+        // The editor no longer sets an order. Append after legacy positions without
+        // rewriting existing rows. The new identity breaks ties at the last position.
+        var lastOrder = await _context.HeroSlides.MaxAsync(s => (int?)s.DisplayOrder);
+        if (lastOrder.HasValue && slide.DisplayOrder < lastOrder.Value)
+            slide.DisplayOrder = lastOrder.Value;
+
         _context.HeroSlides.Add(slide);
         await _context.SaveChangesAsync();
     }

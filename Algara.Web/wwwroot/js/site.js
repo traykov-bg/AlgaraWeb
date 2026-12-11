@@ -15,31 +15,23 @@
     var searchOptions = searchForm.dataset || {};
 
     var debounceTimer = null;
-    var lastQuery     = '';
+    var requestId = 0;
 
-    // Слушаме въвеждане
+    // Close previous matches immediately. Responses can arrive out of order.
     searchInput.addEventListener('input', function () {
-        clearTimeout(debounceTimer);
+        hideDropdown();
         var q = this.value.trim();
-
-        if (q.length < 2) {
-            hideDropdown();
-            lastQuery = '';
-            return;
-        }
-
-        if (q === lastQuery) return; // същото — не повтаряме
-        lastQuery = q;
-
+        if (q.length < 2) return;
         debounceTimer = setTimeout(function () { fetchResults(q); }, 280);
     });
 
     // Fetch резултати от /Product/Search
     function fetchResults(q) {
+        var id = ++requestId;
         fetch((searchOptions.searchUrl || '/Product/Search') + '?q=' + encodeURIComponent(q))
-            .then(function (r) { return r.json(); })
-            .then(function (items) { renderDropdown(items, q); })
-            .catch(function () { hideDropdown(); });
+            .then(function (r) { return r.ok === false ? [] : r.json(); })
+            .then(function (items) { if (id === requestId) renderDropdown(items, q); })
+            .catch(function () { if (id === requestId) hideDropdown(); });
     }
 
     // Рендерираме dropdown-а
@@ -49,7 +41,7 @@
             return;
         }
 
-        var html = '<ul class="algara-sd-list" role="listbox">';
+        var html = '<ul class="algara-sd-list">';
         items.forEach(function (item) {
             var imgHtml = item.imageUrl
                 ? '<img src="' + escHtml(item.imageUrl) + '" class="algara-sd-img" alt="" loading="lazy" />'
@@ -59,7 +51,7 @@
                 ? '<span class="algara-sd-cat">' + escHtml(item.category) + '</span> &middot; '
                 : '';
 
-            html += '<li class="algara-sd-item" role="option">'
+            html += '<li>'
                 +   '<a href="' + escHtml(item.url) + '" class="algara-sd-link">'
                 +     imgHtml
                 +     '<div class="algara-sd-body">'
@@ -73,7 +65,7 @@
 
         html += '<div class="algara-sd-footer">'
              +    '<a href="' + escHtml(searchOptions.catalogUrl || '/Product') + '?q=' + encodeURIComponent(q) + '" class="algara-sd-all">'
-             +      '<i class="bi bi-search"></i> ' + escHtml(searchOptions.searchAllLabel || 'Виж всички резултати за') + ' \u201E' + escHtml(q) + '\u201C'
+             +      escHtml(searchOptions.searchAllLabel || 'Виж всички резултати за') + ' \u201E' + escHtml(q) + '\u201C'
              +    '</a>'
              +  '</div>';
 
@@ -82,22 +74,35 @@
     }
 
     function hideDropdown() {
+        clearTimeout(debounceTimer);
+        ++requestId;
         searchDropdown.classList.remove('is-open');
         searchDropdown.innerHTML = '';
-        lastQuery = '';
     }
 
-    // Скриване при клик навън
-    document.addEventListener('click', function (e) {
+    function dismissOutside(e) {
         var wrapper = searchInput.closest('.algara-search-wrapper');
         if (wrapper && !wrapper.contains(e.target)) {
             hideDropdown();
         }
-    });
+    }
+    document.addEventListener('click', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
 
-    // ESC затваря dropdown
-    searchInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') hideDropdown();
+    // Focus a real link so Enter, Tab and opening in another tab keep working.
+    document.addEventListener('keydown', function (e) {
+        if (e.target !== searchInput && !searchDropdown.contains(e.target)) return;
+        if (e.key === 'Escape') {
+            if (searchDropdown.innerHTML) e.preventDefault();
+            searchInput.focus();
+            hideDropdown();
+            return;
+        }
+        if (!searchDropdown.innerHTML || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        e.preventDefault();
+        var targets = [searchInput].concat(Array.from(searchDropdown.querySelectorAll('a')));
+        var direction = e.key === 'ArrowDown' ? 1 : -1;
+        targets[(targets.indexOf(e.target) + targets.length + direction) % targets.length].focus();
     });
 
     // При фокус — показваме пак ако има текст
@@ -120,9 +125,10 @@
 
     // Маркира търсения текст в bold
     function highlight(text, q) {
-        var safe = escHtml(text);
-        var safeQ = escHtml(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return safe.replace(new RegExp('(' + safeQ + ')', 'gi'), '<strong>$1</strong>');
+        var pattern = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return String(text).split(new RegExp('(' + pattern + ')', 'gi'))
+            .map(function (part, i) { return i % 2 ? '<strong>' + escHtml(part) + '</strong>' : escHtml(part); })
+            .join('');
     }
 
     // Запазва центовете и форматира според езика на страницата.

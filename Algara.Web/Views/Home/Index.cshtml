@@ -1,230 +1,143 @@
 ﻿@model Algara.Web.ViewModels.HomeViewModel
+@using Algara.Web.ViewModels
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @{
-    Layout = "~/Views/Shared/_LayoutFull.cshtml";
+    ViewData["FullWidth"] = true;
     ViewData["Title"] = T["Home"];
     var pricingAt = DateTime.Now;
+    var material = StorefrontLink.Resolve(Model.CustomImageUrl, Context.Request.PathBase);
 }
 
-<!-- ═══════════════════════════════════════════════════════════
-     HERO — Bootstrap 5 Carousel
-═══════════════════════════════════════════════════════════ -->
-@if (Model.HeroSlides.Any())
-{
-    var slides = Model.HeroSlides.ToList();
-    <div id="algaraHeroCarousel" class="carousel slide algara-hero-carousel"
-         data-bs-ride="carousel" data-bs-interval="5000">
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-home.css" asp-append-version="true" />
+}
 
-        <!-- Dot indicators -->
-        <div class="carousel-indicators">
-            @for (int i = 0; i < slides.Count; i++)
-            {
-                <button type="button"
-                        data-bs-target="#algaraHeroCarousel"
-                        data-bs-slide-to="@i"
-                        class="@(i == 0 ? "active" : "")"
-                        aria-label="Слайд @(i + 1)"></button>
-            }
-        </div>
+<div class="store-home">
+    <h1 class="visually-hidden">@Store["HomeTitle"]</h1>
+    @if (Model.HeroSlides.Count > 0)
+    {
+        <partial name="_HomeHero" model="Model" />
+    }
 
-        <!-- Slides -->
-        <div class="carousel-inner">
-            @for (int i = 0; i < slides.Count; i++)
-            {
-                var s = slides[i];
-                <div class="carousel-item @(i == 0 ? "active" : "")">
-                    <a href="@s.ButtonUrl" class="algara-hero-slide"
-                       style="background-image: url('@s.ImageUrl')">
-                        <div class="algara-hero__overlay">
-                            <div class="container">
-                                @if (!string.IsNullOrWhiteSpace(s.EyebrowText))
-                                {
-                                    <p class="algara-hero__eyebrow">@s.EyebrowText</p>
-                                }
-                                <h1 class="algara-hero__title">@Html.Raw(s.Title.Replace("\n", "<br>"))</h1>
-                                @if (!string.IsNullOrWhiteSpace(s.Subtitle))
-                                {
-                                    <p class="algara-hero__subtitle">@s.Subtitle</p>
-                                }
-                            </div>
-                        </div>
-                    </a>
+    @if (Model.FeaturedProducts.Count > 0)
+    {
+        <section class="store-wrap home-block" aria-labelledby="offersTitle">
+            <div class="home-heading">
+                <h2 id="offersTitle">@Store["Offers"]</h2>
+                <a class="home-catalog" asp-controller="Product" asp-action="Index">
+                    @T["Catalog"] <span class="home-arrow" aria-hidden="true"></span>
+                </a>
+                <div class="home-controls" id="offerControls" hidden>
+                    <button type="button" aria-controls="offers" aria-label="@Store["PreviousOffers"]">
+                        <span class="home-arrow back" aria-hidden="true"></span>
+                    </button>
+                    <button type="button" aria-controls="offers" aria-label="@Store["NextOffers"]">
+                        <span class="home-arrow" aria-hidden="true"></span>
+                    </button>
                 </div>
-            }
-        </div>
+            </div>
+            <div class="home-offers" id="offers" role="group" aria-labelledby="offersTitle" tabindex="0">
+                @foreach (var product in Model.FeaturedProducts)
+                {
+                    var discount = product.GetActivePromotion(pricingAt);
+                    var hasOptions = product.OptionKind != ProductOptionKind.None;
+                    var availability = product.GetAvailability(product.GetDefaultVariant());
+                    var image = StorefrontLink.Resolve(product.GetMainImageUrl(), Context.Request.PathBase);
+                    <a class="home-product" asp-controller="Product" asp-action="Detail" asp-route-n="@product.N">
+                        <span class="home-photo">
+                            @if (image != null)
+                            {
+                                <img src="@image" alt="" loading="lazy" />
+                            }
+                            @if (discount != null)
+                            {
+                                <span class="home-discount">@discount.GetDiscountLabel()</span>
+                            }
+                        </span>
+                        <small class="home-product-meta">
+                            @if (product.Category is { IsActive: true } category)
+                            {
+                                <span>@category.Name</span>
+                            }
+                            <span>@T["Sku"] @product.Sku</span>
+                        </small>
+                        <strong>@product.GetName()</strong>
+                        <span class="home-price">
+                            <span>@(hasOptions ? T["StartingAt"].Value + " " : "")@product.GetCatalogPrice(pricingAt).ToString("N2") €</span>
+                            @if (discount != null)
+                            {
+                                <s>@product.GetCatalogOriginalPrice(pricingAt).ToString("N2") €</s>
+                            }
+                        </span>
+                        @if (discount != null && hasOptions)
+                        {
+                            <small>@T["PromotionBaseOnly"]</small>
+                        }
+                        <small>@T["Availability" + availability]</small>
+                    </a>
+                }
+            </div>
+        </section>
+    }
 
-        <!-- Controls -->
-        <button class="carousel-control-prev" type="button"
-                data-bs-target="#algaraHeroCarousel" data-bs-slide="prev">
-            <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-            <span class="visually-hidden">Назад</span>
-        </button>
-        <button class="carousel-control-next" type="button"
-                data-bs-target="#algaraHeroCarousel" data-bs-slide="next">
-            <span class="carousel-control-next-icon" aria-hidden="true"></span>
-            <span class="visually-hidden">Напред</span>
-        </button>
-    </div>
-}
-else
-{
-    <!-- Fallback static hero when no active slides -->
-    <section class="algara-hero">
-        <div class="algara-hero__overlay">
-            <div class="container">
-                <p class="algara-hero__eyebrow">Пролетна колекция 2026</p>
-                <h1 class="algara-hero__title">Обзавеждане,<br>което вдъхновява</h1>
-                <p class="algara-hero__subtitle">Скандинавски дизайн, качествени материали<br>и персонализирани решения за вашия дом.</p>
-                <a asp-controller="Product" asp-action="Index" class="btn algara-btn-primary mt-2">Разгледай каталога</a>
+    @if (Model.Categories.Count > 0)
+    {
+        <section class="store-wrap home-block" aria-labelledby="categoriesTitle">
+            <div class="home-heading">
+                <h2 id="categoriesTitle">@Store["Categories"]</h2>
+                <span class="home-count" role="status" data-format="@Store["Count"]">
+                    @Store["Count", Model.Categories.Count, Model.Categories.Count]
+                </span>
+            </div>
+            <div class="home-categories" id="categoryGrid">
+                @foreach (var category in Model.Categories)
+                {
+                    var image = StorefrontLink.Resolve(category.ImageUrl, Context.Request.PathBase);
+                    <a class="home-category" asp-controller="Product" asp-action="Category" asp-route-slug="@category.Slug">
+                        @if (image != null)
+                        {
+                            <img src="@image" alt="" loading="lazy" />
+                        }
+                        <span>@category.Name <span class="home-arrow diagonal" aria-hidden="true"></span></span>
+                    </a>
+                }
+            </div>
+            @if (Model.Categories.Count > 4)
+            {
+                <button class="home-more" type="button" aria-controls="categoryGrid" hidden>
+                    <span class="home-pulse" aria-hidden="true">
+                        <svg viewBox="0 0 94 22"><path id="heartbeat" d="M1 11H25Q28 11 30 9T35 11H40L43.5 14 48 3 52 18 56 10 59 11H64Q68 6 72 11H93"/></svg>
+                    </span>
+                    <span>@Store["More"]</span>
+                    <span class="home-pulse" aria-hidden="true">
+                        <svg viewBox="0 0 94 22"><use href="#heartbeat"/></svg>
+                    </span>
+                    <svg class="home-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 8l7 7 7-7"/></svg>
+                </button>
+            }
+        </section>
+    }
+
+    <section class="store-wrap" aria-labelledby="customTitle">
+        <div class="home-custom">
+            <div class="home-fabric">
+                @if (material != null)
+                {
+                    <img src="@material" loading="lazy" alt="" />
+                }
+            </div>
+            <div class="home-custom-copy">
+                <h2 id="customTitle">@Store["MadeToMeasure"]</h2>
+                <p>@Store["CustomDescription"]</p>
+                <a class="home-action" asp-controller="Inquiries" asp-action="New">
+                    @Store["Enquiry"] <span class="home-arrow" aria-hidden="true"></span>
+                </a>
             </div>
         </div>
     </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/store-home.js" asp-append-version="true"></script>
 }
-
-<!-- ═══════════════════════════════════════════════════════════
-     ПРЕПОРЪЧАНИ ПРОДУКТИ
-═══════════════════════════════════════════════════════════ -->
-<section class="py-5">
-    <div class="container">
-        <div class="d-flex justify-content-between align-items-baseline mb-4">
-            <h2 class="algara-section-title mb-0">@T["Featured"]</h2>
-            <a asp-controller="Product" asp-action="Index" class="algara-link-accent">@T["ViewAll"] &rarr;</a>
-        </div>
-
-        @if (Model.FeaturedProducts.Any())
-        {
-            <div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4">
-                @foreach (var p in Model.FeaturedProducts)
-                {
-                    var activePromo   = p.GetActivePromotion(pricingAt);
-                    var discount      = p.GetActiveDiscount(pricingAt);
-                    var discountLabel = p.GetDiscountLabel(pricingAt);
-                    var finalPrice    = p.GetCatalogPrice(pricingAt);
-                    <div class="col">
-                        <a asp-controller="Product" asp-action="Detail" asp-route-n="@p.N"
-                           class="algara-product-card d-block text-decoration-none h-100">
-                            <div class="position-relative">
-                                @if (!string.IsNullOrWhiteSpace(p.GetMainImageUrl()))
-                                {
-                                    <img src="@p.GetMainImageUrl()" alt="@p.GetName()" class="algara-product-card__img" />
-                                }
-                                @if (discount.HasValue)
-                                {
-                                    <span class="position-absolute top-0 start-0 m-2 d-flex align-items-center
-                                                 justify-content-center bg-danger text-white fw-bold
-                                                 rounded-circle shadow"
-                                          style="width:46px;height:46px;font-size:.8rem;z-index:1;">
-                                        @discountLabel
-                                    </span>
-                                }
-                            </div>
-                            <div class="algara-product-card__body">
-                                @if (p.Category != null)
-                                {
-                                    <span class="algara-product-card__cat">@p.Category.Name</span>
-                                }
-                                <div class="algara-product-card__name">@p.GetName()</div>
-                                <div class="text-muted small mb-2">@T["Sku"]: @p.Sku</div>
-                                @if (discount.HasValue)
-                                {
-                                    <div>
-                                        <span class="algara-product-card__price text-danger fw-bold">@(p.OptionKind != ProductOptionKind.None ? T["StartingAt"].Value + " " : "")@finalPrice.ToString("N2") €</span>
-                                        <span class="text-muted text-decoration-line-through ms-1" style="font-size:.85rem;">@(p.GetCatalogOriginalPrice(pricingAt).ToString("N2")) €</span>
-                                    </div>
-                                }
-                                else
-                                {
-                                    <div class="algara-product-card__price">@(p.OptionKind != ProductOptionKind.None ? T["StartingAt"].Value + " " : "")@finalPrice.ToString("N2") €</div>
-                                }
-                                @if (discount.HasValue && p.OptionKind != ProductOptionKind.None)
-                                {
-                                    <p class="small text-muted mb-1">@T["PromotionBaseOnly"]</p>
-                                }
-                                @if (p.GetAvailability(p.GetDefaultVariant()) == ProductAvailability.MadeToOrder)
-                                {
-                                    <span class="algara-badge-custom">@T["MadeToOrder"]</span>
-                                }
-                            </div>
-                        </a>
-                    </div>
-                }
-            </div>
-        }
-        else
-        {
-            <p class="text-muted">@T["NoFeatured"]</p>
-        }
-
-        <div class="text-center mt-5">
-            <a asp-controller="Product" asp-action="Index" class="btn algara-btn-outline">@T["FullCatalog"]</a>
-        </div>
-    </div>
-</section>
-
-<!-- ═══════════════════════════════════════════════════════════
-     КАТЕГОРИИ
-═══════════════════════════════════════════════════════════ -->
-<section class="py-5 bg-algara-subtle">
-    <div class="container">
-        <h2 class="algara-section-title">Разгледай по категория</h2>
-        @if (Model.Categories.Any())
-        {
-            <div class="row g-3">
-                @foreach (var cat in Model.Categories)
-                {
-                    <div class="col-6 col-md-4 col-lg-2">
-                        <a asp-controller="Product" asp-action="Category" asp-route-slug="@cat.Slug"
-                           class="algara-cat-card d-block h-100">
-                            <div class="algara-cat-card__icon">
-                                @switch (cat.Name)
-                                {
-                                    case "Мека мебел": <text>🛋️</text> break;
-                                    case "Спалня":     <text>🛏️</text> break;
-                                    case "Шкафове":    <text>🗄️</text> break;
-                                    case "Маси":       <text>🪑</text> break;
-                                    case "Столове":    <text>💺</text> break;
-                                    default:           <text>🏠</text> break;
-                                }
-                            </div>
-                            <div class="algara-cat-card__name">@cat.Name</div>
-                            @if (!string.IsNullOrWhiteSpace(cat.Description))
-                            {
-                                <div class="algara-cat-card__desc">@cat.Description</div>
-                            }
-                        </a>
-                    </div>
-                }
-            </div>
-        }
-        else
-        {
-            <p class="text-muted">Категориите се зареждат…</p>
-        }
-    </div>
-</section>
-
-<!-- ═══════════════════════════════════════════════════════════
-     ЗАЩО АЛГАРА
-═══════════════════════════════════════════════════════════ -->
-<section class="py-5 algara-usp">
-    <div class="container">
-        <h2 class="algara-section-title text-center mb-5">Защо Алгара?</h2>
-        <div class="row text-center g-4">
-            <div class="col-12 col-md-4">
-                <div class="algara-usp-icon">🪵</div>
-                <h5 class="fw-semibold">Качествена дървесина</h5>
-                <p class="text-muted small">Използваме само сертифицирани материали — масивен дъб, бук и ясен за дълготраен комфорт.</p>
-            </div>
-            <div class="col-12 col-md-4">
-                <div class="algara-usp-icon">🚚</div>
-                <h5 class="fw-semibold">@T["Delivery"]</h5>
-                <p class="text-muted small">@T["DeliveryInStock", DeliveryPolicy.DeliveryWorkingDays] <a asp-controller="Home" asp-action="Delivery">@T["DeliveryDetails"]</a></p>
-            </div>
-            <div class="col-12 col-md-4">
-                <div class="algara-usp-icon">🔧</div>
-                <h5 class="fw-semibold">По поръчка и персонализация</h5>
-                <p class="text-muted small">Изберете размер, материал и цвят — правим мебел точно по вашите нужди.</p>
-            </div>
-        </div>
-    </div>
-</section>

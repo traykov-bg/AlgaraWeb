@@ -1,11 +1,13 @@
 ﻿using Algara.Data.Models;
+using Algara.Data.Repositories;
 
 namespace Algara.Web.ViewModels
 {
     public class HomeViewModel
     {
-        public IEnumerable<Category> Categories { get; set; } = [];
-        public IEnumerable<Product> FeaturedProducts { get; set; } = [];
-        public IEnumerable<HeroSlide> HeroSlides { get; set; } = [];
+        public IReadOnlyList<HomeCategory> Categories { get; init; } = [];
+        public IReadOnlyList<Product> FeaturedProducts { get; init; } = [];
+        public IReadOnlyList<HeroSlide> HeroSlides { get; init; } = [];
+        public string? CustomImageUrl { get; init; }
     }
 }

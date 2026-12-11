@@ -1,0 +1,38 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@{
+    var english = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    var returnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+}
+<footer class="store-footer">
+    <div class="store-wrap">
+        <div class="store-footer-columns">
+            <div>
+                <a class="store-brand" asp-controller="Home" asp-action="Index">АЛГАРА</a>
+            </div>
+            <div>
+                <h2>@Store["Furniture"]</h2>
+                <a asp-controller="Product" asp-action="Index">@T["Catalog"]</a>
+                <a asp-controller="Inquiries" asp-action="New">@Store["MadeToMeasure"]</a>
+            </div>
+            <div>
+                <h2>@Store["AboutBrand"]</h2>
+                <a asp-controller="Home" asp-action="About">@T["About"]</a>
+                <a asp-controller="Home" asp-action="Contact">@T["Contact"]</a>
+                <a asp-controller="Home" asp-action="Delivery">@T["Delivery"]</a>
+            </div>
+            <div>
+                <h2>@Store["Information"]</h2>
+                <a asp-controller="Home" asp-action="Terms">@Store["Terms"]</a>
+                <a asp-controller="Home" asp-action="Privacy">@Store["Privacy"]</a>
+                <form class="algara-language-selector" asp-controller="Language" asp-action="Select" method="post">
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <button type="submit" name="language" lang="@(english ? "bg" : "en")" value="@(english ? "bg" : "en")">
+                        @(english ? "Български" : "English")
+                    </button>
+                </form>
+            </div>
+        </div>
+        <small>&copy; @DateTime.Today.Year Алгара. @Store["Rights"]</small>
+    </div>
+</footer>

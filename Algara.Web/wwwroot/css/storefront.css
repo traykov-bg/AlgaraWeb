@@ -1,0 +1,114 @@
+﻿.store-page {
+    --store-ink: #2c2823;
+    --store-accent: #a64e2e;
+    --store-paper: #fcfbf8;
+    --store-line: #e4e0d9;
+    --store-cream: #f1ece4;
+    --store-dim: #69625d;
+    --store-gutter: clamp(24px, 5.5vw, 110px);
+    background-color: var(--store-paper);
+    color: var(--store-ink);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+#store-main {
+    flex-grow: 1;
+    min-width: 0;
+    outline: none;
+}
+
+#store-main.container { padding-top: 1.5rem; }
+
+.store-wrap {
+    max-width: 1700px;
+    margin-inline: auto;
+    padding-inline: var(--store-gutter);
+}
+
+.store-brand,
+.store-brand:hover {
+    font: 800 clamp(26px, 2.4vw, 36px)/1.35 Arial, sans-serif;
+    letter-spacing: .13em;
+    color: var(--store-accent);
+    text-decoration: none;
+}
+
+.store-skip:focus {
+    position: absolute;
+    z-index: 1100;
+    padding: 12px;
+    color: var(--store-ink);
+    background: white;
+}
+
+.store-footer :focus-visible,
+.store-home :focus-visible {
+    outline: 3px solid #227b89;
+    outline-offset: 3px;
+}
+
+.store-footer {
+    margin-top: 65px;
+    border-top: 1px solid var(--store-line);
+    background: #f4f1eb;
+    font: 15px/1.5 "Segoe UI", Arial, sans-serif;
+}
+
+.store-footer-columns {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr 1fr;
+    gap: 24px;
+    padding-block: 42px;
+}
+
+.store-footer h2 {
+    font: 600 16px/1.5 "Segoe UI", Arial, sans-serif;
+    margin-bottom: 10px;
+}
+
+.store-footer a:not(.store-brand),
+.store-footer button {
+    display: block;
+    width: fit-content;
+    padding: 6px 0;
+    background: transparent;
+    border: 0;
+    text-decoration: none;
+    color: inherit;
+}
+
+.store-footer a:not(.store-brand):hover,
+.store-footer button:hover {
+    color: var(--store-accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.store-footer small {
+    display: block;
+    padding-block: 20px;
+    border-top: 1px solid #ded9d1;
+    font-size: 14px;
+    color: var(--store-dim);
+}
+
+@media (max-width: 1050px) {
+    .store-footer-columns { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 800px) {
+    .store-page { --store-gutter: 5vw; }
+    .store-brand, .store-brand:hover { font-size: 24px; }
+}
+
+@media (max-width: 620px) {
+    .store-footer { margin-top: 36px; font-size: 14px; }
+    .store-footer-columns { gap: 24px 12px; padding-block: 26px; }
+    .store-footer .store-brand { font-size: 20px; }
+}
+
+@media (max-width: 370px) {
+    .store-brand, .store-brand:hover { font-size: 20px; }
+}

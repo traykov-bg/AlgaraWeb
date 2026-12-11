@@ -1,0 +1,48 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="MadeToMeasure" xml:space="preserve"><value>Мебели по размер</value></data>
+  <data name="Menu" xml:space="preserve"><value>Меню</value></data>
+  <data name="AllProducts" xml:space="preserve"><value>Всички продукти</value></data>
+  <data name="Subcategories" xml:space="preserve"><value>Подкатегории</value></data>
+  <data name="SearchHint" xml:space="preserve"><value>Търси по име или код</value></data>
+  <data name="Furniture" xml:space="preserve"><value>Мебели</value></data>
+  <data name="AboutBrand" xml:space="preserve"><value>За Алгара</value></data>
+  <data name="Information" xml:space="preserve"><value>Информация</value></data>
+  <data name="Terms" xml:space="preserve"><value>Общи условия</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Поверителност</value></data>
+  <data name="Rights" xml:space="preserve"><value>Всички права запазени.</value></data>
+  <data name="Skip" xml:space="preserve"><value>Към съдържанието</value></data>
+  <data name="HomeTitle" xml:space="preserve"><value>Мебели Алгара</value></data>
+  <data name="Slides" xml:space="preserve"><value>Акценти</value></data>
+  <data name="PreviousSlide" xml:space="preserve"><value>Предишен банер</value></data>
+  <data name="NextSlide" xml:space="preserve"><value>Следващ банер</value></data>
+  <data name="PauseSlides" xml:space="preserve"><value>Спри автоматичната смяна</value></data>
+  <data name="PlaySlides" xml:space="preserve"><value>Пусни автоматичната смяна</value></data>
+  <data name="Browse" xml:space="preserve"><value>Разгледай каталога</value></data>
+  <data name="Details" xml:space="preserve"><value>Виж повече</value></data>
+  <data name="Product" xml:space="preserve"><value>Виж продукта</value></data>
+  <data name="Offers" xml:space="preserve"><value>Нашите предложения</value></data>
+  <data name="PreviousOffers" xml:space="preserve"><value>Предишни предложения</value></data>
+  <data name="NextOffers" xml:space="preserve"><value>Следващи предложения</value></data>
+  <data name="Categories" xml:space="preserve"><value>Категории</value></data>
+  <data name="Count" xml:space="preserve"><value>{0} от {1}</value></data>
+  <data name="More" xml:space="preserve"><value>Зареди още</value></data>
+  <data name="Enquiry" xml:space="preserve"><value>Направи запитване</value></data>
+  <data name="CustomDescription" xml:space="preserve"><value>Имаш конкретни размери или идея за обзавеждане? Опиши я и добави снимка или скица към запитването.</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Вход в акаунт</value></data>
+  <data name="Close" xml:space="preserve"><value>Затвори</value></data>
+  <data name="Email" xml:space="preserve"><value>Имейл</value></data>
+  <data name="Password" xml:space="preserve"><value>Парола</value></data>
+  <data name="ShowPassword" xml:space="preserve"><value>Покажи паролата</value></data>
+  <data name="HidePassword" xml:space="preserve"><value>Скрий паролата</value></data>
+  <data name="Remember" xml:space="preserve"><value>Запомни ме</value></data>
+  <data name="Forgot" xml:space="preserve"><value>Забравена парола?</value></data>
+  <data name="Resend" xml:space="preserve"><value>Ново писмо за потвърждение на имейл</value></data>
+  <data name="NoAccount" xml:space="preserve"><value>Нямаш акаунт?</value></data>
+  <data name="Register" xml:space="preserve"><value>Регистрирай се</value></data>
+  <data name="Error" xml:space="preserve"><value>Възникна грешка. Моля, опитайте отново.</value></data>
+</root>

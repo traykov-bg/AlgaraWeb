@@ -29,9 +29,10 @@ namespace Algara.Web.Controllers
             _logger.LogInformation("Index page accessed.");
             var model = new HomeViewModel
             {
-                Categories       = await _categoryRepository.GetAllAsync(),
-                FeaturedProducts = await _productRepository.GetFeaturedAsync(4),
-                HeroSlides       = await _heroSlideRepository.GetActiveOrderedAsync(),
+                Categories       = await _categoryRepository.GetForHomeAsync(),
+                FeaturedProducts = await _productRepository.GetFeaturedAsync(),
+                HeroSlides       = (await _heroSlideRepository.GetActiveOrderedAsync()).ToArray(),
+                CustomImageUrl   = await _productRepository.GetPublicFabricImageAsync(),
             };
             return View(model);
         }
