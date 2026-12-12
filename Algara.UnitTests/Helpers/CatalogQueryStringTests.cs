@@ -46,6 +46,40 @@ public class CatalogQueryStringTests
         Assert.Equal("100.25", query["minPrice"].ToString());
         Assert.Equal("999.99", query["maxPrice"].ToString());
         Assert.Equal("3", query["page"].ToString());
+        Assert.Equal("true", query["inStock"].ToString());
+        Assert.Equal("true", query["onSale"].ToString());
+        Assert.Equal("list", query["view"].ToString());
+    }
+
+    [Theory]
+    [InlineData("category", "sub")]
+    [InlineData("price", "minPrice,maxPrice")]
+    [InlineData("stock", "inStock")]
+    [InlineData("sale", "onSale")]
+    [InlineData("query", "q")]
+    [InlineData("all", "q,sub,minPrice,maxPrice,inStock,onSale")]
+    public void Removing_filters_only_clears_the_selected_values_and_resets_the_page(string clear, string removed)
+    {
+        var model = FilteredCatalog();
+        var query = QueryHelpers.ParseQuery(CatalogQueryString.ForFilters(model, clear));
+        var previous = QueryHelpers.ParseQuery(CatalogQueryString.ForPage(model, 1));
+
+        foreach (var key in removed.Split(',')) Assert.True(previous.Remove(key));
+        Assert.Equal(previous.OrderBy(pair => pair.Key), query.OrderBy(pair => pair.Key));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Switching_view_keeps_current_page_and_filters(bool list)
+    {
+        var model = FilteredCatalog();
+        var query = QueryHelpers.ParseQuery(CatalogQueryString.ForFilters(model, list: list));
+
+        Assert.Equal("5", query["page"].ToString());
+        Assert.Equal(model.ActiveSubSlug, query["sub"].ToString());
+        Assert.Equal(model.SearchQuery, query["q"].ToString());
+        Assert.Equal(list, query.ContainsKey("view"));
     }
 
     [Theory]
@@ -79,6 +113,9 @@ public class CatalogQueryStringTests
         Page = 5,
         PageSize = 40,
         MinPrice = 100.25m,
-        MaxPrice = 999.99m
+        MaxPrice = 999.99m,
+        InStock = true,
+        OnSale = true,
+        IsList = true
     };
 }

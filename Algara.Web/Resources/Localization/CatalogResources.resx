@@ -104,4 +104,36 @@
   <data name="Close" xml:space="preserve"><value>Затвори</value></data>
   <data name="StartingAt" xml:space="preserve"><value>от</value></data>
   <data name="DeliveryDetails" xml:space="preserve"><value>Условия за доставка</value></data>
+  <data name="Results" xml:space="preserve"><value>Резултати</value></data>
+  <data name="Promotions" xml:space="preserve"><value>Промоции</value></data>
+  <data name="Price" xml:space="preserve"><value>Цена</value></data>
+  <data name="ProductCount" xml:space="preserve"><value>{0} продукта</value></data>
+  <data name="OneProduct" xml:space="preserve"><value>1 продукт</value></data>
+  <data name="ShowCount" xml:space="preserve"><value>Покажи {0} продукта</value></data>
+  <data name="ShowOne" xml:space="preserve"><value>Покажи 1 продукт</value></data>
+  <data name="ShowAllProducts" xml:space="preserve"><value>Покажи всички продукти</value></data>
+  <data name="TryOtherFilters" xml:space="preserve"><value>Опитай с друга дума или премахни някой от филтрите.</value></data>
+  <data name="Grid" xml:space="preserve"><value>Решетка</value></data>
+  <data name="List" xml:space="preserve"><value>Списък</value></data>
+  <data name="Filters" xml:space="preserve"><value>Филтри</value></data>
+  <data name="MoreFilters" xml:space="preserve"><value>Още филтри</value></data>
+  <data name="InStockOnly" xml:space="preserve"><value>Само в наличност</value></data>
+  <data name="DiscountOnly" xml:space="preserve"><value>Само с намаление</value></data>
+  <data name="OnSale" xml:space="preserve"><value>С намаление</value></data>
+  <data name="ShortNameAsc" xml:space="preserve"><value>А – Я</value></data>
+  <data name="ShortNameDesc" xml:space="preserve"><value>Я – А</value></data>
+  <data name="ClearAll" xml:space="preserve"><value>Изчисти всички</value></data>
+  <data name="RemoveFilter" xml:space="preserve"><value>Премахни {0}</value></data>
+  <data name="QueryFilter" xml:space="preserve"><value>Търсене „{0}“</value></data>
+  <data name="PriceError" xml:space="preserve"><value>Въведи цени от 0 до {0} € в нарастващ ред.</value></data>
+  <data name="CustomHint" xml:space="preserve"><value>Избери размер, цвят и материал за своя проект.</value></data>
+  <data name="ShortCode" xml:space="preserve"><value>Код</value></data>
+  <data name="VariantPriceHint" xml:space="preserve"><value>Цената зависи от избрания вариант.</value></data>
+  <data name="BackToResults" xml:space="preserve"><value>Назад към резултатите</value></data>
+  <data name="RangeCount" xml:space="preserve"><value>Показани {0}–{1} от {2}</value></data>
+  <data name="PageNumber" xml:space="preserve"><value>Страница {0}</value></data>
+  <data name="QuickView" xml:space="preserve"><value>Бърз преглед</value></data>
+  <data name="LoadingResults" xml:space="preserve"><value>Зареждане…</value></data>
+  <data name="ShowResults" xml:space="preserve"><value>Покажи резултатите</value></data>
+  <data name="StockHint" xml:space="preserve"><value>За модели с варианти наличността е за основния вариант.</value></data>
 </root>

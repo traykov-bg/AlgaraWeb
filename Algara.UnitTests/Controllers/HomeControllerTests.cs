@@ -11,6 +11,24 @@ namespace Algara.UnitTests.Controllers;
 public class HomeControllerTests
 {
     [Fact]
+    public async Task Index_GroupsOffersByStockBeforeRecencyAndKeepsTiesStable()
+    {
+        var date = new DateTime(2026, 12, 12);
+        var products = Enumerable.Range(1, 5)
+            .Select(n => new Product { N = n, IsFeatured = true, CreatedAt = date.AddDays(n) }).ToArray();
+        products[0].StockQuantity = 4;
+        products[1].StockQuantity = 1;
+        products[3].StockQuantity = 0;
+        products[4].StockQuantity = 0;
+        products[4].IsUpholstered = true;
+        await using var db = new ProductAdminTestContext(products, [], []);
+
+        var model = await Index(db);
+
+        Assert.Equal(new[] { 2, 1, 3, 5, 4 }, model.FeaturedProducts.Select(p => p.N));
+    }
+
+    [Fact]
     public async Task Index_ReturnsEveryPublicRecommendationInStableOrderAndKeepsSlideOrder()
     {
         var date = new DateTime(2026, 12, 12);

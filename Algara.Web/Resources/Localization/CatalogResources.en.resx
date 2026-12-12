@@ -104,4 +104,36 @@
   <data name="Close" xml:space="preserve"><value>Close</value></data>
   <data name="StartingAt" xml:space="preserve"><value>from</value></data>
   <data name="DeliveryDetails" xml:space="preserve"><value>Delivery information</value></data>
+  <data name="Results" xml:space="preserve"><value>Results</value></data>
+  <data name="Promotions" xml:space="preserve"><value>Sale</value></data>
+  <data name="Price" xml:space="preserve"><value>Price</value></data>
+  <data name="ProductCount" xml:space="preserve"><value>{0} products</value></data>
+  <data name="OneProduct" xml:space="preserve"><value>1 product</value></data>
+  <data name="ShowCount" xml:space="preserve"><value>Show {0} products</value></data>
+  <data name="ShowOne" xml:space="preserve"><value>Show 1 product</value></data>
+  <data name="ShowAllProducts" xml:space="preserve"><value>Show all products</value></data>
+  <data name="TryOtherFilters" xml:space="preserve"><value>Try another search or remove a filter.</value></data>
+  <data name="Grid" xml:space="preserve"><value>Grid</value></data>
+  <data name="List" xml:space="preserve"><value>List</value></data>
+  <data name="Filters" xml:space="preserve"><value>Filters</value></data>
+  <data name="MoreFilters" xml:space="preserve"><value>More filters</value></data>
+  <data name="InStockOnly" xml:space="preserve"><value>In stock only</value></data>
+  <data name="DiscountOnly" xml:space="preserve"><value>On sale only</value></data>
+  <data name="OnSale" xml:space="preserve"><value>On sale</value></data>
+  <data name="ShortNameAsc" xml:space="preserve"><value>A – Z</value></data>
+  <data name="ShortNameDesc" xml:space="preserve"><value>Z – A</value></data>
+  <data name="ClearAll" xml:space="preserve"><value>Clear all</value></data>
+  <data name="RemoveFilter" xml:space="preserve"><value>Remove {0}</value></data>
+  <data name="QueryFilter" xml:space="preserve"><value>Search “{0}”</value></data>
+  <data name="PriceError" xml:space="preserve"><value>Enter prices from 0 to {0} € in ascending order.</value></data>
+  <data name="CustomHint" xml:space="preserve"><value>Choose dimensions, colour and material for your project.</value></data>
+  <data name="ShortCode" xml:space="preserve"><value>Code</value></data>
+  <data name="VariantPriceHint" xml:space="preserve"><value>Price depends on the selected option.</value></data>
+  <data name="BackToResults" xml:space="preserve"><value>Back to results</value></data>
+  <data name="RangeCount" xml:space="preserve"><value>Showing {0}–{1} of {2}</value></data>
+  <data name="PageNumber" xml:space="preserve"><value>Page {0}</value></data>
+  <data name="QuickView" xml:space="preserve"><value>Quick view</value></data>
+  <data name="LoadingResults" xml:space="preserve"><value>Loading…</value></data>
+  <data name="ShowResults" xml:space="preserve"><value>Show results</value></data>
+  <data name="StockHint" xml:space="preserve"><value>For products with options, availability refers to the default option.</value></data>
 </root>

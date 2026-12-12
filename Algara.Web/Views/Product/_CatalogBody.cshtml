@@ -1,0 +1,121 @@
+﻿@model Algara.Web.ViewModels.CatalogViewModel
+@using Algara.Web.Helpers
+@using Algara.Web.ViewModels
+@using System.Globalization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@{
+    var sub = Model.SubCategories?.FirstOrDefault(s => s.Slug == Model.ActiveSubSlug);
+    var title = sub?.Name ?? Model.CategoryName ?? T[Model.SearchQuery != null ? "Results" : Model.OnSale ? "Promotions" : "Catalog"].Value;
+    var catalog = Url.Action("Index", "Product")!;
+    var reset = catalog + CatalogQueryString.ForFilters(Model, "all");
+    var chips = new List<(string Key, string Label)>();
+    if (Model.CategoryName != null) chips.Add(("category", title));
+    if (Model.SearchQuery != null) chips.Add(("query", T["QueryFilter", Model.SearchQuery].Value));
+    if (Model.MinPrice.HasValue || Model.MaxPrice.HasValue)
+        chips.Add(("price", $"{Model.MinPrice ?? 0:0.##} € – {Model.MaxPrice ?? Model.PriceCeiling:0.##} €"));
+    if (Model.OnSale) chips.Add(("sale", T["OnSale"].Value));
+    if (Model.InStock) chips.Add(("stock", T["AvailabilityInStock"].Value));
+    var sorts = new[] {
+        ("newest", "Newest", T["Newest"].Value),
+        ("name_asc", "NameAscending", T["ShortNameAsc"].Value),
+        ("name_desc", "NameDescending", T["ShortNameDesc"].Value),
+        ("price_asc", "PriceAscending", T["Price"].Value + " ↑"),
+        ("price_desc", "PriceDescending", T["Price"].Value + " ↓")
+    };
+}
+<div id="catalogBody" data-title="@title" data-query="@Model.SearchQuery">
+    <nav class="catalog-crumb" aria-label="@T["Catalog"]">
+        <a asp-controller="Home" asp-action="Index">@T["Home"]</a>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#catalogRight" /></svg>
+        @if (Model.CategorySlug != null || Model.SearchQuery != null || Model.OnSale)
+        {
+            <a href="@reset" data-catalog-link>@T["Catalog"]</a>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#catalogRight" /></svg>
+        }
+        @if (sub != null)
+        {
+            <a href="@CatalogQueryString.ForSubcategory(Model, null)" data-catalog-link>@Model.CategoryName</a>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#catalogRight" /></svg>
+        }
+        <span aria-current="page">@title</span>
+    </nav>
+    <div class="catalog-heading">
+        <div class="catalog-titleBlock">
+            <h1 tabindex="-1">@title</h1>
+            <span id="catalogCount">@(Model.TotalCount == 1 ? T["OneProduct"] : T["ProductCount", Model.TotalCount])</span>
+        </div>
+        <div class="catalog-controls">
+            <button type="button" class="catalog-filterBtn" id="catalogOpen" aria-haspopup="dialog" aria-controls="catalogDrawer">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h3m5 0h12M2 17h12m5 0h3M10 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0zm9 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"/></svg>
+                @T["Filters"]
+                @if (chips.Count > 0) { <span class="catalog-filterCount">(@chips.Count)</span> }
+            </button>
+            <label class="catalog-sort">
+                <span>@T["Sort"]</span>
+                <select id="catalogSort" name="sort" form="catalogFilters" aria-label="@T["Sort"]">
+                    @foreach (var (value, label, _) in sorts)
+                    {
+                        <option value="@value" selected="@(Model.Sort == value)">@T[label]</option>
+                    }
+                </select>
+                <span class="catalog-shortSort" aria-hidden="true">@sorts.First(s => s.Item1 == Model.Sort).Item3</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#catalogDown" /></svg>
+            </label>
+            <button type="submit" class="catalog-fallback" form="catalogFilters">@T["Apply"]</button>
+            <div class="catalog-view">
+                <a class="catalog-icon" href="@CatalogQueryString.ForFilters(Model, list: false)" data-catalog-link
+                   aria-label="@T["Grid"]" title="@T["Grid"]" aria-pressed="@(Model.IsList ? "false" : "true")" id="catalogGrid">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+                </a>
+                <a class="catalog-icon" href="@CatalogQueryString.ForFilters(Model, list: true)" data-catalog-link
+                   aria-label="@T["List"]" title="@T["List"]" aria-pressed="@(Model.IsList ? "true" : "false")" id="catalogList">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h4v4H3zM11 6h10M3 16h4v4H3zM11 18h10"/></svg>
+                </a>
+            </div>
+        </div>
+    </div>
+    @if (chips.Count > 0)
+    {
+        <div class="catalog-chips">
+            @foreach (var (key, label) in chips)
+            {
+                var href = (key == "category" ? catalog : "") + CatalogQueryString.ForFilters(Model, key);
+                <a class="catalog-chip" href="@href" aria-label="@T["RemoveFilter", label]" data-catalog-link>
+                    @label <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#catalogCross" /></svg>
+                </a>
+            }
+            @if (chips.Count > 1)
+            {
+                <a class="catalog-reset" href="@reset" data-catalog-link>@T["ClearAll"]</a>
+            }
+        </div>
+    }
+    <div class="catalog-layout">
+        <aside id="catalogRail" aria-label="@T["Filters"]">
+            <partial name="_CatalogFilters" model="Model" />
+            <div class="catalog-asideNote">
+                <a class="catalog-sideLink" asp-controller="Inquiries" asp-action="New">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3"/></svg>
+                    @Store["MadeToMeasure"]
+                </a>
+                <p>@T["CustomHint"]</p>
+            </div>
+        </aside>
+        <section id="catalogItems" aria-label="@Store["AllProducts"]">
+            @if (Model.TotalCount == 0)
+            {
+                <div class="catalog-empty">
+                    <h2>@T["NoProducts"]</h2>
+                    <p>@T["TryOtherFilters"]</p>
+                    <a class="catalog-cta" href="@reset" data-catalog-link>@T["ShowAllProducts"]</a>
+                </div>
+            }
+            else
+            {
+                <partial name="_CatalogCards" model="Model" />
+            }
+            <partial name="_CatalogPager" model="Model" />
+        </section>
+    </div>
+</div>

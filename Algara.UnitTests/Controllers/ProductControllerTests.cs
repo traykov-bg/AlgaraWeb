@@ -3,8 +3,10 @@ using Algara.Data.Models;
 using Algara.Data.Repositories;
 using Algara.Web.Controllers;
 using Algara.Web.ViewModels;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -20,7 +22,7 @@ public class ProductControllerTests
 
     public ProductControllerTests()
     {
-        _categories.Setup(repository => repository.GetAllAsync())
+        _categories.Setup(repository => repository.GetAllWithSubCategoriesAsync())
             .ReturnsAsync(Array.Empty<Category>());
         _controller = new ProductController(
             _products.Object, _categories.Object, NullLogger<ProductController>.Instance);
@@ -160,6 +162,164 @@ public class ProductControllerTests
         Assert.Equal(1, model.TotalPages);
         Assert.Equal(0m, model.RangeMin);
         Assert.Equal(0m, model.RangeMax);
+        Assert.Equal(100m, model.PriceCeiling);
+    }
+
+    [Fact]
+    public async Task Index_PagePastEndShowsFinalPageAndNormalizesUnknownViewAndSort()
+    {
+        SetProducts(Enumerable.Range(1, 21).Select(id => Product(id)).ToArray());
+
+        var model = Model(await _controller.Index(page: int.MaxValue, view: "bad", sort: "bad"));
+
+        Assert.Equal(2, model.Page);
+        Assert.Equal(1, Assert.Single(model.Products).N);
+        Assert.Equal(21, model.AllCount);
+        Assert.False(model.IsList);
+        Assert.Equal("newest", model.Sort);
+    }
+
+    [Theory]
+    [InlineData("newest", 5, 2, 6, 3, 4, 1)]
+    [InlineData("name_asc", 2, 5, 3, 6, 1, 4)]
+    [InlineData("name_desc", 5, 2, 6, 3, 4, 1)]
+    [InlineData("price_asc", 5, 2, 6, 3, 4, 1)]
+    [InlineData("price_desc", 2, 5, 3, 6, 1, 4)]
+    public async Task Index_AllSortModesPrioritizeStockThenUnknownThenZero(string sort, params int[] expected)
+    {
+        var products = Enumerable.Range(1, 6).Select(id => Product(id, 100m - id)).ToArray();
+        products[0].StockQuantity = 0;
+        products[1].StockQuantity = 3;
+        products[3].StockQuantity = 0;
+        products[3].IsUpholstered = true;
+        products[4].StockQuantity = 1;
+        SetProducts(products);
+
+        var model = Model(await _controller.Index(sort: sort));
+
+        Assert.Equal(expected, model.Products.Select(product => product.N));
+    }
+
+    [Fact]
+    public async Task Category_StockOrderingOccursBeforePagingAndSearchLimit()
+    {
+        SetCategory(CategoryWithSubcategories());
+        var products = Enumerable.Range(1, 23).Select(id => Product(id, id)).ToArray();
+        foreach (var product in products)
+        {
+            product.CategoryN = 10;
+            product.StockQuantity = product.N > 2 ? 1 : 0;
+        }
+        SetProducts(products);
+
+        var secondPage = Model(await _controller.Category("meka-mebel", page: 2, sort: "price_asc"));
+        Assert.Equal(new[] { 23, 1, 2 }, secondPage.Products.Select(product => product.N));
+
+        var result = Assert.IsType<JsonResult>(await _controller.Search("Product"));
+        var suggestions = JsonSerializer.SerializeToElement(result.Value).EnumerateArray();
+        Assert.Equal(new[] { 3, 4, 5, 6, 7 }, suggestions.Select(item => item.GetProperty("n").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Index_SaleUsesActivePromotionsAndStockUsesOnlyTheDefaultVariant()
+    {
+        var products = ProductsWithDifferentPromotionStates();
+        foreach (var product in products) product.StockQuantity = 4;
+        var withVariants = products.Single(product => product.N == 1);
+        withVariants.OptionKind = ProductOptionKind.Color;
+        withVariants.Variants =
+        [
+            new() { N = 1, ProductN = 1, Color = new CatalogColor(), StockQuantity = 0, IsDefault = true, Surcharge = 15m },
+            new() { N = 2, ProductN = 1, Color = new CatalogColor(), StockQuantity = 3, Surcharge = 5m },
+            new() { N = 3, ProductN = 1, Color = new CatalogColor(), StockQuantity = 8, IsActive = false }
+        ];
+        SetProducts(products);
+
+        var sale = Model(await _controller.Index(onSale: true, sort: "price_desc"));
+        Assert.Equal(new[] { 6, 1 }, sale.Products.Select(product => product.N));
+        Assert.Equal(2, sale.OnSaleCount);
+        Assert.Equal(1, sale.InStockCount);
+        var available = Model(await _controller.Index(onSale: true, inStock: true));
+        Assert.Equal(6, Assert.Single(available.Products).N);
+        Assert.Equal(1, available.OnSaleCount);
+        var exact = Model(await _controller.Index(minPrice: 105.25m, maxPrice: 105.25m, onSale: true));
+        Assert.Same(withVariants, Assert.Single(exact.Products));
+    }
+
+    [Fact]
+    public async Task Category_QueryAndPriceApplyToCountsAcrossCategoriesBeforePagination()
+    {
+        SetCategory(CategoryWithSubcategories(), new Category { N = 20, Name = "Office", Slug = "office" });
+        var products = Enumerable.Range(1, 26).Select(id => Product(id)).ToArray();
+        foreach (var product in products)
+        {
+            product.Sku = "000" + product.N;
+            product.CategoryN = product.N == 23 ? 20 : 10;
+            product.StockQuantity = 2;
+            product.ProductSubCategories.Add(new() { SubCategoryN = product.N == 22 ? 12 : 11 });
+        }
+        products[23].Sku = "other";
+        products[24].Price = 400.25m;
+        products[25].StockQuantity = null;
+        SetProducts(products);
+
+        var model = Model(await _controller.Category("meka-mebel", sub: "divani", q: "000",
+            inStock: true, view: "list", page: 2, maxPrice: 120m));
+
+        Assert.Equal(1, Assert.Single(model.Products).N);
+        Assert.Equal(21, model.TotalCount);
+        Assert.Equal(23, model.AllCount);
+        Assert.Equal(22, model.CategoryCounts[10]);
+        Assert.Equal(1, model.CategoryCounts[20]);
+        Assert.Equal(21, model.SubCategoryCounts[11]);
+        Assert.Equal(1, model.SubCategoryCounts[12]);
+        Assert.Equal(21, model.InStockCount);
+        Assert.Equal(401m, model.PriceCeiling);
+        Assert.Equal("000", model.SearchQuery);
+        Assert.True(model.IsList);
+        Assert.True(model.InStock);
+    }
+
+    [Fact]
+    public async Task Catalog_PrivateAndInactiveRowsAreAbsentFromCountsPricesAndSuggestions()
+    {
+        var staff = Product(2, 200m);
+        staff.IsStaffOnly = true;
+        var service = Product(3, 300m);
+        service.IsService = true;
+        var inactive = Product(4, 400m);
+        inactive.IsActive = false;
+        SetProducts(Product(1), staff, service, inactive);
+
+        var model = Model(await _controller.Index());
+        Assert.Equal(1, Assert.Single(model.Products).N);
+        Assert.Equal(1, model.AllCount);
+        Assert.Equal(100m, model.PriceCeiling);
+        var result = Assert.IsType<JsonResult>(await _controller.Search("Product"));
+        Assert.Single(JsonSerializer.SerializeToElement(result.Value).EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData("filters", "_CatalogFilters", 0)]
+    [InlineData("results", "_CatalogBody", 1)]
+    public async Task Catalog_PreviewAndResultsUseTheSameFilteredCounts(string mode, string viewName, int rows)
+    {
+        var product = Product(1);
+        product.CategoryN = 10;
+        product.StockQuantity = 1;
+        SetProducts(product, Product(2));
+        SetCategory(CategoryWithSubcategories());
+        _controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+        _controller.TempData = new TempDataDictionary(_controller.HttpContext, Mock.Of<ITempDataProvider>());
+        _controller.Request.Headers["X-Algara-Catalog"] = mode;
+
+        var result = Assert.IsType<PartialViewResult>(await _controller.Category("meka-mebel", inStock: true));
+        var model = Assert.IsType<CatalogViewModel>(result.Model);
+
+        Assert.Equal(viewName, result.ViewName);
+        Assert.Equal(1, model.TotalCount);
+        Assert.Equal(1, model.CategoryCounts[10]);
+        Assert.Equal(rows, model.Products.Count);
     }
 
     [Theory]
@@ -218,8 +378,7 @@ public class ProductControllerTests
     [Fact]
     public async Task Category_UnknownSlugReturnsNotFoundWithoutLoadingProducts()
     {
-        _categories.Setup(repository => repository.GetBySlugWithSubCategoriesAsync("missing"))
-            .ReturnsAsync((Category?)null);
+        SetCategory(CategoryWithSubcategories());
 
         Assert.IsType<NotFoundResult>(await _controller.Category("missing"));
 
@@ -231,9 +390,12 @@ public class ProductControllerTests
     {
         var category = CategoryWithSubcategories();
         var selectedProduct = Product(1);
+        selectedProduct.CategoryN = category.N;
+        selectedProduct.ProductSubCategories.Add(new ProductSubCategory { SubCategoryN = 11 });
         SetCategory(category);
-        _products.Setup(repository => repository.GetBySubCategoryAsync(11))
-            .ReturnsAsync(new[] { selectedProduct });
+        var sibling = Product(2);
+        sibling.CategoryN = category.N;
+        SetProducts(selectedProduct, sibling, Product(3));
 
         var result = Assert.IsType<ViewResult>(await _controller.Category("meka-mebel", sub: "divani"));
         var model = Assert.IsType<CatalogViewModel>(result.Model);
@@ -244,7 +406,11 @@ public class ProductControllerTests
         Assert.Equal("Мека мебел", model.CategoryName);
         Assert.Equal("divani", model.ActiveSubSlug);
         Assert.Equal(new[] { "divani", "taburetki" }, model.SubCategories!.Select(sub => sub.Slug));
-        _products.Verify(repository => repository.GetBySubCategoryAsync(11), Times.Once);
+        Assert.Equal(2, model.CategoryCounts[10]);
+        Assert.Equal(1, model.SubCategoryCounts[11]);
+        Assert.Equal(0, model.SubCategoryCounts[12]);
+        Assert.False(model.SubCategoryCounts.ContainsKey(13));
+        _products.Verify(repository => repository.GetAllAsync(), Times.Once);
         _products.VerifyNoOtherCalls();
     }
 
@@ -257,13 +423,14 @@ public class ProductControllerTests
     {
         SetCategory(CategoryWithSubcategories());
         var product = Product(1);
-        _products.Setup(repository => repository.GetByCategoryAsync(10)).ReturnsAsync(new[] { product });
+        product.CategoryN = 10;
+        SetProducts(product, Product(2));
 
         var model = Model(await _controller.Category("meka-mebel", sub: sub));
 
         Assert.Same(product, Assert.Single(model.Products));
         Assert.Null(model.ActiveSubSlug);
-        _products.Verify(repository => repository.GetByCategoryAsync(10), Times.Once);
+        _products.Verify(repository => repository.GetAllAsync(), Times.Once);
         _products.VerifyNoOtherCalls();
     }
 
@@ -273,8 +440,9 @@ public class ProductControllerTests
     public async Task Category_PriceFilterAndSortUseCurrentEffectivePrices(string sort, bool descending)
     {
         SetCategory(CategoryWithSubcategories());
-        _products.Setup(repository => repository.GetByCategoryAsync(10))
-            .ReturnsAsync(ProductsWithDifferentPromotionStates());
+        var products = ProductsWithDifferentPromotionStates();
+        foreach (var product in products) product.CategoryN = 10;
+        SetProducts(products);
 
         var model = Model(await _controller.Category("meka-mebel", sort: sort,
             minPrice: 100.25m, maxPrice: 100.50m));
@@ -379,9 +547,9 @@ public class ProductControllerTests
     private void SetProducts(params Product[] products) =>
         _products.Setup(repository => repository.GetAllAsync()).ReturnsAsync(products);
 
-    private void SetCategory(Category category) =>
-        _categories.Setup(repository => repository.GetBySlugWithSubCategoriesAsync(category.Slug))
-            .ReturnsAsync(category);
+    private void SetCategory(params Category[] categories) =>
+        _categories.Setup(repository => repository.GetAllWithSubCategoriesAsync())
+            .ReturnsAsync(categories);
 
     private static CatalogViewModel Model(IActionResult result) =>
         Assert.IsType<CatalogViewModel>(Assert.IsType<ViewResult>(result).Model);

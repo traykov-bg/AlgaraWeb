@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using Algara.Data.Repositories;
+using Algara.Web.Helpers;
 using Algara.Web.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 
@@ -30,7 +31,7 @@ namespace Algara.Web.Controllers
             var model = new HomeViewModel
             {
                 Categories       = await _categoryRepository.GetForHomeAsync(),
-                FeaturedProducts = await _productRepository.GetFeaturedAsync(),
+                FeaturedProducts = (await _productRepository.GetFeaturedAsync()).OrderBy(CatalogAvailability.Rank).ToArray(),
                 HeroSlides       = (await _heroSlideRepository.GetActiveOrderedAsync()).ToArray(),
                 CustomImageUrl   = await _productRepository.GetPublicFabricImageAsync(),
             };

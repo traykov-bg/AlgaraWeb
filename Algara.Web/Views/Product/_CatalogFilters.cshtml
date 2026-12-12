@@ -1,0 +1,91 @@
+﻿@model Algara.Web.ViewModels.CatalogViewModel
+@using Algara.Web.Helpers
+@using Algara.Web.ViewModels
+@using System.Globalization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@{
+    var catalog = Url.Action("Index", "Product")!;
+    string CategoryPath(string slug) => Url.Action("Category", "Product", new { slug })!;
+    var path = Model.CategorySlug != null ? CategoryPath(Model.CategorySlug) : catalog;
+    var query = CatalogQueryString.ForFilters(Model, "category");
+    var reset = catalog + CatalogQueryString.ForFilters(Model, "all");
+    var ceiling = Math.Max(Model.PriceCeiling, Math.Max(Model.MaxPrice ?? 0m, Model.MinPrice ?? 0m));
+    string Number(decimal? price) => price?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+}
+<form id="catalogFilters" method="get" action="@path" data-count="@Model.TotalCount" data-reset="@reset"
+      data-show="@(Model.TotalCount == 1 ? T["ShowOne"] : T["ShowCount", Model.TotalCount])">
+    @if (Model.ActiveSubSlug != null) { <input type="hidden" name="sub" value="@Model.ActiveSubSlug" /> }
+    @if (Model.SearchQuery != null) { <input type="hidden" name="q" value="@Model.SearchQuery" /> }
+    @if (Model.IsList) { <input type="hidden" name="view" value="list" /> }
+
+    <details class="catalog-filterSection" id="catalogCategories" open>
+        <summary class="catalog-groupTitle">@Store["Categories"]</summary>
+        <div class="catalog-facet">
+            <a href="@(catalog + query)" id="catalogAll" class="catalog-cat" data-catalog-link
+               aria-current="@(Model.CategorySlug == null ? "true" : null)">
+                @Store["AllProducts"] <small>@Model.AllCount</small>
+            </a>
+            @foreach (var category in Model.Categories)
+            {
+                var active = category.Slug == Model.CategorySlug;
+                <a href="@(CategoryPath(category.Slug) + query)" class="catalog-cat" id="cat-@category.N"
+                   aria-current="@(active ? "true" : null)" data-catalog-link>
+                    @category.Name <small>@Model.CategoryCounts.GetValueOrDefault(category.N)</small>
+                </a>
+                @if (active && Model.SubCategories is { Count: > 0 })
+                {
+                    <div class="catalog-subs">
+                        @foreach (var sub in Model.SubCategories)
+                        {
+                            var current = sub.Slug == Model.ActiveSubSlug;
+                            <a class="catalog-cat" data-catalog-link id="sub-@sub.N" aria-current="@(current ? "true" : null)"
+                               href="@(path + CatalogQueryString.ForSubcategory(Model, current ? null : sub.Slug))">
+                                @sub.Name <small>@Model.SubCategoryCounts.GetValueOrDefault(sub.N)</small>
+                            </a>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </details>
+
+    <details class="catalog-filterSection" id="catalogPrice" open>
+        <summary class="catalog-groupTitle">@T["Price"]</summary>
+        <div class="catalog-facet">
+            <div class="catalog-track">
+                <input id="catalogLow" type="range" min="0" max="@Number(ceiling)" step="0.01"
+                       value="@Number(Model.MinPrice ?? 0)" aria-label="@T["PriceFrom"]" />
+                <input id="catalogHigh" type="range" min="0" max="@Number(ceiling)" step="0.01"
+                       value="@Number(Model.MaxPrice ?? ceiling)" aria-label="@T["PriceTo"]" />
+            </div>
+            <div class="catalog-fields">
+                <label>
+                    <input type="text" name="minPrice" id="minPrice" inputmode="decimal" autocomplete="off" placeholder="0"
+                           value="@Number(Model.MinPrice)" aria-label="@T["PriceFrom"]" aria-describedby="catalogPriceError" /> €
+                </label>
+                <span aria-hidden="true">–</span>
+                <label>
+                    <input type="text" name="maxPrice" id="maxPrice" inputmode="decimal" autocomplete="off" placeholder="@Number(ceiling)"
+                           value="@Number(Model.MaxPrice)" aria-label="@T["PriceTo"]" aria-describedby="catalogPriceError" /> €
+                </label>
+            </div>
+            <p class="catalog-fieldError" id="catalogPriceError" role="alert" hidden>@T["PriceError", Number(ceiling)]</p>
+        </div>
+    </details>
+
+    <details class="catalog-filterSection" id="catalogMore" open>
+        <summary class="catalog-groupTitle">@T["MoreFilters"]</summary>
+        <div class="catalog-facet">
+            <label class="catalog-check" title="@T["StockHint"]">
+                <input type="checkbox" id="catalogStock" name="inStock" value="true" checked="@Model.InStock" />
+                @T["InStockOnly"] <small>@Model.InStockCount</small>
+            </label>
+            <label class="catalog-check">
+                <input type="checkbox" id="catalogSale" name="onSale" value="true" checked="@Model.OnSale" />
+                @T["DiscountOnly"] <small>@Model.OnSaleCount</small>
+            </label>
+        </div>
+    </details>
+    <button class="catalog-apply catalog-cta" type="submit">@T["Apply"]</button>
+</form>

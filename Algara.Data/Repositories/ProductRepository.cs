@@ -26,9 +26,20 @@ namespace Algara.Data.Repositories
                 .AsSplitQuery();
 
         public async Task<IEnumerable<Product>> GetAllAsync()
-            => await WithPromotions(_context.Products.Include(p => p.Category))
+            // Listing and autocomplete need membership and pricing, but no shipping
+            // parcels, per-variant gallery images or change tracking.
+            => await _context.Products.AsNoTracking()
                 .Where(p => p.IsActive && !p.IsStaffOnly && !p.IsService)
+                .Include(p => p.Category)
+                .Include(p => p.ProductSubCategories).ThenInclude(link => link.SubCategory)
+                .Include(p => p.ProductPromotions).ThenInclude(pp => pp.Promotion)
+                .Include(p => p.Translations)
+                .Include(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Take(1))
+                .Include(p => p.Variants.Where(v => v.IsActive)).ThenInclude(v => v.Color).ThenInclude(c => c.Fabric)
+                .Include(p => p.FabricSurcharges)
+                .AsSplitQuery()
                 .OrderBy(p => p.Name)
+                .ThenBy(p => p.N)
                 .ToListAsync();
 
         public async Task<IReadOnlyList<Product>> GetFeaturedAsync()

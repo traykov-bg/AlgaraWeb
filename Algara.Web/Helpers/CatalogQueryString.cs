@@ -13,7 +13,12 @@ public static class CatalogQueryString
     public static string ForSubcategory(CatalogViewModel model, string? subcategory)
         => Build(model, 1, subcategory);
 
-    private static string Build(CatalogViewModel model, int page, string? subcategory)
+    public static string ForFilters(CatalogViewModel model, string? clear = null, bool? list = null)
+        => Build(model, list.HasValue && clear == null ? model.Page : 1,
+            clear is "category" or "all" ? null : model.ActiveSubSlug, clear, list);
+
+    private static string Build(CatalogViewModel model, int page, string? subcategory,
+        string? clear = null, bool? list = null)
     {
         var values = new List<KeyValuePair<string, string?>>();
 
@@ -24,11 +29,17 @@ public static class CatalogQueryString
         }
 
         Add("sub", subcategory);
-        Add("q", model.SearchQuery);
+        if (clear is not ("all" or "query")) Add("q", model.SearchQuery);
         if (model.Sort != "newest") Add("sort", model.Sort);
         if (model.PageSize != 20) Add("pageSize", model.PageSize.ToString(CultureInfo.InvariantCulture));
-        Add("minPrice", model.MinPrice?.ToString(CultureInfo.InvariantCulture));
-        Add("maxPrice", model.MaxPrice?.ToString(CultureInfo.InvariantCulture));
+        if (clear is not ("all" or "price"))
+        {
+            Add("minPrice", model.MinPrice?.ToString(CultureInfo.InvariantCulture));
+            Add("maxPrice", model.MaxPrice?.ToString(CultureInfo.InvariantCulture));
+        }
+        if (model.InStock && clear is not ("all" or "stock")) Add("inStock", "true");
+        if (model.OnSale && clear is not ("all" or "sale")) Add("onSale", "true");
+        if (list ?? model.IsList) Add("view", "list");
 
         // An empty href would retain the current query instead of returning to page 1.
         Add("page", Math.Max(1, page).ToString(CultureInfo.InvariantCulture));

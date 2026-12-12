@@ -1,0 +1,55 @@
+﻿@model Algara.Web.ViewModels.CatalogViewModel
+@using Algara.Web.Helpers
+@using Algara.Web.ViewModels
+@using System.Globalization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@if (Model.TotalCount > 0)
+{
+    var first = (Model.Page - 1) * Model.PageSize + 1;
+    var last = first + Model.Products.Count - 1;
+    <div class="catalog-pager">
+        <span>@T["RangeCount", first, last, Model.TotalCount]</span>
+        @if (Model.TotalPages > 1)
+        {
+            var pages = new[] { 1, Model.Page - 1, Model.Page, Model.Page + 1, Model.TotalPages }
+                .Where(i => i >= 1 && i <= Model.TotalPages).Distinct().Order().ToList();
+            int previous = 0;
+            <nav class="catalog-pagination" aria-label="@T["Pagination"]">
+                <a href="@(Model.Page > 1 ? CatalogQueryString.ForPage(Model, Model.Page - 1) : null)"
+                   aria-label="@T["Previous"]" aria-disabled="@(Model.Page == 1 ? "true" : null)" data-catalog-link>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                </a>
+                @foreach (var number in pages)
+                {
+                    if (number - previous > 1)
+                    {
+                        <span aria-hidden="true">…</span>
+                    }
+                    <a href="@CatalogQueryString.ForPage(Model, number)" aria-label="@T["PageNumber", number]"
+                       aria-current="@(number == Model.Page ? "page" : null)" data-catalog-link>@number</a>
+                    previous = number;
+                }
+                <a href="@(Model.Page < Model.TotalPages ? CatalogQueryString.ForPage(Model, Model.Page + 1) : null)"
+                   aria-label="@T["Next"]" aria-disabled="@(Model.Page == Model.TotalPages ? "true" : null)" data-catalog-link>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#catalogForward" /></svg>
+                </a>
+            </nav>
+        }
+        <label class="catalog-sort">
+            @T["PerPage"]
+            <select id="catalogSize" name="pageSize" form="catalogFilters" aria-label="@T["PerPage"]">
+                @foreach (var size in CatalogViewModel.PageSizeOptions)
+                {
+                    <option value="@size" selected="@(Model.PageSize == size)">@size</option>
+                }
+            </select>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#catalogDown" /></svg>
+        </label>
+        <button type="submit" class="catalog-fallback" form="catalogFilters">@T["Apply"]</button>
+    </div>
+}
+else
+{
+    <input type="hidden" form="catalogFilters" name="pageSize" value="@Model.PageSize" />
+}

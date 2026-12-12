@@ -1,0 +1,68 @@
+﻿@model Algara.Web.ViewModels.CatalogViewModel
+@using Algara.Web.Helpers
+@using Algara.Web.ViewModels
+@using System.Globalization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+<div id="catalogCards" class="catalog-grid@(Model.IsList ? " catalog-list" : "")">
+    @foreach (var product in Model.Products)
+    {
+        var name = product.GetName();
+        var image = StorefrontLink.Resolve(product.GetMainImageUrl(), Context.Request.PathBase);
+        var promo = product.GetActivePromotion(Model.PricingAt);
+        var hasOptions = product.OptionKind != ProductOptionKind.None;
+        var availability = product.GetAvailability(product.GetDefaultVariant());
+        var category = product.Category is { IsActive: true } ? product.Category : null;
+        var activeSub = product.ProductSubCategories.Select(link => link.SubCategory)
+            .Where(s => s is { IsActive: true } && category != null && s.CategoryN == category.N)
+            .OrderByDescending(s => s.Slug == Model.ActiveSubSlug).ThenBy(s => s.Name).FirstOrDefault();
+        var related = category == null ? null : Url.Action("Category", "Product", new { slug = category.Slug, sub = activeSub?.Slug });
+        var hint = !hasOptions ? null : T[promo == null ? "VariantPriceHint" : "PromotionBaseOnly"].Value;
+
+        <a class="catalog-card" data-catalog-card href="@Url.Action("Detail", "Product", new { n = product.N })"
+           data-related="@related" data-group="@(activeSub?.Name ?? category?.Name)" data-note="@hint">
+            <span class="catalog-picture">
+                @if (image != null)
+                {
+                    <img alt="" src="@image" loading="lazy" />
+                }
+                @if (promo != null)
+                {
+                    <span class="catalog-promo">@product.GetDiscountLabel(Model.PricingAt)</span>
+                }
+                <span class="catalog-quick" title="@T["QuickView"]">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+                </span>
+            </span>
+            <span class="catalog-details">
+                <span class="catalog-byline">
+                    <span>@(activeSub?.Name ?? category?.Name)</span>
+                    <span class="catalog-barcode" title="@T["Sku"]">@T["ShortCode"] @product.Sku</span>
+                </span>
+                <span class="catalog-model">@name</span>
+                @if (!string.IsNullOrWhiteSpace(product.GetDescription()))
+                {
+                    <span class="catalog-description">@product.GetDescription()</span>
+                }
+                <span class="catalog-price">
+                    <span>@(hasOptions ? T["StartingAt"].Value + " " : "")@product.GetCatalogPrice(Model.PricingAt).ToString("N2") €</span>
+                    @if (promo != null)
+                    {
+                        <s>@product.GetCatalogOriginalPrice(Model.PricingAt).ToString("N2") €</s>
+                    }
+                </span>
+                <span class="catalog-stock" data-status="@availability" title="@(hasOptions ? T["StockHint"].Value : null)">
+                    @T["Availability" + availability]
+                </span>
+                @if (!string.IsNullOrWhiteSpace(promo?.Note))
+                {
+                    <span class="catalog-note" title="@promo.Note">@promo.Note</span>
+                }
+                @if (promo != null && hasOptions)
+                {
+                    <span class="catalog-variantNote">@hint</span>
+                }
+            </span>
+        </a>
+    }
+</div>

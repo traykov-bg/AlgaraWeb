@@ -95,7 +95,7 @@ public class ProductTranslationControllerTests
             }
         });
         var categories = new Mock<ICategoryRepository>();
-        categories.Setup(repository => repository.GetAllAsync()).ReturnsAsync(Array.Empty<Category>());
+        categories.Setup(repository => repository.GetAllWithSubCategoriesAsync()).ReturnsAsync(Array.Empty<Category>());
         var urls = new Mock<IUrlHelper>();
         urls.Setup(helper => helper.Action(It.IsAny<UrlActionContext>())).Returns("/Product/Detail?n=1");
         return new ProductController(products.Object, categories.Object, NullLogger<ProductController>.Instance) { Url = urls.Object };

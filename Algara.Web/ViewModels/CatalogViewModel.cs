@@ -17,6 +17,16 @@ namespace Algara.Web.ViewModels
         public decimal? MaxPrice      { get; init; }
         public decimal  RangeMin      { get; init; }
         public decimal  RangeMax      { get; init; }
+        // The global slider remains usable when a search has no matches.
+        public decimal  PriceCeiling  { get; init; } = 1m;
+        public bool     InStock       { get; init; }
+        public bool     OnSale        { get; init; }
+        public bool     IsList        { get; init; }
+        public int      AllCount      { get; init; }
+        public int      InStockCount  { get; init; }
+        public int      OnSaleCount   { get; init; }
+        public IReadOnlyDictionary<int, int> CategoryCounts    { get; init; } = new Dictionary<int, int>();
+        public IReadOnlyDictionary<int, int> SubCategoryCounts { get; init; } = new Dictionary<int, int>();
 
         public IEnumerable<Category>    Categories    { get; init; } = [];
         public List<SubCategory>?       SubCategories { get; init; }
