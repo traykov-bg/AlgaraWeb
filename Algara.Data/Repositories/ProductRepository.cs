@@ -25,22 +25,26 @@ namespace Algara.Data.Repositories
                 .Include(p => p.FabricSurcharges).ThenInclude(s => s.Fabric)
                 .AsSplitQuery();
 
-        public async Task<IEnumerable<Product>> GetAllAsync()
-            // Listing and autocomplete need membership and pricing, but no shipping
-            // parcels, per-variant gallery images or change tracking.
-            => await _context.Products.AsNoTracking()
+        private IQueryable<Product> PublicCatalog()
+            => _context.Products.AsNoTracking()
                 .Where(p => p.IsActive && !p.IsStaffOnly && !p.IsService)
                 .Include(p => p.Category)
                 .Include(p => p.ProductSubCategories).ThenInclude(link => link.SubCategory)
                 .Include(p => p.ProductPromotions).ThenInclude(pp => pp.Promotion)
                 .Include(p => p.Translations)
-                .Include(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Take(1))
                 .Include(p => p.Variants.Where(v => v.IsActive)).ThenInclude(v => v.Color).ThenInclude(c => c.Fabric)
                 .Include(p => p.FabricSurcharges)
-                .AsSplitQuery()
+                .AsSplitQuery();
+
+        public async Task<IEnumerable<Product>> GetAllAsync()
+            => await PublicCatalog()
+                .Include(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Take(1))
                 .OrderBy(p => p.Name)
                 .ThenBy(p => p.N)
                 .ToListAsync();
+
+        public Task<Product?> GetPublicDetailAsync(int n)
+            => PublicCatalog().Include(p => p.Images).FirstOrDefaultAsync(p => p.N == n);
 
         public async Task<IReadOnlyList<Product>> GetFeaturedAsync()
             => await WithPromotions(_context.Products.AsNoTracking().Include(p => p.Category))

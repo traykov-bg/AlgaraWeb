@@ -153,4 +153,30 @@
 <data name="ServiceUnavailable" xml:space="preserve"><value>Доставката временно не може да бъде записана. Свържете се с магазина.</value></data>
   <data name="CompanySite" xml:space="preserve"><value>Фирмен обект</value></data>
   <data name="SelectCompanySite" xml:space="preserve"><value>Изберете фирмен обект за поръчката.</value></data>
+  <data name="OrderSteps" xml:space="preserve"><value>Стъпки на поръчката</value></data>
+  <data name="ItemCount" xml:space="preserve"><value>{0} артикула</value></data>
+  <data name="SingleItem" xml:space="preserve"><value>1 артикул</value></data>
+  <data name="StepReview" xml:space="preserve"><value>Преглед</value></data>
+  <data name="ReviewTitle" xml:space="preserve"><value>Преглед на поръчката</value></data>
+  <data name="BackToDelivery" xml:space="preserve"><value>Назад към доставката</value></data>
+  <data name="EditOrder" xml:space="preserve"><value>Промени</value></data>
+  <data name="OrderSummary" xml:space="preserve"><value>Обобщение</value></data>
+  <data name="GoodsLabel" xml:space="preserve"><value>Стоки</value></data>
+  <data name="DiscountLabel" xml:space="preserve"><value>Отстъпка</value></data>
+  <data name="QuantitySuffix" xml:space="preserve"><value>бр.</value></data>
+  <data name="Subtotal" xml:space="preserve"><value>Междинна сума</value></data>
+  <data name="DeliveryNext" xml:space="preserve"><value>На следващата стъпка</value></data>
+  <data name="FreeShipping" xml:space="preserve"><value>Безплатно</value></data>
+  <data name="ContactTitle" xml:space="preserve"><value>Контакти</value></data>
+  <data name="NoteOptional" xml:space="preserve"><value>Бележка към поръчката (по избор)</value></data>
+  <data name="Note" xml:space="preserve"><value>Бележка</value></data>
+  <data name="Invoice" xml:space="preserve"><value>Фактура</value></data>
+  <data name="StaffOrder" xml:space="preserve"><value>Служебна поръчка за друг контрагент</value></data>
+  <data name="StaffOrderHint" xml:space="preserve"><value>Отваря артикулите в служебна форма. След успешен запис количката се изпразва.</value></data>
+  <data name="DepositNotice" xml:space="preserve"><value>Преди потвърждение се изисква капаро, освен при договорено освобождаване. Остатъкът се плаща при получаване или в договорения срок.</value></data>
+  <data name="ReceiptNotice" xml:space="preserve"><value>Плащане при получаване или в договорения срок.</value></data>
+  <data name="ReviewAccount" xml:space="preserve"><value>Създаване на профил</value></data>
+  <data name="RetryQuote" xml:space="preserve"><value>Изчисли отново</value></data>
+  <data name="EditCart" xml:space="preserve"><value>Промени количката</value></data>
+  <data name="DeliveryPending" xml:space="preserve"><value>Крайната сума зависи от начина и мястото на получаване.</value></data>
 </root>

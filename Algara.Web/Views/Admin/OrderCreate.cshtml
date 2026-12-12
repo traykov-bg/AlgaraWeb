@@ -3,7 +3,7 @@
 @using Algara.Web.Services.Cart
 @using Algara.Web.Services.Shipping
 @{
-    Layout=Model.Storefront?"_Layout":"_AdminLayout"; ViewData["Title"]="Нова служебна поръчка";
+    Layout="_AdminLayout"; ViewData["Title"]="Нова служебна поръчка";
     string MethodName(DeliveryMethod m)=>m switch { DeliveryMethod.Pickup=>"Вземане от магазина",DeliveryMethod.OwnTransport=>"Собствен транспорт",DeliveryMethod.EcontOffice=>"Еконт до офис",DeliveryMethod.EcontAddress=>"Еконт до адрес",DeliveryMethod.SpeedyOffice=>"Спиди до офис",_=>"Спиди до адрес" };
 }
 <link rel="stylesheet" href="~/css/inquiry-editor.css" asp-append-version="true" />
@@ -91,6 +91,6 @@
 <button name="command" value="submit" class="btn btn-primary">Запиши служебната поръчка</button></section>
 }
 </form>
-@if(Model.Storefront){<a asp-controller="Order" asp-action="Index">Обратно към количката</a>}else{<a asp-action="Orders" class="btn btn-link">Обратно към поръчките</a>}
+<a asp-action="Orders" class="btn btn-link">Обратно към поръчките</a>
 
 @section Scripts { <script src="~/js/staff-order.js" asp-append-version="true"></script> }

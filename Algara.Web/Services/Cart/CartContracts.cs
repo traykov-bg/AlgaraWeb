@@ -27,6 +27,7 @@ public sealed class CartLine
     public ProductVariant? Variant { get; init; }
     public bool IndividualManufacture { get; init; }
     public decimal? UnitPrice { get; init; }
+    public decimal? OriginalUnitPrice { get; init; }
     public decimal? LineTotal => UnitPrice * Entry.Quantity;
     public ProductAvailability Availability { get; init; }
     public CartLineIssue Issue { get; init; }
@@ -41,6 +42,8 @@ public sealed class CartSnapshot
 {
     public IReadOnlyList<CartLine> Lines { get; init; } = [];
     public decimal GoodsSubtotal => Lines.Sum(line => line.LineTotal ?? 0m);
+    public decimal Discount => Lines.Sum(line => ((line.OriginalUnitPrice - line.UnitPrice) ?? 0m) * line.Entry.Quantity);
+    public decimal GoodsBeforeDiscount => GoodsSubtotal + Discount;
     public bool CanQuote => Lines.Count > 0 && Lines.Count <= CartService.MaxLines && Lines.All(line => line.Issue == CartLineIssue.None);
     public int ItemCount => Lines.Sum(line => line.Entry.Quantity);
 }

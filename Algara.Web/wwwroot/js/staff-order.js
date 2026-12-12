@@ -3,15 +3,72 @@
     const form = document.getElementById("staff-order-form");
     if (!form) return;
     const field = name => form.elements.namedItem(name);
+    const storefront = form.dataset.storeStaff !== undefined;
     const scroll = field("ScrollY"), saved = Number(scroll.value);
-    if (Number.isFinite(saved) && saved > 0 && saved <= 1000000)
+    const message = storefront && form.querySelector(".staff-error[role=alert]");
+    const reviewing = storefront && form.querySelector("[data-staff-review]");
+    if (message && !reviewing) message.focus();
+    if (!message && !reviewing && Number.isFinite(saved) && saved > 0 && saved <= 1000000)
         window.addEventListener("load", () => window.scrollTo(0, saved), { once: true });
-    form.addEventListener("submit", () => { scroll.value = Math.round(window.scrollY); });
+    form.addEventListener("submit", event => {
+        if (storefront && !event.submitter) {
+            event.preventDefault();
+            return;
+        }
+        scroll.value = reviewing ? 0 : Math.round(window.scrollY);
+    });
+    if (storefront) {
+        // The editor is a POST page. Change locale, then post a non-saving command to keep the draft.
+        for (const selector of document.querySelectorAll("form.algara-language-selector")) {
+            selector.addEventListener("submit", async event => {
+                if (!event.submitter) return;
+                event.preventDefault();
+                const data = new FormData(selector, event.submitter);
+                try {
+                    const response = await fetch(selector.action, { method: "POST", body: data, redirect: "manual" });
+                    if (response.type !== "opaqueredirect" && !response.ok) throw new Error("Language");
+                    form.requestSubmit(form.querySelector("[data-staff-refresh]"));
+                } catch {
+                    const alert = document.createElement("p");
+                    alert.setAttribute("role", "alert");
+                    alert.className = "staff-error";
+                    alert.textContent = form.dataset.languageError;
+                    form.prepend(alert);
+                }
+            });
+        }
+        if (reviewing) return;
+        for (const toggle of form.querySelectorAll("[data-staff-change]")) {
+            const panel = document.getElementById(toggle.getAttribute("aria-controls"));
+            const input = panel.querySelector("input");
+            toggle.addEventListener("click", () => {
+                panel.hidden = !panel.hidden;
+                toggle.setAttribute("aria-expanded", String(!panel.hidden));
+                if (!panel.hidden) {
+                    input.focus();
+                    if (input.dataset.search === "products") input.dispatchEvent(new Event("input"));
+                } else {
+                    input.value = "";
+                    input.setCustomValidity("");
+                }
+            });
+        }
+        const quantities = [...form.querySelectorAll("[data-staff-quantity]")];
+        const refresh = form.querySelector("[data-update-quantity]");
+        const updateAmounts = () => {
+            const changed = quantities.some(input => input.value !== input.defaultValue);
+            if (refresh) refresh.hidden = !changed;
+            for (const amount of form.querySelectorAll("[data-staff-amount]")) amount.hidden = changed;
+        };
+        quantities.forEach(input => input.addEventListener("input", updateAmounts));
+        updateAmounts();
+    }
     const invalidate = () => {
         field("PreviewToken").value = "";
         const agreement = form.querySelector('input[type="checkbox"][name="CustomerAgreed"]');
         if (agreement) agreement.checked = false;
     };
+    if (storefront) form.addEventListener("delivery-invalidated", invalidate);
     form.addEventListener("input", event => {
         if (!["CustomerAgreed", "ProductSearch", "PartnerSearch"].includes(event.target.name)) invalidate();
     });
@@ -34,7 +91,7 @@
                 else {const parts=amount.replace(",",".").split(".");total+=Number(parts[0])*100+Number((parts[1]||"").padEnd(2,"0"));}
             });
             const add=services.querySelector('[data-offer-action="add-service"]');add.type="button";add.disabled=rows().length>=20;
-            services.querySelector("[data-service-subtotal]").textContent=valid?new Intl.NumberFormat(document.documentElement.lang||"bg",{style:"currency",currency:"EUR"}).format(total/100):"—";
+            form.querySelector("[data-service-subtotal]").textContent=valid?new Intl.NumberFormat(document.documentElement.lang||"bg",{style:"currency",currency:"EUR"}).format(total/100):"—";
         };
         services.addEventListener("click",event=>{
             const button=event.target.closest("[data-offer-action]");if(!button)return;
@@ -48,24 +105,26 @@
     }
     const firstError=form.querySelector(".input-validation-error");
     if(firstError)window.requestAnimationFrame(()=>{firstError.focus();firstError.scrollIntoView({block:"center"});});
-    const updateDestination = () => {
-        const isOffice = [2,4].includes(Number(field("Destination.Method").value));
-        const pickup = Number(field("Destination.Method").value) === 0;
-        for (const block of form.querySelectorAll("[data-staff-office]")) block.hidden = !isOffice;
-        for (const block of form.querySelectorAll("[data-staff-address]")) block.hidden = isOffice || pickup;
-        field("Destination.PostalCode").required = false;
-    };
-    updateDestination();
-    field("Destination.Method").addEventListener("change", updateDestination);
-    for (const control of [field("Destination.Method"), field("Destination.City")]) control.addEventListener("change", () => {
-        field("Destination.OfficeCode").replaceChildren(new Option("Изберете офис", ""));
-        invalidate();
-    });
+    if (!storefront) {
+        const updateDestination = () => {
+            const isOffice = [2,4].includes(Number(field("Destination.Method").value));
+            const pickup = Number(field("Destination.Method").value) === 0;
+            for (const block of form.querySelectorAll("[data-staff-office]")) block.hidden = !isOffice;
+            for (const block of form.querySelectorAll("[data-staff-address]")) block.hidden = isOffice || pickup;
+            field("Destination.PostalCode").required = false;
+        };
+        updateDestination();
+        field("Destination.Method").addEventListener("change", updateDestination);
+        for (const control of [field("Destination.Method"), field("Destination.City")]) control.addEventListener("change", () => {
+            field("Destination.OfficeCode").replaceChildren(new Option("Изберете офис", ""));
+            invalidate();
+        });
+    }
     field("CustomerUserN").addEventListener("change", () => {
         const selected = field("CustomerUserN").selectedOptions[0];
-        if (!selected?.value) return;
+        if (!selected?.value && !storefront) return;
         for (const [name, key] of [["ContactName", "contact"], ["Phone", "phone"], ["Email", "email"]])
-            field(name).value = selected.dataset[key] || "";
+            field(name).value = selected?.dataset[key] || "";
         invalidate();
     });
     for (const input of form.querySelectorAll("[data-search]")) {
@@ -77,6 +136,8 @@
             clearTimeout(timer); controller?.abort(); const current = ++sequence;
             results.replaceChildren(); hide();
             const query = input.value.trim();
+            if (storefront && input.dataset.search === "partners")
+                input.setCustomValidity(query ? form.dataset.pickPartner : "");
             if (input.dataset.search === "partners" && query.length < 3) return;
             timer = setTimeout(async () => {
                 controller = new AbortController();
@@ -92,20 +153,20 @@
                         const button = document.createElement("button");
                         button.type = "submit"; button.name = "command"; button.value = item.command;
                         button.formNoValidate = true; button.className = "list-group-item list-group-item-action text-start";
-                        button.textContent = (input.dataset.search === "partners" ? "Избери — " : "") + item.label;
+                        button.textContent = (input.dataset.search === "partners" ? (form.dataset.choose || "Избери") + " — " : "") + item.label;
                         if(input.dataset.search === "products") {
                             const row=document.createElement("div"), details=document.createElement("div"), label=document.createElement("div"), stock=document.createElement("div");
                             row.className="d-flex gap-2 align-items-center border-bottom py-2";
-                            button.textContent="Добави";button.className="btn btn-sm btn-outline-primary";
-                            label.textContent=item.label;stock.textContent="Наличност: "+item.stock;
+                            button.textContent=form.dataset.add || "Добави";button.className="btn btn-sm btn-outline-primary";
+                            label.textContent=item.label;stock.textContent=(form.dataset.stock || "Наличност") + ": " + item.stock;
                             stock.className="small text-muted";details.append(label,stock);row.append(button,details);results.append(row);
                         } else results.append(button);
                     }
-                    if (!items.length) results.textContent = "Няма съвпадения.";
+                    if (!items.length) results.textContent = form.dataset.empty || "Няма съвпадения.";
                     show();
                 } catch (error) {
                     if (error.name === "AbortError" || current !== sequence) return;
-                    results.textContent = "Търсенето не е достъпно. Опитайте отново."; show();
+                    results.textContent = form.dataset.failed || "Търсенето не е достъпно. Опитайте отново."; show();
                 }
             }, 250);
         });
@@ -118,9 +179,15 @@
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault(); buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
             }
-            if (event.key === "Escape") { hide(); input.focus(); }
+            if (event.key === "Escape") { input.focus(); hide(); }
         });
-        if(input.dataset.search === "products") input.dispatchEvent(new Event("input"));
-        document.addEventListener("click", event => { if (input.dataset.search !== "products" && event.target !== input && !results.contains(event.target)) hide(); });
+        if (!storefront && input.dataset.search === "products") input.dispatchEvent(new Event("input"));
+        if (storefront) {
+            input.addEventListener("focus", () => { if (results.childElementCount) show(); });
+        }
+        document.addEventListener("click", event => {
+            if ((storefront || input.dataset.search !== "products") && event.target !== input &&
+                !results.contains(event.target) && !event.target.closest?.("[data-staff-change]")) hide();
+        });
     }
 })();

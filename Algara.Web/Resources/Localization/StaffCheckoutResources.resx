@@ -1,0 +1,48 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Служебна поръчка</value></data>
+  <data name="Review" xml:space="preserve"><value>Преглед преди запис</value></data>
+  <data name="PartnerTitle" xml:space="preserve"><value>Контрагент и получател</value></data>
+  <data name="Partner" xml:space="preserve"><value>Контрагент</value></data>
+  <data name="FindPartnerHint" xml:space="preserve"><value>Въведете поне 3 знака и изберете контрагент от списъка.</value></data>
+  <data name="ChangePartner" xml:space="preserve"><value>Друг контрагент</value></data>
+  <data name="PickPartner" xml:space="preserve"><value>Изберете контрагент от списъка.</value></data>
+  <data name="Account" xml:space="preserve"><value>Клиентски акаунт</value></data>
+  <data name="PickAccount" xml:space="preserve"><value>Изберете акаунт</value></data>
+  <data name="NoAccount" xml:space="preserve"><value>Без акаунт</value></data>
+  <data name="LimitedAccounts" xml:space="preserve"><value>Нямате достъп до всички активни акаунти на контрагента. За запис е необходим достъпен акаунт.</value></data>
+  <data name="Recipient" xml:space="preserve"><value>Име на получателя</value></data>
+  <data name="Email" xml:space="preserve"><value>Имейл за уведомления (по избор)</value></data>
+  <data name="Channel" xml:space="preserve"><value>Приета поръчка</value></data>
+  <data name="PhoneOrder" xml:space="preserve"><value>По телефон</value></data>
+  <data name="InStore" xml:space="preserve"><value>На място</value></data>
+  <data name="Reason" xml:space="preserve"><value>Основание или описание на договорката</value></data>
+  <data name="More" xml:space="preserve"><value>Бележки и фактура</value></data>
+  <data name="Invoice" xml:space="preserve"><value>Данни за фактура (по избор)</value></data>
+  <data name="Services" xml:space="preserve"><value>Услуги</value></data>
+  <data name="AddService" xml:space="preserve"><value>Добави услуга</value></data>
+  <data name="ServicesHint" xml:space="preserve"><value>Добавете монтаж или друга договорена услуга.</value></data>
+  <data name="Products" xml:space="preserve"><value>Артикули</value></data>
+  <data name="AddProduct" xml:space="preserve"><value>Добави артикул</value></data>
+  <data name="FindProduct" xml:space="preserve"><value>Име или код на артикул</value></data>
+  <data name="Add" xml:space="preserve"><value>Добави</value></data>
+  <data name="Choose" xml:space="preserve"><value>Избери</value></data>
+  <data name="Stock" xml:space="preserve"><value>Наличност</value></data>
+  <data name="NoMatches" xml:space="preserve"><value>Няма съвпадения.</value></data>
+  <data name="Failed" xml:space="preserve"><value>Търсенето не е достъпно. Опитайте отново.</value></data>
+  <data name="NoProducts" xml:space="preserve"><value>Добавете артикул, за да продължите.</value></data>
+  <data name="MaxItems" xml:space="preserve"><value>Достигнат е лимитът от 30 реда.</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Обнови количествата и доставката</value></data>
+  <data name="Estimate" xml:space="preserve"><value>При прегледа</value></data>
+  <data name="Preview" xml:space="preserve"><value>Изчисли и прегледай</value></data>
+  <data name="Pending" xml:space="preserve"><value>Поръчката ще чака потвърждение. При изработка или транспорт от Алгара отчетете капарото в „Плащания“ преди потвърждение, освен при разрешено изключение.</value></data>
+  <data name="Agreement" xml:space="preserve"><value>Съгласувах с клиента данните, артикулите, доставката и крайната сума.</value></data>
+  <data name="Save" xml:space="preserve"><value>Запиши служебната поръчка</value></data>
+  <data name="Test" xml:space="preserve"><value>Тестова куриерска цена. Записът създава поръчка в текущата база. При посочен имейл се подготвя тестово уведомление.</value></data>
+  <data name="CartNotice" xml:space="preserve"><value>След успешен запис количката се изпразва.</value></data>
+  <data name="Return" xml:space="preserve"><value>Назад към редакцията</value></data>
+  <data name="LanguageError" xml:space="preserve"><value>Езикът не се смени. Опитайте отново.</value></data>
+  <data name="Search" xml:space="preserve"><value>Търсене по име или код</value></data>
+</root>

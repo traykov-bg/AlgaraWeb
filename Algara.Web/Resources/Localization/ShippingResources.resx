@@ -65,4 +65,13 @@
   <data name="DepositExemptLabel" xml:space="preserve"><value>Освободен от капаро</value></data>
   <data name="DeferredDaysLabel" xml:space="preserve"><value>Календарни дни за плащане след получаване</value></data>
   <data name="PaymentDueLabel" xml:space="preserve"><value>Падеж</value></data>
+  <data name="StoreDelivery" xml:space="preserve"><value>Доставка от Алгара</value></data>
+  <data name="StoreDeliveryHint" xml:space="preserve"><value>С наш транспорт до адрес</value></data>
+  <data name="ByCourier" xml:space="preserve"><value>Доставка с куриер</value></data>
+  <data name="CourierDestinations" xml:space="preserve"><value>До офис или до адрес</value></data>
+  <data name="Carrier" xml:space="preserve"><value>Куриер</value></data>
+  <data name="ChooseCarrier" xml:space="preserve"><value>Избери куриер</value></data>
+  <data name="DeliveryDestination" xml:space="preserve"><value>Място на доставка</value></data>
+  <data name="CarrierOffice" xml:space="preserve"><value>Офис на {0}</value></data>
+  <data name="SingleParcelOnly" xml:space="preserve"><value>Доставката с Еконт е достъпна за един колет. Артикулите в тази количка се изпращат в няколко колета.</value></data>
 </root>

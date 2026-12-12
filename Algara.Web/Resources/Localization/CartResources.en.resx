@@ -36,4 +36,21 @@
   <data name="IssueInvalidQuantity" xml:space="preserve"><value>Enter a whole quantity from 1 to 99 for each item.</value></data>
   <data name="IssueLineLimit" xml:space="preserve"><value>Your cart can contain up to 30 different items or variants.</value></data>
   <data name="IssueMissingLine" xml:space="preserve"><value>The item is no longer in your cart. Refresh the page.</value></data>
+  <data name="Items" xml:space="preserve"><value>Items</value></data>
+  <data name="Product" xml:space="preserve"><value>Product</value></data>
+  <data name="LineTotal" xml:space="preserve"><value>Amount</value></data>
+  <data name="Each" xml:space="preserve"><value>each</value></data>
+  <data name="CartSubtotal" xml:space="preserve"><value>Subtotal</value></data>
+  <data name="ToDelivery" xml:space="preserve"><value>Continue to delivery</value></data>
+  <data name="PickupOrTruck" xml:space="preserve"><value>Store collection or delivery to your address</value></data>
+  <data name="DeliveryOptions" xml:space="preserve"><value>Choose how to receive your order in the next step.</value></data>
+  <data name="ClearConfirm" xml:space="preserve"><value>Empty your cart?</value></data>
+  <data name="ClearNotice" xml:space="preserve"><value>All items will be removed from your cart.</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Restore" xml:space="preserve"><value>Undo</value></data>
+  <data name="Restored" xml:space="preserve"><value>Items restored.</value></data>
+  <data name="Removed" xml:space="preserve"><value>Removed {0}.</value></data>
+  <data name="Cleared" xml:space="preserve"><value>Cart cleared.</value></data>
+  <data name="UpdateFailed" xml:space="preserve"><value>We could not confirm the changes. Reload your cart to check its contents.</value></data>
+  <data name="Reload" xml:space="preserve"><value>Reload cart</value></data>
 </root>

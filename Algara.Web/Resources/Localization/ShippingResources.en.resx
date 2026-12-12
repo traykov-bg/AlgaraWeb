@@ -65,4 +65,13 @@
   <data name="DepositExemptLabel" xml:space="preserve"><value>Deposit exemption</value></data>
   <data name="DeferredDaysLabel" xml:space="preserve"><value>Calendar days to pay after delivery</value></data>
   <data name="PaymentDueLabel" xml:space="preserve"><value>Payment due</value></data>
+  <data name="StoreDelivery" xml:space="preserve"><value>Algara delivery</value></data>
+  <data name="StoreDeliveryHint" xml:space="preserve"><value>To your address by our team</value></data>
+  <data name="ByCourier" xml:space="preserve"><value>Courier delivery</value></data>
+  <data name="CourierDestinations" xml:space="preserve"><value>To a pickup office or your address</value></data>
+  <data name="Carrier" xml:space="preserve"><value>Courier</value></data>
+  <data name="ChooseCarrier" xml:space="preserve"><value>Select a courier</value></data>
+  <data name="DeliveryDestination" xml:space="preserve"><value>Destination</value></data>
+  <data name="CarrierOffice" xml:space="preserve"><value>{0} office</value></data>
+  <data name="SingleParcelOnly" xml:space="preserve"><value>Econt delivery is available for a single parcel. This cart requires more than one parcel.</value></data>
 </root>

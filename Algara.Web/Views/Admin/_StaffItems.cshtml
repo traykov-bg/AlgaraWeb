@@ -1,0 +1,155 @@
+﻿@model Algara.Web.ViewModels.Admin.StaffOrderForm
+@using Algara.Web.Localization
+@using Algara.Web.ViewModels
+@using Algara.Web.Services.Shipping
+@inject Microsoft.Extensions.Localization.IStringLocalizer<StaffCheckoutResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CartResources> Cart
+@using Algara.Web.Services.Cart
+@{
+    var quote = Model.Quote;
+    var preview = quote != null && !string.IsNullOrEmpty(Model.PreviewToken);
+    var cart = Model.Cart;
+}
+<aside class="order-aside staff-bill">
+    <div class="order-bill">
+        <div class="order-bill-title">
+            <h2>@(preview ? C["OrderSummary"] : S["Products"])</h2>
+            @if (preview)
+            {
+                <button class="order-link" name="command" value="edit" formnovalidate>@C["EditOrder"]</button>
+            }
+            else if (Model.Lines.Count < CartService.MaxLines)
+            {
+                <button class="order-link" type="button" data-staff-change aria-controls="staff-search-product" aria-expanded="@(Model.Lines.Count == 0 ? "true" : "false")">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    @S["AddProduct"]
+                </button>
+            }
+        </div>
+        @if (!preview)
+        {
+            @if (Model.Lines.Count < CartService.MaxLines)
+            {
+                <div id="staff-search-product" class="order-field staff-search" hidden="@(Model.Lines.Count != 0)">
+                    <label class="visually-hidden" asp-for="ProductSearch">@S["FindProduct"]</label>
+                    <div>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                        <input asp-for="ProductSearch" maxlength="100" autocomplete="off" placeholder="@S["FindProduct"]"
+                               data-search="products" aria-controls="product-results" aria-expanded="false" />
+                        <div id="product-results" class="staff-results" aria-live="polite" hidden></div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <p class="checkout-small">@S["MaxItems"]</p>
+            }
+            @if (Model.Lines.Count == 0)
+            {
+                <p class="checkout-small">@S["NoProducts"]</p>
+            }
+        }
+        <div class="staff-items">
+            @for (var i = 0; i < Model.Lines.Count; i++)
+            {
+                var line = cart.Lines.ElementAtOrDefault(i);
+                var name = string.IsNullOrEmpty(line?.Name) ? Cart["UnavailableProduct"].Value : line.Name;
+                var label = string.Join(" · ", new[] { name, line?.VariantName }.Where(v => !string.IsNullOrEmpty(v)));
+                <div class="staff-item">
+                    <input asp-for="Lines[i].ProductN" type="hidden" />
+                    <input asp-for="Lines[i].VariantN" type="hidden" />
+                    @if (StorefrontLink.Resolve(line?.ImageUrl, Context.Request.PathBase) is { } image)
+                    {
+                        <img src="@image" alt="" />
+                    }
+                    <div class="staff-item-info">
+                        <strong>@name</strong>
+                        @if (!string.IsNullOrWhiteSpace(line?.VariantName)) { <small>@line.VariantName.Replace(" / ", " · ")</small> }
+                        @if (!string.IsNullOrWhiteSpace(line?.Sku)) { <small>@line.Sku</small> }
+                        @if (preview)
+                        {
+                            <input asp-for="Lines[i].Quantity" type="hidden" />
+                            <small>@Model.Lines[i].Quantity × @line?.UnitPrice?.ToString("N2") €</small>
+                        }
+                        else
+                        {
+                            <div class="staff-qty">
+                                <input asp-for="Lines[i].Quantity" type="number" min="1" max="@CartService.MaxQuantity" required
+                                       aria-label="@Cart["Quantity"] · @label" data-staff-quantity />
+                                @if (line?.UnitPrice is decimal price)
+                                {
+                                    <span>× @price.ToString("N2") €</span>
+                                }
+                            </div>
+                        }
+                        @if (line?.Issue is CartLineIssue issue && issue != CartLineIssue.None)
+                        {
+                            <p class="text-danger">@Cart["Issue" + issue]</p>
+                        }
+                    </div>
+                    <div class="staff-item-actions">
+                        @if (!preview)
+                        {
+                            <button name="command" value="remove:@i" formnovalidate aria-label="@Cart["Remove"] · @label" title="@Cart["Remove"]">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7"/></svg>
+                            </button>
+                        }
+                        @if (line?.LineTotal is decimal total)
+                        {
+                            <strong data-staff-amount>@total.ToString("N2") €</strong>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+        @if (!preview && Model.Lines.Count > 0)
+        {
+            <button type="submit" class="order-link" name="command" value="refresh" formnovalidate data-update-quantity hidden>
+                @S["Refresh"]
+            </button>
+        }
+        <div data-staff-amount>
+            <div class="order-expense"><span>@C["GoodsLabel"]</span><span>@cart.GoodsBeforeDiscount.ToString("N2") €</span></div>
+            @if (cart.Discount > 0)
+            {
+                <div class="order-expense order-saving"><span>@C["DiscountLabel"]</span><span>−@cart.Discount.ToString("N2") €</span></div>
+            }
+        </div>
+        <div class="order-expense">
+            <span>@S["Services"]</span>
+            <span data-service-subtotal>@((preview ? quote!.ServicesAmount : Model.Services.Sum(s => s.Amount)).ToString("N2")) €</span>
+        </div>
+        <div class="order-expense">
+            <span>@T["Delivery"]</span>
+            @if (preview)
+            {
+                <span>@(quote!.DeliveryAmount == 0 ? C["FreeShipping"].Value : quote.DeliveryAmount.ToString("N2") + " €")</span>
+            }
+            else
+            {
+                <small>@S["Estimate"]</small>
+            }
+        </div>
+        @if (preview)
+        {
+            <div class="order-total"><span>@T["Total"]</span><strong>@quote!.Total.ToString("N2") €</strong></div>
+            @if (quote.IsTest) { <p class="staff-error" role="alert">TEST · @S["Test"]</p> }
+            <label class="checkout-check"><input asp-for="CustomerAgreed" required /> @S["Agreement"]</label>
+            <button name="command" value="submit" class="order-primary">@S["Save"]</button>
+            <p class="checkout-small">@S["CartNotice"]</p>
+        }
+        else
+        {
+            <button name="command" value="preview" class="order-primary" disabled="@(Model.Lines.Count == 0)">
+                @S["Preview"]
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+            </button>
+        }
+    </div>
+    <p class="checkout-small staff-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-5m0-4v1"/></svg>
+        @S["Pending"]
+    </p>
+</aside>

@@ -1,11 +1,30 @@
 ﻿using System.Globalization;
 using Algara.Web.ViewModels;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Algara.Web.Helpers;
 
 public static class CatalogQueryString
 {
+    // Only the listing or this product's public category can be a return destination.
+    public static (string Href, string? Subcategory) ResolveOrigin(string? from, string catalog, string? category)
+    {
+        if (string.IsNullOrEmpty(from) || from.Length > 1024 || from.Contains('#') || from.Any(char.IsControl))
+            return (catalog, null);
+
+        var index = from.IndexOf('?');
+        var path = index < 0 ? from : from[..index];
+        var query = index < 0 ? "" : from[index..];
+        if (path == catalog) return (catalog + query, null);
+        if (category != null && path == category)
+        {
+            QueryHelpers.ParseQuery(query).TryGetValue("sub", out var sub);
+            return (category + query, sub.FirstOrDefault());
+        }
+        return (catalog, null);
+    }
+
     public static string ForPage(CatalogViewModel model, int page)
         => Build(model, page, model.ActiveSubSlug);
 

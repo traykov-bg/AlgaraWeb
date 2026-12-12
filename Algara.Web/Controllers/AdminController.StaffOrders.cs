@@ -20,6 +20,7 @@ public partial class AdminController
         await LoadStaffOrderAsync(form);
         return View(form);
     }
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
     [HttpPost("orders/create"),ValidateAntiForgeryToken,EnableRateLimiting("DeliveryQuotes"),RequirePermission("Orders.View","Orders.Create","Partners.View")]
     public async Task<IActionResult> OrderCreate(StaffOrderForm form,string? command,[FromServices] StaffOrderService service)
     {
@@ -40,7 +41,17 @@ public partial class AdminController
         }
         else if(command?.StartsWith("remove:",StringComparison.Ordinal)==true && int.TryParse(command[7..],out var remove)&&remove>=0&&remove<form.Lines.Count) form.Lines.RemoveAt(remove);
         else if(command?.StartsWith("partner:",StringComparison.Ordinal)==true && int.TryParse(command[8..],out var partner))
-        { form.PartnerN=partner;form.CustomerUserN=null; }
+        {
+            if (form.Storefront && form.PartnerN > 0 && form.PartnerN != partner)
+            {
+                form.ContactName = form.Phone = "";
+                form.Email = null;
+                form.InvoiceDetails = null;
+                form.Destination = new() { Method = form.Destination.Method };
+            }
+            form.PartnerN = partner;
+            form.CustomerUserN = null;
+        }
         else if(command=="AddService" && form.Services.Count<20) form.Services.Add(new("",0));
         else if(command?.StartsWith("RemoveService:",StringComparison.Ordinal)==true && int.TryParse(command[14..],out var serviceIndex) && serviceIndex>=0 && serviceIndex<form.Services.Count) form.Services.RemoveAt(serviceIndex);
         else if(command=="offices")
@@ -78,13 +89,19 @@ public partial class AdminController
         form.CustomerAgreed=false;
         if(command is not ("preview" or "submit")) ModelState.Clear();
         else { ModelState.Remove(nameof(form.PreviewToken));ModelState.Remove(nameof(form.CustomerAgreed)); }
-        form.Cart=await service.ReadCartAsync(form);
+        // The signed preview must show the exact lines used to calculate it.
+        if (!form.Storefront || form.Quote == null || form.PreviewToken == null)
+            form.Cart = await service.ReadCartAsync(form);
         await LoadStaffOrderAsync(form);
         if(command?.StartsWith("partner:",StringComparison.Ordinal)==true && form.Customers.SingleOrDefault(c=>c.N==form.CustomerUserN) is {} selected)
         {
             form.ContactName=selected.ContactName??"";form.Phone=selected.Phone??"";form.Email=selected.Email;
         }
-        return View(form);
+        if (!form.Storefront) return View(form);
+        form.PartnerSearch = form.ProductSearch = null;
+        ModelState.Remove(nameof(form.PartnerSearch));
+        ModelState.Remove(nameof(form.ProductSearch));
+        return View("StorefrontOrder", form);
     }
     [HttpGet("orders/{n:int}/copy"),RequirePermission("Orders.View","Orders.Create","Partners.View")]
     [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
@@ -137,13 +154,14 @@ public partial class AdminController
         }
         return Json(choices.Take(20));
     }
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
     [HttpPost("/Checkout/Staff"),ValidateAntiForgeryToken,RequirePermission("Orders.View","Orders.Create","Partners.View")]
     public async Task<IActionResult> StaffCheckout([FromServices] CartService cart,[FromServices] CheckoutTokens tokens)
     {
         var snapshot=await cart.GetAsync();
         var form=new StaffOrderForm {Storefront=true,Cart=snapshot,Lines=snapshot.Lines.Select(l=>l.Entry).ToList(),SubmissionToken=tokens.Issue(StaffOrderService.Owner(User))};
         await LoadStaffOrderAsync(form);
-        return View("OrderCreate",form);
+        return View("StorefrontOrder", form);
     }
     [HttpGet("/Checkout/StaffOrder/{n:int}"),RequirePermission("Orders.View","Orders.Create","Partners.View")]
     public async Task<IActionResult> StaffOrderReceipt(int n)

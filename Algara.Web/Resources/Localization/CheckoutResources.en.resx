@@ -153,4 +153,30 @@
 <data name="ServiceUnavailable" xml:space="preserve"><value>Delivery cannot be recorded at the moment. Please contact the store.</value></data>
   <data name="CompanySite" xml:space="preserve"><value>Company site</value></data>
   <data name="SelectCompanySite" xml:space="preserve"><value>Select a company site for the order.</value></data>
+  <data name="OrderSteps" xml:space="preserve"><value>Order steps</value></data>
+  <data name="ItemCount" xml:space="preserve"><value>{0} items</value></data>
+  <data name="SingleItem" xml:space="preserve"><value>1 item</value></data>
+  <data name="StepReview" xml:space="preserve"><value>Review</value></data>
+  <data name="ReviewTitle" xml:space="preserve"><value>Review order</value></data>
+  <data name="BackToDelivery" xml:space="preserve"><value>Back to delivery</value></data>
+  <data name="EditOrder" xml:space="preserve"><value>Edit</value></data>
+  <data name="OrderSummary" xml:space="preserve"><value>Summary</value></data>
+  <data name="GoodsLabel" xml:space="preserve"><value>Products</value></data>
+  <data name="DiscountLabel" xml:space="preserve"><value>Discount</value></data>
+  <data name="QuantitySuffix" xml:space="preserve"><value>pcs</value></data>
+  <data name="Subtotal" xml:space="preserve"><value>Subtotal</value></data>
+  <data name="DeliveryNext" xml:space="preserve"><value>Next step</value></data>
+  <data name="FreeShipping" xml:space="preserve"><value>Free</value></data>
+  <data name="ContactTitle" xml:space="preserve"><value>Contact details</value></data>
+  <data name="NoteOptional" xml:space="preserve"><value>Order note (optional)</value></data>
+  <data name="Note" xml:space="preserve"><value>Order note</value></data>
+  <data name="Invoice" xml:space="preserve"><value>Invoice</value></data>
+  <data name="StaffOrder" xml:space="preserve"><value>Staff order for another customer</value></data>
+  <data name="StaffOrderHint" xml:space="preserve"><value>Opens the items in the staff order form. Saving the order clears the cart.</value></data>
+  <data name="DepositNotice" xml:space="preserve"><value>A deposit is due before confirmation unless waived. Pay the balance on receipt or within the agreed period.</value></data>
+  <data name="ReceiptNotice" xml:space="preserve"><value>Payment on receipt or within the agreed period.</value></data>
+  <data name="ReviewAccount" xml:space="preserve"><value>Account registration</value></data>
+  <data name="RetryQuote" xml:space="preserve"><value>Recalculate</value></data>
+  <data name="EditCart" xml:space="preserve"><value>Edit cart</value></data>
+  <data name="DeliveryPending" xml:space="preserve"><value>Your total depends on the delivery option and destination.</value></data>
 </root>

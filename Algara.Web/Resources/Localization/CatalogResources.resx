@@ -136,4 +136,27 @@
   <data name="LoadingResults" xml:space="preserve"><value>Зареждане…</value></data>
   <data name="ShowResults" xml:space="preserve"><value>Покажи резултатите</value></data>
   <data name="StockHint" xml:space="preserve"><value>За модели с варианти наличността е за основния вариант.</value></data>
+  <data name="CompareFabrics" xml:space="preserve"><value>Сравни дамаските</value></data>
+  <data name="ViewSwatch" xml:space="preserve"><value>Виж мостра</value></data>
+  <data name="Color" xml:space="preserve"><value>Цвят</value></data>
+  <data name="IncludedInPrice" xml:space="preserve"><value>В цената</value></data>
+  <data name="PreviousImage" xml:space="preserve"><value>Предишна снимка</value></data>
+  <data name="NextImage" xml:space="preserve"><value>Следваща снимка</value></data>
+  <data name="EnlargeImage" xml:space="preserve"><value>Увеличи изображението</value></data>
+  <data name="Swatch" xml:space="preserve"><value>Мостра</value></data>
+  <data name="ProductDetails" xml:space="preserve"><value>За продукта</value></data>
+  <data name="Description" xml:space="preserve"><value>Описание</value></data>
+  <data name="PriceInfo" xml:space="preserve"><value>Как се формира цената</value></data>
+  <data name="BasePrice" xml:space="preserve"><value>Основна цена</value></data>
+  <data name="Discount" xml:space="preserve"><value>Намаление</value></data>
+  <data name="FinalPrice" xml:space="preserve"><value>Крайна цена</value></data>
+  <data name="DecreaseQuantity" xml:space="preserve"><value>Намали количеството</value></data>
+  <data name="IncreaseQuantity" xml:space="preserve"><value>Увеличи количеството</value></data>
+  <data name="LeadInStock" xml:space="preserve"><value>Доставка до {0} работни дни</value></data>
+  <data name="LeadMadeToOrder" xml:space="preserve"><value>Изработка до {0} работни дни и доставка до {1} работни дни</value></data>
+  <data name="LeadInquiry" xml:space="preserve"><value>Свържи се с нас за срок на доставка</value></data>
+  <data name="LeadUnknown" xml:space="preserve"><value>Потвърждаваме наличността и срока при запитване</value></data>
+  <data name="Receiving" xml:space="preserve"><value>Получаване</value></data>
+  <data name="PickupOrOwn" xml:space="preserve"><value>Можеш да получиш модела с наш транспорт или да го вземеш от магазина след уговорка.</value></data>
+  <data name="PickupOrCourier" xml:space="preserve"><value>Можеш да избереш доставка с куриер или вземане от магазина. При поръчка с големи мебели доставяме всичко с наш транспорт.</value></data>
 </root>

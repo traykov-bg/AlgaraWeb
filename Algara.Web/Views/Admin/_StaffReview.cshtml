@@ -1,0 +1,79 @@
+﻿@model Algara.Web.ViewModels.Admin.StaffOrderForm
+@using Algara.Web.Localization
+@using Algara.Web.Services.Shipping
+@inject Microsoft.Extensions.Localization.IStringLocalizer<StaffCheckoutResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
+@{
+    var destination = Model.Destination;
+    var quote = Model.Quote!;
+    var account = Model.Customers.FirstOrDefault(c => c.N == Model.CustomerUserN);
+}
+<input asp-for="CustomerUserN" type="hidden" />
+<input asp-for="Channel" type="hidden" />
+<input asp-for="ContactName" type="hidden" />
+<input asp-for="Phone" type="hidden" />
+<input asp-for="Email" type="hidden" />
+<input asp-for="Reason" type="hidden" />
+<input asp-for="Comment" type="hidden" />
+<input asp-for="InvoiceDetails" type="hidden" />
+<input asp-for="Destination.Method" type="hidden" />
+<input asp-for="Destination.City" type="hidden" />
+<input asp-for="Destination.OfficeCode" type="hidden" />
+<input asp-for="Destination.Address" type="hidden" />
+<input asp-for="Destination.AddressDetails" type="hidden" />
+<input asp-for="Destination.PostalCode" type="hidden" />
+<div class="order-columns" data-staff-review>
+    <div class="staff-review">
+        <section class="checkout-section">
+            <h2>@S["PartnerTitle"]</h2>
+            <p><strong>@Model.Partner?.Code · @Model.Partner?.SiteName</strong></p>
+            @if (account != null) { <p>@S["Account"] · @account.Name</p> }
+            <p>@Model.ContactName · @Model.Phone</p>
+            @if (!string.IsNullOrEmpty(Model.Email)) { <p>@Model.Email</p> }
+            <p>@S[Model.Channel == "Phone" ? "PhoneOrder" : "InStore"] · @Model.Reason</p>
+        </section>
+        <section class="checkout-section">
+            <h2>@T[destination.Method.ToString()]</h2>
+            @if (destination.Method == DeliveryMethod.Pickup)
+            {
+                <p>@DeliverySettingsService.OriginAddress</p>
+            }
+            else if (quote.Office != null)
+            {
+                <p>@destination.City · @quote.Office.Name — @quote.Office.Address</p>
+            }
+            else
+            {
+                <p>@string.Join(", ", new[] { destination.City, destination.PostalCode, destination.Address, destination.AddressDetails }.Where(v => !string.IsNullOrWhiteSpace(v)))</p>
+                @if (quote.DistanceKm.HasValue) { <p class="checkout-small">@quote.ResolvedAddress · <span translate="no">Google Maps</span></p> }
+            }
+        </section>
+        @if (Model.Services.Count > 0)
+        {
+            <section class="checkout-section">
+                <h2>@S["Services"]</h2>
+                @for (var i = 0; i < Model.Services.Count; i++)
+                {
+                    <input type="hidden" asp-for="Services[i].Name" />
+                    <input type="hidden" asp-for="Services[i].ServiceRole" />
+                    <input type="hidden" asp-for="Services[i].Amount" />
+                    <div class="order-expense"><span>@Model.Services[i].Name</span><span>@Model.Services[i].Amount.ToString("N2") €</span></div>
+                }
+            </section>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.Comment) || !string.IsNullOrWhiteSpace(Model.InvoiceDetails))
+        {
+            <section class="checkout-section">
+                <h2>@S["More"]</h2>
+                @if (!string.IsNullOrWhiteSpace(Model.Comment)) { <p>@Model.Comment</p> }
+                @if (!string.IsNullOrWhiteSpace(Model.InvoiceDetails)) { <p>@C["Invoice"] · @Model.InvoiceDetails</p> }
+            </section>
+        }
+        <button class="order-link" name="command" value="edit" formnovalidate>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+            @S["Return"]
+        </button>
+    </div>
+    <partial name="_StaffItems" model="Model" />
+</div>

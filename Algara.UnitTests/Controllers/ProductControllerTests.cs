@@ -518,7 +518,7 @@ public class ProductControllerTests
     [Fact]
     public async Task Detail_MissingProductReturnsNotFound()
     {
-        _products.Setup(repository => repository.GetByNAsync(404)).ReturnsAsync((Product?)null);
+        _products.Setup(repository => repository.GetPublicDetailAsync(404)).ReturnsAsync((Product?)null);
 
         Assert.IsType<NotFoundResult>(await _controller.Detail(404));
     }
@@ -528,7 +528,7 @@ public class ProductControllerTests
     {
         var product = Product(42);
         product.IsActive = false;
-        _products.Setup(repository => repository.GetByNAsync(42)).ReturnsAsync(product);
+        _products.Setup(repository => repository.GetPublicDetailAsync(42)).ReturnsAsync(product);
 
         Assert.IsType<NotFoundResult>(await _controller.Detail(42));
     }
@@ -537,7 +537,7 @@ public class ProductControllerTests
     public async Task Detail_ActiveProductReturnsItsView()
     {
         var product = Product(42);
-        _products.Setup(repository => repository.GetByNAsync(42)).ReturnsAsync(product);
+        _products.Setup(repository => repository.GetPublicDetailAsync(42)).ReturnsAsync(product);
 
         var result = Assert.IsType<ViewResult>(await _controller.Detail(42));
 

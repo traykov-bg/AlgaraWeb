@@ -1,6 +1,7 @@
 ﻿(function () {
     'use strict';
-    const form = document.getElementById('delivery-quote-form');
+    const staff = document.getElementById('staff-order-form');
+    const form = document.getElementById('delivery-quote-form') || (staff?.hasAttribute('data-store-staff') && staff);
     if (!form) return;
     const method = document.getElementById('delivery-method');
     const city = document.getElementById('delivery-city');
@@ -13,16 +14,39 @@
     const popup = document.getElementById('delivery-city-popup');
     const empty = document.getElementById('delivery-city-empty');
     const officeStatus = document.getElementById('delivery-office-status');
+    const officeRetry = document.getElementById('delivery-office-retry');
+    let savedOffice = staff && office.dataset.savedOffice;
     let officeVersion = 0;
     let names = null;
     let filtered = [];
     let activeIndex = -1;
     let query = '';
     let requestVersion = 0;
-    function isOffice() { return method.value === '2' || method.value === '4'; }
+    function lookupBody(fields) {
+        const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
+        const body = new URLSearchParams({ __RequestVerificationToken: token, method: method.value, ...fields });
+        if (staff) {
+            // Only product identities and edited quantities are needed, never customer data.
+            for (const input of form.querySelectorAll('input[name^="Lines["]')) {
+                if (/^Lines\[\d+\]\.(ProductN|VariantN|Quantity)$/.test(input.name)) body.set(input.name, input.value);
+            }
+        }
+        return body;
+    }
+    function allowRetry(show) {
+        if (officeRetry) officeRetry.disabled = officeRetry.hidden = !show;
+    }
+    function isOffice() {
+        // Checkout supplies the explicit kind. The standalone quote page still uses a method select.
+        return method.dataset?.destination ? method.dataset.destination === 'office'
+            : method.value === '2' || method.value === '4';
+    }
     function validateCity() {
         if (!cities) return;
-        city.setCustomValidity(isOffice() && (!names || !names.includes(city.value)) ? status.dataset.select : '');
+        // A staff preview or a manual lookup can already supply the verified office list.
+        const valid = (names && names.includes(city.value)) || (staff && office.options.length > 1);
+        city.setCustomValidity(isOffice() && !valid ? status.dataset.select : '');
+        if (names && isOffice()) status.textContent = valid && (office.value || office.options.length > 1) ? '' : status.dataset.select;
     }
     function closeCities() {
         popup.hidden = true;
@@ -38,19 +62,19 @@
         validateCity();
         closeCities();
         loadOffices();
-        if (form.dataset.quoteUrl) form.dispatchEvent(new Event('delivery-invalidated'));
+        if (form.dataset.quoteUrl || staff) form.dispatchEvent(new Event('delivery-invalidated'));
     }
     async function loadOffices() {
         const version = officeVersion;
-        const selectedCity = city.value;
-        const selectedMethod = method.value;
+        const restore = savedOffice;
+        savedOffice = null;
+        allowRetry(false);
         officeStatus.textContent = officeStatus.dataset.loading;
         office.setAttribute('aria-busy', 'true');
         try {
-            const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
             const response = await fetch(form.dataset.officesUrl, {
                 method: 'POST', credentials: 'same-origin',
-                body: new URLSearchParams({ __RequestVerificationToken: token, method: selectedMethod, city: selectedCity, json: 'true' })
+                body: lookupBody({ city: city.value, json: 'true' })
             });
             if (!response.ok) throw new Error('lookup');
             const data = await response.json();
@@ -68,11 +92,16 @@
                 option.textContent = row.name + ' — ' + row.address;
                 office.appendChild(option);
             }
-            officeStatus.textContent = data.offices.length ? officeStatus.dataset.select : JSON.parse(officeStatus.dataset.errors).NoOffices;
+            if (restore && data.offices.some(row => row.code === restore)) office.value = restore;
+            officeStatus.textContent = office.value ? '' : data.offices.length ? officeStatus.dataset.select : JSON.parse(officeStatus.dataset.errors).NoOffices;
+            validateCity();
         } catch {
             if (version === officeVersion) officeStatus.textContent = officeStatus.dataset.error;
         } finally {
-            if (version === officeVersion) office.removeAttribute('aria-busy');
+            if (version === officeVersion) {
+                office.removeAttribute('aria-busy');
+                allowRetry(office.options.length === 1);
+            }
         }
     }
     function renderCities() {
@@ -112,8 +141,10 @@
     }
     async function loadCities() {
         if (!cities) return;
+        allowRetry(false);
         const enabled = isOffice();
         const version = ++requestVersion;
+        const officesAtStart = officeVersion;
         names = null;
         closeCities();
         cities.replaceChildren();
@@ -134,16 +165,23 @@
         status.textContent = status.dataset.loading;
         city.setAttribute('aria-busy', 'true');
         try {
-            const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
-            const response = await fetch(form.dataset.citiesUrl, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ __RequestVerificationToken: token, method: method.value }) });
+            const response = await fetch(form.dataset.citiesUrl, { method: 'POST', credentials: 'same-origin', body: lookupBody() });
             if (!response.ok) throw new Error('lookup');
             const values = await response.json();
             if (!Array.isArray(values) || values.some(x => typeof x !== 'string')) throw new Error('format');
             if (version !== requestVersion) return;
             names = values;
+            allowRetry(!names.length && office.options.length === 1);
             renderCities();
-            status.textContent = status.dataset.select;
-        } catch { if (version === requestVersion) status.textContent = status.dataset.error; }
+            // Keep a valid prefilled city usable when switching from an address to an office.
+            if ((form.dataset.quoteUrl || staff) && officeVersion === officesAtStart && office.options.length === 1 &&
+                names.includes(city.value)) loadOffices();
+        } catch {
+            if (version === requestVersion) {
+                status.textContent = staff && office.options.length > 1 ? '' : status.dataset.error;
+                allowRetry(office.options.length === 1);
+            }
+        }
         finally {
             if (version === requestVersion) {
                 city.removeAttribute('aria-busy');
@@ -154,6 +192,8 @@
     function clearQuote() { if (result) result.hidden = true; }
     function clearOffice() {
         ++officeVersion;
+        savedOffice = null;
+        allowRetry(isOffice() && !names?.length);
         if (officeStatus) {
             officeStatus.textContent = '';
             office.removeAttribute('aria-busy');
@@ -163,10 +203,10 @@
     }
     function display() {
         const value = Number(method.value);
-        const isOffice = value === 2 || value === 4;
+        const toOffice = isOffice();
         const visibility = {
-            'destination': value !== 0, 'address': value !== 0 && !isOffice,
-            'office': isOffice, 'own': value === 1, 'courier': value >= 2, 'pickup': value === 0
+            'destination': value !== 0, 'address': value !== 0 && !toOffice,
+            'office': toOffice, 'own': value === 1, 'courier': value >= 2, 'pickup': method.value === '0'
         };
         Object.keys(visibility).forEach(key => {
             form.querySelectorAll('[data-delivery-' + key + ']').forEach(element => { element.hidden = !visibility[key]; });
@@ -176,7 +216,11 @@
     form.addEventListener('change', clearQuote);
     method.addEventListener('change', function () { clearOffice(); display(); });
     city.addEventListener('input', clearOffice);
-    if (officeStatus) office.addEventListener('change', () => office.setCustomValidity(isOffice() && !office.value ? officeStatus.dataset.select : ''));
+    if (officeStatus) office.addEventListener('change', () => {
+        const prompt = isOffice() && !office.value ? officeStatus.dataset.select : '';
+        office.setCustomValidity(prompt);
+        officeStatus.textContent = prompt;
+    });
     if (cities) {
         city.addEventListener('focus', () => openCities());
         city.addEventListener('click', () => { if (popup.hidden) openCities(); });

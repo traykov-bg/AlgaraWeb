@@ -1,0 +1,130 @@
+﻿@model Algara.Web.Services.Cart.CartLine
+@using Algara.Web.Services.Cart
+@using Algara.Web.ViewModels
+@using System.Text.RegularExpressions
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CartResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> Catalog
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@{
+    var entry = Model.Entry;
+    var active = Model.Product is { IsActive: true, IsStaffOnly: false, IsService: false };
+    var name = active && !string.IsNullOrWhiteSpace(Model.Name) ? Model.Name : T["UnavailableProduct"].Value;
+    var url = active ? Url.Action("Detail", "Product", new { n = entry.ProductN, variant = entry.VariantN }) : null;
+    var image = active ? StorefrontLink.Resolve(Model.ImageUrl, Context.Request.PathBase) : null;
+    var key = $"{entry.ProductN}-{entry.VariantN}";
+    var variant = Model.VariantName.Replace(" / ", " · ");
+    var label = string.IsNullOrWhiteSpace(variant) ? name : $"{name} · {variant}";
+    var color = Model.Variant?.Color;
+    var sample = StorefrontLink.Resolve(color?.ImageUrl, Context.Request.PathBase);
+    var hex = Regex.IsMatch(color?.HexColor ?? "", @"\A#[0-9a-fA-F]{6}\z") ? color!.HexColor : null;
+    var showSample = sample != null || hex != null;
+    var promo = Model.OriginalUnitPrice.HasValue ? Model.Product?.GetDiscountLabel(DateTime.Now) : null;
+    string Money(decimal amount) => amount.ToString("N2") + " €";
+}
+
+<article class="cart-line" data-cart-line="@key" data-product="@entry.ProductN" data-variant="@entry.VariantN"
+         data-quantity="@entry.Quantity" data-label="@label" data-issue="@Model.Issue">
+    <a class="cart-photo" href="@url" aria-label="@label" tabindex="-1">
+        @if (image != null)
+        {
+            <img src="@image" alt="" />
+        }
+        else
+        {
+            <span class="cart-monogram" aria-hidden="true">А</span>
+        }
+        @if (!string.IsNullOrEmpty(promo))
+        {
+            <span class="cart-promo">@promo</span>
+        }
+    </a>
+    <div class="cart-details">
+        @if (active && !string.IsNullOrWhiteSpace(Model.Sku))
+        {
+            <span class="cart-code" title="@Catalog["Sku"]">@Catalog["ShortCode"] @Model.Sku</span>
+        }
+        <h2><a href="@url">@name</a></h2>
+        @if (!string.IsNullOrWhiteSpace(variant))
+        {
+            @if (showSample)
+            {
+                <button type="button" class="cart-swatch" data-cart-swatch aria-haspopup="dialog"
+                        aria-label="@Catalog["EnlargeSwatch", variant]" aria-controls="cart-sample-@key">
+                    <span style="background-color:@(hex ?? "var(--store-cream)")">
+                        @if (sample != null)
+                        {
+                            <img src="@sample" alt="" loading="lazy" />
+                        }
+                    </span>
+                    @variant
+                </button>
+                <dialog class="cart-dialog" id="cart-sample-@key" aria-labelledby="sample-label-@key">
+                    <div class="cart-dialog-head">
+                        <h2 id="sample-label-@key">@variant</h2>
+                        <form method="dialog">
+                            <button type="submit" class="cart-icon" aria-label="@Catalog["Close"]" autofocus>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5" /></svg>
+                            </button>
+                        </form>
+                    </div>
+                    <div class="cart-sample" style="background-color:@(hex ?? "var(--store-cream)")">
+                        @if (sample != null)
+                        {
+                            <img src="@sample" alt="@variant" loading="lazy" />
+                        }
+                    </div>
+                    <a class="order-link" href="@url">@Store["Product"]
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                    </a>
+                </dialog>
+            }
+            else
+            {
+                <span class="cart-swatch">@variant</span>
+            }
+        }
+        @if (Model.Issue == CartLineIssue.None)
+        {
+            <div class="cart-stock" data-availability="@Model.Availability">@Catalog["Availability" + Model.Availability]</div>
+        }
+        @if (Model.UnitPrice is decimal unit)
+        {
+            <p class="cart-unit">
+                <span class="visually-hidden">@T["UnitPrice"]</span>
+                @if (Model.OriginalUnitPrice is decimal original)
+                {
+                    <s>@Money(original)</s>
+                }
+                <span>@Money(unit) @T["Each"]</span>
+            </p>
+        }
+    </div>
+
+    <form asp-action="Update" method="post" class="cart-update" data-cart-form="update">
+        <input type="hidden" name="productN" value="@entry.ProductN" />
+        <input type="hidden" name="variantN" value="@entry.VariantN" />
+        <div class="cart-quantity">
+            <button type="button" data-cart-step="-1" aria-label="@Catalog["DecreaseQuantity"] · @label" disabled="@(entry.Quantity <= 1)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+            </button>
+            <input type="number" name="quantity" value="@entry.Quantity" min="1" max="@CartService.MaxQuantity" step="1"
+                   inputmode="numeric" required aria-label="@T["Quantity"] · @label" />
+            <button type="button" data-cart-step="1" aria-label="@Catalog["IncreaseQuantity"] · @label" disabled="@(entry.Quantity >= CartService.MaxQuantity)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+            </button>
+        </div>
+        <button type="submit" class="order-link">@T["Update"]</button>
+    </form>
+    <strong class="cart-line-total">@(Model.LineTotal is decimal total ? Money(total) : "—")</strong>
+    <form asp-action="Remove" method="post" class="cart-remove" data-cart-form="remove">
+        <input type="hidden" name="productN" value="@entry.ProductN" />
+        <input type="hidden" name="variantN" value="@entry.VariantN" />
+        <button type="submit" class="cart-icon" aria-label="@T["RemoveNamed", label]" title="@T["Remove"]">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m-10 0 1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1L19 6M10 10v7m4-7v7" /></svg>
+        </button>
+    </form>
+    @if (Model.Issue != CartLineIssue.None)
+    {
+        <p class="cart-line-error" role="status">@T["Issue" + Model.Issue]</p>
+    }
+</article>

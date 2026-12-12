@@ -1,0 +1,71 @@
+﻿@model Algara.Web.ViewModels.Admin.StaffOrderForm
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<StaffCheckoutResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+<section class="checkout-section">
+    <div class="checkout-section-title">
+        <h2>@S["PartnerTitle"]</h2>
+        <fieldset class="staff-channel">
+            <legend class="visually-hidden">@S["Channel"]</legend>
+            <label>
+                <input asp-for="Channel" type="radio" value="Phone" id="staff-phone" />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 3 3 5-2 2c1 3 4 6 7 7l2-2 5 3-1 3C10 22 2 14 3 4Z"/></svg>
+                @S["PhoneOrder"]
+            </label>
+            <label>
+                <input asp-for="Channel" type="radio" value="InStore" id="staff-store" />
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v11h16V10M2 9l2-6h16l2 6H2Zm7 12v-7h6v7"/></svg>
+                @S["InStore"]
+            </label>
+        </fieldset>
+    </div>
+    @if (Model.Partner != null)
+    {
+        <div class="staff-selected">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7 12 3 3 7-7"/></svg>
+            <span><small>@Model.Partner.Code</small> <strong>@Model.Partner.SiteName</strong></span>
+            <button type="button" class="order-link" data-staff-change aria-controls="staff-search-partner" aria-expanded="false">@S["ChangePartner"]</button>
+        </div>
+    }
+    <div class="guest-fields">
+        <div id="staff-search-partner" class="order-field checkout-wide staff-search" hidden="@(Model.Partner != null)">
+            <label asp-for="PartnerSearch">@S["Partner"]</label>
+            <div>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+                <input asp-for="PartnerSearch" maxlength="100" autocomplete="off" data-search="partners" aria-controls="partner-results"
+                       placeholder="@S["Search"]" aria-expanded="false" aria-describedby="partner-hint" required="@(Model.Partner == null)" />
+                <div id="partner-results" class="staff-results" aria-live="polite" hidden></div>
+            </div>
+            <small id="partner-hint">@S["FindPartnerHint"]</small>
+        </div>
+        <div class="order-field checkout-wide" hidden="@(Model.ActiveAccountCount == 0)">
+            <label asp-for="CustomerUserN">@S["Account"]</label>
+            <select asp-for="CustomerUserN" required="@(Model.ActiveAccountCount > 0)">
+                @if (Model.ActiveAccountCount != 1 || Model.Customers.Count == 0)
+                {
+                    <option value="">@S[Model.ActiveAccountCount > 0 ? "PickAccount" : "NoAccount"]</option>
+                }
+                @foreach (var customer in Model.Customers)
+                {
+                    <option value="@customer.N" data-contact="@customer.ContactName" data-phone="@customer.Phone" data-email="@customer.Email">@customer.Name</option>
+                }
+            </select>
+            @if (Model.ActiveAccountCount > Model.Customers.Count)
+            {
+                <p class="text-danger">@S["LimitedAccounts"]</p>
+            }
+        </div>
+        <label class="order-field contact-wide">@S["Recipient"]
+            <input asp-for="ContactName" required maxlength="121" autocomplete="off" />
+        </label>
+        <label class="order-field contact-wide">@C["Phone"]
+            <input asp-for="Phone" type="tel" required maxlength="20" autocomplete="off" />
+        </label>
+        <label class="order-field checkout-wide">@S["Email"]
+            <input asp-for="Email" type="email" maxlength="256" autocomplete="off" />
+        </label>
+        <label class="order-field checkout-wide">@S["Reason"]
+            <input asp-for="Reason" required maxlength="500" />
+        </label>
+    </div>
+</section>

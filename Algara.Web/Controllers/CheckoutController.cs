@@ -50,11 +50,30 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         if (result.Quote == null) return Json(new { error = shipping[result.ErrorKey ?? "InvalidCart"].Value });
         var quote = result.Quote;
         var fingerprint = CheckoutTokens.Fingerprint(snapshot, new CheckoutForm { Method = form.Method, City = form.City, PostalCode = form.PostalCode, Address = form.Address, OfficeCode = form.OfficeCode }, quote);
-        return Json(new { token = quote.IsTest ? null : tokens.Quote(ticket, fingerprint), goods = quote.GoodsAmount.ToString("N2"), delivery = quote.DeliveryAmount.ToString("N2"), total = quote.Total.ToString("N2"),
-            lines = snapshot.Lines.Select(l => new { name = l.Name, variant = l.VariantName, quantity = l.Entry.Quantity,
-                price = l.UnitPrice!.Value.ToString("N2"), availability = catalog["Availability" + l.Availability].Value }),
-            address = quote.ResolvedAddress ?? (quote.Office == null ? "" : quote.Office.Name + " — " + quote.Office.Address), google = quote.DistanceKm.HasValue,
-            error = quote.IsTest ? text["TestNotOrder"].Value : null });
+        var deposit = form.Method == DeliveryMethod.OwnTransport ||
+            snapshot.Lines.Any(l => l.IndividualManufacture || l.Availability == Algara.Data.Models.ProductAvailability.MadeToOrder);
+        return Json(new
+        {
+            token = quote.IsTest ? null : tokens.Quote(ticket, fingerprint),
+            goods = quote.GoodsAmount.ToString("N2"),
+            delivery = quote.DeliveryAmount.ToString("N2"),
+            total = quote.Total.ToString("N2"),
+            beforeDiscount = snapshot.GoodsBeforeDiscount.ToString("N2"),
+            discount = snapshot.Discount > 0 ? snapshot.Discount.ToString("N2") : null,
+            itemCount = snapshot.ItemCount,
+            freeDelivery = quote.DeliveryAmount == 0,
+            paymentNotice = text[deposit ? "DepositNotice" : "ReceiptNotice"].Value,
+            lines = snapshot.Lines.Select(l => new
+            {
+                name = l.Name, variant = l.VariantName, quantity = l.Entry.Quantity,
+                image = StorefrontLink.Resolve(l.ImageUrl, Request.PathBase),
+                price = l.UnitPrice!.Value.ToString("N2"), total = l.LineTotal!.Value.ToString("N2"),
+                availability = catalog["Availability" + l.Availability].Value
+            }),
+            address = quote.ResolvedAddress ?? (quote.Office == null ? "" : quote.Office.Name + " — " + quote.Office.Address),
+            google = quote.DistanceKm.HasValue,
+            error = quote.IsTest ? text["TestNotOrder"].Value : null
+        });
     }
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("DeliveryQuotes")]
@@ -88,6 +107,7 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         }
         form.ErrorKey = result.ErrorKey ?? "Retry";
         form.QuoteToken = null; ModelState.Remove(nameof(form.QuoteToken));
+        form.TermsAccepted = false; ModelState.Remove(nameof(form.TermsAccepted));
         return View("Index", form);
     }
 

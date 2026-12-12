@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../Algara.Web/wwwroot/js/delivery-quote.js'), 'utf8');
 
-function fixture(initial = '0', withResult = true, directory = null, officeResponse = null) {
+function fixture(initial = '0', withResult = true, directory = null, officeResponse = null, staff = null) {
     let form;
     function node(value = '') {
         const handlers = {};
@@ -37,7 +37,8 @@ function fixture(initial = '0', withResult = true, directory = null, officeRespo
     office.setCustomValidity = text => { office.error = text; };
     const result = withResult ? node() : null;
     const sections = Object.fromEntries(['destination', 'address', 'office', 'own', 'courier', 'pickup'].map(name => [name, node()]));
-    form.querySelectorAll = selector => [sections[selector.slice('[data-delivery-'.length, -1)]];
+    form.querySelectorAll = selector => selector === 'input[name^="Lines["]' ? staff.lines :
+        [sections[selector.slice('[data-delivery-'.length, -1)]];
     const nodes = { 'delivery-quote-form': form, 'delivery-method': method, 'delivery-city': city, 'delivery-office': office, 'delivery-quote-result': result };
     if (directory) {
         nodes['delivery-cities'] = Object.assign(node(), { id: 'delivery-cities' });
@@ -50,8 +51,33 @@ function fixture(initial = '0', withResult = true, directory = null, officeRespo
         form.querySelector = () => ({ value: 'token' });
         form.requestSubmit = () => { throw new Error('City selection must not submit/navigate the form'); };
     }
-    vm.runInNewContext(source, { URLSearchParams, fetch: async (url, options) => { if (url === '/Shipping/Offices') { form.lookup = options; return officeResponse ? officeResponse(options) : { ok: true, json: async () => ({ offices: [{ code: '8', name: 'Central', address: 'Street 1' }], errorKey: null }) }; } return typeof directory === 'function' ? directory(options) : ({ ok: true, json: async () => directory }); }, document: { getElementById: id => nodes[id], createElement: () => node(), addEventListener() {} } });
-    return { form, method, city, office, result, sections, cities: nodes['delivery-cities'], popup: nodes['delivery-city-popup'], toggle: nodes['delivery-city-toggle'], picker: nodes['delivery-city-picker'], empty: nodes['delivery-city-empty'], officeStatus: nodes['delivery-office-status'] };
+    if (staff) {
+        delete nodes['delivery-quote-form'];
+        nodes['staff-order-form'] = form;
+        form.hasAttribute = name => name === 'data-store-staff';
+        form.dispatchEvent = e => { form.lastEvent = e.type; };
+        form.dataset = { citiesUrl: '/Checkout/Staff/Cities', officesUrl: '/Checkout/Staff/Offices' };
+        nodes['delivery-office-retry'] = node();
+        office.dataset = { savedOffice: staff.savedOffice };
+        if (!staff.preview) {
+            office.value = '';
+            office.options = [''];
+        }
+    }
+    vm.runInNewContext(source, {
+        URLSearchParams, Event,
+        fetch: async (url, options) => {
+            if (url === form.dataset.officesUrl) {
+                form.lookup = options;
+                return officeResponse ? officeResponse(options) :
+                    { ok: true, json: async () => ({ offices: [{ code: '8', name: 'Central', address: 'Street 1' }], errorKey: null }) };
+            }
+            form.directory = options;
+            return typeof directory === 'function' ? directory(options) : ({ ok: true, json: async () => directory });
+        },
+        document: { getElementById: id => nodes[id], createElement: () => node(), addEventListener() {} }
+    });
+    return { form, method, city, office, result, sections, retry: nodes['delivery-office-retry'], cities: nodes['delivery-cities'], popup: nodes['delivery-city-popup'], toggle: nodes['delivery-city-toggle'], picker: nodes['delivery-city-picker'], empty: nodes['delivery-city-empty'], officeStatus: nodes['delivery-office-status'] };
 }
 
 test('pickup shows the store location and hides address and courier fields', () => {
@@ -272,6 +298,9 @@ for (const method of ['2', '4']) {
         assert.equal(ui.officeStatus.textContent, 'Choose office');
         ui.office.value = '8'; ui.office.fire('change');
         assert.equal(ui.office.error, '');
+        assert.equal(ui.officeStatus.textContent, '');
+        ui.office.value = ''; ui.office.fire('change');
+        assert.equal(ui.officeStatus.textContent, 'Choose office');
     });
 }
 for (const change of ['typing', 'carrier', 'next-city']) {
@@ -304,3 +333,117 @@ for (const mode of ['http-error', 'invalid-json', 'empty', 'carrier-error']) {
         assert.equal(ui.office.error, 'Choose office');
     });
 }
+
+test('unselected checkout courier hides all destinations and clears office lookup', async () => {
+    const ui = fixture('2', true, ['Plovdiv']);
+    ui.method.dataset = { destination: '' };
+    ui.method.value = '';
+    ui.method.fire('change');
+    await flush();
+    for (const section of Object.values(ui.sections)) assert.equal(section.hidden, true);
+    assert.equal(ui.cities.children.length, 0);
+    assert.equal(ui.office.value, '');
+    assert.equal(ui.city.error, '');
+});
+
+test('changing from address to office reloads a valid city in checkout only', async () => {
+    const ui = fixture('3', true, ['Plovdiv', 'Sofia']);
+    ui.form.dataset.quoteUrl = '/Checkout/Quote';
+    ui.method.value = '2';
+    ui.method.dataset = { destination: 'office' };
+    ui.method.fire('change');
+    await flush();
+    assert.equal(ui.form.lookup.body.get('city'), 'Plovdiv');
+    assert.equal(ui.office.value, '');
+    assert.equal(ui.office.options[1].value, '8');
+});
+
+test('a checkout city edit during directory loading prevents automatic office lookup', async () => {
+    let finish;
+    const ui = fixture('3', true, () => new Promise(resolve => { finish = resolve; }));
+    ui.form.dataset.quoteUrl = '/Checkout/Quote';
+    ui.method.value = '2';
+    ui.method.fire('change');
+    ui.city.value = 'Sofia';
+    ui.city.fire('input');
+    finish({ ok: true, json: async () => ['Plovdiv', 'Sofia'] });
+    await flush();
+    assert.equal(ui.form.lookup, undefined);
+    assert.equal(ui.office.value, '');
+});
+
+
+test('staff lookups use only edited lines, method, city and CSRF, then invalidate preview on selection', async () => {
+    const lines = [
+        { name: 'Lines[0].ProductN', value: '17' }, { name: 'Lines[0].VariantN', value: '5' },
+        { name: 'Lines[0].Quantity', value: '1' }, { name: 'Lines[0].Comment', value: 'private' }
+    ];
+    const ui = fixture('4', false, ['Plovdiv', 'Sofia'], null, { lines });
+    await flush();
+    const expected = {
+        __RequestVerificationToken: 'token', method: '4', 'Lines[0].ProductN': '17',
+        'Lines[0].VariantN': '5', 'Lines[0].Quantity': '1'
+    };
+    assert.deepEqual(Object.fromEntries(ui.form.directory.body), expected);
+    assert.deepEqual(Object.fromEntries(ui.form.lookup.body), { ...expected, city: 'Plovdiv', json: 'true' });
+    lines[2].value = '2';
+    ui.city.value = 'Sofia';
+    ui.city.fire('input');
+    ui.cities.children[0].fire('click');
+    await flush();
+    assert.equal(ui.form.lookup.body.get('Lines[0].Quantity'), '2');
+    assert.equal(ui.form.lookup.body.get('city'), 'Sofia');
+    assert.equal(ui.form.lastEvent, 'delivery-invalidated');
+    assert.equal(ui.retry.hidden, true);
+});
+
+test('staff restores an office code posted by a partner change only when present in the new list', async () => {
+    for (const savedOffice of ['7', '8']) {
+        const ui = fixture('2', false, ['Plovdiv'], null, { lines: [], savedOffice });
+        await flush();
+        assert.equal(ui.office.options[1].textContent, 'Central — Street 1');
+        assert.equal(ui.office.value, savedOffice === '8' ? '8' : '');
+        assert.equal(ui.officeStatus.textContent, savedOffice === '8' ? '' : 'Choose office');
+    }
+});
+
+test('staff never carries a stored office code over to another city', async () => {
+    const ui = fixture('4', false, ['Plovdiv', 'Sofia'], null, { lines: [], savedOffice: '8' });
+    await flush();
+    assert.equal(ui.office.value, '8');
+    ui.city.value = 'Sofia';
+    ui.city.fire('input');
+    ui.cities.children[0].fire('click');
+    await flush();
+    assert.equal(ui.office.value, '');
+    assert.equal(ui.office.error, 'Choose office');
+});
+
+test('a staff preview keeps server-verified offices even if the directory is temporarily down', async () => {
+    const ui = fixture('2', false, async () => ({ ok: false }), null, { lines: [], preview: true });
+    await flush();
+    assert.equal(ui.office.value, '7');
+    assert.equal(ui.city.error, '');
+    assert.equal(ui.form.lookup, undefined);
+    assert.equal(ui.retry.hidden, true);
+    ui.city.fire('input');
+    assert.equal(ui.office.value, '');
+    assert.equal(ui.retry.hidden, false);
+});
+
+test('staff office failure offers the manual offices command only while still relevant', async () => {
+    const ui = fixture('2', false, ['Plovdiv'], async () => ({ ok: false }), { lines: [] });
+    await flush();
+    assert.equal(ui.retry.hidden, false);
+    assert.equal(ui.retry.disabled, false);
+    ui.method.value = '3';
+    ui.method.fire('change');
+    assert.ok(ui.retry.hidden && ui.retry.disabled);
+});
+
+test('legacy admin orders do not initialize the storefront delivery picker', () => {
+    const admin = { hasAttribute: () => false };
+    vm.runInNewContext(source, {
+        document: { getElementById: id => id === 'staff-order-form' ? admin : null }
+    });
+});

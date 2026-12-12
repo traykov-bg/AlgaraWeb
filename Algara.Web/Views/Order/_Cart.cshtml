@@ -1,0 +1,94 @@
+﻿@model Algara.Web.Services.Cart.CartSnapshot
+@using Algara.Web.Services.Cart
+@using Algara.Web.Services.Shipping
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CartResources> T
+@{
+    ViewData["CartStep"] = 1;
+    var message = TempData["CartMessage"] as string;
+    var problem = message?.StartsWith("Issue", StringComparison.Ordinal) == true;
+    var subtotal = Model.GoodsSubtotal.ToString("N2") + " €";
+}
+
+<div data-store-cart data-cart-count="@Model.ItemCount" data-subtotal="@subtotal"
+     data-result="@message" data-removed="@T["Removed"]" data-cleared="@T["Cleared"]">
+    <partial name="_OrderHead" model="Model" />
+
+    @if (Model.Lines.Count > CartService.MaxLines)
+    {
+        <p class="cart-warning" role="alert">@T["IssueLineLimit"]</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(message))
+    {
+        <p class="@(problem ? "cart-warning" : "cart-success")" data-cart-message role="status">@T[message]</p>
+    }
+
+    @if (Model.Lines.Count == 0)
+    {
+        <div class="cart-empty">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7zm4 2V6a4 4 0 0 1 8 0v3" /></svg>
+            <h2>@T["Empty"]</h2>
+            <p>@T["EmptyHint"]</p>
+            <a asp-controller="Product" asp-action="Index" class="order-primary">
+                @T["Browse"]
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+            </a>
+            <partial name="_CartUndo" />
+        </div>
+    }
+    else
+    {
+        <div class="order-columns is-cart">
+            <section class="order-list" aria-label="@T["Items"]">
+                <div class="cart-labels" aria-hidden="true">
+                    <span>@T["Product"]</span><span>@T["Quantity"]</span><span>@T["LineTotal"]</span>
+                </div>
+                @foreach (var line in Model.Lines)
+                {
+                    <partial name="_CartLine" model="line" />
+                }
+                <partial name="_CartUndo" />
+                <div class="cart-links">
+                    <a asp-controller="Product" asp-action="Index" class="order-link">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+                        @T["ContinueShopping"]
+                    </a>
+                    <form asp-action="Clear" method="post" data-cart-form="clear">
+                        <button type="submit" class="cart-clear">@T["Clear"]</button>
+                    </form>
+                </div>
+            </section>
+            <aside class="order-aside">
+                <div class="order-bill">
+                    <partial name="_OrderAmounts" model="Model" />
+                    @if (Model.CanQuote)
+                    {
+                        <div class="cart-proceed" data-cart-proceed>
+                            <div>
+                                <span aria-hidden="true">@T["CartSubtotal"]<b>@subtotal</b></span>
+                                <a asp-controller="Checkout" asp-action="Index" class="order-primary" data-cart-checkout>
+                                    @T["ToDelivery"]
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                                </a>
+                            </div>
+                        </div>
+                        <p class="cart-hint">
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M2 5h12v12H9m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm11 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z" />
+                            </svg>
+                            <span>@T[DeliveryQuoteService.AllowsOwnTransport(Model) ? "PickupOrTruck" : "DeliveryOptions"]</span>
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="cart-warning">@T["ResolveBeforeQuote"]</p>
+                        <a asp-controller="Home" asp-action="Contact" class="order-link">@T["Contact"]</a>
+                    }
+                </div>
+                <p class="cart-notice">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Zm-10 4v-5m0-3v.1" /></svg>
+                    <span>@T["LivePricesNotice"]</span>
+                </p>
+            </aside>
+        </div>
+    }
+</div>

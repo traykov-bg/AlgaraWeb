@@ -22,12 +22,20 @@ public class CartServiceTests
         var service = Service(store, product);
         var first = await service.GetAsync();
         Assert.Equal(210m, first.GoodsSubtotal);
+        Assert.Equal(125m, Assert.Single(first.Lines).OriginalUnitPrice);
+        Assert.Equal(250m, first.GoodsBeforeDiscount);
+        Assert.Equal(40m, first.Discount);
         product.Variants.Single().Surcharge = 30m;
         var second = await service.GetAsync();
         Assert.Equal(220m, second.GoodsSubtotal);
+        Assert.Equal(260m, second.GoodsBeforeDiscount);
+        Assert.Equal(40m, second.Discount);
         product.ProductPromotions.Single().Promotion.EndDate = Now.AddSeconds(-1);
         var third = await service.GetAsync();
         Assert.Equal(260m, third.GoodsSubtotal);
+        Assert.Null(Assert.Single(third.Lines).OriginalUnitPrice);
+        Assert.Equal(260m, third.GoodsBeforeDiscount);
+        Assert.Equal(0m, third.Discount);
         Assert.Equal(0, store.WriteCount);
         Assert.Equal(5, product.Variants.Single().StockQuantity);
     }
@@ -183,6 +191,57 @@ public class CartServiceTests
         Assert.Equal(new CartEntry(99, 56, 2), Assert.Single(store.Read()));
         service.Clear();
         Assert.Empty((await service.GetAsync()).Lines);
+    }
+
+    [Fact]
+    public async Task UndoRestoresTheExactVariantAtItsPositionWithoutOverwritingLaterEditsOrDoubling()
+    {
+        var keep = new CartEntry(2, null, 3);
+        var store = new MemoryCart(keep);
+        var service = Service(store, ColorProduct());
+        CartEntry[] removed = [new(1, 10, 4), new(2, null, 1)];
+        Assert.True((await service.RestoreAsync(removed, 0)).Success);
+        Assert.True((await service.RestoreAsync(removed, 0)).Success);
+        Assert.Equal(new[] { removed[0], keep }, store.Read());
+        Assert.Equal(1, store.WriteCount);
+    }
+
+    [Fact]
+    public async Task UndoClearValidatesEveryLineBeforeAnyWrite()
+    {
+        var product = ColorProduct();
+        product.Variants.Add(new ProductVariant
+        {
+            N = 11, ProductN = 1, Sku = "P1-B", StockQuantity = 1,
+            Color = new CatalogColor { N = 3, Name = "Blue" }
+        });
+        var store = new MemoryCart();
+        var service = Service(store, product);
+        CartEntry[] removed = [new(1, 10, 1), new(1, 11, 2)];
+        Assert.Equal(CartLineIssue.InsufficientStock, (await service.RestoreAsync(removed, 0)).Issue);
+        Assert.Empty(store.Read());
+        Assert.Equal(0, store.WriteCount);
+
+        product.Variants.Single(v => v.N == 11).StockQuantity = 2;
+        Assert.True((await service.RestoreAsync(removed, 0)).Success);
+        Assert.Equal(removed, store.Read());
+        Assert.Equal(1, store.WriteCount);
+    }
+
+    [Fact]
+    public async Task UndoRejectsInvalidIdentitiesQuantitiesVariantsAndExcessLines()
+    {
+        var store = new MemoryCart();
+        var service = Service(store, Basic());
+        Assert.False((await service.RestoreAsync([], 0)).Success);
+        Assert.False((await service.RestoreAsync([new(1, null, 1), new(1, null, 2)], 0)).Success);
+        Assert.False((await service.RestoreAsync([new(0, null, 1)], 0)).Success);
+        Assert.False((await service.RestoreAsync([new(1, null, 100)], 0)).Success);
+        Assert.Equal(CartLineIssue.InvalidVariant, (await service.RestoreAsync([new(1, 7, 1)], 0)).Issue);
+        Assert.Equal(0, store.WriteCount);
+        var full = new MemoryCart(Enumerable.Range(2, 30).Select(n => new CartEntry(n, null, 1)).ToArray());
+        Assert.Equal(CartLineIssue.LineLimit, (await Service(full, Basic()).RestoreAsync([new(1, null, 1)], 0)).Issue);
+        Assert.Equal(0, full.WriteCount);
     }
 
     private static Product Basic() => new() { N = 1, Name = "Table", Sku = "P1", Price = 100, StockQuantity = 5 };

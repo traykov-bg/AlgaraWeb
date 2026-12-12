@@ -29,7 +29,7 @@ public class ProductVariantSelectionTests
             ]
         };
         var products = new Mock<IProductRepository>();
-        products.Setup(repository => repository.GetByNAsync(7)).ReturnsAsync(product);
+        products.Setup(repository => repository.GetPublicDetailAsync(7)).ReturnsAsync(product);
         var controller = new ProductController(products.Object, Mock.Of<ICategoryRepository>(), NullLogger<ProductController>.Instance);
 
         var result = Assert.IsType<ViewResult>(await controller.Detail(7, requested));

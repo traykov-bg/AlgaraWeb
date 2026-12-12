@@ -1,0 +1,114 @@
+﻿@using Algara.Web.ViewModels
+@model Product
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@{
+    var name = Model.GetName();
+    var pricingAt = (DateTime?)ViewData["VariantPricingAt"] ?? DateTime.Now;
+    var discount = Model.GetDiscountLabel(pricingAt);
+    var variant = Model.GetSelectableVariants()
+        .FirstOrDefault(v => v.N == (int?)ViewData["SelectedVariantN"]) ?? Model.GetDefaultVariant();
+    var dimensions = Model.WidthCm > 0 && Model.HeightCm > 0 && Model.DepthCm > 0;
+    string? Resolve(string? url) => StorefrontLink.Resolve(url, Context.Request.PathBase);
+    var photos = Model.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N)
+        .Select(i => Resolve(i.ImageUrl)).OfType<string>().Distinct().ToList();
+    if (photos.Count == 0 && Resolve(Model.ImageUrl) is string legacy)
+        photos.Add(legacy);
+
+    var initial = Resolve(Model.GetVariantImageUrl(variant));
+    var index = initial == null ? 0 : Math.Max(0, photos.IndexOf(initial));
+    var current = photos.ElementAtOrDefault(index);
+    var precise = variant?.ProductImageN != null && Model.Images.Any(i =>
+        i.N == variant.ProductImageN && i.ProductN == Model.N && Resolve(i.ImageUrl) == current);
+    var caption = variant == null || current == null ? null : T[precise ? "ExactVariantPhoto" : "BaseProductPhoto"].Value;
+}
+<section class="product-album" aria-label="@T["Gallery"]" data-product-gallery
+         data-exact-photo-note="@T["ExactVariantPhoto"]" data-base-photo-note="@T["BaseProductPhoto"]"
+         data-no-photo-note="@T["NoImage"]" data-product-name="@name">
+    <div class="album-frame">
+        <button type="button" class="album-open" data-gallery-open aria-label="@T["EnlargeImage"]" disabled>
+            <span class="album-media">
+                <img data-gallery-main src="@current" alt="@name" hidden="@(current == null)" fetchpriority="high" />
+                <span class="album-blank" hidden="@(current != null)">@T["NoImage"]</span>
+            </span>
+            <span class="album-lens" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" /></svg>
+            </span>
+        </button>
+        @if (!string.IsNullOrEmpty(discount))
+        {
+            <span class="album-discount" title="@(variant == null ? null : T["PromotionBaseOnly"].Value)">@discount</span>
+        }
+        <div class="album-controls" hidden>
+            <button type="button" data-gallery-step="-1" aria-label="@T["PreviousImage"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <span class="album-count" aria-live="polite"></span>
+            <button type="button" data-gallery-step="1" aria-label="@T["NextImage"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+        </div>
+    </div>
+    <div class="album-thumbs" role="group" aria-label="@T["Gallery"]" hidden>
+        @for (int i = 0; i < photos.Count; i++)
+        {
+            <button type="button" data-gallery-kind="photo" data-gallery-src="@photos[i]"
+                    aria-pressed="@(i == index ? "true" : "false")" aria-label="@T["ImageNumber", i + 1, photos.Count]">
+                <img src="@photos[i]" loading="lazy" alt="" />
+            </button>
+        }
+        @if (photos.Count == 0)
+        {
+            <button type="button" data-gallery-kind="blank" aria-pressed="true" aria-label="@T["NoImage"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM3 17l6-6 4 4 3-3 5 5M3 3l18 18" /></svg>
+            </button>
+        }
+        @if (variant != null)
+        {
+            <button type="button" data-gallery-kind="swatch" aria-label="@T["Swatch"]" aria-pressed="false" hidden>
+                <img alt="" hidden />
+            </button>
+        }
+        @if (dimensions)
+        {
+            <button type="button" data-gallery-kind="dimensions" aria-label="@T["Dimensions"]" aria-pressed="false">
+                <partial name="_ProductDimensions" model="Model" />
+            </button>
+        }
+    </div>
+    @if (photos.Count > 1)
+    {
+        <noscript>
+            <div class="album-thumbs">
+                @foreach (var photo in photos)
+                {
+                    <a href="@photo"><img alt="@name" src="@photo" loading="lazy" /></a>
+                }
+            </div>
+        </noscript>
+    }
+    <div class="album-caption" hidden="@(caption == null)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Zm-10 4v-5m0-3v.1" /></svg>
+        <span data-variant-photo-note aria-live="polite">@caption</span>
+    </div>
+    <dialog class="album-viewer" data-gallery-dialog aria-labelledby="galleryTitle">
+        <div class="album-heading">
+            <h2 id="galleryTitle">@name</h2>
+            <button type="button" data-gallery-close aria-label="@T["Close"]" autofocus>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5" /></svg>
+            </button>
+        </div>
+        <div class="album-media">
+            <img alt="@name" hidden />
+            <span class="album-blank" hidden>@T["NoImage"]</span>
+        </div>
+        <div class="album-nav">
+            <button type="button" data-gallery-step="-1" aria-label="@T["PreviousImage"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+            </button>
+            <span aria-live="polite"></span>
+            <button type="button" data-gallery-step="1" aria-label="@T["NextImage"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+            </button>
+        </div>
+    </dialog>
+</section>

@@ -7,6 +7,32 @@ namespace Algara.UnitTests.Helpers;
 
 public class CatalogQueryStringTests
 {
+    [Theory]
+    [InlineData("/store/Product?q=123&inStock=true&page=2", null)]
+    [InlineData("/store/kategorii/soft?sub=chairs&view=list&sort=price_asc&page=2", "chairs")]
+    [InlineData("/store/kategorii/soft", null)]
+    public void Detail_returns_to_the_public_source_with_filters(string from, string? sub)
+    {
+        var result = CatalogQueryString.ResolveOrigin(from, "/store/Product", "/store/kategorii/soft");
+        Assert.Equal(from, result.Href);
+        Assert.Equal(sub, result.Subcategory);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://example.org/store/Product")]
+    [InlineData("//example.org/store/Product")]
+    [InlineData("/store/Product/Detail?n=7")]
+    [InlineData("/store/kategorii/other?sub=chairs")]
+    [InlineData("/store/Product#other")]
+    [InlineData("/store/Product?x=1\r\n")]
+    public void Detail_ignores_sources_outside_the_public_catalogue(string? from)
+    {
+        var result = CatalogQueryString.ResolveOrigin(from, "/store/Product", "/store/kategorii/soft");
+        Assert.Equal("/store/Product", result.Href);
+        Assert.Null(result.Subcategory);
+    }
+
     [Fact]
     public void All_subcategories_clears_selection_and_resets_page_while_preserving_filters()
     {

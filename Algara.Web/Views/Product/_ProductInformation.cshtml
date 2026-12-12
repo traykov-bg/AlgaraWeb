@@ -1,0 +1,70 @@
+﻿@model Product
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@{
+    var description = Model.GetDescription();
+    var materials = Model.GetMaterials();
+    var measures = new[] { ("Width", Model.WidthCm), ("Depth", Model.DepthCm), ("Height", Model.HeightCm) }
+        .Where(m => m.Item2 > 0).ToArray();
+    var panels = new List<(string Key, string Title)>();
+    if (!string.IsNullOrWhiteSpace(description)) panels.Add(("description", T["Description"].Value));
+    if (measures.Length > 0) panels.Add(("dimensions", T["Dimensions"].Value));
+    if (!string.IsNullOrWhiteSpace(materials)) panels.Add(("materials", T["Materials"].Value));
+    panels.Add(("delivery", T["Delivery"].Value));
+}
+<section class="detail-facts" aria-label="@T["ProductDetails"]">
+    <div class="detail-tabs" aria-label="@T["ProductDetails"]" hidden>
+        @foreach (var (key, title) in panels)
+        {
+            <button type="button" id="tab-@key" role="tab" aria-controls="detail-@key">@title</button>
+        }
+    </div>
+    @foreach (var (key, title) in panels)
+    {
+        <section class="detail-panel" id="detail-@key" data-panel>
+            @if (key == "description" || key == "materials")
+            {
+                <div>
+                    <h2>@title</h2>
+                    <p class="algara-product-description">@(key == "description" ? description : materials)</p>
+                </div>
+            }
+            @if (key == "dimensions" || (key == "description" && measures.Length > 0))
+            {
+                <dl class="detail-measures" aria-label="@T["Dimensions"]">
+                    @foreach (var (label, value) in measures)
+                    {
+                        <div>
+                            <dt>@T[label]</dt>
+                            <dd>@value?.ToString("0.##") @T["Cm"]</dd>
+                        </div>
+                    }
+                </dl>
+            }
+            @if (key == "dimensions" && measures.Length == 3)
+            {
+                <button type="button" class="detail-figure" data-show-dimensions disabled aria-label="@T["EnlargeImage"] · @title">
+                    <partial name="_ProductDimensions" model="Model" />
+                </button>
+            }
+            @if (key == "materials")
+            {
+                <button type="button" class="detail-figure" data-show-swatch hidden>
+                    <img alt="" hidden />
+                    <span></span>
+                </button>
+            }
+            @if (key == "delivery")
+            {
+                <div>
+                    <h2>@title</h2>
+                    <p><span data-lead>@ViewData["ProductLead"]</span>. @T["DeliveryConfirmationStart"]</p>
+                    <a asp-controller="Home" asp-action="Delivery">@T["DeliveryTerms"]</a>
+                </div>
+                <div>
+                    <h2>@T["Receiving"]</h2>
+                    <p>@T[Model.AllowsCourier ? "PickupOrCourier" : "PickupOrOwn"]</p>
+                </div>
+            }
+        </section>
+    }
+</section>

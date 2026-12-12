@@ -4,6 +4,13 @@
 @using System.Globalization
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@{
+    var source = Model.CategorySlug == null
+        ? Url.Action("Index", "Product") : Url.Action("Category", "Product", new { slug = Model.CategorySlug });
+    var filters = CatalogQueryString.ForPage(Model, Model.Page);
+    var from = (Model.CategorySlug == null && filters == "?page=1") || filters.Length > 1024
+        ? null : source + filters;
+}
 <div id="catalogCards" class="catalog-grid@(Model.IsList ? " catalog-list" : "")">
     @foreach (var product in Model.Products)
     {
@@ -19,7 +26,7 @@
         var related = category == null ? null : Url.Action("Category", "Product", new { slug = category.Slug, sub = activeSub?.Slug });
         var hint = !hasOptions ? null : T[promo == null ? "VariantPriceHint" : "PromotionBaseOnly"].Value;
 
-        <a class="catalog-card" data-catalog-card href="@Url.Action("Detail", "Product", new { n = product.N })"
+        <a class="catalog-card" data-catalog-card href="@Url.Action("Detail", "Product", new { n = product.N, from })"
            data-related="@related" data-group="@(activeSub?.Name ?? category?.Name)" data-note="@hint">
             <span class="catalog-picture">
                 @if (image != null)

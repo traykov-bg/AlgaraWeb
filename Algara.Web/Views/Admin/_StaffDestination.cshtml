@@ -1,0 +1,18 @@
+﻿@model Algara.Web.ViewModels.Admin.StaffOrderForm
+@using Algara.Web.ViewModels
+@{
+    var destination = Model.Destination;
+    var delivery = new CheckoutForm
+    {
+        Cart = Model.Cart, EnabledCouriers = Model.EnabledCouriers,
+        Method = destination.Method, City = destination.City, OfficeCode = destination.OfficeCode,
+        Offices = destination.Offices, PostalCode = destination.PostalCode,
+        Address = destination.Address, AddressDetails = destination.AddressDetails
+    };
+    ViewData.TemplateInfo.HtmlFieldPrefix = nameof(Model.Destination);
+    // Intermediate staff commands clear ModelState. An empty enum then looks like store pickup.
+    ViewData["StaffMethodUnset"] = Context.Request.HasFormContentType &&
+        (await Context.Request.ReadFormAsync()).TryGetValue("Destination.Method", out var posted) &&
+        string.IsNullOrWhiteSpace(posted);
+}
+<partial name="~/Views/Checkout/_DeliveryChoice.cshtml" model="delivery" />

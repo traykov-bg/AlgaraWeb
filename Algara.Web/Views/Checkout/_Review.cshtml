@@ -1,0 +1,39 @@
+﻿@model Algara.Web.ViewModels.CheckoutForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> C
+<div id="checkout-review" hidden>
+    <section class="checkout-section">
+        <div class="checkout-section-title">
+            <h2>@C["Contacts"]</h2>
+            <button type="button" class="order-link" data-edit-checkout="checkout-contacts">@C["EditOrder"]</button>
+        </div>
+        <p id="review-name"></p>
+        <p id="review-email"></p>
+        <p id="review-phone"></p>
+        @if (Model.Sites.Count > 0)
+        {
+            <p>@C["CompanySite"] · <span id="review-site"></span></p>
+        }
+        <p id="review-registration" hidden>@C["ReviewAccount"]</p>
+    </section>
+    <section class="checkout-section">
+        <div class="checkout-section-title">
+            <h2 id="review-method"></h2>
+            <button type="button" class="order-link" data-edit-checkout="checkout-delivery">@C["EditOrder"]</button>
+        </div>
+        <p id="review-address"></p>
+    </section>
+    @foreach (var key in new[] { "Note", "Invoice" })
+    {
+        <section class="checkout-section" id="review-@key" hidden>
+            <div class="checkout-section-title">
+                <h2>@C[key]</h2>
+                <button type="button" class="order-link" data-edit-checkout="checkout-options">@C["EditOrder"]</button>
+            </div>
+            <p></p>
+        </section>
+    }
+    <button class="order-link" type="button" data-edit-checkout>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        @C["BackToDelivery"]
+    </button>
+</div>

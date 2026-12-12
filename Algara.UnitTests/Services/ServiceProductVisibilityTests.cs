@@ -25,7 +25,7 @@ public sealed class ServiceProductVisibilityTests
     public async Task PublicDetailRejectsServicesRegardlessOfStaffOnlyFlag(bool staffOnly)
     {
         var repository = new Mock<IProductRepository>(MockBehavior.Strict);
-        repository.Setup(r => r.GetByNAsync(7)).ReturnsAsync(ServiceProduct(staffOnly));
+        repository.Setup(r => r.GetPublicDetailAsync(7)).ReturnsAsync(ServiceProduct(staffOnly));
         var controller = new ProductController(repository.Object,
             Mock.Of<ICategoryRepository>(MockBehavior.Strict), NullLogger<ProductController>.Instance);
 

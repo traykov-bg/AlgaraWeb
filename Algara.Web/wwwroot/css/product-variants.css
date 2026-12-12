@@ -1,19 +1,251 @@
-﻿.algara-variant-picker { border: 1px solid #dee2e6; border-radius: .65rem; padding: 1rem; }
-.algara-variant-picker__fabric { display: block; }
-.algara-variant-picker__filters .form-label { margin-bottom: .25rem; }
-.algara-variant-picker__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .65rem; max-height: 390px; overflow-y: auto; padding: 3px; }
-.algara-variant-picker__option { position: relative; min-width: 0; }
-.algara-variant-picker__choice { display: flex; flex-direction: column; align-items: center; gap: .2rem; height: 100%; padding: .4rem; color: inherit; text-align: center; text-decoration: none; border: 2px solid #dee2e6; border-radius: .5rem; background: #fff; overflow-wrap: anywhere; }
-.algara-variant-picker__choice:hover { color: inherit; border-color: #aaa; }
-.algara-variant-picker__choice.is-selected { border-color: #e87924; box-shadow: 0 0 0 1px #e87924; }
-.algara-variant-picker__choice:focus-visible, .algara-variant-picker__zoom:focus-visible { outline: 3px solid #212529; outline-offset: 2px; }
-.algara-variant-picker__swatch { display: block; width: 100%; aspect-ratio: 1.4; border-radius: .25rem; border: 1px solid #0002; overflow: hidden; }
-.algara-variant-picker__swatch img { width: 100%; height: 100%; object-fit: cover; }
-.algara-variant-picker__name { font-size: .85rem; font-weight: 600; }
-.algara-variant-picker__zoom { position: absolute; top: .6rem; right: .6rem; width: 28px; height: 28px; border: 1px solid #adb5bd; border-radius: .25rem; background: #fffffff2; color: #212529; }
-.algara-variant-picker__summary { padding: .75rem; background: #f8f9fa; border-radius: .4rem; overflow-wrap: anywhere; }
-.algara-swatch-dialog { width: min(90vw, 560px); max-height: 90vh; padding: 1.25rem; border: 0; border-radius: .75rem; box-shadow: 0 1rem 4rem #0004; }
-.algara-swatch-dialog::backdrop { background: #0008; }
-.algara-swatch-dialog__sample { width: 100%; aspect-ratio: 1; border-radius: .35rem; border: 1px solid #0002; overflow: hidden; }
-.algara-swatch-dialog__sample img { width: 100%; height: 100%; object-fit: contain; }
-.algara-variant-picker [hidden], .algara-swatch-dialog [hidden] { display: none !important; }
+﻿/* Product finishes. Without JS every fabric/colour is a labelled variant link. */
+.product-detail .variant-picker,
+.product-detail .variant-none {
+    border-top: 1px solid var(--store-line);
+    margin-top: 24px;
+    padding-top: 18px;
+}
+
+.variant-picker [hidden] { display: none !important; }
+
+.variant-picker .variant-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    min-height: 31px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.variant-picker [data-selected-color] {
+    margin-left: 6px;
+    font-weight: 400;
+    color: var(--store-dim);
+}
+
+.variant-picker .variant-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    min-height: 34px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--store-accent);
+}
+
+.variant-link:is(:hover, :focus-visible) {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.variant-picker .variant-link svg { width: 18px; height: 18px; }
+
+.variant-select {
+    position: relative;
+    margin: 7px 0 15px;
+}
+
+.variant-select select {
+    width: 100%;
+    min-height: 49px;
+    appearance: none;
+    cursor: pointer;
+    padding: 5px 44px 5px 15px;
+    border: 1px solid #d8d1c7;
+    border-radius: 10px;
+    background: #fffefa;
+    color: var(--store-ink);
+    font: inherit;
+    text-overflow: ellipsis;
+}
+
+.variant-picker .variant-select svg {
+    position: absolute;
+    top: 50%;
+    right: 15px;
+    transform: translateY(-50%);
+    width: 19px;
+    pointer-events: none;
+}
+
+/* Leave space for the selection ring and keyboard outline within a long, scrollable set. */
+.variant-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: clamp(10px, 1.08vw, 19px);
+    max-height: 390px;
+    margin: 4px -7px -7px;
+    padding: 10px;
+    overflow-y: auto;
+    scroll-padding: 10px;
+}
+
+.variant-picker [data-variant-option] { min-width: 0; }
+.variant-picker .variant-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.variant-picker.is-enhanced .variant-label { display: none; }
+.variant-picker.is-enhanced .variant-choice { border-radius: 50%; }
+.variant-picker.is-enhanced .variant-choice:focus-visible { outline-offset: 7px; }
+
+.variant-sample {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 1;
+    isolation: isolate;
+}
+
+.variant-choice .variant-sample {
+    width: clamp(46px, 3.8vw, 60px);
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px #2c28231a;
+}
+
+.variant-sample img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.variant-choice:hover .variant-sample {
+    box-shadow: 0 0 0 2px var(--store-paper), 0 0 0 3px #a18978;
+}
+
+.variant-choice.is-selected .variant-sample {
+    box-shadow: 0 0 0 3px var(--store-paper), 0 0 0 5px var(--store-accent);
+}
+
+.variant-choice.is-selected .variant-sample::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #20191044;
+}
+
+.variant-picker .variant-sample svg {
+    display: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    stroke-width: 2.5;
+    color: white;
+    filter: drop-shadow(0 1px 3px #51301a88);
+}
+
+.variant-choice.is-selected .variant-sample svg { display: block; }
+
+/* Compare only selectable fabrics and their current swatches. */
+.variant-comparison {
+    width: min(520px, calc(100vw - 32px));
+    max-height: 90svh;
+    padding: 0 clamp(16px, 4vw, 26px) 25px;
+    margin: auto;
+    border: 0;
+    border-radius: 17px;
+    color: var(--store-ink);
+    background: var(--store-paper);
+    box-shadow: 0 12px 58px #21170d24;
+    overscroll-behavior: contain;
+}
+
+.variant-comparison::backdrop { background: #211b1680; backdrop-filter: blur(3px); }
+.variant-comparison .variant-row {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--store-paper);
+    padding: 19px 0 10px;
+}
+
+.variant-comparison .variant-row h2 {
+    margin: 0;
+    font: 400 clamp(23px, 5vw, 32px)/1.1 Georgia, "Times New Roman", serif;
+    letter-spacing: -.032em;
+}
+
+.variant-comparison [data-fabric-close] {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--store-line);
+    border-radius: 50%;
+    flex: none;
+}
+
+.variant-comparison .variant-fabric {
+    display: grid;
+    gap: 6px;
+    border: 1px solid var(--store-line);
+    border-radius: 11px;
+    width: 100%;
+    margin-top: 14px;
+    padding: 14px;
+    text-align: left;
+    background: #fffefa;
+    scroll-margin-top: 100px;
+}
+
+.variant-comparison :is(.variant-fabric, [data-fabric-close]):hover,
+.variant-comparison .variant-fabric[aria-pressed=true] {
+    color: var(--store-accent);
+    border-color: var(--store-accent);
+}
+
+.variant-description {
+    color: var(--store-dim);
+    font-size: 14px;
+    white-space: pre-line;
+}
+
+.variant-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.variant-strip .variant-sample { border-radius: 6px; }
+
+@media (min-width: 1350px) {
+    .product-detail .variant-picker { margin-top: 28px; padding-top: 23px; }
+    .variant-grid { margin-top: 6px; }
+}
+
+@media (max-width: 1179px) {
+    .product-detail .variant-picker { margin-top: 19px; padding-top: 12px; }
+    .variant-picker .variant-row { font-size: 15px; }
+}
+
+@media (min-width: 861px) and (max-width: 1010px) {
+    .variant-choice .variant-sample { width: 43px; }
+}
+
+@media (max-width: 860px) {
+    .variant-grid { gap: 17px; }
+    .variant-choice .variant-sample { width: 51px; }
+}
+
+@media (max-width: 580px) {
+    .variant-picker .variant-link { font-size: 13px; }
+    .variant-select select { min-height: 47px; }
+    .variant-grid { gap: clamp(10px, 3.5vw, 16px); }
+    .variant-choice .variant-sample { width: clamp(40px, 12vw, 50px); }
+}
+
+@media (max-width: 385px) {
+    .variant-picker .variant-row { font-size: 14px; }
+    .variant-picker .variant-link { font-size: 12px; }
+    .variant-picker .variant-link svg { width: 16px; height: 16px; }
+}

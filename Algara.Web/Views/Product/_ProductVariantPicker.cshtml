@@ -1,97 +1,146 @@
 ﻿@model Algara.Data.Models.Product
+@using Algara.Web.ViewModels
+@using System.Text.RegularExpressions
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @{
     var variants = Model.GetSelectableVariants().ToList();
-    var selected = variants.FirstOrDefault(variant => variant.N == (int?)ViewData["SelectedVariantN"]) ?? Model.GetDefaultVariant();
+    var selected = variants.FirstOrDefault(v => v.N == (int?)ViewData["SelectedVariantN"]) ?? variants.FirstOrDefault();
     var pricingAt = (DateTime?)ViewData["VariantPricingAt"] ?? DateTime.Now;
     var isFabric = Model.OptionKind == ProductOptionKind.Fabric;
+    var from = ViewData["CatalogOrigin"] as string;
     string Money(decimal value) => value.ToString("N2") + " €";
-    string SelectionName(ProductVariant variant) => isFabric
-        ? variant.Color.Fabric!.GetName() + " / " + variant.Color.GetName()
-        : variant.Color.GetName();
+    string? ImageUrl(string? source) => StorefrontLink.Resolve(source, Context.Request.PathBase);
+    var swatches = variants.Select(v => new
+    {
+        Variant = v,
+        Image = ImageUrl(v.Color.ImageUrl),
+        Hex = Regex.IsMatch(v.Color.HexColor ?? "", @"\A#[0-9a-fA-F]{6}\z") ? v.Color.HexColor : null
+    }).ToList();
 }
 
 @if (selected == null)
 {
-    <p class="text-muted">@T["NoAvailableVariants"]</p>
+    <p class="variant-none">@T["NoAvailableVariants"]</p>
 }
 else
 {
-    <section class="algara-variant-picker mb-3" data-variant-picker
-             data-initial-variant="@selected.N" data-base-photo-note="@T["BaseProductPhoto"]"
-             data-exact-photo-note="@T["ExactVariantPhoto"]" data-no-photo-note="@T["NoImage"]">
-        <h3 class="h6">@T[isFabric ? "ChooseFabricAndColor" : "ChooseColor"]</h3>
+    <section class="variant-picker" data-variant-picker data-initial-variant="@selected.N">
+        <h2 class="visually-hidden">@T[isFabric ? "ChooseFabricAndColor" : "ChooseColor"]</h2>
         @if (isFabric)
         {
-            <div class="algara-variant-picker__filters mb-3" data-variant-filters hidden>
-                <label class="algara-variant-picker__fabric">
-                    <span class="form-label small">@T["Fabric"]</span>
-                    <select class="form-select" data-variant-fabric>
-                        @foreach (var fabricVariants in variants.GroupBy(variant => variant.Color.FabricN).OrderBy(group => group.First().Color.Fabric!.GetName()))
+            var fabrics = swatches.GroupBy(item => item.Variant.Color.FabricN)
+                .Select(group => new
+                {
+                    Fabric = group.First().Variant.Color.Fabric!,
+                    Fee = Model.GetVariantSurcharge(group.First().Variant),
+                    Swatches = group
+                })
+                .OrderBy(item => item.Fabric.GetName()).ThenBy(item => item.Fabric.N).ToList();
+
+            <div data-variant-filters hidden>
+                <div class="variant-row">
+                    <label for="variantFabric">@T["Fabric"]</label>
+                    @if (fabrics.Count > 1)
+                    {
+                        <button type="button" class="variant-link" data-fabric-compare aria-haspopup="dialog" hidden>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5" /></svg>
+                            @T["CompareFabrics"]
+                        </button>
+                    }
+                </div>
+                <div class="variant-select">
+                    <select id="variantFabric" data-variant-fabric>
+                        @foreach (var item in fabrics)
                         {
-                            var first = fabricVariants.First();
-                            var surcharge = Model.GetVariantSurcharge(first);
-                            <option value="@fabricVariants.Key" selected="@(selected.Color.FabricN == fabricVariants.Key)">
-                                @(first.Color.Fabric!.GetName() + (surcharge > 0 ? " (+" + Money(surcharge) + ")" : ""))
-                            </option>
+                            var description = item.Fabric.GetDescription()?.Trim();
+                            var note = description is { Length: > 0 and <= 36 } ? " · " + description : "";
+                            var fee = item.Fee > 0 ? " (+" + Money(item.Fee) + ")" : "";
+                            <option value="@item.Fabric.N" selected="@(selected.Color.FabricN == item.Fabric.N)">@(item.Fabric.GetName() + note + fee)</option>
                         }
                     </select>
-                </label>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" /></svg>
+                </div>
             </div>
-        }
-        <div class="algara-variant-picker__grid" role="group" aria-label="@T["Colors"]" data-variant-grid>
-            @foreach (var variant in variants)
+
+            @if (fabrics.Count > 1)
             {
+                <dialog class="variant-comparison" aria-labelledby="fabricComparisonTitle" data-fabric-dialog>
+                    <div class="variant-row">
+                        <h2 id="fabricComparisonTitle">@T["CompareFabrics"]</h2>
+                        <button type="button" data-fabric-close aria-label="@T["Close"]" autofocus>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5" /></svg>
+                        </button>
+                    </div>
+                    @foreach (var item in fabrics)
+                    {
+                        var description = item.Fabric.GetDescription();
+                        <button type="button" class="variant-fabric" data-select-fabric="@item.Fabric.N"
+                                aria-pressed="@(selected.Color.FabricN == item.Fabric.N ? "true" : "false")">
+                            <span><strong>@item.Fabric.GetName()</strong> · @(item.Fee > 0 ? "+" + Money(item.Fee) : T["IncludedInPrice"].Value)</span>
+                            @if (!string.IsNullOrWhiteSpace(description))
+                            {
+                                <span class="variant-description">@description</span>
+                            }
+                            <span class="variant-strip">
+                                @foreach (var swatch in item.Swatches)
+                                {
+                                    <span class="variant-sample" style="background-color:@(swatch.Hex ?? "var(--store-cream)")" title="@swatch.Variant.Color.GetName()">
+                                        @if (swatch.Image != null)
+                                        {
+                                            <img src="@swatch.Image" alt="" loading="lazy" />
+                                        }
+                                    </span>
+                                }
+                            </span>
+                        </button>
+                    }
+                </dialog>
+            }
+        }
+
+        <div class="variant-row">
+            <div>@T["Color"] <span data-selected-color aria-live="polite">@selected.Color.GetName()</span></div>
+            <button type="button" class="variant-link" data-swatch-zoom aria-haspopup="dialog" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M7 10h6m-3-3v6" /></svg>
+                @T["ViewSwatch"]
+            </button>
+        </div>
+        <div class="variant-grid" role="group" aria-label="@T["Colors"]" data-variant-grid>
+            @foreach (var swatch in swatches)
+            {
+                var variant = swatch.Variant;
                 var color = variant.Color;
-                var variantImage = Model.GetVariantImageUrl(variant);
-                var exactImage = variant.ProductImageN != null && Model.Images.Any(image => image.N == variant.ProductImageN);
-                var swatchHex = System.Text.RegularExpressions.Regex.IsMatch(color.HexColor ?? "", "^#[0-9a-fA-F]{6}$") ? color.HexColor : "#e9ecef";
-                var selectionName = SelectionName(variant);
+                var fabricName = color.Fabric?.GetName() ?? "";
+                var selectionName = isFabric ? fabricName + " · " + color.GetName() : color.GetName();
                 var selectedHere = selected.N == variant.N;
-                <div class="algara-variant-picker__option" data-variant-option>
-                    <a asp-action="Detail" asp-route-n="@Model.N" asp-route-variant="@variant.N"
-                       class="algara-variant-picker__choice @(selectedHere ? "is-selected" : "")" role="button"
-                       aria-pressed="@(selectedHere ? "true" : "false")" aria-label="@selectionName" data-variant-id="@variant.N"
-                       data-fabric="@color.FabricN" data-name="@selectionName"
+                var availability = Model.GetAvailability(variant);
+                var variantImage = ImageUrl(Model.GetVariantImageUrl(variant));
+                var exactImage = variantImage != null && variant.ProductImageN.HasValue &&
+                    Model.Images.Any(i => i.N == variant.ProductImageN && i.ProductN == Model.N && ImageUrl(i.ImageUrl) == variantImage);
+                <div data-variant-option>
+                    <a asp-action="Detail" asp-route-n="@Model.N" asp-route-variant="@variant.N" asp-route-from="@from"
+                       class="variant-choice @(selectedHere ? "is-selected" : "")" role="button"
+                       aria-pressed="@(selectedHere ? "true" : "false")" aria-label="@selectionName" title="@selectionName"
+                       data-variant-id="@variant.N" data-fabric="@color.FabricN" data-fabric-name="@fabricName"
+                       data-name="@selectionName" data-color="@color.GetName()"
                        data-price="@Money(Model.GetVariantPrice(variant, pricingAt))"
                        data-original="@Money(Model.GetVariantOriginalPrice(variant, pricingAt))"
-                       data-status="@T["Availability" + Model.GetAvailability(variant)]"
-                       data-inquiry="@(Model.GetAvailability(variant) != ProductAvailability.InStock ? "true" : "false")"
-                       data-image="@(string.IsNullOrWhiteSpace(variantImage) ? "" : Url.Content(variantImage))"
-                       data-exact-image="@(exactImage ? "true" : "false")">
-                        <span class="algara-variant-picker__swatch" style="background-color:@swatchHex">
-                            @if (!string.IsNullOrWhiteSpace(color.ImageUrl))
+                       data-surcharge="@Money(Model.GetVariantSurcharge(variant))"
+                       data-status="@T["Availability" + availability]" data-availability="@availability"
+                       data-inquiry="@(availability != ProductAvailability.InStock ? "true" : "false")"
+                       data-image="@(variantImage ?? "")" data-exact-image="@(exactImage ? "true" : "false")"
+                       data-swatch-image="@(swatch.Image ?? "")" data-swatch-hex="@(swatch.Hex ?? "")">
+                        <span class="variant-sample" style="background-color:@(swatch.Hex ?? "var(--store-cream)")">
+                            @if (swatch.Image != null)
                             {
-                                <img src="@color.ImageUrl" alt="" loading="lazy" />
+                                <img src="@swatch.Image" alt="" loading="lazy" />
                             }
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6" /></svg>
                         </span>
-                        <span class="algara-variant-picker__name">@color.GetName()</span>
+                        <span class="variant-label">@selectionName</span>
                     </a>
-                    <button type="button" class="algara-variant-picker__zoom" data-swatch-zoom hidden
-                            data-swatch-image="@(string.IsNullOrWhiteSpace(color.ImageUrl) ? "" : Url.Content(color.ImageUrl))"
-                            data-swatch-hex="@swatchHex" data-swatch-title="@selectionName"
-                            aria-label="@T["EnlargeSwatch", selectionName]">
-                        <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
-                    </button>
                 </div>
             }
         </div>
-        <div class="algara-variant-picker__summary mt-3" aria-live="polite" aria-atomic="true">
-            <p class="mb-1"><span class="text-muted">@T["SelectedOption"]:</span> <strong data-variant-name>@SelectionName(selected)</strong></p>
-            <p class="fw-semibold mb-0" data-variant-status>@T["Availability" + Model.GetAvailability(selected)]</p>
-        </div>
-        @if (Model.GetActivePromotion(pricingAt) != null)
-        {
-            <p class="small text-muted mt-2 mb-0">@T["PromotionBaseOnly"]</p>
-        }
-        <dialog class="algara-swatch-dialog" data-swatch-dialog aria-labelledby="swatch-dialog-title">
-            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
-                <h3 id="swatch-dialog-title" class="h6 mb-0" data-swatch-dialog-title></h3>
-                <button type="button" class="btn-close" data-swatch-close aria-label="@T["Close"]"></button>
-            </div>
-            <div class="algara-swatch-dialog__sample" data-swatch-dialog-sample>
-                <img alt="" data-swatch-dialog-image hidden />
-            </div>
-        </dialog>
     </section>
 }

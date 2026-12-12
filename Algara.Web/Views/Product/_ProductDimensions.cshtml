@@ -1,0 +1,32 @@
+﻿@model Product
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@* A bounding box works across furniture types. Scale the three edges to the recorded measurements. *@
+@if (Model.WidthCm is > 0 && Model.HeightCm is > 0 && Model.DepthCm is > 0)
+{
+    var w = (double)Model.WidthCm.Value;
+    var d = (double)Model.DepthCm.Value;
+    var h = (double)Model.HeightCm.Value;
+    var scale = Math.Min(408 / (w + .61 * d), 212 / (h + .35 * d));
+    var front = Math.Max(42, (int)Math.Round(w * scale));
+    var side = Math.Max(30, (int)Math.Round(.61 * d * scale));
+    var rise = (int)Math.Round(side * .35 / .61);
+    var height = Math.Max(28, (int)Math.Round(h * scale));
+    var bottom = height + rise + 45;
+    <svg class="album-diagram" viewBox="0 0 @(front + side + 160) @(bottom + 69)" aria-hidden="true">
+        <g transform="translate(68 @bottom)" stroke="#897766" stroke-linejoin="round" stroke-width="1.7">
+            <rect x="0" y="@(-height)" width="@front" height="@height" fill="#e1d4c3" />
+            <path d="M0 @(-height) l@(side) @(-rise) h@(front) l@(-side) @rise Z" fill="#f3e7d6" />
+            <path d="M@(front) 0 l@(side) @(-rise) v@(-height) l@(-side) @rise Z" fill="#c8b49f" />
+            <g stroke="#a64e2e" fill="none" stroke-width="1.5">
+                <path d="M0 12v13 M0 18h@(front) M@(front) 12v13" />
+                <path d="M-12 0h-13 M-18 0v@(-height) M-12 @(-height)h-13" />
+                <path d="M@(front+18) 15l@(side) @(-rise) m-3 -6l6 12 M@(front+15) 9l6 12" />
+            </g>
+            <g fill="#4a3d32" stroke="none" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="21">
+                <text x="@(front/2)" y="44">@Model.WidthCm.Value.ToString("0.##") @T["Cm"]</text>
+                <text transform="translate(-32 @(-height/2)) rotate(-90)">@Model.HeightCm.Value.ToString("0.##") @T["Cm"]</text>
+                <text transform="translate(@(front+side/2+40) @(38-rise/2)) rotate(-30)">@Model.DepthCm.Value.ToString("0.##") @T["Cm"]</text>
+            </g>
+        </g>
+    </svg>
+}

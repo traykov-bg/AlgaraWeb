@@ -8,9 +8,10 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
     public const int MaxLines = 30;
     public const int MaxQuantity = 99;
 
-    public async Task<CartSnapshot> GetAsync()
+    public Task<CartSnapshot> GetAsync() => LoadAsync(store.Read());
+
+    private async Task<CartSnapshot> LoadAsync(IReadOnlyList<CartEntry> entries)
     {
-        var entries = store.Read();
         if (!AccountCartStore.ValidIdentities(entries)) return new CartSnapshot();
         var lines = new List<CartLine>(entries.Count);
         var loaded = new Dictionary<int, Product?>();
@@ -62,6 +63,29 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
 
     public void Clear() => store.Write([]);
 
+    public async Task<CartChangeResult> RestoreAsync(IReadOnlyList<CartEntry> removed, int position)
+    {
+        if (removed.Count > MaxLines) return new(CartLineIssue.LineLimit);
+        if (removed.Count == 0 || !ProtectedCookieCartStore.IsValid(removed))
+            return new(CartLineIssue.InvalidQuantity);
+
+        // A replay, or adding the same variant in another tab, must not double its quantity.
+        var current = store.Read().ToList();
+        var existing = current.Select(item => (item.ProductN, item.VariantN)).ToHashSet();
+        var missing = removed.Where(item => !existing.Contains((item.ProductN, item.VariantN))).ToList();
+        if (missing.Count == 0) return new(CartLineIssue.None);
+        if (missing.Count + current.Count > MaxLines) return new(CartLineIssue.LineLimit);
+
+        // Recheck the whole batch against current prices and stock before one store write.
+        var snapshot = await LoadAsync(missing);
+        var invalid = snapshot.Lines.FirstOrDefault(line => line.Issue != CartLineIssue.None);
+        if (invalid != null) return new(invalid.Issue);
+
+        current.InsertRange(Math.Clamp(position, 0, current.Count), missing);
+        store.Write(current);
+        return new(CartLineIssue.None);
+    }
+
     public static CartLine Evaluate(CartEntry entry, Product? product, DateTime now, int reserved = 0)
     {
         CartLine Invalid(CartLineIssue issue) => new() { Entry = entry, Product = product, Issue = issue };
@@ -95,6 +119,8 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
         return new CartLine
         {
             Entry = entry, Product = product, Variant = variant, UnitPrice = price,
+            OriginalUnitPrice = product.GetActivePromotion(now) is { DiscountAmount: > 0 } promo
+                ? price + promo.DiscountAmount : null,
             Availability = availability, Issue = issue
         };
     }

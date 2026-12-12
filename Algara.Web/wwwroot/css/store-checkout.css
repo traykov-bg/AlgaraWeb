@@ -1,0 +1,91 @@
+﻿.order-mini { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--order-rule); }
+.order-mini-row { display: flex; gap: 12px; align-items: center; font-size: 14px; line-height: 1.35; }
+.order-mini-row + .order-mini-row { margin-top: 16px; }
+.order-mini-row img { width: 62px; height: 66px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.order-mini-row small { display: block; color: var(--store-dim); font-size: 13px; margin-top: 3px; }
+.order-mini-row strong { font-weight: 600; }
+.order-mini-row > strong { margin-left: auto; text-align: right; }
+.checkout-section, .staff-checkout {
+    border-bottom: 1px solid var(--store-line);
+    margin-bottom: 26px;
+    padding-bottom: 28px;
+    scroll-margin-top: 25px;
+}
+.staff-checkout {
+    display: flex;
+    align-items: center;
+    gap: 14px 26px;
+}
+.staff-checkout .order-primary { font-size: 17px; min-height: 54px; gap: 14px; }
+.staff-checkout p { max-width: 46ch; }
+@media (max-width: 970px) {
+    .staff-checkout { flex-direction: column; align-items: start; gap: 10px; }
+    .staff-checkout p { max-width: none; }
+}
+@media (max-width: 700px) {
+    .staff-checkout { margin: 20px 0 0; padding-bottom: 20px; }
+    .staff-checkout .order-primary { width: 100%; padding-inline: 14px; gap: 10px; font-size: 16px; }
+}
+.checkout-section-title { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.checkout-section-title .order-link { font-size: 14px; font-weight: 500; min-height: 38px; }
+.checkout-section h2 { font-size: clamp(28px, 2.1vw, 36px); }
+.guest-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 22px; margin-top: 19px; }
+.order-field { display: grid; gap: 6px; min-width: 0; font-size: 15px; align-content: end; }
+.checkout-wide { grid-column: 1/-1; }
+.order-field :where(input:not([type="radio"]), select, textarea) {
+    width: 100%;
+    min-width: 0;
+    min-height: 47px;
+    background: #fffefa;
+    border: 1px solid #d6cec3;
+    border-radius: 10px;
+    padding: 11px 14px;
+    font-size: 16px;
+    color: inherit;
+}
+.order-field textarea { resize: vertical; }
+.order-field :where(input, select, textarea):focus { outline: 2px solid var(--store-accent); outline-offset: -1px; }
+.order-field .input-validation-error { border-color: var(--store-accent); }
+.checkout-small, .checkout-payment, .checkout-shipping-info, .staff-checkout p {
+    color: var(--store-dim);
+    font-size: 14px;
+    line-height: 1.5;
+}
+.checkout-small { margin-top: 12px; }
+.checkout-check { display: flex; align-items: flex-start; gap: 10px; min-height: 36px; margin-top: 14px; cursor: pointer; }
+.checkout-check input { width: 19px; height: 19px; accent-color: var(--store-accent); flex-shrink: 0; margin-top: 3px; }
+.checkout-payment { display: flex; gap: 8px; margin: -4px 0 20px; }
+.checkout-payment svg { width: 17px; height: 17px; margin-top: 2px; }
+#quote-address:not(:empty), #quote-google:not([hidden]), #quote-status:not(:empty) { display: block; margin-bottom: 14px; }
+#quote-status { color: #843b23; font-size: 14px; }
+#quote-retry { font-size: 14px; margin-bottom: 14px; }
+#checkout-confirm { font-size: 15px; }
+#checkout-submit { font-size: 16px; }
+.checkout-terms { font-size: 14px; margin: 5px 0 20px; }
+.checkout-terms a { color: var(--store-accent); text-decoration: underline; text-underline-offset: 3px; }
+#checkout-review p { margin-top: 7px; white-space: pre-line; }
+#delivery-quote-form .order-aside { position: static; }
+@media (min-height: 760px) and (min-width: 971px) {
+    #delivery-quote-form .order-aside:has(.order-mini-row:last-child:nth-child(-n+2)) { position: sticky; }
+}
+@media (max-width: 1120px) {
+    .order-mini-row { gap: 9px; font-size: 13px; }
+    .order-mini-row img { width: 52px; height: 58px; }
+    .order-mini-row small { font-size: 12px; }
+    #delivery-quote-form .order-primary { font-size: 15px; gap: 10px; padding-inline: 12px; }
+}
+@media (max-width: 700px) {
+    .guest-fields { gap: 14px 10px; }
+    .guest-fields .contact-wide { grid-column: 1/-1; }
+    .checkout-section { margin-bottom: 20px; padding-bottom: 20px; }
+    .checkout-section h2 { font-size: 26px; }
+    .checkout-section-title { flex-wrap: wrap; gap: 8px; }
+    #delivery-quote-form { padding-top: 20px; }
+    .checkout-small { font-size: 13px; }
+    .order-field { font-size: 14px; }
+    .order-field :where(input:not([type="radio"]), select, textarea) { padding-inline: 10px; }
+}
+@media (max-width: 380px) {
+    .order-mini-row { font-size: 13px; }
+    .order-mini-row img { width: 44px; height: 54px; }
+}

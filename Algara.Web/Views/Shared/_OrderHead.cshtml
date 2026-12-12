@@ -1,0 +1,40 @@
+﻿@model Algara.Web.Services.Cart.CartSnapshot
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CartResources> Cart
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> Shipping
+@{
+    var inCart = ViewData["CartStep"] is 1;
+}
+<div class="order-head">
+    <div class="order-title">
+        <h1 id="order-heading" tabindex="-1" data-edit-title="@Shipping["Delivery"]" data-review-title="@C["ReviewTitle"]">
+            @(inCart ? Cart["Title"] : Shipping["Delivery"])
+        </h1>
+        @if (inCart && Model.Lines.Count > 0)
+        {
+            <span class="order-count">@(Model.ItemCount == 1 ? C["SingleItem"] : C["ItemCount", Model.ItemCount])</span>
+        }
+    </div>
+    @if (Model.Lines.Count > 0)
+    {
+        <nav class="order-track" aria-label="@C["OrderSteps"]">
+            @if (inCart)
+            {
+                <span aria-current="step"><span>1</span>@Cart["Title"]</span>
+            }
+            else
+            {
+                <a asp-controller="Order" asp-action="Index"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg></span>@Cart["Title"]</a>
+            }
+            <i aria-hidden="true"></i>
+            <span id="order-delivery-step" aria-current="@(inCart ? null : "step")"><span>2</span>@Shipping["Delivery"]</span>
+            @if (!inCart)
+            {
+                <button type="button" data-edit-checkout hidden><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg></span>@Shipping["Delivery"]</button>
+            }
+            <i aria-hidden="true"></i>
+            <span id="order-review-step"><span>3</span>@C["StepReview"]</span>
+        </nav>
+    }
+</div>

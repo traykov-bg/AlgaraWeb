@@ -1,177 +1,190 @@
-﻿@model Algara.Data.Models.Product
+﻿@model Product
+@using Algara.Web.Helpers
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CartResources> CartT
-
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CartResources> Cart
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
 @{
-    var productName = Model.GetName();
-    var description = Model.GetDescription();
-    var materials = Model.GetMaterials();
-    var images = Model.Images.OrderBy(image => image.DisplayOrder).ThenBy(image => image.N)
-        .Select(image => image.ImageUrl).ToList();
-    if (images.Count == 0 && !string.IsNullOrWhiteSpace(Model.ImageUrl))
-        images.Add(Model.ImageUrl);
-    ViewData["Title"] = productName;
-    var pricingAt     = DateTime.Now;
-    ViewData["VariantPricingAt"] = pricingAt;
-    var selectedVariant = Model.GetSelectableVariants()
-        .FirstOrDefault(variant => variant.N == (int?)ViewData["SelectedVariantN"]) ?? Model.GetDefaultVariant();
-    var activePromo   = Model.GetActivePromotion(pricingAt);
-    var discount      = Model.GetActiveDiscount(pricingAt);
-    var discountLabel = Model.GetDiscountLabel(pricingAt);
-    var finalPrice    = selectedVariant == null ? Model.GetDiscountedPrice(pricingAt) : Model.GetVariantPrice(selectedVariant, pricingAt);
-    var originalPrice = selectedVariant == null ? activePromo?.OriginalPrice ?? Model.Price : Model.GetVariantOriginalPrice(selectedVariant, pricingAt);
-    var mainImage = Model.GetVariantImageUrl(selectedVariant);
-    var exactVariantImage = selectedVariant?.ProductImageN != null && Model.Images.Any(image => image.N == selectedVariant.ProductImageN);
-    var promoNote     = activePromo?.Note;
-    var needsInquiry = Model.GetAvailability(selectedVariant) != ProductAvailability.InStock;
+    var name = Model.GetName();
+    var now = DateTime.Now;
+    ViewData["FullWidth"] = true;
+    ViewData["Title"] = name;
+    ViewData["VariantPricingAt"] = now;
+    var catalog = Url.Action("Index", "Product")!;
+    var category = Model.Category is { IsActive: true } ? Model.Category : null;
+    var categoryUrl = category == null ? null : Url.Action("Category", "Product", new { slug = category.Slug });
+    var origin = CatalogQueryString.ResolveOrigin(Context.Request.Query["from"].FirstOrDefault(), catalog, categoryUrl);
+    ViewData["CatalogOrigin"] = origin.Href == catalog ? null : origin.Href;
+    var sub = Model.ProductSubCategories.Select(link => link.SubCategory)
+        .Where(s => s is { IsActive: true } && category != null && s.CategoryN == category.N)
+        .OrderByDescending(s => s.Slug == origin.Subcategory).ThenBy(s => s.Name).ThenBy(s => s.N).FirstOrDefault();
+    var groupUrl = sub == null ? categoryUrl : Url.Action("Category", "Product", new { slug = category!.Slug, sub = sub.Slug });
+
+    var variant = Model.GetSelectableVariants().FirstOrDefault(v => v.N == (int?)ViewData["SelectedVariantN"])
+        ?? Model.GetDefaultVariant();
+    var hasOptions = Model.OptionKind != ProductOptionKind.None;
+    var availableChoice = !hasOptions || variant != null;
+    var availability = Model.GetAvailability(variant);
+    var inquire = availability != ProductAvailability.InStock;
+    var promo = Model.GetActivePromotion(now);
+    var price = variant == null ? Model.GetDiscountedPrice(now) : Model.GetVariantPrice(variant, now);
+    var original = variant == null ? promo?.OriginalPrice ?? Model.Price : Model.GetVariantOriginalPrice(variant, now);
+    var optionName = Model.OptionKind == ProductOptionKind.Fabric && variant != null
+        ? variant.Color.Fabric!.GetName() + " · " + variant.Color.GetName() : variant?.Color.GetName();
+    string Money(decimal amount) => amount.ToString("N2") + " €";
+    var cartUrl = Url.Action("Add", "Order");
+    var inquiryUrl = Url.Action("ProductEntry", "Inquiries");
+    var lead = availability switch
+    {
+        ProductAvailability.InStock => T["LeadInStock", DeliveryPolicy.DeliveryWorkingDays],
+        ProductAvailability.MadeToOrder => T["LeadMadeToOrder", DeliveryPolicy.ManufacturingWorkingDays, DeliveryPolicy.DeliveryWorkingDays],
+        _ => T["Lead" + availability]
+    };
+    ViewData["ProductLead"] = lead.Value;
 }
-
-
 @section Styles {
-    <link rel="stylesheet" href="~/css/product-variants.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/product-detail.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/product-gallery.css" asp-append-version="true" />
+    @if (hasOptions)
+    {
+        <link rel="stylesheet" href="~/css/product-variants.css" asp-append-version="true" />
+    }
 }
 
-<nav aria-label="breadcrumb" class="mb-3">
-    <ol class="breadcrumb">
-        <li class="breadcrumb-item"><a asp-action="Index">@T["Catalog"]</a></li>
-        @if (Model.Category != null)
+<article class="product-detail store-wrap" data-product-detail>
+    <nav class="detail-crumbs" aria-label="@T["Catalog"]">
+        <a asp-controller="Home" asp-action="Index">@T["Home"]</a>
+        <a href="@catalog">@T["Catalog"]</a>
+        @if (category != null)
         {
-            <li class="breadcrumb-item">
-                <a asp-action="Category" asp-route-slug="@Model.Category.Slug">@Model.Category.Name</a>
-            </li>
+            <a href="@categoryUrl">@category.Name</a>
         }
-        <li class="breadcrumb-item active" aria-current="page">@productName</li>
-    </ol>
-</nav>
-
-<div class="row g-4" data-product-detail>
-    <div class="col-md-5">
-        <div class="algara-product-gallery" data-product-gallery>
-            <div class="position-relative">
-                @if (!string.IsNullOrWhiteSpace(mainImage))
+        @if (sub != null)
+        {
+            <a href="@groupUrl">@sub.Name</a>
+        }
+        <span aria-current="page">@name</span>
+    </nav>
+    <div class="detail-layout">
+        <partial name="_ProductGallery" model="Model" />
+        <section class="detail-options" aria-labelledby="productTitle">
+            <div class="detail-code">
+                @if (groupUrl != null)
                 {
-                    <img src="@mainImage" class="algara-product-gallery__main img-fluid rounded shadow-sm"
-                         alt="@productName" data-gallery-main />
+                    <a href="@groupUrl">@(sub?.Name ?? category?.Name)</a>
                 }
-                else
+                <span title="@T["Sku"]">@T["ShortCode"] @Model.Sku</span>
+            </div>
+            <h1 id="productTitle">@name</h1>
+            <div class="detail-price" aria-live="polite" aria-atomic="true">
+                <strong data-variant-price>@Money(price)</strong>
+                @if (promo != null)
                 {
-                    <div class="bg-light rounded d-flex align-items-center justify-content-center algara-product-gallery__empty">
-                        <span class="text-muted">@T["NoImage"]</span>
-                    </div>
+                    <s data-variant-original>@Money(original)</s>
                 }
-                @if (discount.HasValue)
+                @if (promo != null || variant != null)
                 {
-                    <span class="position-absolute top-0 start-0 m-2 d-flex align-items-center justify-content-center
-                                 bg-danger text-white fw-bold rounded-circle shadow"
-                          style="width:54px;height:54px;font-size:.9rem;" title="@(Model.OptionKind == ProductOptionKind.None ? "" : T["PromotionBaseOnly"].Value)">
-                        @discountLabel
-                    </span>
+                    <button class="detail-info" type="button" aria-label="@T["PriceInfo"]" title="@T["PriceInfo"]"
+                            aria-haspopup="dialog" aria-controls="unitPriceDialog" data-price-info hidden>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Zm-10 4v-5m0-3v.1"/></svg>
+                    </button>
                 }
             </div>
-            @if (images.Count > 1)
+            @if (!string.IsNullOrWhiteSpace(promo?.Note))
             {
-                <div class="algara-product-gallery__thumbnails mt-3" role="group" aria-label="@T["Gallery"]">
-                    @for (var index = 0; index < images.Count; index++)
-                    {
-                        <button type="button" class="algara-product-gallery__thumbnail @(images[index] == mainImage ? "is-selected" : "")"
-                                data-gallery-src="@Url.Content(images[index])" aria-pressed="@(images[index] == mainImage ? "true" : "false")"
-                                aria-label="@T["ImageNumber", index + 1, images.Count]">
-                            <img src="@images[index]" alt="" loading="lazy" />
+                <p class="detail-promo">@promo.Note</p>
+            }
+            @if (promo != null || variant != null)
+            {
+                <dialog class="detail-breakdown" id="unitPriceDialog" aria-labelledby="priceTitle">
+                    <div class="detail-dialog-header">
+                        <h2 id="priceTitle">@Cart["UnitPrice"]</h2>
+                        <button type="button" data-price-close aria-label="@T["Close"]" autofocus>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg>
                         </button>
+                    </div>
+                    <dl>
+                        <div><dt>@T["BasePrice"]</dt><dd>@Money(promo?.OriginalPrice ?? Model.Price)</dd></div>
+                        @if (promo != null)
+                        {
+                            <div><dt>@T["Discount"]</dt><dd>@Money(-promo.DiscountAmount)</dd></div>
+                        }
+                        @if (variant != null)
+                        {
+                            <div><dt data-variant-name>@optionName</dt><dd data-price-extra>@Money(Model.GetVariantSurcharge(variant))</dd></div>
+                        }
+                        <div><dt>@T["FinalPrice"]</dt><dd data-price-total>@Money(price)</dd></div>
+                    </dl>
+                    @if (promo != null && variant != null)
+                    {
+                        <p>@T["PromotionBaseOnly"]</p>
                     }
-                </div>
+                </dialog>
             }
-            @if (Model.OptionKind != ProductOptionKind.None)
+            @if (hasOptions)
             {
-                <p class="small text-muted mt-2" data-variant-photo-note>
-                    @T[string.IsNullOrWhiteSpace(mainImage) ? "NoImage" : exactVariantImage ? "ExactVariantPhoto" : "BaseProductPhoto"]
-                </p>
+                <partial name="_ProductVariantPicker" model="Model" />
+                @if (promo != null && variant != null)
+                {
+                    <noscript><p class="detail-promo">@T["PromotionBaseOnly"]</p></noscript>
+                }
             }
-        </div>
+            @if (availableChoice)
+            {
+                <p class="detail-stock" data-variant-status data-availability="@availability" aria-live="polite">@T["Availability" + availability]</p>
+                <form asp-controller="Order" asp-action="Add" method="post" class="detail-order"
+                      data-product-action data-cart-action="@cartUrl" data-inquiry-action="@inquiryUrl"
+                      data-cart-label="@Cart["Add"]" data-inquiry-label="@Store["Enquiry"]">
+                    <input type="hidden" name="productN" value="@Model.N" />
+                    <input type="hidden" name="variantN" value="@variant?.N" data-cart-variant />
+                    <div class="detail-quantity">
+                        <button type="button" data-step="-1" aria-label="@T["DecreaseQuantity"]" hidden>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+                        </button>
+                        <input type="number" name="quantity" value="1" min="1" max="99" step="1" required
+                               inputmode="numeric" aria-label="@Cart["Quantity"]" />
+                        <button type="button" data-step="1" aria-label="@T["IncreaseQuantity"]" hidden>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+                        </button>
+                    </div>
+                    <button type="submit" class="detail-submit" formaction="@(inquire ? inquiryUrl : cartUrl)" data-product-submit>
+                        <span class="@(inquire ? "is-inquiry" : "")" data-product-action-icon aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7zm4 2V6a4 4 0 0 1 8 0v3"/></svg>
+                            <svg viewBox="0 0 24 24"><path d="M21 11a9 8 0 0 1-9 8 10 10 0 0 1-4-.8L3 20l1.5-4A9 8 0 1 1 21 11ZM8 10h8m-8 3h5"/></svg>
+                        </span>
+                        <span data-product-action-label>@(inquire ? Store["Enquiry"] : Cart["Add"])</span>
+                    </button>
+                </form>
+                <a class="detail-lead" href="#detail-delivery" data-delivery-link
+                   data-instock="@T["LeadInStock", DeliveryPolicy.DeliveryWorkingDays]"
+                   data-madetoorder="@T["LeadMadeToOrder", DeliveryPolicy.ManufacturingWorkingDays, DeliveryPolicy.DeliveryWorkingDays]"
+                   data-unknown="@T["LeadUnknown"]" data-inquiry="@T["LeadInquiry"]">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M2 5h12v12H9m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm11 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z"/>
+                    </svg>
+                    <span data-lead>@lead</span>
+                </a>
+            }
+        </section>
     </div>
-    <div class="col-md-7">
-        <h2>@productName</h2>
-        <p class="text-muted small">@T["Sku"]: <strong>@Model.Sku</strong></p>
-        @if (Model.Category != null)
-        {
-            <p class="text-muted">
-                <a asp-action="Category" asp-route-slug="@Model.Category.Slug">@Model.Category.Name</a>
-            </p>
-        }
-        @if (discount.HasValue)
-        {
-            <div class="my-3">
-                <span class="h4 fw-bold text-danger me-2" data-variant-price>@finalPrice.ToString("N2") €</span>
-                <span class="text-muted text-decoration-line-through" data-variant-original>@originalPrice.ToString("N2") €</span>
-            </div>
-        }
-        else
-        {
-            <h4 class="my-3" data-variant-price>@finalPrice.ToString("N2") €</h4>
-        }
-        @if (!string.IsNullOrWhiteSpace(promoNote))
-        {
-            <p class="fw-bold text-danger mb-3">
-                <i class="bi bi-gift-fill me-1"></i>@promoNote
-            </p>
-        }
-        @if (Model.OptionKind != ProductOptionKind.None)
-        {
-            @await Html.PartialAsync("_ProductVariantPicker", Model)
-        }
-        else
-        {
-            <p class="fw-semibold">@T["Availability" + Model.GetAvailability()]</p>
-        }
-        <p class="small"><a asp-controller="Home" asp-action="Delivery">@T["DeliveryTerms"]</a></p>
-        @if (Model.OptionKind == ProductOptionKind.None || selectedVariant != null)
-        {
-            <form asp-controller="Order" asp-action="Add" method="post" class="d-flex align-items-end flex-wrap gap-2 my-4" data-product-action data-cart-action="@Url.Action("Add", "Order")" data-inquiry-action="@Url.Action("ProductEntry", "Inquiries")" data-cart-label="@CartT["Add"]" data-inquiry-label="@(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Make an inquiry" : "Направи запитване")">
-                <input type="hidden" name="productN" value="@Model.N" />
-                <input type="hidden" name="variantN" value="@selectedVariant?.N" data-cart-variant />
-                <label class="small">
-                    @CartT["Quantity"]
-                    <input type="number" name="quantity" value="1" min="1" max="99" step="1" required class="form-control" style="width: 6rem" />
-                </label>
-                <button type="submit" formaction="@(needsInquiry ? Url.Action("ProductEntry", "Inquiries") : Url.Action("Add", "Order"))" class="btn algara-btn-primary" data-product-submit><i class="bi @(needsInquiry ? "bi-chat-square-text" : "bi-cart-plus") me-2" aria-hidden="true" data-product-action-icon></i><span data-product-action-label>@(needsInquiry ? (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Make an inquiry" : "Направи запитване") : CartT["Add"].Value)</span></button>
-            </form>
-        }
-        @if (!string.IsNullOrWhiteSpace(description))
-        {
-            <p class="algara-product-description">@description</p>
-        }
-        @if (Model.WidthCm.HasValue || Model.HeightCm.HasValue || Model.DepthCm.HasValue)
-        {
-            <h3 class="h6 mt-4">@T["Dimensions"]</h3>
-            <dl class="row small">
-                @if (Model.WidthCm.HasValue)
-                {
-                    <dt class="col-5">@T["Width"]</dt>
-                    <dd class="col-7">@Model.WidthCm.Value.ToString("0.##") @T["Cm"]</dd>
-                }
-                @if (Model.HeightCm.HasValue)
-                {
-                    <dt class="col-5">@T["Height"]</dt>
-                    <dd class="col-7">@Model.HeightCm.Value.ToString("0.##") @T["Cm"]</dd>
-                }
-                @if (Model.DepthCm.HasValue)
-                {
-                    <dt class="col-5">@T["Depth"]</dt>
-                    <dd class="col-7">@Model.DepthCm.Value.ToString("0.##") @T["Cm"]</dd>
-                }
-            </dl>
-        }
-        @if (!string.IsNullOrWhiteSpace(materials))
-        {
-            <h3 class="h6 mt-4">@T["Materials"]</h3>
-            <p class="algara-product-description">@materials</p>
-        }
-        <hr />
-        <a asp-action="Index" class="btn btn-outline-secondary">← @T["BackToCatalog"]</a>
+    <partial name="_ProductInformation" model="Model" />
+    <div class="detail-links">
+        <a href="@origin.Href">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+            @T["BackToCatalog"]
+        </a>
+        <a asp-controller="Inquiries" asp-action="New">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3"/></svg>
+            @Store["MadeToMeasure"]
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
+        </a>
     </div>
-</div>
+</article>
 
 @section Scripts {
     <script src="~/js/product-gallery.js" asp-append-version="true"></script>
-    <script src="~/js/product-variants.js" asp-append-version="true"></script>
+    <script src="~/js/product-detail.js" asp-append-version="true"></script>
+    @if (hasOptions)
+    {
+        <script src="~/js/product-variants.js" asp-append-version="true"></script>
+    }
 }

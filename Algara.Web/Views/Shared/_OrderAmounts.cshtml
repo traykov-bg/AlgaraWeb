@@ -1,0 +1,66 @@
+﻿@model Algara.Web.Services.Cart.CartSnapshot
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
+@{
+    var inCart = ViewData["CartStep"] is 1;
+    var discount = Model.Discount;
+}
+<div class="order-bill-title">
+    <h2>@C["OrderSummary"]</h2>
+    @if (!inCart)
+    {
+        <a asp-controller="Order" asp-action="Index" aria-label="@C["EditCart"]">@C["EditOrder"]</a>
+    }
+</div>
+@if (!inCart)
+{
+    <div id="checkout-lines" class="order-mini">
+        @foreach (var line in Model.Lines)
+        {
+            <div class="order-mini-row">
+                @if (Algara.Web.ViewModels.StorefrontLink.Resolve(line.ImageUrl, Context.Request.PathBase) is { } image)
+                {
+                    <img src="@image" alt="" />
+                }
+                <div>
+                    <strong>@line.Name</strong>
+                    @if (!string.IsNullOrWhiteSpace(line.VariantName)) { <small>@line.VariantName</small> }
+                    <small>@line.Entry.Quantity × @line.UnitPrice?.ToString("N2") €</small>
+                    <small>@Catalog["Availability" + line.Availability]</small>
+                </div>
+                <strong>@line.LineTotal?.ToString("N2") €</strong>
+            </div>
+        }
+    </div>
+}
+<div id="checkout-summary" aria-live="polite">
+    <div class="order-expense">
+        <span>@C["GoodsLabel"] (<span id="quote-count">@Model.ItemCount</span> @C["QuantitySuffix"])</span>
+        <span><span id="quote-before">@Model.GoodsBeforeDiscount.ToString("N2")</span> €</span>
+    </div>
+    <div class="order-expense order-saving" hidden="@(discount <= 0)">
+        <span>@C["DiscountLabel"]</span><span>−<span id="quote-discount">@discount.ToString("N2")</span> €</span>
+    </div>
+    <div class="order-expense">
+        <span>@T["Delivery"]</span>
+        @if (inCart)
+        {
+            <small>@C["DeliveryNext"]</small>
+        }
+        else
+        {
+            <span id="quote-delivery" data-free="@C["FreeShipping"]">—</span>
+        }
+    </div>
+    @if (inCart)
+    {
+        <div class="order-total"><span>@C["Subtotal"]</span><strong>@Model.GoodsSubtotal.ToString("N2") €</strong></div>
+    }
+    else
+    {
+        <span class="visually-hidden">@T["Goods"] <span id="quote-goods">@Model.GoodsSubtotal.ToString("N2")</span> €</span>
+        <div class="order-total"><span>@T["Total"]</span><strong id="quote-total">—</strong></div>
+    }
+</div>

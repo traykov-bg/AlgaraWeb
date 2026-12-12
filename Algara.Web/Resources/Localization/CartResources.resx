@@ -36,4 +36,21 @@
   <data name="IssueInvalidQuantity" xml:space="preserve"><value>Въведете цяло количество от 1 до 99 броя за един артикул.</value></data>
   <data name="IssueLineLimit" xml:space="preserve"><value>В количката могат да се добавят до 30 различни артикула или варианта.</value></data>
   <data name="IssueMissingLine" xml:space="preserve"><value>Артикулът вече не е в количката. Обновете страницата.</value></data>
+  <data name="Items" xml:space="preserve"><value>Артикули</value></data>
+  <data name="Product" xml:space="preserve"><value>Продукт</value></data>
+  <data name="LineTotal" xml:space="preserve"><value>Сума</value></data>
+  <data name="Each" xml:space="preserve"><value>/ бр.</value></data>
+  <data name="CartSubtotal" xml:space="preserve"><value>Междинна сума</value></data>
+  <data name="ToDelivery" xml:space="preserve"><value>Към доставка</value></data>
+  <data name="PickupOrTruck" xml:space="preserve"><value>От магазина или с доставка до адрес</value></data>
+  <data name="DeliveryOptions" xml:space="preserve"><value>Избери начин на получаване на следващата стъпка.</value></data>
+  <data name="ClearConfirm" xml:space="preserve"><value>Да изпразним ли количката?</value></data>
+  <data name="ClearNotice" xml:space="preserve"><value>Ще премахнеш всички артикули от количката.</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Отказ</value></data>
+  <data name="Restore" xml:space="preserve"><value>Възстанови</value></data>
+  <data name="Restored" xml:space="preserve"><value>Артикулите са възстановени.</value></data>
+  <data name="Removed" xml:space="preserve"><value>Премахна {0}.</value></data>
+  <data name="Cleared" xml:space="preserve"><value>Количката е изпразнена.</value></data>
+  <data name="UpdateFailed" xml:space="preserve"><value>Не успяхме да потвърдим промените. Презареди количката, за да провериш съдържанието ѝ.</value></data>
+  <data name="Reload" xml:space="preserve"><value>Презареди количката</value></data>
 </root>

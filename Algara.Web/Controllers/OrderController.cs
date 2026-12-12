@@ -8,7 +8,13 @@ namespace Algara.Web.Controllers
     public class OrderController(CartService cart) : Controller
     {
         [HttpGet]
-        public async Task<IActionResult> Index() => View(await cart.GetAsync());
+        public async Task<IActionResult> Index()
+        {
+            var snapshot = await cart.GetAsync();
+            return Request.Headers["X-Requested-With"] == "XMLHttpRequest"
+                ? PartialView("_Cart", snapshot)
+                : View(snapshot);
+        }
 
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Add(int productN, int? variantN, int quantity = 1)
@@ -37,6 +43,16 @@ namespace Algara.Web.Controllers
         public IActionResult Clear()
         {
             cart.Clear();
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Restore([FromForm] List<CartEntry> entries, int position = 0)
+        {
+            var result = ModelState.IsValid && entries != null
+                ? await cart.RestoreAsync(entries, position)
+                : new CartChangeResult(CartLineIssue.InvalidQuantity);
+            TempData["CartMessage"] = result.Success ? "Restored" : "Issue" + result.Issue;
             return RedirectToAction(nameof(Index));
         }
     }

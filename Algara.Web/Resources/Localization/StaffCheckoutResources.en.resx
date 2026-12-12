@@ -1,0 +1,48 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Title" xml:space="preserve"><value>Staff order</value></data>
+  <data name="Review" xml:space="preserve"><value>Review staff order</value></data>
+  <data name="PartnerTitle" xml:space="preserve"><value>Customer and recipient</value></data>
+  <data name="Partner" xml:space="preserve"><value>Customer</value></data>
+  <data name="FindPartnerHint" xml:space="preserve"><value>Enter at least 3 characters and select a customer from the list.</value></data>
+  <data name="ChangePartner" xml:space="preserve"><value>Change customer</value></data>
+  <data name="PickPartner" xml:space="preserve"><value>Select a customer from the list.</value></data>
+  <data name="Account" xml:space="preserve"><value>Customer account</value></data>
+  <data name="PickAccount" xml:space="preserve"><value>Choose an account</value></data>
+  <data name="NoAccount" xml:space="preserve"><value>No linked account</value></data>
+  <data name="LimitedAccounts" xml:space="preserve"><value>You cannot access every active account for this customer. Select an accessible account to save the order.</value></data>
+  <data name="Recipient" xml:space="preserve"><value>Recipient name</value></data>
+  <data name="Email" xml:space="preserve"><value>Notification email (optional)</value></data>
+  <data name="Channel" xml:space="preserve"><value>Order channel</value></data>
+  <data name="PhoneOrder" xml:space="preserve"><value>By phone</value></data>
+  <data name="InStore" xml:space="preserve"><value>In store</value></data>
+  <data name="Reason" xml:space="preserve"><value>Reason or details of the agreement</value></data>
+  <data name="More" xml:space="preserve"><value>Notes and invoice</value></data>
+  <data name="Invoice" xml:space="preserve"><value>Invoice details (optional)</value></data>
+  <data name="Services" xml:space="preserve"><value>Services</value></data>
+  <data name="AddService" xml:space="preserve"><value>Add service</value></data>
+  <data name="ServicesHint" xml:space="preserve"><value>Add assembly or another agreed service.</value></data>
+  <data name="Products" xml:space="preserve"><value>Items</value></data>
+  <data name="AddProduct" xml:space="preserve"><value>Add item</value></data>
+  <data name="FindProduct" xml:space="preserve"><value>Item name or code</value></data>
+  <data name="Add" xml:space="preserve"><value>Add</value></data>
+  <data name="Choose" xml:space="preserve"><value>Select</value></data>
+  <data name="Stock" xml:space="preserve"><value>In stock</value></data>
+  <data name="NoMatches" xml:space="preserve"><value>No matches found.</value></data>
+  <data name="Failed" xml:space="preserve"><value>Search is unavailable. Try again.</value></data>
+  <data name="NoProducts" xml:space="preserve"><value>Add an item to continue.</value></data>
+  <data name="MaxItems" xml:space="preserve"><value>The 30 line limit has been reached.</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Update quantities and delivery</value></data>
+  <data name="Estimate" xml:space="preserve"><value>Calculated at review</value></data>
+  <data name="Preview" xml:space="preserve"><value>Calculate and review</value></data>
+  <data name="Pending" xml:space="preserve"><value>The order will await confirmation. For made-to-order items or Algara delivery, record the deposit in Payments before confirming unless waived.</value></data>
+  <data name="Agreement" xml:space="preserve"><value>I confirmed the details, items, delivery and final total with the customer.</value></data>
+  <data name="Save" xml:space="preserve"><value>Save staff order</value></data>
+  <data name="Test" xml:space="preserve"><value>Test courier rate. Saving creates an order in this database and prepares a test notification if an email address is supplied.</value></data>
+  <data name="CartNotice" xml:space="preserve"><value>Saving the order clears your cart.</value></data>
+  <data name="Return" xml:space="preserve"><value>Back to editing</value></data>
+  <data name="LanguageError" xml:space="preserve"><value>Could not change language. Please try again.</value></data>
+  <data name="Search" xml:space="preserve"><value>Search by name or code</value></data>
+</root>

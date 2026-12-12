@@ -15,6 +15,7 @@ public class CartControllerTests
     [InlineData(nameof(OrderController.Update))]
     [InlineData(nameof(OrderController.Remove))]
     [InlineData(nameof(OrderController.Clear))]
+    [InlineData(nameof(OrderController.Restore))]
     public void EveryCartMutationRequiresPostAndAntiforgery(string action)
     {
         var method = typeof(OrderController).GetMethod(action)!;
@@ -32,7 +33,20 @@ public class CartControllerTests
         Assert.Equal("IssueInvalidQuantity", controller.TempData["CartMessage"]);
         Assert.IsType<RedirectToActionResult>(await controller.Update(1, null, 1));
         Assert.IsType<RedirectToActionResult>(controller.Remove(1, null));
+        Assert.IsType<RedirectToActionResult>(await controller.Restore([new(1, null, 2)]));
         store.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ScriptedCartRequestReturnsOnlyTheCurrentCart()
+    {
+        var store = new Mock<ICartStore>(MockBehavior.Strict);
+        store.Setup(s => s.Read()).Returns(Array.Empty<CartEntry>());
+        var controller = Controller(store.Object);
+        controller.Request.Headers["X-Requested-With"] = "XMLHttpRequest";
+        var result = Assert.IsType<PartialViewResult>(await controller.Index());
+        Assert.Equal("_Cart", result.ViewName);
+        Assert.Empty(Assert.IsType<CartSnapshot>(result.Model).Lines);
     }
 
     [Fact]

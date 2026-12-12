@@ -1,0 +1,100 @@
+﻿@model Algara.Web.ViewModels.Admin.StaffOrderForm
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<StaffCheckoutResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
+@using Algara.Data.Models
+@{
+    Layout = "_Layout";
+    ViewData["FullWidth"] = true;
+    var preview = Model.Quote != null && !string.IsNullOrEmpty(Model.PreviewToken);
+    ViewData["Title"] = S[preview ? "Review" : "Title"].Value;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-order.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/delivery-quote.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-checkout.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/checkout-choice.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-staff.css" asp-append-version="true" />
+}
+<div class="store-wrap store-order staff-order">
+    <div class="order-head">
+        <h1 id="order-heading">@ViewData["Title"]</h1>
+        <a asp-controller="Order" asp-action="Index" class="order-link">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+            @T["BackToCart"]
+        </a>
+    </div>
+    <form method="post" asp-action="OrderCreate" id="staff-order-form" data-store-staff
+          data-search-url="@Url.Action("StaffOrderSearch")" data-cities-url="@Url.Action("StaffCities")"
+          data-offices-url="@Url.Action("StaffOffices")" data-choose="@S["Choose"]" data-add="@S["Add"]"
+          data-language-error="@S["LanguageError"]" data-stock="@S["Stock"]" data-empty="@S["NoMatches"]" data-failed="@S["Failed"]" data-pick-partner="@S["PickPartner"]">
+        @* Implicit Enter must never remove a line or save an order. *@
+        <button type="submit" disabled hidden></button>
+        <input asp-for="Storefront" type="hidden" />
+        <input asp-for="ScrollY" type="hidden" />
+        <input asp-for="SubmissionToken" type="hidden" />
+        <input asp-for="PreviewToken" type="hidden" />
+        <input asp-for="PartnerN" type="hidden" />
+        @if (Model.Error != null || !ViewData.ModelState.IsValid)
+        {
+            <div class="staff-error" role="alert" tabindex="-1">
+                <strong>@Model.Error</strong>
+                <div asp-validation-summary="All"></div>
+            </div>
+        }
+        @if (preview)
+        {
+            <partial name="_StaffReview" model="Model" />
+        }
+        else
+        {
+            <div class="order-columns">
+                <div>
+                    <partial name="_StaffCustomer" model="Model" />
+                    <partial name="_StaffDestination" model="Model" />
+                    <section class="checkout-section" data-staff-service-editor>
+                        <div class="checkout-section-title">
+                            <h2>@S["Services"]</h2>
+                            <button name="command" value="AddService" formnovalidate data-offer-action="add-service" class="order-link">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                @S["AddService"]
+                            </button>
+                        </div>
+                        <p class="checkout-small">@S["ServicesHint"]</p>
+                        <div data-offer-services>
+                            @for (var i = 0; i < Model.Services.Count; i++)
+                            {
+                                <partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@((i.ToString(), Model.Services[i]))" />
+                            }
+                        </div>
+                        <template data-service-template>
+                            <partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@(("__index__", new AgreedService("", 0)))" />
+                        </template>
+                    </section>
+                    <section class="checkout-section">
+                        <h2>@S["More"]</h2>
+                        <div class="guest-fields">
+                            <label class="order-field contact-wide">@C["Comment"]
+                                <textarea asp-for="Comment" rows="2" maxlength="2000"></textarea>
+                            </label>
+                            <label class="order-field contact-wide">@S["Invoice"]
+                                <textarea asp-for="InvoiceDetails" rows="2" maxlength="1000"></textarea>
+                            </label>
+                        </div>
+                    </section>
+                </div>
+                <partial name="_StaffItems" model="Model" />
+            </div>
+        }
+        <button type="submit" name="command" value="refresh" formnovalidate data-staff-refresh hidden></button>
+    </form>
+</div>
+@section Scripts {
+    @if (!preview)
+    {
+        <script src="~/js/checkout-delivery.js" asp-append-version="true"></script>
+        <script src="~/js/delivery-quote.js" asp-append-version="true"></script>
+    }
+    <script src="~/js/staff-order.js" asp-append-version="true"></script>
+}

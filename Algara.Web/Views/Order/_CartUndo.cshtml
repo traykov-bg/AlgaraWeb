@@ -1,0 +1,9 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CartResources> T
+
+<form asp-action="Restore" method="post" class="cart-undo" data-cart-form="restore" hidden>
+    <span data-undo-message></span>
+    <button class="order-link" type="submit">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10l5-5m-5 5 5 5m-5-5h10a6 6 0 0 1 6 6v3" /></svg>
+        @T["Restore"]
+    </button>
+</form>

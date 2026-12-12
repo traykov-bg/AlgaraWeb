@@ -5,6 +5,7 @@ namespace Algara.Data.Repositories
     public interface IProductRepository
     {
         Task<IEnumerable<Product>> GetAllAsync();
+        Task<Product?> GetPublicDetailAsync(int n);
         Task<IReadOnlyList<Product>> GetFeaturedAsync();
         Task<string?> GetPublicFabricImageAsync();
         Task<IEnumerable<Product>> GetByCategoryAsync(int categoryN);

@@ -136,4 +136,27 @@
   <data name="LoadingResults" xml:space="preserve"><value>Loading…</value></data>
   <data name="ShowResults" xml:space="preserve"><value>Show results</value></data>
   <data name="StockHint" xml:space="preserve"><value>For products with options, availability refers to the default option.</value></data>
+  <data name="CompareFabrics" xml:space="preserve"><value>Compare fabrics</value></data>
+  <data name="ViewSwatch" xml:space="preserve"><value>View swatch</value></data>
+  <data name="Color" xml:space="preserve"><value>Colour</value></data>
+  <data name="IncludedInPrice" xml:space="preserve"><value>Included</value></data>
+  <data name="PreviousImage" xml:space="preserve"><value>Previous image</value></data>
+  <data name="NextImage" xml:space="preserve"><value>Next image</value></data>
+  <data name="EnlargeImage" xml:space="preserve"><value>Enlarge image</value></data>
+  <data name="Swatch" xml:space="preserve"><value>Swatch</value></data>
+  <data name="ProductDetails" xml:space="preserve"><value>Product details</value></data>
+  <data name="Description" xml:space="preserve"><value>Description</value></data>
+  <data name="PriceInfo" xml:space="preserve"><value>Price breakdown</value></data>
+  <data name="BasePrice" xml:space="preserve"><value>Base price</value></data>
+  <data name="Discount" xml:space="preserve"><value>Discount</value></data>
+  <data name="FinalPrice" xml:space="preserve"><value>Final price</value></data>
+  <data name="DecreaseQuantity" xml:space="preserve"><value>Decrease quantity</value></data>
+  <data name="IncreaseQuantity" xml:space="preserve"><value>Increase quantity</value></data>
+  <data name="LeadInStock" xml:space="preserve"><value>Delivery within {0} working days</value></data>
+  <data name="LeadMadeToOrder" xml:space="preserve"><value>Production within {0} working days plus delivery within {1} working days</value></data>
+  <data name="LeadInquiry" xml:space="preserve"><value>Contact us for a delivery estimate</value></data>
+  <data name="LeadUnknown" xml:space="preserve"><value>Contact us to confirm availability and delivery time</value></data>
+  <data name="Receiving" xml:space="preserve"><value>Receiving your order</value></data>
+  <data name="PickupOrOwn" xml:space="preserve"><value>We can deliver this item or arrange collection from the shop.</value></data>
+  <data name="PickupOrCourier" xml:space="preserve"><value>Choose courier delivery or shop collection. If your order includes large furniture, our team delivers all items together.</value></data>
 </root>
