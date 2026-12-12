@@ -2,6 +2,7 @@
 using System.Security.Claims;
 using Algara.Data.Data;
 using Algara.Data.Models;
+using Algara.Data.Repositories;
 using Algara.Identity.Authorization;
 using Algara.Web.Authorization;
 using Algara.Web.Services.Checkout;
@@ -16,7 +17,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Algara.Web.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class InquiriesController(ShopDbContext db, InquiryService service, CheckoutTokens tokens, StaffAccessService access) : Controller
+public sealed class InquiriesController(ShopDbContext db, InquiryService service, CheckoutTokens tokens,
+    StaffAccessService access, IProductRepository products) : Controller
 {
     private CancellationToken Ct => HttpContext.RequestAborted;
     private string? Guest(int n) => Request.Cookies["Algara.Inquiry." + n];
@@ -29,24 +31,50 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
     {
         var form = new InquiryForm { ProductN = productN, VariantN = variantN, Quantity = quantity, SubmissionToken = tokens.Issue(InquiryService.Owner(User, false)) };
         if (!await PopulateProduct(form, true)) return NotFound();
-        return View("New", form);
+        return await NewViewAsync(form);
     }
 
     [HttpPost("/inquiries/product"), ValidateAntiForgeryToken]
     public IActionResult ProductEntry(int productN, int? variantN, int quantity = 1) =>
         RedirectToAction(nameof(New), new { productN, variantN, quantity });
 
+    private string? LocalImage(string? source)
+    {
+        var url = StorefrontLink.Resolve(source, Request.PathBase);
+        return url?.StartsWith('/') == true ? url : null;
+    }
+
+    private async Task<ViewResult> NewViewAsync(InquiryForm form)
+    {
+        if (!form.Staff && !form.ProductN.HasValue)
+            form.CustomImageUrl = LocalImage(await products.GetPublicFabricImageAsync());
+        return View("New", form);
+    }
+
     private async Task<bool> PopulateProduct(InquiryForm form, bool initial)
     {
         form.ProductSelection = null;
+        form.SelectedProduct = null;
         if (!form.ProductN.HasValue) return form.VariantN == null;
-        var product = await new Algara.Data.Repositories.ProductRepository(db).GetByNAsync(form.ProductN.Value);
+        var product = form.Staff ? await products.GetByNAsync(form.ProductN.Value)
+            : await products.GetPublicDetailAsync(form.ProductN.Value);
         if (product == null || product.IsStaffOnly || product.IsService) return false;
         var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        form.ProductSelection = InquiryProductSelection.Describe(product, form.VariantN, form.Quantity, language);
+        form.ProductSelection = InquiryProductSelection.Describe(product, form.VariantN, form.Quantity, language, out var variant);
         if (form.ProductSelection == null) return false;
+        if (!form.Staff)
+        {
+            var color = variant?.Color;
+            var hex = color?.HexColor;
+            form.SelectedProduct = new InquiryProductCard(
+                product.GetName(language), variant?.Sku ?? product.Sku,
+                LocalImage(product.GetVariantImageUrl(variant)) ?? LocalImage(product.GetMainImageUrl()),
+                color?.Fabric?.GetName(language), color?.GetName(language),
+                LocalImage(color?.ImageUrl) ?? LocalImage(color?.Fabric?.ImageUrl),
+                hex is { Length: 7 } && hex[0] == '#' && hex.Skip(1).All(char.IsAsciiHexDigit) ? hex : null);
+        }
         if (initial) {
-            form.Dimensions = InquiryProductSelection.Dimensions(product);
+            form.Dimensions = InquiryProductSelection.Dimensions(product, language);
             form.Materials = product.GetMaterials(language);
             form.Description = language == "en" ? "Please advise availability and delivery timeframe for the selected item." : "Моля за информация за наличност и срок за доставка на избрания артикул.";
         }
@@ -69,10 +97,10 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
     private async Task<IActionResult> CreateCore(InquiryForm form, bool staff)
     {
         form.Staff = staff;
-        if (!await PopulateProduct(form, false)) { form.Error = "ProductUnavailable"; return View("New", form); }
-        if (!ModelState.IsValid) { form.Error = "Invalid"; return View("New", form); }
+        if (!await PopulateProduct(form, false)) { form.Error = "ProductUnavailable"; return await NewViewAsync(form); }
+        if (!ModelState.IsValid) { form.Error = "Invalid"; return await NewViewAsync(form); }
         var inquiry = await service.CreateAsync(form, User, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, Ct);
-        if (inquiry == null) return View("New", form);
+        if (inquiry == null) return await NewViewAsync(form);
         if (!staff && inquiry.CustomerId == null)
         {
             var ticket = tokens.Read(form.SubmissionToken, InquiryService.Owner(User, false))!;

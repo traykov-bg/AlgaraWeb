@@ -179,12 +179,13 @@ namespace Algara.Web.Controllers
         }
 
         // GET /Product/Detail?n=123
-        public async Task<IActionResult> Detail(int n, int? variant = null)
+        public async Task<IActionResult> Detail(int n, int? variant = null, int quantity = 1)
         {
             var product = await _productRepository.GetPublicDetailAsync(n);
             if (product == null || !IsPublic(product)) return NotFound();
             ViewData["SelectedVariantN"] = product.GetSelectableVariants()
                 .FirstOrDefault(candidate => candidate.N == variant)?.N ?? product.GetDefaultVariant()?.N;
+            ViewData["SelectedQuantity"] = quantity is >= 1 and <= 99 ? quantity : 1;
             return View(product);
         }
 

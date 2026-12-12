@@ -140,7 +140,7 @@
                         <button type="button" data-step="-1" aria-label="@T["DecreaseQuantity"]" hidden>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
                         </button>
-                        <input type="number" name="quantity" value="1" min="1" max="99" step="1" required
+                        <input type="number" name="quantity" value="@(ViewData["SelectedQuantity"] ?? 1)" min="1" max="99" step="1" required
                                inputmode="numeric" aria-label="@Cart["Quantity"]" />
                         <button type="button" data-step="1" aria-label="@T["IncreaseQuantity"]" hidden>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>

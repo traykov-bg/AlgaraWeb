@@ -1,36 +1,156 @@
 ﻿@model Algara.Web.ViewModels.InquiryForm
+@using Algara.Web.Services.Inquiries
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
-@{
-    Layout = Model.Staff ? "_AdminLayout" : "_Layout";
-    ViewData["Title"] = T[Model.Staff ? "StaffNew" : "New"];
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@if (Model.Staff)
+{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = T["StaffNew"];
+    <partial name="_StaffNew" model="Model" />
+    return;
 }
-<div class="container py-4" style="max-width:1000px">
-    <h1 class="h3">@ViewData["Title"]</h1>
-    <p class="text-muted">@T["Notice"]</p>
-    @if (!Model.Staff && User.Identity?.IsAuthenticated == true) { <a asp-action="Mine">@T["Mine"]</a> }
-    @if (Model.Error != null) { <div class="alert alert-danger" role="alert">@T[Model.Error] @T["FileRetry"]</div> }
-    <form asp-action="@(Model.Staff ? "StaffCreate" : "Create")" method="post" enctype="multipart/form-data" class="mt-3">
-        <input asp-for="SubmissionToken" type="hidden" /><input asp-for="ProductN" type="hidden" /><input asp-for="VariantN" type="hidden" /><input asp-for="Quantity" type="hidden" />
-        <div asp-validation-summary="All" class="text-danger"></div>
-        @if (Model.ProductSelection != null) { <div class="alert alert-light border" style="white-space:pre-wrap">@Model.ProductSelection</div> }
-        <div class="row g-3">
-            <div class="col-md-8"><label asp-for="ContactName" class="form-label">@T["Name"] *</label><input asp-for="ContactName" class="form-control" maxlength="121" required autocomplete="name" /></div>
-            <div class="col-md-4"><label asp-for="Phone" class="form-label">@T["Phone"] *</label><input asp-for="Phone" class="form-control" maxlength="20" required autocomplete="tel" /></div>
-            <div class="col-md-6"><label asp-for="Email" class="form-label">@T["Email"]</label><input asp-for="Email" type="email" class="form-control" maxlength="256" autocomplete="email" /></div>
-            <div class="col-md-6"><label asp-for="Dimensions" class="form-label">@T["Dimensions"]</label><input asp-for="Dimensions" class="form-control" maxlength="500" placeholder="cm" /></div>
-            <div class="col-12"><label asp-for="Materials" class="form-label">@T["Materials"]</label><input asp-for="Materials" class="form-control" maxlength="1000" /></div>
-            <div class="col-12"><label asp-for="Description" class="form-label">@T["Description"] *</label><textarea asp-for="Description" class="form-control" rows="5" maxlength="4000" required></textarea></div>
-            <div class="col-12"><label asp-for="Files" class="form-label">@T["Attachments"]</label><input asp-for="Files" type="file" class="form-control" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" aria-describedby="file-help" /><div id="file-help" class="form-text">@T["Files"]</div></div>
-            @if (Model.Staff)
+@{
+    var modelInquiry = Model.SelectedProduct != null;
+    var heading = modelInquiry ? T["ModelInquiry"] : Store["MadeToMeasure"];
+    var maxMB = InquiryFiles.MaxBytes / (1024 * 1024);
+    var unavailable = Model.Error is "Expired" or "ProductUnavailable";
+    var newUrl = modelInquiry && Model.Error != "ProductUnavailable"
+        ? Url.Action("New", new { Model.ProductN, Model.VariantN, Model.Quantity })
+        : Url.Action("New");
+    ViewData["StoreInquiry"] = true;
+    ViewData["FullWidth"] = true;
+    ViewData["Title"] = heading;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-inquiry.css" asp-append-version="true" />
+}
+<form asp-action="Create" method="post" enctype="multipart/form-data" class="store-wrap store-inquiry @(modelInquiry ? "inquiry-for-model" : "")"
+      data-store-inquiry data-new-url="@newUrl" data-language-error="@T["LanguageFailed"]"
+      data-required="@T["FieldRequired"]" data-too-long="@T["TooLong"]" aria-labelledby="inquiryTitle">
+    <input asp-for="SubmissionToken" type="hidden" />
+    <input asp-for="ProductN" type="hidden" />
+    <input asp-for="VariantN" type="hidden" />
+    <input asp-for="Quantity" type="hidden" />
+
+    <div class="inquiry-head">
+        <div class="inquiry-heading-row">
+            <span class="inquiry-kicker">@T[modelInquiry ? "FromCatalog" : "ProjectKicker"]</span>
+            @if (User.Identity?.IsAuthenticated == true)
             {
-                <div class="col-md-4"><label asp-for="Channel" class="form-label">@T["Channel"]</label><select asp-for="Channel" class="form-select"><option value="Phone">@T["PhoneChannel"]</option><option value="InStore">@T["InStore"]</option></select></div>
-                <div class="col-md-8"><label asp-for="Reason" class="form-label">@T["Reason"] *</label><textarea asp-for="Reason" class="form-control" maxlength="2000" required></textarea></div>
-            }
-            else
-            {
-                <div class="col-12 form-check ms-2"><input asp-for="Consent" class="form-check-input" required /><label asp-for="Consent" class="form-check-label">@T["Consent"]</label> <a asp-controller="Home" asp-action="Privacy">@T["Details"]</a></div>
+                <a class="inquiry-link" asp-action="Mine">@T["Mine"]</a>
             }
         </div>
-        <button class="btn algara-btn-primary mt-4" type="submit">@T["Submit"]</button>
-    </form>
-</div>
+        <h1 id="inquiryTitle" tabindex="-1">
+            <span data-edit-title>@heading</span>
+            <span data-review-title hidden>@T["ReviewInquiry"]</span>
+        </h1>
+        <p data-edit-intro>@T[modelInquiry ? "ModelIntro" : "ProjectIntro"]</p>
+        <p data-review-intro hidden>@T["ReviewIntro"]</p>
+        <div role="alert" class="inquiry-error" data-language-alert></div>
+    </div>
+
+    <partial name="_InquirySummary" model="Model" />
+
+    <div class="inquiry-body" data-inquiry-fields>
+        @if (Model.Error != null)
+        {
+            <div class="alert alert-danger" role="alert" data-inquiry-error>
+                @T[Model.Error]
+                @if (unavailable)
+                {
+                    <a class="alert-link" href="@newUrl">@T["New"]</a>
+                }
+                else if (Model.Files.Count > 0)
+                {
+                    @T["FileRetry"]
+                }
+            </div>
+        }
+        <div asp-validation-summary="All" class="inquiry-error"></div>
+        <div class="inquiry-fields">
+            <div class="inquiry-field inquiry-wide">
+                <label asp-for="Description">@T[modelInquiry ? "ModelQuestion" : "ProjectQuestion"] <span aria-hidden="true">*</span></label>
+                <textarea asp-for="Description" required rows="4" maxlength="@Model.DescriptionMaxLength"
+                          placeholder="@(modelInquiry ? null : T["ProjectExample"].Value)" data-review-field></textarea>
+            </div>
+            <div class="inquiry-field">
+                <div class="inquiry-help-line">
+                    <label asp-for="Dimensions">@T["DimensionsCm"]</label>
+                    <button class="inquiry-link" type="button" aria-haspopup="dialog" aria-controls="measureDialog" data-measure hidden>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3" /></svg>
+                        @T["MeasureHelp"]
+                    </button>
+                </div>
+                <textarea asp-for="Dimensions" maxlength="500" rows="1" placeholder="@T["DimensionsHint"]" data-review-field></textarea>
+            </div>
+            <div class="inquiry-field">
+                <label asp-for="Materials">@T["Materials"]</label>
+                <textarea asp-for="Materials" maxlength="1000" rows="1" placeholder="@T["MaterialsHint"]" data-review-field></textarea>
+            </div>
+            <div class="inquiry-wide" data-inquiry-files data-file-limit="@InquiryFiles.MaxFiles" data-file-max="@InquiryFiles.MaxBytes"
+                 data-limit-message="@T["FileLimitError", InquiryFiles.MaxFiles]" data-file-message="@T["FileTypeError", maxMB]"
+                 data-remove="@T["RemoveAttachment"]" data-caption="@T["Attachments"]">
+                <label class="inquiry-upload" asp-for="Files">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6L9 17a2 2 0 0 1-3-3l8-8" /></svg>
+                    <span>
+                        <strong>@T["AddAttachments"]</strong>
+                        <small id="file-help">@T["FileLimits", InquiryFiles.MaxFiles, maxMB] · JPG, PNG, WebP, PDF</small>
+                    </span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+                </label>
+                <input asp-for="Files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"
+                       aria-describedby="file-help file-error" />
+                <div id="file-error" class="inquiry-error" role="alert"></div>
+                <div data-file-list aria-live="polite"></div>
+            </div>
+        </div>
+        <h2 class="inquiry-sub">@T["ContactDetails"]</h2>
+        <div class="inquiry-fields">
+            <div class="inquiry-field inquiry-wide">
+                <label asp-for="ContactName">@T["FullName"] <span aria-hidden="true">*</span></label>
+                <input asp-for="ContactName" maxlength="121" required autocomplete="name" data-review-field />
+            </div>
+            <div class="inquiry-field">
+                <label asp-for="Phone">@T["Phone"] <span aria-hidden="true">*</span></label>
+                <input asp-for="Phone" type="tel" maxlength="20" required autocomplete="tel" data-review-field />
+            </div>
+            <div class="inquiry-field">
+                <label asp-for="Email">@Store["Email"]</label>
+                <input asp-for="Email" type="email" maxlength="256" placeholder="@T["Optional"]" autocomplete="email" data-review-field />
+            </div>
+        </div>
+        <div class="inquiry-consent">
+            <input asp-for="Consent" required />
+            <div>
+                <label asp-for="Consent">@T["Consent"] <span aria-hidden="true">*</span></label>
+                <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">@T["ReadPrivacy"]</a>
+            </div>
+        </div>
+        @if (!unavailable)
+        {
+            <button type="submit" class="inquiry-primary" data-inquiry-next>
+                <span data-direct-submit>@T["Submit"]</span>
+                <span data-preview-label hidden>@T["ReviewInquiry"]</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+            </button>
+            <noscript><p class="inquiry-notice">@T["Notice"]</p></noscript>
+        }
+    </div>
+    <div class="inquiry-body" data-inquiry-review hidden>
+        <dl class="inquiry-review"></dl>
+        <div class="inquiry-actions">
+            <button type="submit" class="inquiry-primary" data-inquiry-send disabled>
+                @T["Submit"]
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6" /></svg>
+            </button>
+            <button type="button" class="inquiry-link" data-inquiry-edit>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+                @T["ChangeDetails"]
+            </button>
+        </div>
+    </div>
+    <partial name="_InquiryMeasurements" />
+</form>
+@section Scripts {
+    <script src="~/js/store-inquiry.js" asp-append-version="true"></script>
+}

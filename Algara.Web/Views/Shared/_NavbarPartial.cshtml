@@ -146,7 +146,8 @@
                 <a class="store-shortcut" asp-controller="Product" asp-action="Category" asp-route-slug="@category.Slug"
                    title="@category.Name">@category.Name</a>
             }
-            <a class="store-custom-link" asp-controller="Inquiries" asp-action="New">
+            <a class="store-custom-link" asp-controller="Inquiries" asp-action="New"
+               aria-current="@(ViewData["StoreInquiry"] is true ? "page" : null)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3" /></svg>
                 @Store["MadeToMeasure"]
             </a>

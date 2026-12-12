@@ -36,5 +36,22 @@ public class ProductVariantSelectionTests
 
         Assert.Same(product, result.Model);
         Assert.Equal(expected, result.ViewData["SelectedVariantN"]);
+        Assert.Equal(1, result.ViewData["SelectedQuantity"]);
+    }
+
+    [Theory]
+    [InlineData(3, 3)]
+    [InlineData(99, 99)]
+    [InlineData(0, 1)]
+    [InlineData(100, 1)]
+    public async Task Detail_RestoresAnInquiryQuantityOnlyWithinTheProductLimits(int quantity, int expected)
+    {
+        var products = new Mock<IProductRepository>();
+        products.Setup(repository => repository.GetPublicDetailAsync(7)).ReturnsAsync(new Product { N = 7 });
+        var controller = new ProductController(products.Object, Mock.Of<ICategoryRepository>(), NullLogger<ProductController>.Instance);
+
+        var result = Assert.IsType<ViewResult>(await controller.Detail(7, quantity: quantity));
+
+        Assert.Equal(expected, result.ViewData["SelectedQuantity"]);
     }
 }

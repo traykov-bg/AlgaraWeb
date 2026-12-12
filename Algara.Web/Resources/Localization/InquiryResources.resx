@@ -122,4 +122,41 @@
 <data name="AssemblyService" xml:space="preserve"><value>Монтаж</value></data>
 <data name="AdditionalService" xml:space="preserve"><value>Друга услуга</value></data>
 <data name="ServiceNotConfigured" xml:space="preserve"><value>Изберете служебен артикул за този вид услуга в „Служебни артикули за услуги“.</value></data>
+<data name="ProjectKicker" xml:space="preserve"><value>Индивидуален проект</value></data>
+<data name="FromCatalog" xml:space="preserve"><value>От каталога</value></data>
+<data name="ModelInquiry" xml:space="preserve"><value>Запитване за модел</value></data>
+<data name="ProjectIntro" xml:space="preserve"><value>Разкажи ни как си представяш мебелта. Ако имаш снимка или скица, можеш да я добавиш към запитването.</value></data>
+<data name="ModelIntro" xml:space="preserve"><value>Добавихме избрания модел и количество. Можеш да уточниш размерите, материалите и въпросите си.</value></data>
+<data name="ProjectQuestion" xml:space="preserve"><value>Какво искаш да изработим?</value></data>
+<data name="ModelQuestion" xml:space="preserve"><value>Какво искаш да уточним?</value></data>
+<data name="ProjectExample" xml:space="preserve"><value>Например ъглов диван с лежанка отляво и място за съхранение…</value></data>
+<data name="DimensionsCm" xml:space="preserve"><value>Размери в см</value></data>
+<data name="DimensionsHint" xml:space="preserve"><value>Ширина × височина × дълбочина</value></data>
+<data name="MaterialsHint" xml:space="preserve"><value>Например дъб, бежов лен</value></data>
+<data name="MeasureHelp" xml:space="preserve"><value>Как да измеря?</value></data>
+<data name="MeasureGuide" xml:space="preserve"><value>Запиши ширината отпред, височината от пода и дълбочината от предния до задния край. Мери в сантиметри.</value></data>
+<data name="MeasureExample" xml:space="preserve"><value>Примерът е с ширина 74 см, височина 98 см и дълбочина 82 см. Ако размерът е приблизителен, отбележи го.</value></data>
+<data name="AddAttachments" xml:space="preserve"><value>Добави снимки или скици</value></data>
+<data name="FileLimits" xml:space="preserve"><value>До {0} файла по {1} MB</value></data>
+<data name="FileLimitError" xml:space="preserve"><value>Можеш да добавиш до {0} файла.</value></data>
+<data name="FileTypeError" xml:space="preserve"><value>Избери непразна снимка или PDF до {0} MB.</value></data>
+<data name="RemoveAttachment" xml:space="preserve"><value>Премахни файл</value></data>
+<data name="ContactDetails" xml:space="preserve"><value>Данни за контакт</value></data>
+<data name="FullName" xml:space="preserve"><value>Име и фамилия</value></data>
+<data name="ReadPrivacy" xml:space="preserve"><value>Виж политиката</value></data>
+<data name="ReviewInquiry" xml:space="preserve"><value>Преглед на запитването</value></data>
+<data name="ReviewIntro" xml:space="preserve"><value>Провери данните за връзка и детайлите. Запитването не създава поръчка и не запазва наличности.</value></data>
+<data name="ChangeDetails" xml:space="preserve"><value>Промени данните</value></data>
+<data name="SelectedModel" xml:space="preserve"><value>Избран модел</value></data>
+<data name="SelectedFabric" xml:space="preserve"><value>Избрана дамаска и цвят</value></data>
+<data name="ChangeSelection" xml:space="preserve"><value>Промени избора</value></data>
+<data name="PieceCount" xml:space="preserve"><value>{0} бр.</value></data>
+<data name="StepsTitle" xml:space="preserve"><value>От идеята до офертата</value></data>
+<data name="DescribeStep" xml:space="preserve"><value>Опиши мебелта и мястото за нея. Достатъчни са и приблизителни размери.</value></data>
+<data name="DiscussStep" xml:space="preserve"><value>Ще се свържем с теб, за да уточним материалите, цветовете и детайлите.</value></data>
+<data name="QuoteStep" xml:space="preserve"><value>Ще подготвим оферта с цена и срок за изработка.</value></data>
+<data name="ReadyMade" xml:space="preserve"><value>Търсиш готов модел?</value></data>
+<data name="BrowseCatalog" xml:space="preserve"><value>Към каталога</value></data>
+<data name="LanguageFailed" xml:space="preserve"><value>Езикът не се смени. Данните са запазени във формата. Опитай отново.</value></data>
+<data name="TooLong" xml:space="preserve"><value>Съкрати текста до посочения брой знаци.</value></data>
 </root>

@@ -1,20 +1,34 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Algara.Data.Models;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
+
 namespace Algara.Web.ViewModels;
+
+public sealed record InquiryProductCard(string Name, string Sku, string? ImageUrl,
+    string? FabricName, string? ColorName, string? SwatchImageUrl, string? ColorHex);
+
 public sealed class InquiryForm
 {
+    internal const int DescriptionLimit = 4000;
+    internal const string SelectionSeparator = "\n\n";
+
     public string SubmissionToken { get; set; } = "";
     public int? ProductN { get; set; }
     public int? VariantN { get; set; }
     [Range(1, 99)] public int Quantity { get; set; } = 1;
-    public string? ProductSelection { get; set; }
+    [BindNever, ValidateNever] public string? ProductSelection { get; set; }
+    [BindNever, ValidateNever] public InquiryProductCard? SelectedProduct { get; set; }
+    [BindNever, ValidateNever] public string? CustomImageUrl { get; set; }
+    public int DescriptionMaxLength => ProductSelection == null ? DescriptionLimit :
+        Math.Max(0, DescriptionLimit - ProductSelection.Length - SelectionSeparator.Length);
     public bool Staff { get; set; }
     [Required, StringLength(121)] public string ContactName { get; set; } = "";
     [Required, StringLength(20), Phone] public string Phone { get; set; } = "";
     [StringLength(256)] public string? Email { get; set; }
     [StringLength(500)] public string? Dimensions { get; set; } = "";
     [StringLength(1000)] public string? Materials { get; set; } = "";
-    [Required, StringLength(4000)] public string Description { get; set; } = "";
+    [Required, StringLength(DescriptionLimit)] public string Description { get; set; } = "";
     [StringLength(2000)] public string? Reason { get; set; }
     public string Channel { get; set; } = "Phone";
     public bool Consent { get; set; }

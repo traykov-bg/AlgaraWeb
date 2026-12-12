@@ -82,8 +82,8 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
             if (form.ProductN.HasValue && product == null) { form.Error = "ProductUnavailable"; return null; }
             var selection = product == null ? null : InquiryProductSelection.Describe(product, form.VariantN, form.Quantity, language);
             if ((product != null && selection == null) || (product == null && form.VariantN != null)) { form.Error = "ProductUnavailable"; return null; }
-            var description = selection == null ? form.Description.Trim() : selection + "\n\n" + form.Description.Trim();
-            if (description.Length > 4000) { form.Error = "Invalid"; return null; }
+            var description = selection == null ? form.Description.Trim() : selection + InquiryForm.SelectionSeparator + form.Description.Trim();
+            if (description.Length > InquiryForm.DescriptionLimit) { form.Error = "Invalid"; return null; }
             var email = AccountEmailRules.NormalizeEmail(form.Email);
             var site = email == null ? null : await new EmailDeliveryReadiness(identity, smtpSecrets).GetPublicSiteUrlAsync(ct);
             if (email != null && site == null) { form.Error = "EmailUnavailable"; return null; }

@@ -1,0 +1,72 @@
+﻿@model Algara.Web.ViewModels.InquiryForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> Catalog
+@{
+    var selected = Model.SelectedProduct;
+    var photo = selected?.ImageUrl ?? Model.CustomImageUrl;
+}
+<aside class="inquiry-side @(selected == null ? "" : "inquiry-model")">
+    <div class="inquiry-photo">
+        @if (photo != null)
+        {
+            <img src="@photo" alt="" />
+        }
+    </div>
+    <div class="inquiry-side-body">
+        @if (selected != null)
+        {
+            <div class="inquiry-kicker">@T["SelectedModel"]</div>
+            <h2>@selected.Name</h2>
+            <p>@Catalog["ShortCode"] @selected.Sku · <strong>@T["PieceCount", Model.Quantity]</strong></p>
+            @if (!string.IsNullOrWhiteSpace(selected.ColorName))
+            {
+                <div class="inquiry-finish">
+                    @if (selected.SwatchImageUrl != null || selected.ColorHex != null)
+                    {
+                        <span class="inquiry-swatch" style="background-color: @(selected.ColorHex ?? "transparent")">
+                            @if (selected.SwatchImageUrl != null)
+                            {
+                                <img src="@selected.SwatchImageUrl" alt="" />
+                            }
+                        </span>
+                    }
+                    <div>
+                        @if (!string.IsNullOrWhiteSpace(selected.FabricName))
+                        {
+                            <small>@T["SelectedFabric"]</small>
+                            <span>@selected.FabricName · </span>
+                        }
+                        else
+                        {
+                            <small>@Catalog["Color"]</small>
+                        }
+                        @selected.ColorName
+                    </div>
+                </div>
+            }
+            <div class="inquiry-side-end">
+                <a class="inquiry-link" asp-controller="Product" asp-action="Detail" asp-route-n="@Model.ProductN"
+                   asp-route-variant="@Model.VariantN" asp-route-quantity="@Model.Quantity">
+                    @T["ChangeSelection"]
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                </a>
+            </div>
+        }
+        else
+        {
+            <h2>@T["StepsTitle"]</h2>
+            <ol class="inquiry-guide">
+                <li><span aria-hidden="true">01</span>@T["DescribeStep"]</li>
+                <li><span aria-hidden="true">02</span>@T["DiscussStep"]</li>
+                <li><span aria-hidden="true">03</span>@T["QuoteStep"]</li>
+            </ol>
+            <div class="inquiry-side-end">
+                <span>@T["ReadyMade"]</span>
+                <a class="inquiry-link" asp-controller="Product" asp-action="Index">
+                    @T["BrowseCatalog"]
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                </a>
+            </div>
+        }
+    </div>
+</aside>
