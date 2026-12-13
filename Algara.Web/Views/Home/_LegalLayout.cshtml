@@ -1,0 +1,82 @@
+﻿@using System.Globalization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@{
+    Layout = "_Layout";
+    ViewData["FullWidth"] = true;
+    var document = (string)ViewData["Document"]!;
+    var chapters = ((string Id, string Title, string English)[])ViewData["Chapters"]!;
+    var other = document == "Terms" ? "Privacy" : "Terms";
+    var english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    var updated = new DateTime(2026, 4, 17).ToString("d MMMM yyyy", CultureInfo.CurrentUICulture);
+    ViewData["Title"] = Store[document].Value;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-info.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-legal.css" asp-append-version="true" />
+}
+
+<div class="store-wrap store-info">
+    <article class="ixDoc" aria-labelledby="infoTitle">
+        <header class="ixDocHead">
+            <div>
+                <div class="ixKicker">@Store["Information"]</div>
+                <h1 id="infoTitle" tabindex="-1">@Store[document]</h1>
+            </div>
+            <a class="ixText" asp-controller="Home" asp-action="@other">
+                @Store[other]
+                <partial name="_InfoIcon" model='"arrow"' />
+            </a>
+        </header>
+        <p class="ixDocNote">@Store["LegalRevision", updated, "1.0"]</p>
+        <div class="ixDocLayout">
+            <nav class="ixDocSide" aria-label="@Store["Contents"]">
+                <h2>@Store["Contents"]</h2>
+                <button class="ixDocToggle" type="button" aria-controls="ixDocIndex" aria-expanded="false" hidden>
+                    @Store["Contents"]
+                    <span aria-hidden="true">01 / @chapters.Length.ToString("D2")</span>
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 8 7 7 7-7"/></svg>
+                </button>
+                <div class="ixDocIndex" id="ixDocIndex">
+                    @for (var i = 0; i < chapters.Length; i++)
+                    {
+                        var chapter = chapters[i];
+                        <a class="ixDocEntry" href="#doc-@chapter.Id">
+                            <span aria-hidden="true">@((i + 1).ToString("D2"))</span>
+                            @(english ? chapter.English : chapter.Title)
+                        </a>
+                    }
+                </div>
+            </nav>
+            <div class="ixDocText">
+                <div class="ixDocBody" lang="bg">
+                    @RenderBody()
+                    @for (var i = 0; i < chapters.Length; i++)
+                    {
+                        var chapter = chapters[i];
+                        <section class="ixDocTopic" aria-labelledby="doc-@chapter.Id">
+                            <h2 id="doc-@chapter.Id" tabindex="-1">
+                                <span>@((i + 1).ToString("D2"))</span> @chapter.Title
+                            </h2>
+                            @await RenderSectionAsync(chapter.Id)
+                        </section>
+                    }
+                </div>
+                <div class="ixDocEnd">
+                    <a class="ixText" href="#infoTitle">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg>
+                        @Store["BackToTop"]
+                    </a>
+                    <a class="ixText" asp-controller="Home" asp-action="@other">
+                        @Store[other]
+                        <partial name="_InfoIcon" model='"arrow"' />
+                    </a>
+                </div>
+            </div>
+        </div>
+    </article>
+</div>
+
+@section Scripts {
+    <script src="~/js/store-legal.js" asp-append-version="true"></script>
+}

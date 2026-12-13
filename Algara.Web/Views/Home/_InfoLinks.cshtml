@@ -1,0 +1,30 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@{
+    var page = ViewContext.RouteData.Values["action"] as string;
+    var delivery = page == "Delivery";
+    var contact = page == "Contact";
+    var links = new[]
+    {
+        delivery
+            ? ("chat", "Home", "Contact", T["Contact"], Info["ContactHint"])
+            : ("delivery", "Home", "Delivery", Info["DeliveryTitle"], Info["DeliveryHint"]),
+        ("ruler", "Inquiries", "New", Store["MadeToMeasure"], Info["CustomHint"]),
+        delivery
+            ? ("grid", "Product", "Index", T["Catalog"], Info["CatalogHint"])
+            : contact
+                ? ("sofa", "Home", "About", Store["AboutBrand"], Info["AboutHint"])
+                : ("chat", "Home", "Contact", T["Contact"], Info["ContactHint"])
+    };
+}
+<nav class="ixLinks" aria-label="@Info["Explore"]">
+    @foreach (var (icon, controller, action, title, hint) in links)
+    {
+        <a asp-controller="@controller" asp-action="@action" class="ixLink">
+            <partial name="_InfoIcon" model="icon" />
+            <span><strong>@title</strong><small>@hint</small></span>
+            <partial name="_InfoIcon" model='"arrow"' />
+        </a>
+    }
+</nav>

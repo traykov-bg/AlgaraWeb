@@ -1,0 +1,66 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Options.IOptions<Algara.Web.Services.Email.StoreContactOptions> Settings
+@{
+    var contact = Settings.Value;
+}
+<dialog id="ixDialog" aria-labelledby="ixDialogTitle">
+    <div class="ixDialogHeader">
+        <h2 id="ixDialogTitle" tabindex="-1" data-preview="@Info["MessagePreview"]">@Info["Write"]</h2>
+        <button type="button" class="ixDismiss" aria-label="@T["Close"]" data-close>
+            <partial name="_InfoIcon" model='"close"' />
+        </button>
+    </div>
+    <form method="post" asp-controller="Home" asp-action="SendMessage" id="ixForm">
+        <div id="ixFields">
+            <label>
+                @Info["Topic"]
+                <select name="Topic">
+                    <option value="product">@Info["ProductQuestion"]</option>
+                    <option value="order">@Info["MyOrder"]</option>
+                    <option value="delivery">@T["Delivery"]</option>
+                    <option value="other">@Info["Other"]</option>
+                </select>
+            </label>
+            <label>
+                @Info["ReplyEmail"]
+                <input type="email" name="ReplyEmail" autocomplete="email" required maxlength="160" placeholder="name@example.com" />
+            </label>
+            <label>
+                @Info["Message"]
+                <textarea name="Message" rows="4" required maxlength="1200" placeholder="@Info["MessageHint"]"
+                          data-invalid="@Info["RequiredMessage"]"></textarea>
+            </label>
+            <a class="ixPrivacy" asp-action="Privacy" asp-controller="Home" target="_blank" rel="noopener">@Info["Privacy"]</a>
+            <div class="ixActions">
+                <button type="button" class="ixText" data-close>@Info["Cancel"]</button>
+                <button class="ixMain" type="submit">@Info["Preview"] <partial name="_InfoIcon" model='"arrow"' /></button>
+            </div>
+        </div>
+        <div id="ixConfirm" hidden>
+            <div class="ixReview"><strong></strong><small></small><p></p></div>
+            @if (!contact.CanSubmit)
+            {
+                <p class="ixNote">@Info["OpenHint", contact.PublicEmail]</p>
+            }
+            <div id="ixFailure" role="alert" hidden>
+                <span data-error="@Info["SendFailed"]" data-limit="@Info["Limit"]"></span>
+                <a href="mailto:@contact.PublicEmail">@contact.PublicEmail</a>
+            </div>
+            <div class="ixActions">
+                <button type="button" id="ixEdit" class="ixText">
+                    <partial name="_InfoIcon" model='"back"' /> @Info["Edit"]
+                </button>
+                @if (contact.CanSubmit)
+                {
+                    <button class="ixMain" type="button" id="ixSend">@Info["Send"] <partial name="_InfoIcon" model='"arrow"' /></button>
+                }
+                else
+                {
+                    <a class="ixMain" href="mailto:@contact.PublicEmail" id="ixMail">@Info["OpenMail"] <partial name="_InfoIcon" model='"more"' /></a>
+                }
+            </div>
+        </div>
+    </form>
+    <p id="ixQueued" role="status" hidden>@Info["Queued"]</p>
+</dialog>

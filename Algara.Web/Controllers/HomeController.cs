@@ -1,8 +1,10 @@
 ﻿using System.Diagnostics;
 using Algara.Data.Repositories;
 using Algara.Web.Helpers;
+using Algara.Web.Services.Email;
 using Algara.Web.ViewModels;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Algara.Web.Controllers
 {
@@ -68,6 +70,19 @@ namespace Algara.Web.Controllers
         public IActionResult Contact()
         {
             return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("StoreContact")]
+        [RequestSizeLimit(32768)]
+        public async Task<IActionResult> SendMessage([FromForm] StoreContactMessage form,
+            [FromServices] StoreContactService service, CancellationToken ct)
+        {
+            if (!ModelState.IsValid || !await service.QueueAsync(form, ct))
+                return BadRequest(new { queued = false });
+
+            return Accepted(new { queued = true });
         }
 
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

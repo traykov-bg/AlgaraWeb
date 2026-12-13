@@ -14,6 +14,9 @@
   <data name="Information" xml:space="preserve"><value>Информация</value></data>
   <data name="Terms" xml:space="preserve"><value>Общи условия</value></data>
   <data name="Privacy" xml:space="preserve"><value>Поверителност</value></data>
+  <data name="LegalRevision" xml:space="preserve"><value>Последна актуализация: {0} г. · Версия {1}</value></data>
+  <data name="Contents" xml:space="preserve"><value>Съдържание</value></data>
+  <data name="BackToTop" xml:space="preserve"><value>Към началото</value></data>
   <data name="Rights" xml:space="preserve"><value>Всички права запазени.</value></data>
   <data name="Skip" xml:space="preserve"><value>Към съдържанието</value></data>
   <data name="HomeTitle" xml:space="preserve"><value>Мебели Алгара</value></data>

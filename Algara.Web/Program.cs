@@ -88,6 +88,8 @@ try
     builder.Services.AddSingleton<Algara.Web.Services.Email.ISmtpConnectionProbe, Algara.Web.Services.Email.SmtpConnectionProbe>();
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<EmailOutboxFactory>();
+    builder.Services.Configure<StoreContactOptions>(builder.Configuration.GetSection("StoreContact"));
+    builder.Services.AddScoped<StoreContactService>();
     builder.Services.AddSingleton<IAccountEmailSender, AccountSmtpEmailSender>();
     builder.Services.AddScoped<EmailDeliveryReadiness>();
     builder.Services.AddScoped<EmailOutboxDispatcher>();
@@ -130,6 +132,9 @@ try
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy("StoreContact", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+            { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true }));
         options.AddPolicy("Inquiries", context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
             { PermitLimit = 12, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true }));

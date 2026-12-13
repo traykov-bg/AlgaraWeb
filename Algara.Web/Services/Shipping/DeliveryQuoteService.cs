@@ -16,6 +16,10 @@ public sealed record DeliveryQuoteResult(DeliveryQuote? Quote = null, string? Er
 public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICourierGateway couriers,
     IAddressGeocoder geocoder, TimeProvider clock)
 {
+    public const double FreeTransportRadiusKm = 50;
+    public const decimal OwnTransportFee = 100m;
+    public const decimal FreeCourierThreshold = 100m;
+
     public static bool IsOffice(DeliveryMethod method) => method is DeliveryMethod.EcontOffice or DeliveryMethod.SpeedyOffice;
     public static CourierProvider? Provider(DeliveryMethod method) => method switch
     {
@@ -71,7 +75,7 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
         var provider = Provider(method)!.Value;
         var connection = await settings.GetCourierAsync(provider, ct);
         if (connection == null) return new(ErrorKey: "CourierUnavailable");
-        var free = cart.GoodsSubtotal > 100m;
+        var free = cart.GoodsSubtotal > FreeCourierThreshold;
         var request = new CourierQuoteRequest(new(city, postalCode ?? string.Empty,
             IsOffice(method) ? officeCode : null, IsOffice(method) ? null : address), parcels, cart.GoodsSubtotal, free);
         var result = await couriers.CalculateAsync(connection, request, ct);
@@ -103,7 +107,7 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
 
     private DeliveryQuoteResult Success(CartSnapshot cart, decimal amount, bool isTest = false, CourierOffice? office = null) => new(new(cart.GoodsSubtotal, amount, clock.GetUtcNow(), IsTest: isTest, Office: office));
     public static decimal OwnTransportAmount(double distanceKm) => !double.IsFinite(distanceKm) || distanceKm < 0
-        ? throw new ArgumentOutOfRangeException(nameof(distanceKm)) : distanceKm <= 50 ? 0m : 100m;
+        ? throw new ArgumentOutOfRangeException(nameof(distanceKm)) : distanceKm <= FreeTransportRadiusKm ? 0m : OwnTransportFee;
     public static double DistanceKm(decimal latitude, decimal longitude, decimal destinationLatitude, decimal destinationLongitude)
     {
         if (latitude is < -90 or > 90 || destinationLatitude is < -90 or > 90 || longitude is < -180 or > 180 || destinationLongitude is < -180 or > 180)

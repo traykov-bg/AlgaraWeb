@@ -1,30 +1,61 @@
-﻿@{
-    ViewData["Title"] = "Кои сме ние";
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@{
+    ViewData["FullWidth"] = true;
+    ViewData["Title"] = T["About"].Value;
+    var samples = new[]
+    {
+        (Info["Sand"], "sand.jpg"), (Info["Mist"], "mist.jpg"), (Info["Toffee"], "toffee.webp"),
+        (Info["Slate"], "slate.jpg"), (Info["Wine"], "wine.jpg")
+    };
 }
 
-<div class="row justify-content-center py-4">
-    <div class="col-lg-8">
-        <h1 class="algara-section-title">Кои сме ние</h1>
-        <p class="lead text-muted">Алгара е семеен мебелен магазин с дългогодишна традиция в производството на качествено обзавеждане за българския дом.</p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-info.css" asp-append-version="true" />
+}
 
-        <div class="row g-4 my-4">
-            <div class="col-md-4 text-center">
-                <div style="font-size:2.5rem;">🪵</div>
-                <h5 class="fw-semibold mt-2">Качество</h5>
-                <p class="text-muted small">Работим само с сертифицирани материали — масивна дървесина, висококачествена тапицерия и трайни покрития.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div style="font-size:2.5rem;">🔧</div>
-                <h5 class="fw-semibold mt-2">Персонализация</h5>
-                <p class="text-muted small">Всяка мебел може да бъде изработена по вашите точни размери, материали и цветове.</p>
-            </div>
-            <div class="col-md-4 text-center">
-                <div style="font-size:2.5rem;">🤝</div>
-                <h5 class="fw-semibold mt-2">Доверие</h5>
-                <p class="text-muted small">Над 15 години опит и хиляди доволни клиенти са нашата най-добра препоръка.</p>
-            </div>
+<div class="store-wrap store-info">
+    <section class="ixAbout" aria-labelledby="infoTitle">
+        <div class="ixAboutCopy">
+            <div class="ixKicker">@T["About"]</div>
+            <h1 id="infoTitle">@Store["HomeTitle"]</h1>
+            <p class="ixLead">@Info["AboutIntro"]</p>
+            <p>@Info["AboutCatalog"]</p>
+            <a class="ixMain" asp-controller="Product" asp-action="Index">
+                @Info["Browse"] <partial name="_InfoIcon" model='"arrow"' />
+            </a>
         </div>
-
-        <p class="text-muted">Нашият екип от опитни майстори и дизайнери работи всеки ден, за да превърне вашия дом в уютно и стилно пространство. Вярваме, че добрата мебел е инвестиция за цял живот.</p>
-    </div>
+        <div class="ixAboutPhoto">
+            <img src="~/images/info/chair.webp" alt="@Info["ChairAlt"]" asp-append-version="true" />
+        </div>
+    </section>
+    <section class="ixMaterials" aria-labelledby="materialsTitle">
+        <div class="ixTexture">
+            <img id="ixFabric" src="~/images/info/sand.jpg" alt="" loading="lazy" asp-append-version="true" />
+            <span aria-live="polite" id="ixColour">@Info["Sand"]</span>
+        </div>
+        <div class="ixAboutCopy">
+            <div class="ixKicker">@Info["MadeForYou"]</div>
+            <h2 id="materialsTitle">@Info["Materials"]</h2>
+            <p>@Info["MaterialsIntro"]</p>
+            <div class="ixSamples" role="group" aria-label="@Info["Fabrics"]" hidden>
+                @foreach (var (name, image) in samples)
+                {
+                    <button class="ixSwatch" type="button" title="@name" aria-label="@name"
+                            aria-pressed="@(image == "sand.jpg" ? "true" : "false")">
+                        <img src="~/images/info/@image" alt="" loading="lazy" asp-append-version="true" />
+                    </button>
+                }
+            </div>
+            <a class="ixText" asp-controller="Inquiries" asp-action="New">
+                @Store["Enquiry"] <partial name="_InfoIcon" model='"arrow"' />
+            </a>
+        </div>
+    </section>
+    <partial name="_InfoLinks" />
 </div>
+
+@section Scripts {
+    <script src="~/js/store-about.js" asp-append-version="true"></script>
+}

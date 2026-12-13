@@ -1,0 +1,66 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Street" xml:space="preserve"><value>39 Osvobozhdenie Blvd</value></data>
+  <data name="City" xml:space="preserve"><value>Trakia, 4023 Plovdiv</value></data>
+  <data name="StoreAddress" xml:space="preserve"><value>Store address</value></data>
+  <data name="OpeningHours" xml:space="preserve"><value>Opening hours</value></data>
+  <data name="Weekdays" xml:space="preserve"><value>Monday – Friday</value></data>
+  <data name="DeliveryTitle" xml:space="preserve"><value>Delivery and timing</value></data>
+  <data name="Explore" xml:space="preserve"><value>Explore Algara</value></data>
+  <data name="AboutHint" xml:space="preserve"><value>Furniture and materials</value></data>
+  <data name="DeliveryHint" xml:space="preserve"><value>Collection, shipping and prices</value></data>
+  <data name="CustomHint" xml:space="preserve"><value>Send measurements or a sketch</value></data>
+  <data name="ContactHint" xml:space="preserve"><value>Address and opening hours</value></data>
+  <data name="CatalogHint" xml:space="preserve"><value>Explore all furniture</value></data>
+  <data name="AboutIntro" xml:space="preserve"><value>At Algara you can choose a model from the collection or start with the dimensions of your space.</value></data>
+  <data name="AboutCatalog" xml:space="preserve"><value>Explore furniture for the living room, dining room and bedroom. Compare sizes, colours and availability as you browse the collection.</value></data>
+  <data name="Browse" xml:space="preserve"><value>Browse the catalogue</value></data>
+  <data name="ChairAlt" xml:space="preserve"><value>A light armchair by a window</value></data>
+  <data name="MadeForYou" xml:space="preserve"><value>Made to measure</value></data>
+  <data name="Materials" xml:space="preserve"><value>From size to upholstery</value></data>
+  <data name="MaterialsIntro" xml:space="preserve"><value>Have something in mind? Share dimensions, a photo or a sketch. We’ll discuss the shape, material and colour with you before preparing a proposal.</value></data>
+  <data name="Fabrics" xml:space="preserve"><value>Sample fabrics</value></data>
+  <data name="Sand" xml:space="preserve"><value>Sand</value></data>
+  <data name="Mist" xml:space="preserve"><value>Mist</value></data>
+  <data name="Toffee" xml:space="preserve"><value>Toffee</value></data>
+  <data name="Slate" xml:space="preserve"><value>Slate</value></data>
+  <data name="Wine" xml:space="preserve"><value>Burgundy</value></data>
+  <data name="ContactIntro" xml:space="preserve"><value>Have a question about a piece of furniture, an order or delivery? Call or write to us.</value></data>
+  <data name="WriteIntro" xml:space="preserve"><value>Have a question about a piece of furniture, an order or delivery? Write to us.</value></data>
+  <data name="ShowMap" xml:space="preserve"><value>Show on map</value></data>
+  <data name="Directions" xml:space="preserve"><value>Directions</value></data>
+  <data name="OpenMap" xml:space="preserve"><value>Open in Google Maps</value></data>
+  <data name="MapTitle" xml:space="preserve"><value>Algara store on Google Maps</value></data>
+  <data name="Shop" xml:space="preserve"><value>Algara store</value></data>
+  <data name="District" xml:space="preserve"><value>Plovdiv · Trakia</value></data>
+  <data name="PhotoAlt" xml:space="preserve"><value>Bright corner with a red armchair by a window</value></data>
+  <data name="Phone" xml:space="preserve"><value>Phone</value></data>
+  <data name="PhoneMissing" xml:space="preserve"><value>No number listed</value></data>
+  <data name="Email" xml:space="preserve"><value>Email</value></data>
+  <data name="Write" xml:space="preserve"><value>Write to us</value></data>
+  <data name="Topic" xml:space="preserve"><value>Subject</value></data>
+  <data name="ReplyEmail" xml:space="preserve"><value>Reply email</value></data>
+  <data name="Message" xml:space="preserve"><value>Message</value></data>
+  <data name="MessageHint" xml:space="preserve"><value>How can we help?</value></data>
+  <data name="ProductQuestion" xml:space="preserve"><value>Product question</value></data>
+  <data name="MyOrder" xml:space="preserve"><value>My order</value></data>
+  <data name="Other" xml:space="preserve"><value>Other</value></data>
+  <data name="Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="MessagePreview" xml:space="preserve"><value>Message preview</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Edit" xml:space="preserve"><value>Edit</value></data>
+  <data name="RequiredMessage" xml:space="preserve"><value>Enter a message of up to 1,200 characters.</value></data>
+  <data name="RequiredEmail" xml:space="preserve"><value>Enter a valid reply email.</value></data>
+  <data name="Send" xml:space="preserve"><value>Send</value></data>
+  <data name="Queued" xml:space="preserve"><value>Your message has been queued for the store.</value></data>
+  <data name="SendFailed" xml:space="preserve"><value>We couldn’t confirm submission. You can also contact us by email.</value></data>
+  <data name="Limit" xml:space="preserve"><value>Too many messages. Try again in a few minutes.</value></data>
+  <data name="OpenMail" xml:space="preserve"><value>Open email app</value></data>
+  <data name="OpenHint" xml:space="preserve"><value>We’ll open a draft in your email app. Send it from there to {0}.</value></data>
+  <data name="EmailHint" xml:space="preserve"><value>You can also email us at {0}.</value></data>
+  <data name="Privacy" xml:space="preserve"><value>How we use your personal data</value></data>
+</root>

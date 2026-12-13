@@ -1,0 +1,66 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Street" xml:space="preserve"><value>бул. „Освобождение“ 39</value></data>
+  <data name="City" xml:space="preserve"><value>кв. Тракия, 4023 Пловдив</value></data>
+  <data name="StoreAddress" xml:space="preserve"><value>Адрес на магазина</value></data>
+  <data name="OpeningHours" xml:space="preserve"><value>Работно време</value></data>
+  <data name="Weekdays" xml:space="preserve"><value>Понеделник – петък</value></data>
+  <data name="DeliveryTitle" xml:space="preserve"><value>Доставка и срокове</value></data>
+  <data name="Explore" xml:space="preserve"><value>Още от Алгара</value></data>
+  <data name="AboutHint" xml:space="preserve"><value>Мебелите и материалите</value></data>
+  <data name="DeliveryHint" xml:space="preserve"><value>Начини на получаване и цени</value></data>
+  <data name="CustomHint" xml:space="preserve"><value>Изпрати размери или скица</value></data>
+  <data name="ContactHint" xml:space="preserve"><value>Адрес и работно време</value></data>
+  <data name="CatalogHint" xml:space="preserve"><value>Разгледай всички мебели</value></data>
+  <data name="AboutIntro" xml:space="preserve"><value>В Алгара можеш да избереш готов модел или да започнеш с размерите на своето пространство.</value></data>
+  <data name="AboutCatalog" xml:space="preserve"><value>В каталога ще откриеш мебели за дневната, трапезарията и спалнята. Разгледай снимките и сравни размерите, цветовете и наличностите на отделните модели.</value></data>
+  <data name="Browse" xml:space="preserve"><value>Разгледай каталога</value></data>
+  <data name="ChairAlt" xml:space="preserve"><value>Светъл фотьойл до прозореца</value></data>
+  <data name="MadeForYou" xml:space="preserve"><value>По твоя мярка</value></data>
+  <data name="Materials" xml:space="preserve"><value>От размера до дамаската</value></data>
+  <data name="MaterialsIntro" xml:space="preserve"><value>Имаш конкретна идея? Изпрати ни размери, снимка или скица. Заедно ще уточним формата, материала и цвета, преди да подготвим предложение.</value></data>
+  <data name="Fabrics" xml:space="preserve"><value>Примерни дамаски</value></data>
+  <data name="Sand" xml:space="preserve"><value>Пясък</value></data>
+  <data name="Mist" xml:space="preserve"><value>Мъгла</value></data>
+  <data name="Toffee" xml:space="preserve"><value>Карамел</value></data>
+  <data name="Slate" xml:space="preserve"><value>Графит</value></data>
+  <data name="Wine" xml:space="preserve"><value>Бордо</value></data>
+  <data name="ContactIntro" xml:space="preserve"><value>Имаш въпрос за мебел, поръчка или доставка? Обади се или ни пиши.</value></data>
+  <data name="WriteIntro" xml:space="preserve"><value>Имаш въпрос за мебел, поръчка или доставка? Пиши ни.</value></data>
+  <data name="ShowMap" xml:space="preserve"><value>Виж на картата</value></data>
+  <data name="Directions" xml:space="preserve"><value>Маршрут</value></data>
+  <data name="OpenMap" xml:space="preserve"><value>Отвори в Google Maps</value></data>
+  <data name="MapTitle" xml:space="preserve"><value>Магазин Алгара в Google Maps</value></data>
+  <data name="Shop" xml:space="preserve"><value>Магазин Алгара</value></data>
+  <data name="District" xml:space="preserve"><value>Пловдив · кв. Тракия</value></data>
+  <data name="PhotoAlt" xml:space="preserve"><value>Светъл кът с червен фотьойл до прозореца</value></data>
+  <data name="Phone" xml:space="preserve"><value>Телефон</value></data>
+  <data name="PhoneMissing" xml:space="preserve"><value>Няма посочен номер</value></data>
+  <data name="Email" xml:space="preserve"><value>Имейл</value></data>
+  <data name="Write" xml:space="preserve"><value>Пиши ни</value></data>
+  <data name="Topic" xml:space="preserve"><value>Тема</value></data>
+  <data name="ReplyEmail" xml:space="preserve"><value>Имейл за отговор</value></data>
+  <data name="Message" xml:space="preserve"><value>Съобщение</value></data>
+  <data name="MessageHint" xml:space="preserve"><value>Как можем да помогнем?</value></data>
+  <data name="ProductQuestion" xml:space="preserve"><value>Въпрос за продукт</value></data>
+  <data name="MyOrder" xml:space="preserve"><value>Моята поръчка</value></data>
+  <data name="Other" xml:space="preserve"><value>Друг въпрос</value></data>
+  <data name="Preview" xml:space="preserve"><value>Преглед</value></data>
+  <data name="MessagePreview" xml:space="preserve"><value>Преглед на съобщението</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Отказ</value></data>
+  <data name="Edit" xml:space="preserve"><value>Редактирай</value></data>
+  <data name="RequiredMessage" xml:space="preserve"><value>Добави съобщение до 1200 знака.</value></data>
+  <data name="RequiredEmail" xml:space="preserve"><value>Въведи валиден имейл за отговор.</value></data>
+  <data name="Send" xml:space="preserve"><value>Изпрати</value></data>
+  <data name="Queued" xml:space="preserve"><value>Приехме съобщението ти за изпращане до магазина.</value></data>
+  <data name="SendFailed" xml:space="preserve"><value>Не успяхме да потвърдим изпращането. Можеш да ни пишеш и по имейл.</value></data>
+  <data name="Limit" xml:space="preserve"><value>Твърде много съобщения. Опитай отново след няколко минути.</value></data>
+  <data name="OpenMail" xml:space="preserve"><value>Отвори пощата</value></data>
+  <data name="OpenHint" xml:space="preserve"><value>Ще отворим готово писмо в пощата ти. Изпрати го оттам до {0}.</value></data>
+  <data name="EmailHint" xml:space="preserve"><value>Можеш да изпратиш писмото от пощата си и на {0}.</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Как обработваме личните данни</value></data>
+</root>

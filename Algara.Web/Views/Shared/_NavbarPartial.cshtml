@@ -81,7 +81,8 @@
         </div>
 
         <div class="store-tools">
-            <a class="store-nav-contact" asp-controller="Home" asp-action="Contact">
+            <a class="store-nav-contact" asp-controller="Home" asp-action="Contact"
+               aria-current="@(ViewData["StoreContact"] is true ? "page" : null)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0zm-5 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z" /></svg>
                 @T["Contact"]
             </a>

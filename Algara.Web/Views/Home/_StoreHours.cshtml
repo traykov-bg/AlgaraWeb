@@ -1,0 +1,3 @@
+﻿@inject Microsoft.Extensions.Options.IOptions<Algara.Web.Services.Email.StoreContactOptions> Settings
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
+@Info["Weekdays"] <span><i aria-hidden="true"></i> @Settings.Value.Hours</span>

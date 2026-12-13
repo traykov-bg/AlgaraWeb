@@ -1,40 +1,96 @@
-﻿@{
-    ViewData["Title"] = "Контакти";
+﻿@using Algara.Web.Services.Email
+@using System.Globalization
+@inject Microsoft.Extensions.Options.IOptions<StoreContactOptions> Settings
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@{
+    ViewData["FullWidth"] = true;
+    ViewData["StoreContact"] = true;
+    ViewData["Title"] = T["Contact"].Value;
+    var contact = Settings.Value;
+    var phone = contact.DialNumber;
+    var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+    var place = Uri.EscapeDataString("бул. Освобождение 39, кв. Тракия, 4023 Пловдив, България");
+    var map = $"https://www.google.com/maps/search/?api=1&query={place}";
+    var directions = $"https://www.google.com/maps/dir/?api=1&destination={place}";
+    var embed = $"https://www.google.com/maps?q={place}&hl={language}&z=17&output=embed";
 }
 
-<div class="row justify-content-center py-4">
-    <div class="col-lg-8">
-        <h1 class="algara-section-title">Контакти</h1>
-        <p class="text-muted">Свържете се с нас — ще се радваме да ви помогнем да намерите идеалното обзавеждане.</p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-info.css" asp-append-version="true" />
+}
 
-        <div class="row g-4 mt-2">
-            <div class="col-md-6">
-                <div class="p-4 rounded" style="background: var(--algara-subtle); border: 1px solid var(--algara-border);">
-                    <h5 class="fw-semibold mb-3">Информация за контакт</h5>
-                    <p class="mb-2">
-                        <i class="bi bi-geo-alt-fill me-2" style="color: var(--algara-accent);"></i>
-                        ул. Примерна 1, София 1000
-                    </p>
-                    <p class="mb-2">
-                        <i class="bi bi-telephone-fill me-2" style="color: var(--algara-accent);"></i>
-                        +359 2 000 0000
-                    </p>
-                    <p class="mb-2">
-                        <i class="bi bi-envelope-fill me-2" style="color: var(--algara-accent);"></i>
-                        info@algara.bg
-                    </p>
-                    <p class="mb-0">
-                        <i class="bi bi-clock-fill me-2" style="color: var(--algara-accent);"></i>
-                        Пон–Пет: 09:00–18:00
-                    </p>
+<div class="store-wrap store-info">
+    <section class="ixContact" aria-labelledby="infoTitle">
+        <div class="ixDetails">
+            <div class="ixKicker">@Store["HomeTitle"]</div>
+            <h1 id="infoTitle">@T["Contact"]</h1>
+            <p class="ixLead">@Info[phone == null ? "WriteIntro" : "ContactIntro"]</p>
+            <div class="ixContacts">
+                <div class="ixContactRow ixAddress">
+                    <span class="ixRound"><partial name="_InfoIcon" model='"pin"' /></span>
+                    <div>
+                        <small>@Info["StoreAddress"]</small>
+                        <address>
+                            <strong>@Info["Street"]</strong>
+                            <span>@Info["City"]</span>
+                        </address>
+                        <div class="ixAddressActions">
+                            <a class="ixText" href="#ixLocation">@Info["ShowMap"]</a>
+                            <a class="ixText" href="@directions" target="_blank" rel="noopener noreferrer">
+                                @Info["Directions"] <partial name="_InfoIcon" model='"more"' />
+                            </a>
+                        </div>
+                    </div>
                 </div>
-            </div>
-            <div class="col-md-6">
-                <div class="p-4 rounded" style="background: var(--algara-subtle); border: 1px solid var(--algara-border);">
-                    <h5 class="fw-semibold mb-3">Изпратете запитване</h5>
-                    <a class="btn algara-btn-primary" asp-controller="Inquiries" asp-action="New">Запитване за индивидуална мебел</a>
+                <a class="ixContactRow" href="@(phone == null ? null : $"tel:{phone}")">
+                    <span class="ixRound"><partial name="_InfoIcon" model='"phone"' /></span>
+                    <span>
+                        <small>@Info["Phone"]</small>
+                        <strong>@(phone == null ? Info["PhoneMissing"].Value : contact.Phone)</strong>
+                    </span>
+                    @if (phone != null)
+                    {
+                        <partial name="_InfoIcon" model='"more"' />
+                    }
+                </a>
+                <a class="ixContactRow" href="mailto:@contact.PublicEmail">
+                    <span class="ixRound"><partial name="_InfoIcon" model='"mail"' /></span>
+                    <span><small>@Info["Email"]</small><strong>@contact.PublicEmail</strong></span>
+                    <partial name="_InfoIcon" model='"more"' />
+                </a>
+                <div class="ixContactRow">
+                    <span class="ixRound"><partial name="_InfoIcon" model='"clock"' /></span>
+                    <span>
+                        <small>@Info["OpeningHours"]</small>
+                        <strong><partial name="_StoreHours" /></strong>
+                    </span>
                 </div>
             </div>
         </div>
-    </div>
+        <a class="ixMain" href="mailto:@contact.PublicEmail" id="ixWrite" aria-haspopup="dialog">
+            @Info["Write"] <partial name="_InfoIcon" model='"arrow"' />
+        </a>
+        <div class="ixVisual">
+            <img src="~/images/info/lamp.webp" alt="@Info["PhotoAlt"]" asp-append-version="true" />
+            <div class="ixLocation">
+                <div class="ixPlace">
+                    <partial name="_InfoIcon" model='"pin"' />
+                    <div><strong>@Info["Shop"]</strong><span>@Info["District"]</span></div>
+                </div>
+                <a class="ixMapButton" href="@map" target="_blank" rel="noopener noreferrer" aria-label="@Info["OpenMap"]">
+                    <partial name="_InfoIcon" model='"map"' /> Google Maps
+                </a>
+            </div>
+        </div>
+        <iframe id="ixLocation" class="ixMap" title="@Info["MapTitle"]" src="@embed" loading="lazy"
+                referrerpolicy="no-referrer" allowfullscreen></iframe>
+    </section>
+    <partial name="_InfoLinks" />
+    <partial name="_ContactMessage" />
 </div>
+
+@section Scripts {
+    <script src="~/js/store-contact.js" asp-append-version="true"></script>
+}

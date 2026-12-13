@@ -1,70 +1,147 @@
-﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+﻿@using Algara.Web.Services.Shipping
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
 @{
-    ViewData["Title"] = T["Delivery"].Value;
+    ViewData["FullWidth"] = true;
+    ViewData["Title"] = Info["DeliveryTitle"].Value;
 }
 
-<div class="row justify-content-center py-4">
-    <div class="col-lg-9">
-        <h1 class="algara-section-title">@T["Delivery"]</h1>
-        <p class="lead text-muted">@T["DeliveryIntro"]</p>
-        <h2 class="h4 mt-4">@T["DeliveryMethodsTitle"]</h2>
-        <div class="row g-4 my-3">
-            <section class="col-md-4">
-                <div class="border rounded p-4 h-100">
-                    <h3 class="h5">@T["DeliveryOwnTransportTitle"]</h3>
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-info.css" asp-append-version="true" />
+}
+
+<div class="store-wrap store-info">
+    <section class="ixShip" aria-labelledby="infoTitle">
+        <div class="ixKicker">@T["DeliveryCustomerInfo"]</div>
+        <h1 id="infoTitle">@Info["DeliveryTitle"]</h1>
+        <p class="ixLead">@T["DeliveryIntro"]</p>
+
+        <div class="ixModes" role="group" aria-label="@T["DeliveryMethodsTitle"]" hidden>
+            <button type="button" aria-controls="van" aria-pressed="true">
+                <partial name="_InfoIcon" model='"delivery"' /> @T["DeliveryOwnTransportTitle"]
+            </button>
+            <button type="button" aria-controls="courier" aria-pressed="false">
+                <partial name="_InfoIcon" model='"parcel"' /> @T["DeliveryCourier"]
+            </button>
+            <button type="button" aria-controls="pickup" aria-pressed="false">
+                <partial name="_InfoIcon" model='"shop"' /> @T["DeliveryPickup"]
+            </button>
+        </div>
+
+        <div aria-live="polite">
+            <section class="ixMethodPanel" id="van" aria-labelledby="vanTitle">
+                <div class="ixMethodBody">
+                    <div class="ixKicker">@T["DeliveryToAddress"]</div>
+                    <h2 id="vanTitle">@T["DeliveryOwnTransportTitle"]</h2>
                     <p>@T["DeliveryOwnTransportEligibility"]</p>
-                    <p class="mb-0">@T["DeliveryOwnTransportPrice"]</p>
+                    <dl>
+                        <div>
+                            <dt>@T["DeliveryWithinRadius", DeliveryQuoteService.FreeTransportRadiusKm]</dt>
+                            <dd>@T["DeliveryFree"]</dd>
+                        </div>
+                        <div>
+                            <dt>@T["DeliveryBeyondRadius", DeliveryQuoteService.FreeTransportRadiusKm]</dt>
+                            <dd>@T["DeliveryPrice", DeliveryQuoteService.OwnTransportFee]</dd>
+                        </div>
+                    </dl>
+                    <a class="ixText" asp-controller="Home" asp-action="Contact" asp-route-topic="delivery">
+                        @T["DeliveryQuestion"] <partial name="_InfoIcon" model='"arrow"' />
+                    </a>
                 </div>
+                <div class="ixMethodPhoto"><img src="~/images/info/sofa.webp" alt="" /></div>
             </section>
-            <section class="col-md-4">
-                <div class="border rounded p-4 h-100">
-                    <h3 class="h5">@T["DeliveryCourierTitle"]</h3>
+
+            <section class="ixMethodPanel" id="courier" aria-labelledby="courierTitle">
+                <div class="ixMethodBody">
+                    <div class="ixKicker">@T["DeliverySmallParcels"]</div>
+                    <h2 id="courierTitle">@T["DeliveryCourierTitle"]</h2>
                     <p>@T["DeliveryCourierEligibility"]</p>
-                    <p class="mb-0">@T["DeliveryCourierPrice"]</p>
+                    <dl>
+                        <div>
+                            <dt>@T["DeliveryUpToThreshold", DeliveryQuoteService.FreeCourierThreshold]</dt>
+                            <dd>@T["DeliveryCourierRate"]</dd>
+                        </div>
+                        <div>
+                            <dt>@T["DeliveryAboveThreshold", DeliveryQuoteService.FreeCourierThreshold]</dt>
+                            <dd>@T["DeliveryFree"]</dd>
+                        </div>
+                    </dl>
+                    <a class="ixText" asp-controller="Product" asp-action="Index">
+                        @T["DeliveryBrowseCatalog"] <partial name="_InfoIcon" model='"arrow"' />
+                    </a>
                 </div>
+                <div class="ixMethodPhoto"><img src="~/images/info/dining.jpg" alt="" loading="lazy" /></div>
             </section>
-            <section class="col-md-4">
-                <div class="border rounded p-4 h-100">
-                    <h3 class="h5">@T["DeliveryPickupTitle"]</h3>
-                    <p class="mb-0">@T["DeliveryPickupDescription"]</p>
+
+            <section class="ixMethodPanel" id="pickup" aria-labelledby="pickupTitle">
+                <div class="ixMethodBody">
+                    <div class="ixKicker">@T["DeliveryFree"]</div>
+                    <h2 id="pickupTitle">@T["DeliveryPickupTitle"]</h2>
+                    <p>@T["DeliveryPickupDescription"]</p>
+                    <dl>
+                        <div>
+                            <dt>@Info["StoreAddress"]</dt>
+                            <dd>@Info["Street"], @Info["City"]</dd>
+                        </div>
+                        <div>
+                            <dt>@Info["OpeningHours"]</dt>
+                            <dd><partial name="_StoreHours" /></dd>
+                        </div>
+                    </dl>
+                    <a class="ixText" asp-controller="Home" asp-action="Contact">
+                        @T["DeliveryStoreContact"] <partial name="_InfoIcon" model='"arrow"' />
+                    </a>
                 </div>
+                <div class="ixMethodPhoto"><img src="~/images/info/lamp.webp" alt="" loading="lazy" /></div>
             </section>
         </div>
-        <section class="border rounded p-4 my-4">
-            <h2 class="h5">@T["DeliveryAdditionalServicesTitle"]</h2>
-            <p class="mb-0">@T["DeliveryAdditionalServicesDescription"]</p>
+
+        <section class="ixTimings" aria-labelledby="timingTitle">
+            <div>
+                <h2 id="timingTitle">@T["DeliveryTimeframesTitle"]</h2>
+                <p>@T["DeliveryConfirmationStart"]</p>
+            </div>
+            <dl>
+                <div>
+                    <dt>@T["AvailabilityInStock"]</dt>
+                    <dd>@T["DeliveryInStock", DeliveryPolicy.DeliveryWorkingDays]</dd>
+                </div>
+                <div>
+                    <dt>@T["DeliveryManufacturingTitle"]</dt>
+                    <dd>@T["DeliveryManufacturing", DeliveryPolicy.ManufacturingWorkingDays, DeliveryPolicy.DeliveryWorkingDays]</dd>
+                </div>
+                <div>
+                    <dt>@T["AvailabilityInquiry"]</dt>
+                    <dd>@T["DeliveryInquiry"]</dd>
+                </div>
+            </dl>
         </section>
-        <p>@T["DeliveryPaymentOnReceipt"]</p>
-        <h2 class="h4 mt-4">@T["DeliveryTimeframesTitle"]</h2>
-        <p class="fw-semibold">@T["DeliveryConfirmationStart"]</p>
-        <div class="row g-4 my-3">
-            <section class="col-md-4">
-                <div class="border rounded p-4 h-100">
-                    <i class="bi bi-truck fs-2 text-success" aria-hidden="true"></i>
-                    <h3 class="h5 mt-3">@T["AvailabilityInStock"]</h3>
-                    <p class="mb-0">@T["DeliveryInStock", DeliveryPolicy.DeliveryWorkingDays]</p>
-                </div>
-            </section>
-            <section class="col-md-4">
-                <div class="border rounded p-4 h-100">
-                    <i class="bi bi-tools fs-2 text-warning" aria-hidden="true"></i>
-                    <h3 class="h5 mt-3">@T["DeliveryManufacturingTitle"]</h3>
-                    <p>@T["DeliveryManufacturing", DeliveryPolicy.ManufacturingWorkingDays]</p>
-                    <p class="mb-0">@T["DeliveryManufacturingExtra", DeliveryPolicy.DeliveryWorkingDays]</p>
-                </div>
-            </section>
-            <section class="col-md-4">
-                <div class="border rounded p-4 h-100">
-                    <i class="bi bi-chat-dots fs-2 text-secondary" aria-hidden="true"></i>
-                    <h3 class="h5 mt-3">@T["AvailabilityInquiry"]</h3>
-                    <p class="mb-0">@T["DeliveryInquiry"]</p>
-                </div>
-            </section>
-        </div>
-        <p class="text-muted">@T["DeliveryVariantStock"]</p>
-        <p>@T["DeliveryMixedOrder"]</p>
-        <p>@T["DeliverySplitCharges"]</p>
-        <a asp-controller="Home" asp-action="Contact" class="btn btn-outline-primary">@T["Contact"]</a>
-        <a asp-controller="Product" asp-action="Index" class="btn btn-link">@T["BackToCatalog"]</a>
-    </div>
+
+        <section class="ixFAQ" aria-labelledby="faqTitle">
+            <h2 id="faqTitle">@T["DeliveryFaq"]</h2>
+            <div>
+                <details>
+                    <summary>@T["DeliveryMixedQuestion"] <partial name="_InfoIcon" model='"plus"' /></summary>
+                    <p>@T["DeliveryMixedOrder"] @T["DeliverySplitCharges"]</p>
+                </details>
+                <details>
+                    <summary>@T["DeliveryAdditionalServicesTitle"] <partial name="_InfoIcon" model='"plus"' /></summary>
+                    <p>@T["DeliveryAdditionalServicesDescription"]</p>
+                </details>
+                <details>
+                    <summary>@T["DeliveryPaymentQuestion"] <partial name="_InfoIcon" model='"plus"' /></summary>
+                    <p>@T["DeliveryPaymentOnReceipt"]</p>
+                </details>
+                <details>
+                    <summary>@T["DeliveryVariantQuestion"] <partial name="_InfoIcon" model='"plus"' /></summary>
+                    <p>@T["DeliveryVariantStock"]</p>
+                </details>
+            </div>
+        </section>
+    </section>
+    <partial name="_InfoLinks" />
 </div>
+
+@section Scripts {
+    <script src="~/js/store-delivery.js" asp-append-version="true"></script>
+}

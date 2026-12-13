@@ -55,30 +55,46 @@
   <data name="FullCatalog" xml:space="preserve"><value>View full catalog</value></data>
   <data name="NoFeatured" xml:space="preserve"><value>No featured products at the moment.</value></data>
   <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
-  <data name="DeliveryIntro" xml:space="preserve"><value>The following timeframes depend on the availability of the selected product or variant.</value></data>
-  <data name="DeliveryInStock" xml:space="preserve"><value>Delivery within {0} working days for any product in stock.</value></data>
-  <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Upholstered furniture production</value></data>
-  <data name="DeliveryManufacturing" xml:space="preserve"><value>When upholstered furniture is not in stock, manufacturing takes up to {0} working days.</value></data>
-  <data name="DeliveryManufacturingExtra" xml:space="preserve"><value>Delivery is not included in the manufacturing timeframe. Allow up to {0} additional working days for delivery.</value></data>
-  <data name="DeliveryInquiry" xml:space="preserve"><value>Out-of-stock accessories and other products that are not upholstered furniture are available by inquiry.</value></data>
-  <data name="DeliveryVariantStock" xml:space="preserve"><value>Availability refers to the exact color or fabric and color combination. If availability is unspecified, please contact us.</value></data>
+  <data name="DeliveryCustomerInfo" xml:space="preserve"><value>Customer information</value></data>
+  <data name="DeliveryIntro" xml:space="preserve"><value>You can collect your order in store. Delivery options depend on the furniture you choose.</value></data>
   <data name="DeliveryTerms" xml:space="preserve"><value>Delivery terms and timeframes</value></data>
-  <data name="DeliveryMethodsTitle" xml:space="preserve"><value>Delivery methods and prices</value></data>
-  <data name="DeliveryOwnTransportTitle" xml:space="preserve"><value>Our own transport</value></data>
-  <data name="DeliveryOwnTransportEligibility" xml:space="preserve"><value>We deliver large furniture using our own transport. If an order contains both large furniture and smaller items, the entire delivery uses our own transport.</value></data>
-  <data name="DeliveryOwnTransportPrice" xml:space="preserve"><value>Delivery is free up to and including 50 km in a straight line from our Plovdiv origin to the coordinates of the destination city or village. Outside this radius, delivery costs €100. The individual street address does not determine this distance.</value></data>
-  <data name="DeliveryCourierTitle" xml:space="preserve"><value>Econt or Speedy</value></data>
-  <data name="DeliveryCourierEligibility" xml:space="preserve"><value>For orders containing only accessories and other small courier-eligible items, choose delivery to an address or a specific Econt or Speedy office. Our transport is not available for these orders; store pickup is also available.</value></data>
-  <data name="DeliveryCourierPrice" xml:space="preserve"><value>The customer pays for courier delivery when the value of the goods after discounts is €100 or less. Courier delivery is free above €100. Delivery and additional services do not count towards this threshold.</value></data>
-  <data name="DeliveryPickupTitle" xml:space="preserve"><value>Store pickup</value></data>
-  <data name="DeliveryPickupDescription" xml:space="preserve"><value>You can collect your order from the store, including large furniture. Arrange collection with a member of our team.</value></data>
-  <data name="DeliveryAdditionalServicesTitle" xml:space="preserve"><value>Carrying upstairs and assembly</value></data>
-  <data name="DeliveryAdditionalServicesDescription" xml:space="preserve"><value>When using our own transport, you can request carrying upstairs and assembly in your order comment. Include the floor, lift availability and any access details. These services are not included in the transport price; their price is agreed separately and paid on delivery.</value></data>
-  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>Payment is due on receipt: cash on delivery with a courier, payment to our team for our own transport, or payment in store on collection.</value></data>
-  <data name="DeliveryTimeframesTitle" xml:space="preserve"><value>Order timeframes</value></data>
+  <data name="DeliveryMethodsTitle" xml:space="preserve"><value>Collection and delivery methods</value></data>
+  <data name="DeliveryOwnTransportTitle" xml:space="preserve"><value>Algara delivery</value></data>
+  <data name="DeliveryToAddress" xml:space="preserve"><value>To your address</value></data>
+  <data name="DeliveryOwnTransportEligibility" xml:space="preserve"><value>If your order includes large or made-to-measure furniture, our team delivers the whole order. We measure the distance in a straight line from our dispatch point in Plovdiv to your town or village.</value></data>
+  <data name="DeliveryWithinRadius" xml:space="preserve"><value>Up to and including {0} km</value></data>
+  <data name="DeliveryBeyondRadius" xml:space="preserve"><value>Over {0} km</value></data>
+  <data name="DeliveryFree" xml:space="preserve"><value>Free</value></data>
+  <data name="DeliveryPrice" xml:space="preserve"><value>€{0}</value></data>
+  <data name="DeliveryQuestion" xml:space="preserve"><value>Ask about delivery</value></data>
+  <data name="DeliveryCourier" xml:space="preserve"><value>Courier</value></data>
+  <data name="DeliverySmallParcels" xml:space="preserve"><value>Small parcels</value></data>
+  <data name="DeliveryCourierTitle" xml:space="preserve"><value>To an office or address</value></data>
+  <data name="DeliveryCourierEligibility" xml:space="preserve"><value>If every item can travel by courier, choose from the available carriers at checkout. Free delivery depends on the value of the goods after discounts, excluding additional services.</value></data>
+  <data name="DeliveryUpToThreshold" xml:space="preserve"><value>Up to and including €{0}</value></data>
+  <data name="DeliveryAboveThreshold" xml:space="preserve"><value>Over €{0}</value></data>
+  <data name="DeliveryCourierRate" xml:space="preserve"><value>Carrier rate</value></data>
+  <data name="DeliveryBrowseCatalog" xml:space="preserve"><value>Browse the catalogue</value></data>
+  <data name="DeliveryPickup" xml:space="preserve"><value>Store collection</value></data>
+  <data name="DeliveryPickupTitle" xml:space="preserve"><value>Collect in store</value></data>
+  <data name="DeliveryPickupDescription" xml:space="preserve"><value>You can collect any order in store, including large furniture. Arrange a time with us so everything is ready for you.</value></data>
+  <data name="DeliveryStoreContact" xml:space="preserve"><value>Location and contact</value></data>
+  <data name="DeliveryTimeframesTitle" xml:space="preserve"><value>When will it arrive?</value></data>
   <data name="DeliveryConfirmationStart" xml:space="preserve"><value>Timeframes start when a member of our team confirms the order.</value></data>
-  <data name="DeliveryMixedOrder" xml:space="preserve"><value>If an order contains both in-stock and made-to-order items, they are delivered together once the entire order is ready. To receive available items earlier, arrange this by phone with a member of our team, who will move them to a separate order.</value></data>
-  <data name="DeliverySplitCharges" xml:space="preserve"><value>If an order is split, delivery terms and charges are recalculated for each separate order and agreed with you.</value></data>
+  <data name="DeliveryInStock" xml:space="preserve"><value>Delivery within {0} working days.</value></data>
+  <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Upholstered furniture to be made</value></data>
+  <data name="DeliveryManufacturing" xml:space="preserve"><value>Up to {0} working days for production plus up to {1} for delivery.</value></data>
+  <data name="DeliveryInquiry" xml:space="preserve"><value>We’ll agree the lead time for other out-of-stock items with you.</value></data>
+  <data name="DeliveryFaq" xml:space="preserve"><value>Common questions</value></data>
+  <data name="DeliveryMixedQuestion" xml:space="preserve"><value>What if part of the order is still in production?</value></data>
+  <data name="DeliveryMixedOrder" xml:space="preserve"><value>We send everything together once the order is ready. If you need available items sooner, call us to arrange a separate order.</value></data>
+  <data name="DeliverySplitCharges" xml:space="preserve"><value>For split orders we recalculate delivery separately and agree the cost with you.</value></data>
+  <data name="DeliveryAdditionalServicesTitle" xml:space="preserve"><value>Can I request carrying upstairs and assembly?</value></data>
+  <data name="DeliveryAdditionalServicesDescription" xml:space="preserve"><value>For Algara delivery, mention the floor, lift and access details in your order comments. We agree the cost of these services separately from transport. You pay for them on delivery.</value></data>
+  <data name="DeliveryPaymentQuestion" xml:space="preserve"><value>How do I pay on receipt?</value></data>
+  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>Depending on the method, pay at the store, to the Algara delivery team or to the courier on delivery.</value></data>
+  <data name="DeliveryVariantQuestion" xml:space="preserve"><value>Is the lead time the same for every colour?</value></data>
+  <data name="DeliveryVariantStock" xml:space="preserve"><value>Availability depends on the selected colour or fabric and colour combination. When availability is unspecified, ask us about the lead time for your variant.</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>Availability not specified</value></data>
   <data name="AvailabilityInStock" xml:space="preserve"><value>In stock</value></data>
   <data name="AvailabilityMadeToOrder" xml:space="preserve"><value>Made to order</value></data>
