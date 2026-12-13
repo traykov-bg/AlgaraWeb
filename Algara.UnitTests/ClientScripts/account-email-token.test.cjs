@@ -7,25 +7,56 @@ const test = require('node:test');
 const source = fs.readFileSync(path.join(__dirname, '../../Algara.Web/wwwroot/js/account-email-token.js'), 'utf8');
 const token = '0123456789abcdef0123456789abcdef.' + 'A'.repeat(43);
 
-function open({ hash = '', retained = '', hasForm = true } = {}) {
+function open({ hash = '', retained = '', hasForm = true, mode = 'entry', ok = true } = {}) {
     const input = { value: retained };
-    const button = { disabled: false };
+    const button = { disabled: true };
     const message = { hidden: true };
+    const languageError = { hidden: true };
+    const posted = [];
     const replacements = [];
     let submissions = 0;
     const form = {
+        dataset: { accountEmailToken: mode },
+        matches: () => false,
         querySelector: (selector) => { assert.equal(selector, 'input[name="Token"]'); return input; },
         querySelectorAll: (selector) => { assert.equal(selector, 'button[type="submit"]'); return [button]; },
         submit: () => submissions++
     };
+    const location = { hash, pathname: '/Account/ConfirmEmail', search: '', reload() { this.reloaded = true; } };
+    const selector = { action: '/Language/Select', matches: key => key === '.algara-language-selector' };
+    const document = {
+        documentElement: { lang: 'bg' },
+        querySelector: key => ({
+            '[data-account-email-token]': hasForm ? form : null,
+            '[data-token-missing]': message,
+            '[data-language-error]': languageError
+        })[key],
+        addEventListener(type, handler) { this[type] = handler; }
+    };
     vm.runInNewContext(source, {
-        document: { querySelector: (selector) => selector === '[data-account-email-token]' ? (hasForm ? form : null) : message },
-        window: {
-            location: { hash, pathname: '/Account/ConfirmEmail', search: '' },
-            history: { replaceState: (...args) => replacements.push(args) }
+        document,
+        window: { location, history: { replaceState: (...args) => replacements.push(args) } },
+        FormData: class extends Map {
+            constructor(element) {
+                super([['returnUrl', location.pathname]]);
+                assert.equal(element, selector);
+            }
+        },
+        fetch: async (url, options) => {
+            posted.push([url, options.method, options.mode, ...options.body]);
+            return { ok };
         }
     });
-    return { input, button, message, replacements, submissions };
+    function language(value) {
+        let prevented = false;
+        const request = document.submit({
+            target: selector, submitter: { value }, preventDefault() { prevented = true; }
+        });
+        assert.ok(prevented);
+        return request;
+    }
+    return { input, button, message, replacements, get submissions() { return submissions; },
+        document, form, location, language, languageError, posted };
 }
 
 test('a canonical fragment is moved into the POST form and removed from browser history without submitting', () => {
@@ -39,11 +70,49 @@ test('a canonical fragment is moved into the POST form and removed from browser 
 });
 
 test('an error page retains the posted token but performs no automatic confirmation', () => {
-    const page = open({ retained: token });
+    const page = open({ retained: token, mode: 'retry' });
     assert.equal(page.input.value, token);
     assert.equal(page.replacements.length, 0);
     assert.equal(page.submissions, 0);
     assert.equal(page.button.disabled, false);
+    assert.equal(page.document.submit, undefined);
+    assert.equal(page.location.reloaded, undefined);
+});
+
+test('only the language selector is posted when switching a fresh link, with the original fragment kept local', async () => {
+    const page = open({ hash: '#' + token });
+    await page.document.submit({ target: page.form, submitter: page.button, preventDefault: assert.fail });
+    await page.language('bg');
+    assert.deepEqual(page.posted, []);
+    const switching = page.language('en');
+    assert.equal(page.button.disabled, true);
+    await page.language('en');
+    await switching;
+    assert.deepEqual(page.posted, [['/Language/Select', 'POST', 'same-origin',
+        ['returnUrl', page.location.pathname], ['language', 'en']]]);
+    assert.deepEqual(page.replacements.map(args => args[2]), [page.location.pathname, '#' + token]);
+    assert.equal(page.location.reloaded, true);
+    assert.equal(page.submissions, 0);
+});
+
+test('a language error keeps the link usable without restoring the fragment', async () => {
+    const page = open({ hash: '#' + token, ok: false });
+    await page.language('en');
+    assert.equal(page.button.disabled, false);
+    assert.equal(page.languageError.hidden, false);
+    assert.equal(page.input.value, token);
+    assert.deepEqual(page.replacements.map(args => args[2]), [page.location.pathname]);
+    assert.equal(page.location.reloaded, undefined);
+});
+
+test('language switching never reloads a POST or exposes a retained form value', () => {
+    for (const options of [{ mode: 'retry', hash: '#' + token }, { retained: token }, { mode: '', hash: '#' + token }]) {
+        const page = open(options);
+        assert.equal(page.input.value, token);
+        assert.equal(page.document.submit, undefined);
+        assert.equal(page.replacements.some(args => args[2].includes(token)), false);
+        assert.deepEqual(page.posted, []);
+    }
 });
 
 for (const [name, value] of [

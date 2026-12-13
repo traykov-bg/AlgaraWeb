@@ -234,19 +234,9 @@
         for (const selector of ['.store-skip', '.store-nav', '.store-footer']) {
             document.querySelector(selector).replaceWith(page.querySelector(selector));
         }
-        // The sign-in dialog has its own listeners. Update the copy without replacing live controls.
         const login = document.getElementById('loginModal');
         const localized = page.getElementById('loginModal');
-        if (login && localized) {
-            for (const selector of ['.modal-title', 'label', 'a', '#loginModalSubmit', '.text-muted', '.algara-external-divider']) {
-                const labels = localized.querySelectorAll(selector);
-                login.querySelectorAll(selector).forEach((label, index) => {
-                    if (labels[index]) label.textContent = labels[index].textContent;
-                });
-            }
-            const providers = localized.querySelector('.algara-external-auth');
-            if (providers) login.querySelector('.algara-external-auth')?.replaceWith(providers);
-        }
+        if (login && localized) login.replaceWith(localized);
         document.documentElement.lang = page.documentElement.lang;
         document.title = page.title;
         translated.elements.Files.replaceWith(form.elements.Files);

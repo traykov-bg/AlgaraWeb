@@ -1,0 +1,13 @@
+﻿@model string
+@switch (Model.ToLowerInvariant())
+{
+    case "google":
+        <img src="~/images/external-login/google-g.png" alt="" />
+        break;
+    case "facebook":
+        <img src="~/images/external-login/facebook-login.svg" alt="" />
+        break;
+    case "apple":
+        <span class="auAppleMark"><img src="~/images/external-login/apple-white.png" alt="" /></span>
+        break;
+}

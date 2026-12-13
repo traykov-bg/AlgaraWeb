@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Globalization;
+using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using Algara.Data.Data;
@@ -31,8 +32,11 @@ public sealed class AccountControllerTests : IDisposable
     private readonly DefaultHttpContext _http = new();
     private readonly AccountController _controller;
 
+    private readonly CultureInfo _previousCulture = CultureInfo.CurrentUICulture;
+
     public AccountControllerTests()
     {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("bg-BG");
         _controller = new AccountController(_users.Object, _identityDb, _shopDb, _email.Object,
             _customerManagement.Object, Mock.Of<IExternalLoginProtocol>())
         {
@@ -128,18 +132,19 @@ public sealed class AccountControllerTests : IDisposable
         bool userExists, bool ajax)
     {
         var model = NewLogin();
+        var password = model.Password;
         SetAjax(ajax);
         _users.Setup(s => s.GetUserByUsernameAsync(model.Email))
             .ReturnsAsync(userExists ? NewUser() : null);
         if (userExists)
-            _users.Setup(s => s.ValidateUserAsync(model.Email, model.Password)).ReturnsAsync(false);
+            _users.Setup(s => s.ValidateUserAsync(model.Email, password)).ReturnsAsync(false);
 
         var result = await _controller.Login(model, "/Account/Profile");
 
         AssertLoginFailure(result, model, ajax, "Грешен имейл или парола.", string.Empty);
         _users.Verify(s => s.GetUserByUsernameAsync(model.Email), Times.Once);
         if (userExists)
-            _users.Verify(s => s.ValidateUserAsync(model.Email, model.Password), Times.Once);
+            _users.Verify(s => s.ValidateUserAsync(model.Email, password), Times.Once);
         _users.VerifyNoOtherCalls();
     }
 
@@ -149,17 +154,18 @@ public sealed class AccountControllerTests : IDisposable
     public async Task Login_PendingConfirmation_WithCorrectPassword_DoesNotSignIn(bool ajax)
     {
         var model = NewLogin();
+        var password = model.Password;
         var user = NewUser();
         user.IsActive = true;
         user.RequireEmailConfirmation = true;
         user.EmailConfirmed = false;
         SetAjax(ajax);
         _users.Setup(s => s.GetUserByUsernameAsync(model.Email)).ReturnsAsync(user);
-        _users.Setup(s => s.VerifyPasswordAsync(model.Email, model.Password)).ReturnsAsync(true);
+        _users.Setup(s => s.VerifyPasswordAsync(model.Email, password)).ReturnsAsync(true);
         var result = await _controller.Login(model, "/Account/Profile");
         AssertLoginFailure(result, model, ajax, "Потвърдете имейла си преди първия вход. Можете да поискате ново писмо за потвърждение.", string.Empty);
         _users.Verify(s => s.GetUserByUsernameAsync(model.Email), Times.Once);
-        _users.Verify(s => s.VerifyPasswordAsync(model.Email, model.Password), Times.Once);
+        _users.Verify(s => s.VerifyPasswordAsync(model.Email, password), Times.Once);
         _users.VerifyNoOtherCalls();
     }
 
@@ -167,18 +173,39 @@ public sealed class AccountControllerTests : IDisposable
     public async Task Login_PendingConfirmation_WithWrongPassword_KeepsGenericErrorAndCountsFailure()
     {
         var model = NewLogin();
+        var password = model.Password;
         var user = NewUser();
         user.IsActive = true;
         user.RequireEmailConfirmation = true;
         _users.Setup(s => s.GetUserByUsernameAsync(model.Email)).ReturnsAsync(user);
-        _users.Setup(s => s.VerifyPasswordAsync(model.Email, model.Password)).ReturnsAsync(false);
-        _users.Setup(s => s.ValidateUserAsync(model.Email, model.Password)).ReturnsAsync(false);
+        _users.Setup(s => s.VerifyPasswordAsync(model.Email, password)).ReturnsAsync(false);
+        _users.Setup(s => s.ValidateUserAsync(model.Email, password)).ReturnsAsync(false);
         var result = await _controller.Login(model, "/Account/Profile");
         AssertLoginFailure(result, model, false, "Грешен имейл или парола.", string.Empty);
         _users.Verify(s => s.GetUserByUsernameAsync(model.Email), Times.Once);
-        _users.Verify(s => s.VerifyPasswordAsync(model.Email, model.Password), Times.Once);
-        _users.Verify(s => s.ValidateUserAsync(model.Email, model.Password), Times.Once);
+        _users.Verify(s => s.VerifyPasswordAsync(model.Email, password), Times.Once);
+        _users.Verify(s => s.ValidateUserAsync(model.Email, password), Times.Once);
         _users.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Login_EnglishErrorClearsEnteredPasswordAndAttemptedValue(bool ajax)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var model = NewLogin();
+        _controller.ModelState.SetModelValue(nameof(model.Password), model.Password, model.Password);
+        _controller.ModelState.MarkFieldValid(nameof(model.Password));
+        SetAjax(ajax);
+        _users.Setup(s => s.GetUserByUsernameAsync(model.Email)).ReturnsAsync((ApplicationUser?)null);
+
+        var result = await _controller.Login(model, "/Account/Profile");
+
+        AssertLoginFailure(result, model, ajax, "Incorrect email or password.", string.Empty);
+        var field = _controller.ModelState[nameof(model.Password)]!;
+        Assert.Null(field.RawValue);
+        Assert.Null(field.AttemptedValue);
     }
 
     [Fact]
@@ -311,6 +338,7 @@ public sealed class AccountControllerTests : IDisposable
 
     private void AssertLoginFailure(IActionResult result, LoginViewModel model, bool ajax, string error, string key)
     {
+        Assert.Empty(model.Password);
         Assert.Equal(error, SingleModelError());
         if (ajax)
         {
@@ -384,6 +412,7 @@ public sealed class AccountControllerTests : IDisposable
 
     public void Dispose()
     {
+        CultureInfo.CurrentUICulture = _previousCulture;
         _identityDb.Dispose();
         _shopDb.Dispose();
     }

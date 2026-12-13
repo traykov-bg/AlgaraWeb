@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Back" xml:space="preserve"><value>Back to sign in</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Forgot" xml:space="preserve"><value>Forgot your password?</value></data>
+  <data name="ForgotHelp" xml:space="preserve"><value>Enter your account email to request a password reset link. You can use the link once within one hour.</value></data>
+  <data name="SendReset" xml:space="preserve"><value>Send reset link</value></data>
+  <data name="RetryReset" xml:space="preserve"><value>Request a new link</value></data>
+  <data name="Resend" xml:space="preserve"><value>Resend confirmation email</value></data>
+  <data name="ResendHelp" xml:space="preserve"><value>Enter the email you registered with. The new link replaces the previous one and is valid for 24 hours.</value></data>
+  <data name="SendAgain" xml:space="preserve"><value>Resend email</value></data>
+  <data name="Inbox" xml:space="preserve"><value>Check your inbox</value></data>
+  <data name="PendingHelp" xml:space="preserve"><value>To complete registration, open the link in your email and verify your address within 24 hours. If the email is missing, check your spam folder.</value></data>
+  <data name="AcceptedHelp" xml:space="preserve"><value>If this address is eligible and email is available, you’ll receive instructions. Check your spam folder too.</value></data>
+  <data name="WaitBeforeRetry" xml:space="preserve"><value>If you recently requested an email, wait a few minutes before trying again.</value></data>
+  <data name="Verify" xml:space="preserve"><value>Verify your email</value></data>
+  <data name="VerifyHelp" xml:space="preserve"><value>Confirm the address in your registration email to sign in to your account. You can use the link once within 24 hours.</value></data>
+  <data name="VerifyAction" xml:space="preserve"><value>Verify email</value></data>
+  <data name="InvalidLink" xml:space="preserve"><value>Invalid link</value></data>
+  <data name="MissingLink" xml:space="preserve"><value>Reopen the full link from your email. If it has expired or has already been used, request another email.</value></data>
+  <data name="NeedsScript" xml:space="preserve"><value>Enable JavaScript and reopen the link in your email.</value></data>
+  <data name="LanguageError" xml:space="preserve"><value>The language could not be changed. Try again or continue in English.</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>New password</value></data>
+  <data name="ResetHelp" xml:space="preserve"><value>Use at least 6 characters. The link is valid for one hour. Changing your password signs you out on all devices.</value></data>
+  <data name="SavePassword" xml:space="preserve"><value>Save password</value></data>
+  <data name="Invitation" xml:space="preserve"><value>Accept invitation</value></data>
+  <data name="InvitationHelp" xml:space="preserve"><value>Your account will be linked to the partner and email in your invitation. The invitation is valid for 72 hours.</value></data>
+  <data name="AcceptInvitation" xml:space="preserve"><value>Accept invitation</value></data>
+  <data name="FirstName" xml:space="preserve"><value>First name</value></data>
+  <data name="LastName" xml:space="preserve"><value>Last name</value></data>
+  <data name="Email" xml:space="preserve"><value>Email</value></data>
+  <data name="Phone" xml:space="preserve"><value>Phone</value></data>
+  <data name="Optional" xml:space="preserve"><value>(optional)</value></data>
+  <data name="Password" xml:space="preserve"><value>Password</value></data>
+  <data name="PasswordHint" xml:space="preserve"><value>At least 6 characters</value></data>
+  <data name="RepeatPassword" xml:space="preserve"><value>Repeat password</value></data>
+  <data name="Verified" xml:space="preserve"><value>Email verified</value></data>
+  <data name="VerifiedHelp" xml:space="preserve"><value>You can now sign in to your account.</value></data>
+  <data name="EmailRestored" xml:space="preserve"><value>Previous email restored</value></data>
+  <data name="EmailRestoredHelp" xml:space="preserve"><value>Sign in with your previous email address and your new password.</value></data>
+  <data name="PasswordChanged" xml:space="preserve"><value>Password changed</value></data>
+  <data name="PasswordChangedHelp" xml:space="preserve"><value>Previous sessions have ended. Sign in again with your new password.</value></data>
+  <data name="Invited" xml:space="preserve"><value>Invitation accepted</value></data>
+  <data name="InvitedHelp" xml:space="preserve"><value>Your email is verified and your account is linked to the partner in the invitation. You can now sign in.</value></data>
+  <data name="FinishRegistration" xml:space="preserve"><value>Complete registration</value></data>
+  <data name="ExternalHelp" xml:space="preserve"><value>Check your details before creating your Algara account.</value></data>
+  <data name="CreateAccount" xml:space="preserve"><value>Create account</value></data>
+  <data name="ExistingAccount" xml:space="preserve"><value>Already have an account? Sign in and link the provider from Personal details.</value></data>
+  <data name="Interrupted" xml:space="preserve"><value>Sign-in interrupted</value></data>
+  <data name="InterruptedHelp" xml:space="preserve"><value>Try again or choose a different sign-in method.</value></data>
+  <data name="LinkInterrupted" xml:space="preserve"><value>Account linking interrupted</value></data>
+  <data name="LinkInterruptedHelp" xml:space="preserve"><value>Open Personal details in your account and try again.</value></data>
+  <data name="BackToProfile" xml:space="preserve"><value>Back to your account</value></data>
+</root>

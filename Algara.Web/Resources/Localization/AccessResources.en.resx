@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Login" xml:space="preserve"><value>Sign in</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Sign in</value></data>
+  <data name="Already" xml:space="preserve"><value>Already have an account?</value></data>
+  <data name="New" xml:space="preserve"><value>New to Algara?</value></data>
+  <data name="Resend" xml:space="preserve"><value>Resend confirmation email</value></data>
+  <data name="Providers" xml:space="preserve"><value>Sign in with a provider</value></data>
+  <data name="ContinueWith" xml:space="preserve"><value>Continue with {0}</value></data>
+  <data name="OrEmail" xml:space="preserve"><value>or use email</value></data>
+  <data name="Accept" xml:space="preserve"><value>I accept the</value></data>
+  <data name="Terms" xml:space="preserve"><value>Terms and conditions</value></data>
+  <data name="And" xml:space="preserve"><value>and</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Privacy policy</value></data>
+  <data name="Marketing" xml:space="preserve"><value>Send me news and offers by email. I can unsubscribe at any time.</value></data>
+  <data name="InvalidLogin" xml:space="preserve"><value>Incorrect email or password.</value></data>
+  <data name="Locked" xml:space="preserve"><value>Your account is locked until {0}.</value></data>
+  <data name="Unconfirmed" xml:space="preserve"><value>Verify your email before signing in for the first time. You can request another confirmation email.</value></data>
+  <data name="AccessChanged" xml:space="preserve"><value>Your access has changed. Please sign in again.</value></data>
+  <data name="RegistrationFailed" xml:space="preserve"><value>Registration could not be completed. Please try again.</value></data>
+  <data name="Expired" xml:space="preserve"><value>The link is invalid, has expired or has already been used. Request a new link.</value></data>
+  <data name="InvitationFailed" xml:space="preserve"><value>This invitation could not be accepted. Contact the person who sent it.</value></data>
+  <data name="ExternalFailed" xml:space="preserve"><value>Your provider could not confirm sign-in. Please start again from the sign-in page.</value></data>
+  <data name="FirstRequired" xml:space="preserve"><value>Enter your first name.</value></data>
+  <data name="FirstLength" xml:space="preserve"><value>Your first name must be between 2 and 60 characters.</value></data>
+  <data name="LastRequired" xml:space="preserve"><value>Enter your last name.</value></data>
+  <data name="LastLength" xml:space="preserve"><value>Your last name must be between 2 and 60 characters.</value></data>
+  <data name="EmailRequired" xml:space="preserve"><value>Enter your email address.</value></data>
+  <data name="EmailInvalid" xml:space="preserve"><value>Enter a valid email address.</value></data>
+  <data name="EmailLength" xml:space="preserve"><value>Your email address cannot exceed 256 characters.</value></data>
+  <data name="PhoneInvalid" xml:space="preserve"><value>Enter a valid phone number.</value></data>
+  <data name="PhoneLength" xml:space="preserve"><value>Your phone number cannot exceed 20 characters.</value></data>
+  <data name="PasswordRequired" xml:space="preserve"><value>Enter your password.</value></data>
+  <data name="PasswordLength" xml:space="preserve"><value>Your password must be between 6 and 1024 characters.</value></data>
+  <data name="ConfirmRequired" xml:space="preserve"><value>Repeat your password.</value></data>
+  <data name="Mismatch" xml:space="preserve"><value>The passwords do not match.</value></data>
+  <data name="TermsRequired" xml:space="preserve"><value>Accept the Terms and conditions and the Privacy policy.</value></data>
+  <data name="Reopen" xml:space="preserve"><value>Reopen the link from your email.</value></data>
+  <data name="EmailUnavailable" xml:space="preserve"><value>Email is temporarily unavailable. Please try again later.</value></data>
+  <data name="RegistrationInvalid" xml:space="preserve"><value>Check your details, password and acceptance of the terms.</value></data>
+  <data name="DuplicateEmail" xml:space="preserve"><value>This email is already registered. Sign in or request another confirmation email.</value></data>
+  <data name="InvitationInvalid" xml:space="preserve"><value>Check your name, password and acceptance of the terms.</value></data>
+  <data name="ExistingAccount" xml:space="preserve"><value>An account already exists for this email. Sign in and contact the shop to verify the link.</value></data>
+  <data name="Conflict" xml:space="preserve"><value>The change could not be saved. The details have changed or the address is already in use. Reload and try again.</value></data>
+  <data name="Busy" xml:space="preserve"><value>Another request is being processed. Try again.</value></data>
+  <data name="ExternalData" xml:space="preserve"><value>Check your name, email and acceptance of the terms.</value></data>
+  <data name="ExternalExpired" xml:space="preserve"><value>Your provider session expired. Start again from the sign-in page.</value></data>
+  <data name="ProviderLinked" xml:space="preserve"><value>This provider is already linked to an account. Return to sign-in and try again.</value></data>
+  <data name="EmailReserved" xml:space="preserve"><value>This email is in use or reserved. If you have an account, sign in and link the provider in Personal details.</value></data>
+</root>

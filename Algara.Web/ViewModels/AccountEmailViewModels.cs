@@ -1,37 +1,48 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Algara.Web.Localization;
+using System.ComponentModel.DataAnnotations;
 
 namespace Algara.Web.ViewModels;
 
 public sealed class AccountEmailRequestForm
 {
-    [Required(ErrorMessage = "Въведете имейл адрес."), EmailAddress(ErrorMessage = "Невалиден имейл адрес."), StringLength(256)]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailRequired))]
+    [EmailAddress(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailInvalid))]
+    [StringLength(256, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailLength))]
     public string Email { get; set; } = string.Empty;
 }
 
 public class AccountEmailTokenForm
 {
-    [Required(ErrorMessage = "Отворете отново връзката от писмото."), StringLength(76)]
-    [RegularExpression("[0-9a-f]{32}\\.[A-Za-z0-9_-]{43}", ErrorMessage = "Отворете отново връзката от писмото.")]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.Reopen))]
+    [StringLength(76, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.Reopen))]
+    [RegularExpression("[0-9a-f]{32}\\.[A-Za-z0-9_-]{43}", ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.Reopen))]
     public string Token { get; set; } = string.Empty;
 }
 
 public class ResetPasswordForm : AccountEmailTokenForm
 {
-    [Required(ErrorMessage = "Въведете парола."), StringLength(1024, MinimumLength = 6, ErrorMessage = "Паролата трябва да е между 6 и 1024 символа."), DataType(DataType.Password)]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.PasswordRequired))]
+    [StringLength(1024, MinimumLength = 6, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.PasswordLength))]
+    [DataType(DataType.Password)]
     public string Password { get; set; } = string.Empty;
-    [Required(ErrorMessage = "Потвърдете паролата."), Compare(nameof(Password), ErrorMessage = "Паролите не съвпадат."), DataType(DataType.Password)]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.ConfirmRequired))]
+    [Compare(nameof(Password), ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.Mismatch))]
+    [DataType(DataType.Password)]
     public string ConfirmPassword { get; set; } = string.Empty;
 }
 
 public sealed class AcceptInvitationForm : ResetPasswordForm
 {
-    [Required(ErrorMessage = "Въведете име."), StringLength(60, MinimumLength = 2, ErrorMessage = "Името трябва да е между 2 и 60 символа.")]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstRequired))]
+    [StringLength(60, MinimumLength = 2, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstLength))]
     public string FirstName { get; set; } = string.Empty;
-    [Required(ErrorMessage = "Въведете фамилия."), StringLength(60, MinimumLength = 2, ErrorMessage = "Фамилията трябва да е между 2 и 60 символа.")]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.LastRequired))]
+    [StringLength(60, MinimumLength = 2, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.LastLength))]
     public string LastName { get; set; } = string.Empty;
-    [Phone(ErrorMessage = "Невалиден телефон."), StringLength(20)]
+    [Phone(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.PhoneInvalid))]
+    [StringLength(20, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.PhoneLength))]
     public string? PhoneNumber { get; set; }
-    [MustBeTrue(ErrorMessage = "Приемете Общите условия и Политиката за поверителност.")]
+    [MustBeTrue(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.TermsRequired))]
     public bool TermsAccepted { get; set; }
     public bool MarketingConsent { get; set; }
 }

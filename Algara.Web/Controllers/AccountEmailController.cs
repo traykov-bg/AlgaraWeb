@@ -1,6 +1,7 @@
 ﻿using Algara.Identity.Services;
 using Algara.Web.Services.Email;
 using Algara.Web.ViewModels;
+using Algara.Web.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.RateLimiting;
@@ -55,7 +56,7 @@ public sealed class AccountEmailController(IAccountEmailService accountEmail) : 
         {
             var result = await accountEmail.ResetPasswordAsync(form.Token, form.Password, HttpContext.RequestAborted);
             if (result.Success) return View("Completed", "Паролата е сменена. Влезте с новата парола.");
-            ModelState.AddModelError(string.Empty, result.Error ?? "Връзката е невалидна или е изтекла. Поискайте ново писмо.");
+            ModelState.AddModelError(string.Empty, LinkError(result.Error, "Expired"));
         }
         ClearPasswords(form);
         return View(form);
@@ -71,7 +72,8 @@ public sealed class AccountEmailController(IAccountEmailService accountEmail) : 
         {
             var result = await accountEmail.ConfirmEmailAsync(form.Token, HttpContext.RequestAborted);
             if (result.Success) return View("Completed", "Имейлът е потвърден. Вече можете да влезете в акаунта си.");
-            ModelState.AddModelError(string.Empty, result.Error ?? "Връзката е невалидна или е изтекла. Поискайте ново писмо.");
+            ViewData["InvalidEmailLink"] = result.Error == AccountEmailRules.InvalidLink;
+            ModelState.AddModelError(string.Empty, LinkError(result.Error, "Expired"));
         }
         return View(form);
     }
@@ -92,11 +94,14 @@ public sealed class AccountEmailController(IAccountEmailService accountEmail) : 
             };
             var result = await accountEmail.AcceptInvitationAsync(form.Token, data, HttpContext.RequestAborted);
             if (result.Success) return View("Completed", "Акаунтът е създаден, имейлът е потвърден и поканата е приета. Вече можете да влезете.");
-            ModelState.AddModelError(string.Empty, result.Error ?? "Поканата не може да бъде приета. Свържете се със служителя, който я изпрати.");
+            ModelState.AddModelError(string.Empty, LinkError(result.Error, "InvitationFailed"));
         }
         ClearPasswords(form);
         return View(form);
     }
+
+    private static string LinkError(string? error, string fallback) =>
+        error == AccountEmailRules.InvalidLink ? AccessResources.Get("Expired") : error ?? AccessResources.Get(fallback);
 
     private void ClearPasswords(ResetPasswordForm form)
     {

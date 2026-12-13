@@ -4,6 +4,7 @@ using Algara.Identity.Services;
 using Algara.Web.Services.Email;
 using Algara.Web.Services.ExternalLogin;
 using Algara.Web.ViewModels;
+using Algara.Web.Localization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -135,7 +136,7 @@ public sealed class ExternalLoginController(IExternalLoginProtocol protocol, Ext
         }, Ct);
         if (!result.Success)
         {
-            ModelState.AddModelError(string.Empty, result.Error ?? LoginUnavailable);
+            ModelState.AddModelError(string.Empty, result.Error ?? AccessResources.Get("ExternalFailed"));
             return View(form);
         }
         return RedirectToAction(nameof(Finish));

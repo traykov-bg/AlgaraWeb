@@ -16,7 +16,12 @@ namespace Algara.Web.ViewModels
         public void AddValidation(ClientModelValidationContext context)
         {
             context.Attributes.TryAdd("data-val", "true");
-            context.Attributes.TryAdd("data-val-mustbetrue", ErrorMessage ?? "Трябва да потвърдите.");
+            var message = ErrorMessageResourceType != null
+                ? FormatErrorMessage(context.ModelMetadata.GetDisplayName())
+                : ErrorMessage ?? "Трябва да потвърдите.";
+            context.Attributes.TryAdd("data-val-mustbetrue", message);
+            // jQuery Validate checks the HTML required attribute before custom checkbox rules.
+            context.Attributes.TryAdd("data-msg-required", message);
         }
     }
 }

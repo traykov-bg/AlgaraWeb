@@ -1,0 +1,7 @@
+﻿@model string
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+<button type="button" class="auReveal" aria-controls="@Model" aria-pressed="false"
+        aria-label="@Store["ShowPassword"]" data-show="@Store["ShowPassword"]" data-hide="@Store["HidePassword"]">
+    <partial name="_AccessIcon" model="@("auEye")" />
+    <partial name="_AccessIcon" model="@("auHide")" />
+</button>

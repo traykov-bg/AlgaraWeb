@@ -1,0 +1,27 @@
+﻿@model Algara.Web.ViewModels.AccountEmailRequestForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    var reset = ViewContext.RouteData.Values["action"] as string == "ForgotPassword";
+    var icon = reset ? "rxLock" : "ixMail";
+}
+<a class="auReturn" asp-controller="Account" asp-action="Login">
+    <partial name="_AccessIcon" model='"back"' /> @A["Back"]
+</a>
+<span class="auEmblem"><partial name="_AccessIcon" model="icon" /></span>
+<h1 id="auHeading">@ViewData["Title"]</h1>
+<p class="auIntro">@A[reset ? "ForgotHelp" : "ResendHelp"]</p>
+<form class="auFields" asp-action="@(reset ? "ForgotPassword" : "ResendConfirmation")" method="post">
+    <div asp-validation-summary="ModelOnly" class="auNotice" role="alert"></div>
+    <div class="auField">
+        <label asp-for="Email">@A["Email"]</label>
+        <div class="auInput">
+            <partial name="_AccessIcon" model='"ixMail"' />
+            <input asp-for="Email" type="email" autocomplete="email" spellcheck="false"
+                   maxlength="256" required aria-describedby="auEmailError" />
+        </div>
+        <span class="auError" id="auEmailError" asp-validation-for="Email"></span>
+    </div>
+    <button class="auPrimary" type="submit">
+        @A[reset ? "SendReset" : "SendAgain"] <partial name="_AccessIcon" model='"arrow"' />
+    </button>
+</form>

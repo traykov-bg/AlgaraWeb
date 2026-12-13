@@ -5,6 +5,7 @@ using Algara.Identity.Models;
 using Algara.Identity.Services;
 using Algara.Identity.Authorization;
 using Algara.Web.ViewModels;
+using Algara.Web.Localization;
 using Algara.Web.Services.Email;
 using Algara.Web.Services.Checkout;
 using Algara.Web.Services.ExternalLogin;
@@ -83,7 +84,7 @@ namespace Algara.Web.Controllers
             ClearRegistrationPasswords(model);
             if (!result.Success)
             {
-                ModelState.AddModelError(string.Empty, result.Error ?? "Регистрацията не е завършена. Опитайте отново.");
+                ModelState.AddModelError(string.Empty, result.Error ?? AccessResources.Get("RegistrationFailed"));
                 return View(model);
             }
 
@@ -114,26 +115,26 @@ namespace Algara.Web.Controllers
             var user = await _userService.GetUserByUsernameAsync(model.Email);
             if (user == null)
             {
-                ModelState.AddModelError(string.Empty, "Грешен имейл или парола.");
+                ModelState.AddModelError(string.Empty, AccessResources.Get("InvalidLogin"));
                 return LoginFailure(model, returnUrl, isAjax);
             }
 
             if (user.LockoutUntil.HasValue && user.LockoutUntil.Value > DateTime.Now)
             {
-                ModelState.AddModelError("", $"Акаунтът ви е заключен до {user.LockoutUntil.Value.ToLocalTime()}.");
+                ModelState.AddModelError("", string.Format(AccessResources.Get("Locked"), user.LockoutUntil.Value.ToLocalTime()));
                 return LoginFailure(model, returnUrl, isAjax);
             }
 
             if (user.IsActive && user.RequireEmailConfirmation && !user.EmailConfirmed &&
                 await _userService.VerifyPasswordAsync(model.Email, model.Password))
             {
-                ModelState.AddModelError(string.Empty, "Потвърдете имейла си преди първия вход. Можете да поискате ново писмо за потвърждение.");
+                ModelState.AddModelError(string.Empty, AccessResources.Get("Unconfirmed"));
                 return LoginFailure(model, returnUrl, isAjax);
             }
 
             if (!await _userService.ValidateUserAsync(model.Email, model.Password))
             {
-                ModelState.AddModelError(string.Empty, "Грешен имейл или парола.");
+                ModelState.AddModelError(string.Empty, AccessResources.Get("InvalidLogin"));
                 return LoginFailure(model, returnUrl, isAjax);
             }
 
@@ -143,7 +144,7 @@ namespace Algara.Web.Controllers
             }
             catch (InvalidOperationException)
             {
-                ModelState.AddModelError(string.Empty, "Достъпът е променен. Опитайте да влезете отново.");
+                ModelState.AddModelError(string.Empty, AccessResources.Get("AccessChanged"));
                 return LoginFailure(model, returnUrl, isAjax);
             }
 
@@ -478,6 +479,9 @@ namespace Algara.Web.Controllers
 
         private IActionResult LoginFailure(LoginViewModel model, string? returnUrl, bool isAjax)
         {
+            model.Password = string.Empty;
+            if (ModelState.TryGetValue(nameof(model.Password), out var entry)) entry.RawValue = entry.AttemptedValue = null;
+
             if (isAjax)
             {
                 var errors = ModelState

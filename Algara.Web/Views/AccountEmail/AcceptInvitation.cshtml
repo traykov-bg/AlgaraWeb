@@ -1,31 +1,63 @@
 ﻿@model Algara.Web.ViewModels.AcceptInvitationForm
-@{ ViewData["Title"] = "Приемане на покана"; }
-<div class="container py-4"><div class="row justify-content-center"><div class="col-md-8 col-lg-6">
-<h1 class="h3">Създаване на акаунт по покана</h1>
-<p>С приемането ще създадете акаунт за имейла, получил поканата, свързан с посочения в писмото контрагент. Поканата е валидна 72 часа.</p>
-<partial name="_TokenHelp" />
-<form asp-action="AcceptInvitation" method="post" data-account-email-token>
-<input asp-for="Token" type="hidden" autocomplete="off" />
-<div asp-validation-summary="All" class="text-danger mb-3"></div>
-<div class="row g-3">
-<div class="col-sm-6"><label asp-for="FirstName" class="form-label">Име</label><input asp-for="FirstName" class="form-control" autocomplete="given-name" /></div>
-<div class="col-sm-6"><label asp-for="LastName" class="form-label">Фамилия</label><input asp-for="LastName" class="form-control" autocomplete="family-name" /></div>
-</div>
-<label asp-for="PhoneNumber" class="form-label mt-3">Телефон (по желание)</label><input asp-for="PhoneNumber" class="form-control" autocomplete="tel" />
-<label asp-for="Password" class="form-label mt-3">Парола</label><input asp-for="Password" class="form-control" autocomplete="new-password" value="" />
-<label asp-for="ConfirmPassword" class="form-label mt-3">Потвърдете паролата</label><input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" value="" />
-<div class="form-check mt-4"><input asp-for="TermsAccepted" class="form-check-input" /><label asp-for="TermsAccepted" class="form-check-label">Приемам <a asp-controller="Home" asp-action="Terms" target="_blank" rel="noopener noreferrer">Общите условия</a> и <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener noreferrer">Политиката за поверителност</a>.</label></div>
-<div class="form-check mt-3"><input asp-for="MarketingConsent" class="form-check-input" /><label asp-for="MarketingConsent" class="form-check-label">Искам да получавам промоции и новини по имейл. Мога да оттегля съгласието си по всяко време.</label></div>
-<button type="submit" class="btn algara-btn-primary mt-4">Приеми поканата и създай акаунт</button>
-</form>
-</div></div></div>
-@section Scripts {
-<script src="~/js/account-email-token.js" asp-append-version="true"></script>
-<partial name="_ValidationScriptsPartial" />
-<script>
-if (typeof $ !== 'undefined' && $.validator && $.validator.unobtrusive) {
-    $.validator.addMethod('mustbetrue', function (value, element) { return element.type === 'checkbox' ? element.checked : value === 'true'; });
-    $.validator.unobtrusive.adapters.addBool('mustbetrue');
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    Layout = "_MessageLayout";
+    ViewData["Title"] = A["Invitation"].Value;
+    ViewData["AccessWide"] = true;
 }
-</script>
+<span class="auEmblem"><partial name="_AccessIcon" model='"ixMail"' /></span>
+<h1 id="auHeading">@ViewData["Title"]</h1>
+<p class="auIntro">@A["InvitationHelp"]</p>
+<partial name="_TokenHelp" />
+<form class="auFields" asp-action="AcceptInvitation" method="post" data-account-email-token="@(Context.Request.Method == "GET" ? "entry" : "retry")">
+    <input asp-for="Token" type="hidden" autocomplete="off" />
+    <div asp-validation-summary="ModelOnly" class="auNotice" role="alert"></div>
+    <span asp-validation-for="Token" class="auError"></span>
+    <div class="auDouble">
+        <div class="auField">
+            <label asp-for="FirstName">@A["FirstName"]</label>
+            <div class="auInput">
+                <input asp-for="FirstName" autocomplete="given-name" maxlength="60" required aria-describedby="auFirstError" />
+            </div>
+            <span class="auError" id="auFirstError" asp-validation-for="FirstName"></span>
+        </div>
+        <div class="auField">
+            <label asp-for="LastName">@A["LastName"]</label>
+            <div class="auInput">
+                <input asp-for="LastName" autocomplete="family-name" maxlength="60" required aria-describedby="auLastError" />
+            </div>
+            <span class="auError" id="auLastError" asp-validation-for="LastName"></span>
+        </div>
+    </div>
+    <div class="auField">
+        <label asp-for="PhoneNumber">@A["Phone"] <span>@A["Optional"]</span></label>
+        <div class="auInput">
+            <partial name="_AccessIcon" model='"auPhone"' />
+            <input asp-for="PhoneNumber" type="tel" autocomplete="tel" placeholder="+359" maxlength="20" aria-describedby="auPhoneError" />
+        </div>
+        <span class="auError" id="auPhoneError" asp-validation-for="PhoneNumber"></span>
+    </div>
+    <div class="auDouble">
+        <partial name="_NewPasswords" model="Model" />
+    </div>
+    <div>
+        <label class="auCheck">
+            <input asp-for="TermsAccepted" required aria-describedby="auTermsError" />
+            <partial name="_AccessTerms" />
+        </label>
+        <span class="auError" id="auTermsError" asp-validation-for="TermsAccepted"></span>
+    </div>
+    <label class="auCheck">
+        <input asp-for="MarketingConsent" />
+        <partial name="_AccessMarketing" />
+    </label>
+    <button class="auPrimary" type="submit" disabled>
+        @A["AcceptInvitation"] <partial name="_AccessIcon" model='"arrow"' />
+    </button>
+</form>
+<a class="auText" asp-controller="Account" asp-action="Login">@A["Back"]</a>
+
+@section Scripts {
+    <script src="~/js/account-email-token.js" asp-append-version="true"></script>
+    <partial name="_ValidationScriptsPartial" />
 }

@@ -1,15 +1,16 @@
-﻿using System.ComponentModel;
+﻿using Algara.Web.Localization;
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 
 namespace Algara.Web.ViewModels
 {
     public class LoginViewModel
     {
-        [Required(ErrorMessage = "Имейлът е задължителен")]
-        [EmailAddress(ErrorMessage = "Невалиден имейл адрес")]
+        [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailRequired))]
+        [EmailAddress(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailInvalid))]
         public string Email { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Паролата е задължителна")]
+        [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.PasswordRequired))]
         [DataType(DataType.Password)]
         [DisplayName("Парола")]
         public string Password { get; set; } = string.Empty;

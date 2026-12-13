@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using Algara.Web.Localization;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Algara.Web.Services.ExternalLogin;
 
@@ -9,22 +10,23 @@ public sealed class ExternalRegistrationForm
     [BindNever]
     public string ProviderName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Името е задължително.")]
-    [StringLength(60, MinimumLength = 2, ErrorMessage = "Името трябва да е между 2 и 60 символа.")]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstRequired))]
+    [StringLength(60, MinimumLength = 2, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstLength))]
     [Display(Name = "Име")]
     public string FirstName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Фамилията е задължителна.")]
-    [StringLength(60, MinimumLength = 2, ErrorMessage = "Фамилията трябва да е между 2 и 60 символа.")]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.LastRequired))]
+    [StringLength(60, MinimumLength = 2, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.LastLength))]
     [Display(Name = "Фамилия")]
     public string LastName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Въведете имейл.")]
-    [EmailAddress(ErrorMessage = "Невалиден имейл адрес."), StringLength(256)]
+    [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailRequired))]
+    [EmailAddress(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailInvalid))]
+    [StringLength(256, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailLength))]
     [Display(Name = "Имейл")]
     public string Email { get; set; } = string.Empty;
 
-    [MustBeTrue(ErrorMessage = "Трябва да приемете Общите условия и Политиката за поверителност.")]
+    [MustBeTrue(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.TermsRequired))]
     public bool TermsAccepted { get; set; }
 
     public bool MarketingConsent { get; set; }

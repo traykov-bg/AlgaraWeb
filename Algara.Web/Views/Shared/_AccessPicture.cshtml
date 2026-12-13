@@ -1,0 +1,14 @@
+﻿@inject Algara.Data.Data.ShopDbContext Shop
+@{
+    var picture = await Algara.Web.ViewModels.AccessPicture.LoadAsync(Shop, Context.Request.PathBase, Context.RequestAborted);
+    var fallback = Url.Content("~/images/info/chair.webp");
+}
+<figure class="auPicture">
+    <img alt="" src="@(picture?.ImageUrl ?? fallback)" data-access-fallback="@fallback" loading="lazy" />
+    @if (picture != null)
+    {
+        <a class="auTag" asp-controller="Product" asp-action="Detail" asp-route-n="@picture.ProductN">
+            @picture.Name <partial name="_AccessIcon" model='"more"' />
+        </a>
+    }
+</figure>

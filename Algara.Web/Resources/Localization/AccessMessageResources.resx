@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Back" xml:space="preserve"><value>Към входа</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Влез</value></data>
+  <data name="Forgot" xml:space="preserve"><value>Забравена парола</value></data>
+  <data name="ForgotHelp" xml:space="preserve"><value>Въведи имейла на профила си, за да получиш еднократна връзка за нова парола. Тя е валидна един час.</value></data>
+  <data name="SendReset" xml:space="preserve"><value>Изпрати връзка</value></data>
+  <data name="RetryReset" xml:space="preserve"><value>Поискай нова връзка</value></data>
+  <data name="Resend" xml:space="preserve"><value>Ново писмо за потвърждение</value></data>
+  <data name="ResendHelp" xml:space="preserve"><value>Въведи имейла, с който си се регистрирал. Новата връзка заменя предишната и е валидна 24 часа.</value></data>
+  <data name="SendAgain" xml:space="preserve"><value>Изпрати ново писмо</value></data>
+  <data name="Inbox" xml:space="preserve"><value>Провери пощата си</value></data>
+  <data name="PendingHelp" xml:space="preserve"><value>За да завършиш регистрацията, отвори връзката от писмото и потвърди имейла си до 24 часа. Ако не откриваш писмото, провери и папка „Спам“.</value></data>
+  <data name="AcceptedHelp" xml:space="preserve"><value>Ако адресът е свързан с подходящ профил и изпращането е достъпно, ще получиш писмо с инструкции. Провери и папка „Спам“.</value></data>
+  <data name="WaitBeforeRetry" xml:space="preserve"><value>Ако вече си поискал писмо, изчакай няколко минути преди нова заявка.</value></data>
+  <data name="Verify" xml:space="preserve"><value>Потвърди имейла си</value></data>
+  <data name="VerifyHelp" xml:space="preserve"><value>Потвърди адреса от писмото за регистрация, за да можеш да влезеш в профила си. Връзката е еднократна и е валидна 24 часа.</value></data>
+  <data name="VerifyAction" xml:space="preserve"><value>Потвърди имейла</value></data>
+  <data name="InvalidLink" xml:space="preserve"><value>Връзката е невалидна</value></data>
+  <data name="MissingLink" xml:space="preserve"><value>Отвори отново пълната връзка от писмото. Ако срокът ѝ е изтекъл или вече е използвана, поискай ново писмо.</value></data>
+  <data name="NeedsScript" xml:space="preserve"><value>Включи JavaScript и отвори отново връзката от писмото.</value></data>
+  <data name="LanguageError" xml:space="preserve"><value>Езикът не се смени. Опитай отново или продължи на български.</value></data>
+  <data name="NewPassword" xml:space="preserve"><value>Нова парола</value></data>
+  <data name="ResetHelp" xml:space="preserve"><value>Избери парола с поне 6 знака. Връзката е валидна един час. След промяната ще излезеш от профила си на всички устройства.</value></data>
+  <data name="SavePassword" xml:space="preserve"><value>Запази паролата</value></data>
+  <data name="Invitation" xml:space="preserve"><value>Регистрация с покана</value></data>
+  <data name="InvitationHelp" xml:space="preserve"><value>Профилът ще бъде свързан с контрагента и имейла от поканата. Тя е валидна 72 часа.</value></data>
+  <data name="AcceptInvitation" xml:space="preserve"><value>Приеми поканата</value></data>
+  <data name="FirstName" xml:space="preserve"><value>Име</value></data>
+  <data name="LastName" xml:space="preserve"><value>Фамилия</value></data>
+  <data name="Email" xml:space="preserve"><value>Имейл</value></data>
+  <data name="Phone" xml:space="preserve"><value>Телефон</value></data>
+  <data name="Optional" xml:space="preserve"><value>(по желание)</value></data>
+  <data name="Password" xml:space="preserve"><value>Парола</value></data>
+  <data name="PasswordHint" xml:space="preserve"><value>Поне 6 знака</value></data>
+  <data name="RepeatPassword" xml:space="preserve"><value>Повтори паролата</value></data>
+  <data name="Verified" xml:space="preserve"><value>Имейлът е потвърден</value></data>
+  <data name="VerifiedHelp" xml:space="preserve"><value>Вече можеш да влезеш в профила си.</value></data>
+  <data name="EmailRestored" xml:space="preserve"><value>Предишният имейл е възстановен</value></data>
+  <data name="EmailRestoredHelp" xml:space="preserve"><value>Влез с предишния си имейл и новата парола.</value></data>
+  <data name="PasswordChanged" xml:space="preserve"><value>Паролата е сменена</value></data>
+  <data name="PasswordChangedHelp" xml:space="preserve"><value>Предишните сесии са прекратени. Влез отново с новата парола.</value></data>
+  <data name="Invited" xml:space="preserve"><value>Поканата е приета</value></data>
+  <data name="InvitedHelp" xml:space="preserve"><value>Имейлът е потвърден и профилът е свързан с контрагента от поканата. Вече можеш да влезеш.</value></data>
+  <data name="FinishRegistration" xml:space="preserve"><value>Завърши регистрацията</value></data>
+  <data name="ExternalHelp" xml:space="preserve"><value>Провери данните си преди да създадеш профил в Алгара.</value></data>
+  <data name="CreateAccount" xml:space="preserve"><value>Създай профил</value></data>
+  <data name="ExistingAccount" xml:space="preserve"><value>Вече имаш профил? Влез в него и свържи доставчика от „Лични данни“.</value></data>
+  <data name="Interrupted" xml:space="preserve"><value>Входът не е завършен</value></data>
+  <data name="InterruptedHelp" xml:space="preserve"><value>Можеш да опиташ отново или да избереш друг начин за вход.</value></data>
+  <data name="LinkInterrupted" xml:space="preserve"><value>Свързването не е завършено</value></data>
+  <data name="LinkInterruptedHelp" xml:space="preserve"><value>Отвори „Лични данни“ в профила си и опитай отново.</value></data>
+  <data name="BackToProfile" xml:space="preserve"><value>Към профила</value></data>
+</root>

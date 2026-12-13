@@ -1,6 +1,19 @@
 ﻿@model string
-@{ ViewData["Title"] = "Готово"; }
-<div class="container py-5"><div class="row justify-content-center"><div class="col-md-8 col-lg-6">
-<h1 class="h3">Готово</h1><p>@Model</p>
-<a asp-controller="Account" asp-action="Login" class="btn algara-btn-primary">Към входа</a>
-</div></div></div>
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    Layout = "~/Views/AccountEmail/_MessageLayout.cshtml";
+    var title = (ViewContext.RouteData.Values["action"] as string) switch
+    {
+        "ResetPassword" => "PasswordChanged",
+        "UndoEmailChange" => "EmailRestored",
+        "AcceptInvitation" => "Invited",
+        _ => "Verified"
+    };
+    ViewData["Title"] = A[title].Value;
+}
+<span class="auEmblem auSuccess"><partial name="_AccessIcon" model='"check"' /></span>
+<h1 id="auHeading">@ViewData["Title"]</h1>
+<p class="auIntro">@A[title + "Help"]</p>
+<a class="auPrimary" asp-controller="Account" asp-action="Login">
+    @A["SignIn"] <partial name="_AccessIcon" model='"arrow"' />
+</a>

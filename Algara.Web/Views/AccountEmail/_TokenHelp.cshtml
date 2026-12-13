@@ -1,2 +1,7 @@
-﻿<p data-token-missing hidden class="alert alert-warning">Отворете отново пълната връзка от писмото. Ако тя е изтекла или вече е използвана, поискайте ново писмо.</p>
-<noscript><p class="alert alert-warning">За използване на връзката от писмото е необходим JavaScript. Включете го и отворете връзката отново.</p></noscript>
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    var notice = ViewContext.RouteData.Values["controller"] as string == "AccountEmail" ? "auNotice" : "alert alert-warning";
+}
+<p data-token-missing hidden class="@notice" role="alert">@A["MissingLink"]</p>
+<p data-language-error hidden class="@notice" role="alert">@A["LanguageError"]</p>
+<noscript><p class="@notice">@A["NeedsScript"]</p></noscript>

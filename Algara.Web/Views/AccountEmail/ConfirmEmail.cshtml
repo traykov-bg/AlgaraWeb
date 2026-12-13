@@ -1,14 +1,38 @@
 ﻿@model Algara.Web.ViewModels.AccountEmailTokenForm
-@{ ViewData["Title"] = "Потвърждаване на имейл"; }
-<div class="container py-5"><div class="row justify-content-center"><div class="col-md-8 col-lg-6">
-<h1 class="h3">Потвърждаване на имейл</h1>
-<p>Натиснете бутона, за да потвърдите имейла на акаунта си. Връзката е валидна 24 часа и може да се използва веднъж.</p>
-<partial name="_TokenHelp" />
-<form asp-action="ConfirmEmail" method="post" data-account-email-token>
-<input asp-for="Token" type="hidden" autocomplete="off" />
-<div asp-validation-summary="All" class="text-danger mb-3"></div>
-<button type="submit" class="btn algara-btn-primary">Потвърди имейла</button>
-</form>
-<a asp-action="ResendConfirmation" class="d-inline-block mt-3">Поискай ново писмо</a>
-</div></div></div>
-@section Scripts { <script src="~/js/account-email-token.js" asp-append-version="true"></script> }
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    Layout = "_MessageLayout";
+    var invalid = ViewData["InvalidEmailLink"] is true || ViewData.ModelState["Token"]?.Errors.Count > 0;
+    ViewData["Title"] = A[invalid ? "InvalidLink" : "Verify"].Value;
+}
+@if (invalid)
+{
+    <span class="auEmblem"><partial name="_AccessIcon" model='"rxClock"' /></span>
+    <h1 id="auHeading">@ViewData["Title"]</h1>
+    <div class="auNotice" asp-validation-summary="All" role="alert"></div>
+    <a class="auPrimary" asp-action="ResendConfirmation">
+        @A["Resend"] <partial name="_AccessIcon" model='"arrow"' />
+    </a>
+}
+else
+{
+    <span class="auEmblem"><partial name="_AccessIcon" model='"ixMail"' /></span>
+    <h1 id="auHeading">@ViewData["Title"]</h1>
+    <p class="auIntro">@A["VerifyHelp"]</p>
+    <partial name="_TokenHelp" />
+    <form asp-action="ConfirmEmail" method="post" data-account-email-token="@(Context.Request.Method == "GET" ? "entry" : "retry")">
+        <input asp-for="Token" type="hidden" autocomplete="off" />
+        <div asp-validation-summary="ModelOnly" class="auNotice" role="alert"></div>
+        <button class="auPrimary" type="submit" disabled>
+            @A["VerifyAction"] <partial name="_AccessIcon" model='"arrow"' />
+        </button>
+    </form>
+    <a class="auText" asp-action="ResendConfirmation">
+        <partial name="_AccessIcon" model='"ixMail"' /> @A["Resend"]
+    </a>
+}
+<a class="auText" asp-controller="Account" asp-action="Login">@A["Back"]</a>
+
+@section Scripts {
+    <script src="~/js/account-email-token.js" asp-append-version="true"></script>
+}

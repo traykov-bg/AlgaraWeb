@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="~/css/storefront.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/store-navigation.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
+    <link rel="stylesheet" href="~/css/store-access.css" asp-append-version="true" />
 </head>
 <body class="store-page">
     <a class="visually-hidden-focusable store-skip" href="#store-main">@Store["Skip"]</a>
@@ -29,5 +30,6 @@
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
+    <script src="~/js/store-access.js" asp-append-version="true"></script>
 </body>
 </html>

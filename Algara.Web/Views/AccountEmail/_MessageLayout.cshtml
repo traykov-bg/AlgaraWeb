@@ -1,0 +1,17 @@
+﻿@{
+    Layout = "_Layout";
+    ViewData["FullWidth"] = true;
+    var wide = ViewData["AccessWide"] is true;
+}
+<div id="entry" class="store-wrap">
+    <section class="auLayout @(wide ? "auWide" : null)" aria-labelledby="auHeading">
+        <div class="auForm @(wide ? null : "auState")">
+            @RenderBody()
+        </div>
+        <partial name="_AccessPicture" />
+    </section>
+</div>
+
+@section Scripts {
+    @await RenderSectionAsync("Scripts", required: false)
+}

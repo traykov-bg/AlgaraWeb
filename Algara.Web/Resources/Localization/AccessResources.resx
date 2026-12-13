@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Login" xml:space="preserve"><value>Вход в профила</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Влез</value></data>
+  <data name="Already" xml:space="preserve"><value>Вече имаш профил?</value></data>
+  <data name="New" xml:space="preserve"><value>Нямаш профил?</value></data>
+  <data name="Resend" xml:space="preserve"><value>Ново писмо за потвърждение</value></data>
+  <data name="Providers" xml:space="preserve"><value>Вход чрез външен доставчик</value></data>
+  <data name="ContinueWith" xml:space="preserve"><value>Продължи с {0}</value></data>
+  <data name="OrEmail" xml:space="preserve"><value>или с имейл</value></data>
+  <data name="Accept" xml:space="preserve"><value>Приемам</value></data>
+  <data name="Terms" xml:space="preserve"><value>Общите условия</value></data>
+  <data name="And" xml:space="preserve"><value>и</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Политиката за поверителност</value></data>
+  <data name="Marketing" xml:space="preserve"><value>Искам да получавам новини и промоции по имейл. Мога да се отпиша по всяко време.</value></data>
+  <data name="InvalidLogin" xml:space="preserve"><value>Грешен имейл или парола.</value></data>
+  <data name="Locked" xml:space="preserve"><value>Акаунтът ви е заключен до {0}.</value></data>
+  <data name="Unconfirmed" xml:space="preserve"><value>Потвърдете имейла си преди първия вход. Можете да поискате ново писмо за потвърждение.</value></data>
+  <data name="AccessChanged" xml:space="preserve"><value>Достъпът е променен. Опитайте да влезете отново.</value></data>
+  <data name="RegistrationFailed" xml:space="preserve"><value>Регистрацията не е завършена. Опитайте отново.</value></data>
+  <data name="Expired" xml:space="preserve"><value>Връзката е невалидна, изтекла или вече използвана. Поискайте нова връзка.</value></data>
+  <data name="InvitationFailed" xml:space="preserve"><value>Поканата не може да бъде приета. Свържете се със служителя, който я изпрати.</value></data>
+  <data name="ExternalFailed" xml:space="preserve"><value>Входът чрез доставчика не беше потвърден. Започнете отново от страницата за вход.</value></data>
+  <data name="FirstRequired" xml:space="preserve"><value>Името е задължително.</value></data>
+  <data name="FirstLength" xml:space="preserve"><value>Името трябва да е между 2 и 60 символа.</value></data>
+  <data name="LastRequired" xml:space="preserve"><value>Фамилията е задължителна.</value></data>
+  <data name="LastLength" xml:space="preserve"><value>Фамилията трябва да е между 2 и 60 символа.</value></data>
+  <data name="EmailRequired" xml:space="preserve"><value>Въведете имейл адрес.</value></data>
+  <data name="EmailInvalid" xml:space="preserve"><value>Невалиден имейл адрес.</value></data>
+  <data name="EmailLength" xml:space="preserve"><value>Имейлът не може да е над 256 символа.</value></data>
+  <data name="PhoneInvalid" xml:space="preserve"><value>Невалиден телефонен номер.</value></data>
+  <data name="PhoneLength" xml:space="preserve"><value>Телефонът не може да е над 20 символа.</value></data>
+  <data name="PasswordRequired" xml:space="preserve"><value>Паролата е задължителна.</value></data>
+  <data name="PasswordLength" xml:space="preserve"><value>Паролата трябва да е между 6 и 1024 символа.</value></data>
+  <data name="ConfirmRequired" xml:space="preserve"><value>Потвърдете паролата.</value></data>
+  <data name="Mismatch" xml:space="preserve"><value>Паролите не съвпадат.</value></data>
+  <data name="TermsRequired" xml:space="preserve"><value>Трябва да приемете Общите условия и Политиката за поверителност.</value></data>
+  <data name="Reopen" xml:space="preserve"><value>Отворете отново връзката от писмото.</value></data>
+  <data name="EmailUnavailable" xml:space="preserve"><value>Изпращането на имейли временно не е достъпно. Опитайте по-късно.</value></data>
+  <data name="RegistrationInvalid" xml:space="preserve"><value>Проверете данните, паролата и приемането на условията.</value></data>
+  <data name="DuplicateEmail" xml:space="preserve"><value>Имейлът вече е регистриран. Използвайте вход или повторно потвърждение.</value></data>
+  <data name="InvitationInvalid" xml:space="preserve"><value>Проверете имената, паролата и приемането на условията.</value></data>
+  <data name="ExistingAccount" xml:space="preserve"><value>За този имейл вече има акаунт. Влезте в него и се свържете с магазина за проверено свързване.</value></data>
+  <data name="Conflict" xml:space="preserve"><value>Промяната не е записана. Данните са променени или адресът вече е зает. Презаредете и опитайте отново.</value></data>
+  <data name="Busy" xml:space="preserve"><value>Друго действие обработва данните. Опитайте отново.</value></data>
+  <data name="ExternalData" xml:space="preserve"><value>Проверете имената, имейла и приемането на условията.</value></data>
+  <data name="ExternalExpired" xml:space="preserve"><value>Външното удостоверяване е изтекло. Започнете отново от страницата за вход.</value></data>
+  <data name="ProviderLinked" xml:space="preserve"><value>Този вход вече е свързан с профил. Върнете се към входа и опитайте отново.</value></data>
+  <data name="EmailReserved" xml:space="preserve"><value>За този имейл има профил или адресът е запазен. Ако имате профил, влезте в него и свържете доставчика от „Лични данни“.</value></data>
+</root>

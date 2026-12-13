@@ -10,13 +10,14 @@ using Algara.Identity.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Algara.Web.Localization;
 
 namespace Algara.Web.Services.Email;
 
 public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxFactory outbox,
     EmailDeliveryReadiness readiness, TimeProvider clock) : IAccountEmailService, IAccountEmailChangeService
 {
-    private const string Unavailable = "Изпращането на имейли временно не е достъпно. Опитайте по-късно.";
+    private static string Unavailable => AccessResources.Get("EmailUnavailable");
     private const string StaffEmailUnavailable = "Изпращането на имейли не е настроено. Администратор трябва да провери публичния адрес на сайта, включването на SMTP и запазената парола в „Имейл настройки“.";
     private const string RateLimited = "Вече е поискана връзка. Изчакайте поне минута; разрешени са до 5 заявки за час.";
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -35,13 +36,13 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
         try
         {
             var email = AccountEmailRules.NormalizeEmail(data.Email);
-            if (email == null || !ValidRegistration(data)) return new(false, "Проверете данните, паролата и приемането на условията.");
+            if (email == null || !ValidRegistration(data)) return new(false, AccessResources.Get("RegistrationInvalid"));
             var site = await readiness.GetPublicSiteUrlAsync(cancellationToken);
             if (site == null) return new(false, Unavailable);
             return await ExecuteAsync(async identity =>
             {
                 if (await AddressInUseAsync(identity, email, cancellationToken))
-                    return new(false, "Имейлът вече е регистриран. Използвайте вход или повторно потвърждение.");
+                    return new(false, AccessResources.Get("DuplicateEmail"));
                 var user = await CreateUserAsync(identity, email, data, confirmed: false, cancellationToken);
                 await IssueForUserAsync(identity, user, AccountEmailPurpose.EmailConfirmation, site, null, "Нова регистрация", cancellationToken);
                 return new(true);
@@ -245,7 +246,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
     {
         try
         {
-            if (!ValidRegistration(data)) return new(false, "Проверете имената, паролата и приемането на условията.");
+            if (!ValidRegistration(data)) return new(false, AccessResources.Get("InvitationInvalid"));
             if (!AccountEmailRules.TryParse(value, out var id, out var secret)) return new(false, AccountEmailRules.InvalidLink);
             return await ExecuteAsync(async identity =>
             {
@@ -254,7 +255,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
                 var partner = await LoadPartnerAsync(token!.PartnerN!.Value, cancellationToken);
                 if (!MatchesPartner(token, partner)) return new(false, AccountEmailRules.InvalidLink);
                 if (await AddressInUseAsync(identity, token.Email, cancellationToken))
-                    return new(false, "За този имейл вече има акаунт. Влезте в него и се свържете с магазина за проверено свързване.");
+                    return new(false, AccessResources.Get("ExistingAccount"));
                 var user = await CreateUserAsync(identity, token.Email, data, true, cancellationToken);
                 token.UserN = user.N; token.ConsumedAtUtc = Now;
                 await RevokeAsync(identity, identity.AccountEmailTokens.Where(t => t.Email == token.Email && t.Purpose == AccountEmailPurpose.PartnerInvitation), cancellationToken);
@@ -452,7 +453,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
         catch (DbUpdateException)
         {
             shop.ChangeTracker.Clear();
-            return new(false, "Промяната не е записана. Данните са променени или адресът вече е зает. Презаредете и опитайте отново.");
+            return new(false, AccessResources.Get("Conflict"));
         }
         catch (CryptographicException)
         {
@@ -462,7 +463,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
         catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51004)
         {
             shop.ChangeTracker.Clear();
-            return new(false, "Друго действие обработва данните. Опитайте отново.");
+            return new(false, AccessResources.Get("Busy"));
         }
     }
 }

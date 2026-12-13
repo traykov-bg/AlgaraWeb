@@ -1,0 +1,65 @@
+﻿@using Algara.Web.Localization
+@using Algara.Web.ViewModels
+@model (bool Modal, string ReturnUrl, LoginViewModel? Login)
+@inject Microsoft.Extensions.Localization.IStringLocalizer<AccessResources> A
+@inject Microsoft.Extensions.Localization.IStringLocalizer<StorefrontResources> Store
+@{
+    string? FieldError(string key) => Model.Modal ? null : ViewData.ModelState[key]?.Errors.FirstOrDefault()?.ErrorMessage;
+    var email = Model.Modal ? "loginModalEmail" : "Email";
+    var password = Model.Modal ? "loginModalPassword" : "Password";
+}
+@if (Model.Modal)
+{
+    <h2 id="loginModalLabel">@A["Login"]</h2>
+}
+else
+{
+    <h1 id="auHeading">@A["Login"]</h1>
+}
+<p class="auIntro">@A["New"] <a class="auLink" asp-controller="Account" asp-action="Register">@Store["Register"]</a></p>
+<partial name="_ExternalLoginButtons" model="Model.ReturnUrl" />
+@if (Model.Modal)
+{
+    <div id="loginModalAlert" class="auNotice" role="alert" hidden></div>
+}
+else
+{
+    <div asp-validation-summary="ModelOnly" class="auNotice" role="alert"></div>
+}
+<form asp-controller="Account" asp-action="Login" method="post" class="auFields" data-access-login
+      id="@(Model.Modal ? "loginModalForm" : "loginForm")" data-error="@Store["Error"]" novalidate>
+    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+    <input type="hidden" name="TimeZoneOffset" id="@(Model.Modal ? "loginModalTzOffset" : "timeZoneOffset")" />
+    <div class="auField">
+        <label for="@email">@Store["Email"]</label>
+        <div class="auInput">
+            <partial name="_AccessIcon" model="@("ixMail")" />
+            <input id="@email" name="Email" type="email" value="@Model.Login?.Email" required autocomplete="email"
+                   aria-invalid="@(FieldError("Email") == null ? null : "true")" aria-describedby="@(email)Error" placeholder="name@@example.com" />
+        </div>
+        <small class="auError" id="@(email)Error" data-field-error="Email" role="alert">@FieldError("Email")</small>
+    </div>
+    <div class="auField">
+        <label for="@password">@Store["Password"]</label>
+        <div class="auInput">
+            <partial name="_AccessIcon" model="@("rxLock")" />
+            <input id="@password" name="Password" type="password" required autocomplete="current-password" aria-invalid="@(FieldError("Password") == null ? null : "true")" aria-describedby="@(password)Error" />
+            <partial name="_AccessReveal" model="password" />
+        </div>
+        <small class="auError" id="@(password)Error" data-field-error="Password" role="alert">@FieldError("Password")</small>
+    </div>
+    <div class="auPair">
+        <label class="auCheck">
+            <input type="checkbox" name="RememberMe" id="@(Model.Modal ? "loginModalRemember" : "RememberMe")"
+                   value="true" checked="@(Model.Login?.RememberMe == true)" />
+            <span>@Store["Remember"]</span>
+        </label>
+        <a class="auLink" asp-controller="AccountEmail" asp-action="ForgotPassword">@Store["Forgot"]</a>
+    </div>
+    <button class="auPrimary" type="submit" id="@(Model.Modal ? "loginModalSubmit" : "loginSubmit")">
+        @A["SignIn"] <partial name="_AccessIcon" model="@("arrow")" />
+    </button>
+</form>
+<a class="auText" asp-controller="AccountEmail" asp-action="ResendConfirmation">
+    <partial name="_AccessIcon" model="@("ixMail")" />@A["Resend"]
+</a>
