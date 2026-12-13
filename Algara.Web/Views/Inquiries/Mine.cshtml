@@ -18,7 +18,10 @@
 <div class="store-wrap store-offers">
     <div class="ofHeading">
         <div>
-            <div class="ofKicker">@T["MyAccount"]</div>
+            <a class="ofBack ofText" asp-controller="Account" asp-action="Profile">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+                @T["MyAccount"]
+            </a>
             <h1>@T["Mine"]</h1>
         </div>
         <a asp-action="New" class="ofBtn">

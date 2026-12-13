@@ -53,6 +53,14 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
         return (await CustomerAsync(identity, actor, ct))?.Id;
     }
 
+    // CanReadAsync has verified the customer's active session and ownership of the inquiry.
+    // Orders use the numeric user key, whereas inquiries use the account ID.
+    internal async Task<bool> CustomerOwnsOrderAsync(string customerId, int ownerN, CancellationToken ct)
+    {
+        await using var identity = Identity();
+        return await identity.Users.AnyAsync(u => u.Id == customerId && u.N == ownerN && u.IsActive, ct);
+    }
+
     private Task LockAsync(CancellationToken ct) => db.Database.ExecuteSqlRawAsync("""
         DECLARE @r int;
         EXEC @r=sys.sp_getapplock @Resource=N'Algara.AccessManagement',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;

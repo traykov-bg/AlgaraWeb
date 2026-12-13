@@ -1,0 +1,82 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+<resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+<resheader name="version"><value>2.0</value></resheader>
+<data name="Account" xml:space="preserve"><value>Моят профил</value></data>
+<data name="Menu" xml:space="preserve"><value>Меню</value></data>
+<data name="current" xml:space="preserve"><value>Моите поръчки</value></data>
+<data name="addresses" xml:space="preserve"><value>Моите адреси</value></data>
+<data name="details" xml:space="preserve"><value>Лични данни</value></data>
+<data name="password" xml:space="preserve"><value>Смяна на паролата</value></data>
+<data name="privacy" xml:space="preserve"><value>Поверителност</value></data>
+<data name="SiteOrders" xml:space="preserve"><value>Поръчки по обект</value></data>
+<data name="Scope" xml:space="preserve"><value>Обхват</value></data>
+<data name="Own" xml:space="preserve"><value>Само моите поръчки</value></data>
+<data name="Sites" xml:space="preserve"><value>Всички мои обекти</value></data>
+<data name="Visibility" xml:space="preserve"><value>Видимост в обекта</value></data>
+<data name="Show" xml:space="preserve"><value>Покажи</value></data>
+<data name="Search" xml:space="preserve"><value>Търси</value></data>
+<data name="SearchHint" xml:space="preserve"><value>Номер или артикул</value></data>
+<data name="Photos" xml:space="preserve"><value>Снимки</value></data>
+<data name="Filter" xml:space="preserve"><value>Филтър по статус</value></data>
+<data name="all" xml:space="preserve"><value>Всички</value></data>
+<data name="active" xml:space="preserve"><value>Текущи</value></data>
+<data name="done" xml:space="preserve"><value>Приключени</value></data>
+<data name="Empty" xml:space="preserve"><value>Все още нямаш поръчки</value></data>
+<data name="EmptyHelp" xml:space="preserve"><value>Тук ще виждаш поръчките си и техния статус.</value></data>
+<data name="NoMatches" xml:space="preserve"><value>Няма намерени поръчки</value></data>
+<data name="NoMatchesHelp" xml:space="preserve"><value>Пробвай с друг номер, име на артикул или статус.</value></data>
+<data name="Browse" xml:space="preserve"><value>Разгледай каталога</value></data>
+<data name="Clear" xml:space="preserve"><value>Покажи всички поръчки</value></data>
+<data name="Custom" xml:space="preserve"><value>По размер</value></data>
+<data name="Number" xml:space="preserve"><value>Поръчка №{0}</value></data>
+<data name="More" xml:space="preserve"><value>+ още {0}</value></data>
+<data name="Pages" xml:space="preserve"><value>Страници с поръчки</value></data>
+<data name="Previous" xml:space="preserve"><value>Предишни</value></data>
+<data name="Next" xml:space="preserve"><value>Следващи</value></data>
+<data name="Pending" xml:space="preserve"><value>Чакаща</value></data>
+<data name="Confirmed" xml:space="preserve"><value>Потвърдена</value></data>
+<data name="Shipped" xml:space="preserve"><value>Изпратена</value></data>
+<data name="Delivered" xml:space="preserve"><value>Доставена</value></data>
+<data name="Collected" xml:space="preserve"><value>Получена</value></data>
+<data name="Cancelled" xml:space="preserve"><value>Отказана</value></data>
+<data name="Back" xml:space="preserve"><value>Към поръчките</value></data>
+<data name="Updated" xml:space="preserve"><value>Обновена на</value></data>
+<data name="Progress" xml:space="preserve"><value>Статус на поръчката</value></data>
+<data name="Items" xml:space="preserve"><value>Артикули</value></data>
+<data name="Product" xml:space="preserve"><value>Продукт №{0}</value></data>
+<data name="Service" xml:space="preserve"><value>Услуга</value></data>
+<data name="Total" xml:space="preserve"><value>Общо</value></data>
+<data name="Spec" xml:space="preserve"><value>Договорена изработка</value></data>
+<data name="Terms" xml:space="preserve"><value>Срок и условия</value></data>
+<data name="Inquiry" xml:space="preserve"><value>Запитване №{0}</value></data>
+<data name="ViewOrder" xml:space="preserve"><value>Виж поръчката</value></data>
+<data name="Shared" xml:space="preserve"><value>Споделена поръчка</value></data>
+<data name="SharedInfo" xml:space="preserve"><value>Данните за получателя и доставката са лични.</value></data>
+<data name="Delivery" xml:space="preserve"><value>Доставка</value></data>
+<data name="Receiving" xml:space="preserve"><value>Получаване</value></data>
+<data name="TestQuote" xml:space="preserve"><value>Тестова куриерска калкулация</value></data>
+<data name="NoDelivery" xml:space="preserve"><value>Няма записани данни за получаване.</value></data>
+<data name="Waybill" xml:space="preserve"><value>Товарителница</value></data>
+<data name="ConfirmedDate" xml:space="preserve"><value>Потвърдена на</value></data>
+<data name="ReceivedDate" xml:space="preserve"><value>Получена на</value></data>
+<data name="Payment" xml:space="preserve"><value>Плащане</value></data>
+<data name="PaymentInfo" xml:space="preserve"><value>Условия за плащане</value></data>
+<data name="OnReceipt" xml:space="preserve"><value>При получаване</value></data>
+<data name="EmailChange" xml:space="preserve"><value>Смяна на имейла за вход</value></data>
+<data name="EmailHelp" xml:space="preserve"><value>Ще изпратим връзка за потвърждение на новия адрес. Дотогава използвай досегашния имейл за вход. След потвърждението другите активни сесии ще бъдат прекратени.</value></data>
+<data name="NewEmail" xml:space="preserve"><value>Нов имейл</value></data>
+<data name="CurrentPassword" xml:space="preserve"><value>Текуща парола</value></data>
+<data name="SendLink" xml:space="preserve"><value>Изпрати връзка</value></data>
+<data name="BackToDetails" xml:space="preserve"><value>Към личните данни</value></data>
+<data name="Профилът е обновен." xml:space="preserve"><value>Профилът е обновен.</value></data>
+<data name="Адресът е обновен." xml:space="preserve"><value>Адресът е обновен.</value></data>
+<data name="Адресът е добавен." xml:space="preserve"><value>Адресът е добавен.</value></data>
+<data name="Адресът е изтрит." xml:space="preserve"><value>Адресът е изтрит.</value></data>
+<data name="Основният адрес е променен." xml:space="preserve"><value>Основният адрес е променен.</value></data>
+<data name="Паролата е сменена успешно." xml:space="preserve"><value>Паролата е сменена успешно.</value></data>
+<data name="Маркетинг съгласието е оттеглено." xml:space="preserve"><value>Маркетинг съгласието е оттеглено.</value></data>
+<data name="Заявката за смяна на имейла е записана. Ще получите връзка за потвърждение на новия адрес." xml:space="preserve"><value>Заявката за смяна на имейла е записана. Ще получите връзка за потвърждение на новия адрес.</value></data>
+<data name="Основният адрес не е променен. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Основният адрес не е променен. Презаредете страницата и опитайте отново.</value></data>
+<data name="Адресът не е изтрит. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Адресът не е изтрит. Презаредете страницата и опитайте отново.</value></data>
+</root>

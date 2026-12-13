@@ -1,0 +1,118 @@
+﻿@model Algara.Web.ViewModels.ProfileViewModel
+@using Algara.Web.ViewModels
+@using System.Text.Json
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileSettingsResources> T
+@{
+    // GET links also open the correct form when native dialogs or JavaScript are unavailable.
+    AddressFormViewModel FormFor(ProfileAddressViewModel? address) => new()
+    {
+        N = address?.N,
+        ExpectedVersion = Model.AddressBookVersion,
+        ExpectedAccountVersion = Model.AccountVersion,
+        FirstName = address?.FirstName ?? Model.Details.FirstName,
+        LastName = address?.LastName ?? Model.Details.LastName,
+        PhoneNumber = address == null ? Model.Details.PhoneNumber : address.PhoneNumber,
+        Email = address?.Email ?? Model.Details.Email,
+        AddressLine1 = address?.AddressLine1 ?? string.Empty,
+        AddressLine2 = address?.AddressLine2,
+        City = address?.City ?? string.Empty,
+        PostalCode = address?.PostalCode,
+        Country = address?.Country ?? "България",
+        IsDefault = address?.IsDefault ?? Model.Addresses.Count == 0
+    };
+    var requested = Context.Request.Query["editAddress"].ToString();
+    var selected = Model.Addresses.FirstOrDefault(a => a.N.ToString() == requested);
+    var editorOpen = Model.ShowAddressModal || requested == "new" || selected != null;
+    var editor = Model.ShowAddressModal ? Model.Address : FormFor(selected);
+    ViewData["AddressIsFixed"] = Model.Addresses.Count == 0 || Model.Addresses.Any(a => a.N == editor.N && a.IsDefault);
+    var confirm = Context.Request.Query["confirm"].ToString();
+    var fallback = Model.Addresses.Where(a => !a.IsDefault).MinBy(a => a.N);
+}
+<div class="abTools">
+    <p class="prNote">@T[Model.Addresses.Count > 0 ? "DefaultHint" : "NoAddresses"]</p>
+    <a class="prMain" asp-action="Profile" asp-route-tab="addresses" asp-route-editAddress="new" asp-fragment="addressModal"
+       data-pr-open data-address="@JsonSerializer.Serialize(FormFor(null))" aria-haspopup="dialog" aria-controls="addressModal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M12 3v18" /></svg>
+        @T["AddAddress"]
+    </a>
+</div>
+<div class="abGrid">
+    @foreach (var address in Model.Addresses)
+    {
+        var location = $"{address.City}, {address.AddressLine1}";
+        var removeId = $"removeAddress-{address.N}";
+        <article class="prCard abCard @(address.IsDefault ? "abMain" : "")">
+            <div class="abTitle">
+                <h2>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0zm-5 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z" /></svg>
+                    @address.City
+                </h2>
+                @if (address.IsDefault)
+                {
+                    <span class="abBadge">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6" /></svg>
+                        @T["Default"]
+                    </span>
+                }
+            </div>
+            <div class="abLocation">
+                @address.AddressLine1@(string.IsNullOrWhiteSpace(address.AddressLine2) ? "" : ", " + address.AddressLine2)<br />
+                @(string.IsNullOrWhiteSpace(address.PostalCode) ? "" : address.PostalCode + ", ")@address.Country
+            </div>
+            <div class="abContact">
+                <strong>@address.FullName</strong>
+                @if (!string.IsNullOrWhiteSpace(address.PhoneNumber))
+                {
+                    <span>@address.PhoneNumber</span>
+                }
+                <span>@address.Email</span>
+            </div>
+            <div class="abFoot">
+                <a class="prText" asp-action="Profile" asp-route-tab="addresses" asp-route-editAddress="@address.N"
+                   asp-fragment="addressModal" data-pr-open data-address="@JsonSerializer.Serialize(FormFor(address))"
+                   aria-haspopup="dialog" aria-controls="addressModal" aria-label="@T["Edit"] · @location">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4" /></svg>
+                    @T["Edit"]
+                </a>
+                @if (!address.IsDefault)
+                {
+                    <form asp-controller="Account" asp-action="SetDefaultAddress" method="post">
+                        <input type="hidden" name="n" value="@address.N" />
+                        <input type="hidden" name="expectedVersion" value="@Model.AddressBookVersion" />
+                        <input type="hidden" name="expectedAccountVersion" value="@Model.AccountVersion" />
+                        <button class="prText" type="submit" aria-label="@T["MakeDefault"] · @location">@T["MakeDefault"]</button>
+                    </form>
+                }
+                <a class="abDelete" asp-action="Profile" asp-route-tab="addresses" asp-route-confirm="@removeId"
+                   asp-fragment="@removeId" data-pr-open aria-haspopup="dialog" aria-controls="@removeId"
+                   aria-label="@T["RemoveAddress"] · @location" title="@T["RemoveAddress"]">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M5 6l1 15h12l1-15M9 6V3h6v3m-5 4v7m4-7v7" /></svg>
+                </a>
+            </div>
+            <dialog class="prDialog" id="@removeId" aria-labelledby="@(removeId)-title" open="@(!editorOpen && confirm == removeId)">
+                <h2 id="@(removeId)-title">@T["RemoveTitle"]</h2>
+                <p>@T["RemoveQuestion"]</p>
+                <strong>@address.AddressText</strong>
+                @if (address.IsDefault && fallback != null)
+                {
+                    <p class="prNote">@T["ReplaceDefault", fallback.AddressText]</p>
+                }
+                <form asp-controller="Account" asp-action="DeleteAddress" method="post" class="prActions">
+                    <input type="hidden" name="n" value="@address.N" />
+                    <input type="hidden" name="expectedVersion" value="@Model.AddressBookVersion" />
+                    <input type="hidden" name="expectedAccountVersion" value="@Model.AccountVersion" />
+                    <a asp-action="Profile" asp-route-tab="addresses" class="prOutline" data-pr-close autofocus>@T["Cancel"]</a>
+                    <button class="prMain" type="submit">@T["ConfirmRemove"]</button>
+                </form>
+            </dialog>
+        </article>
+    }
+</div>
+<dialog class="prDialog abEditor" id="addressModal" aria-labelledby="addressModalTitle" open="@editorOpen">
+    <h2 id="addressModalTitle" data-new="@T["NewAddress"]" data-edit="@T["EditAddress"]">
+        @T[editor.N.HasValue ? "EditAddress" : "NewAddress"]
+    </h2>
+    <p class="prNote">@T["RequiredHint"]</p>
+    <div asp-validation-summary="ModelOnly" class="prError" role="alert"></div>
+    <partial name="_ProfileAddressForm" model="editor" />
+</dialog>

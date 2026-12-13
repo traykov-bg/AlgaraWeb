@@ -1,0 +1,94 @@
+﻿@model Algara.Web.ViewModels.ProfileViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileSettingsResources> T
+@{
+    var externalSession = Algara.Identity.Services.ExternalLoginSession.IsExternal(User);
+    var activeTab = externalSession && Model.ActiveTab == "password" ? "details" : Model.ActiveTab;
+}
+@if (activeTab == "addresses")
+{
+    <partial name="_ProfileAddresses" model="Model" />
+}
+else if (activeTab == "details")
+{
+    <partial name="_ProfileDetails" model="Model" />
+}
+else if (activeTab == "password")
+{
+    <form class="prCard prPassword" asp-controller="Account" asp-action="ChangePassword" method="post">
+        <div asp-validation-summary="ModelOnly" class="prError" role="alert"></div>
+        <div class="prFields">
+            <label class="prWide">
+                @T["CurrentPassword"]
+                <input asp-for="Password.CurrentPassword" autocomplete="current-password" required value="" />
+                <span asp-validation-for="Password.CurrentPassword"></span>
+            </label>
+            <label>
+                @T["NewPassword"]
+                <input asp-for="Password.NewPassword" autocomplete="new-password" minlength="6" maxlength="100" required value="" />
+                <span asp-validation-for="Password.NewPassword"></span>
+            </label>
+            <label>
+                @T["RepeatPassword"]
+                <input asp-for="Password.ConfirmPassword" autocomplete="new-password" required value="" data-mismatch="@T["Mismatch"]" />
+                <span asp-validation-for="Password.ConfirmPassword"></span>
+            </label>
+        </div>
+        <p class="prNote">@T["PasswordHint"]</p>
+        <button type="submit" class="prMain">@T["ChangePassword"]</button>
+    </form>
+}
+else if (activeTab == "privacy")
+{
+    var prompt = Context.Request.Query["confirm"].ToString();
+    var invalid = !ViewData.ModelState.IsValid;
+    <section class="prCard prPrivacy">
+        <h2>@T["Marketing"]</h2>
+        <p>@T[Model.MarketingConsent ? "OptedIn" : "OptedOut"]</p>
+        @if (Model.MarketingConsent)
+        {
+            <a asp-action="Profile" asp-route-tab="privacy" asp-route-confirm="withdraw" asp-fragment="prWithdraw"
+               class="prOutline" data-pr-open aria-haspopup="dialog" aria-controls="prWithdraw">@T["Withdraw"]</a>
+            <dialog class="prDialog" id="prWithdraw" aria-labelledby="prWithdrawTitle" open="@(!invalid && prompt == "withdraw")">
+                <h2 id="prWithdrawTitle">@T["Withdraw"]</h2>
+                <p>@T["ConfirmWithdraw"]</p>
+                <form asp-controller="Account" asp-action="WithdrawMarketingConsent" method="post" class="prActions">
+                    <a asp-action="Profile" asp-route-tab="privacy" class="prOutline" data-pr-close autofocus>@T["Cancel"]</a>
+                    <button class="prMain" type="submit">@T["Withdraw"]</button>
+                </form>
+            </dialog>
+        }
+        @if (!externalSession)
+        {
+            <h2>@T["Deletion"]</h2>
+            <p>@T["DeletionHelp"]</p>
+            <a asp-action="Profile" asp-route-tab="privacy" asp-route-confirm="delete" asp-fragment="prDelete"
+               class="prText" data-pr-open aria-haspopup="dialog" aria-controls="prDelete">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M5 6l1 15h12l1-15M9 6V3h6v3m-5 4v7m4-7v7" /></svg>
+                @T["DeleteAccount"]
+            </a>
+            <dialog class="prDialog" id="prDelete" aria-labelledby="prDeleteTitle" open="@(invalid || prompt == "delete")">
+                <h2 id="prDeleteTitle">@T["Deletion"]</h2>
+                <p>@T["DeletionHelp"]</p>
+                <form asp-controller="Account" asp-action="DeleteAccount" method="post">
+                    <div asp-validation-summary="ModelOnly" class="prError" role="alert"></div>
+                    <div class="prFields">
+                        <label class="prWide">
+                            @T["CurrentPassword"]
+                            <input asp-for="DeleteAccount.Password" autocomplete="current-password" required value="" />
+                            <span asp-validation-for="DeleteAccount.Password"></span>
+                        </label>
+                    </div>
+                    <label class="prCheck">
+                        <input asp-for="DeleteAccount.ConfirmDeletion" required autocomplete="off" />
+                        @T["ConfirmDelete"]
+                    </label>
+                    <span asp-validation-for="DeleteAccount.ConfirmDeletion"></span>
+                    <div class="prActions">
+                        <a asp-action="Profile" asp-route-tab="privacy" class="prOutline" data-pr-close>@T["Cancel"]</a>
+                        <button class="prMain" type="submit">@T["DeleteAccount"]</button>
+                    </div>
+                </form>
+            </dialog>
+        }
+    </section>
+}

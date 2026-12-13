@@ -1,0 +1,72 @@
+﻿@model (Algara.Data.Models.Order Order, Algara.Web.ViewModels.ProfileOrderDelivery? Delivery)
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ShippingResources> Shipping
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
+@{
+    var (order, delivery) = Model;
+}
+<aside class="prSummary">
+    <h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0zm-5 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z"/></svg>
+        @T["Receiving"]
+    </h2>
+    @if (delivery?.Method is { } method)
+    {
+        @if (delivery.IsTest) { <p class="prNote">@T["TestQuote"]</p> }
+        <strong>@Shipping[method.ToString()]</strong>
+        @if (delivery.Office is { } office)
+        {
+            <p>@office.Name<br />@office.Address</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(delivery.Address)) { <p>@delivery.Address @delivery.AddressDetails</p> }
+        @if (delivery.City != null) { <p>@delivery.PostalCode @delivery.City</p> }
+        @if (!string.IsNullOrWhiteSpace(delivery.ResolvedAddress) && delivery.ResolvedAddress != delivery.Address)
+        {
+            <p>@delivery.ResolvedAddress</p>
+        }
+    }
+    else
+    {
+        <p class="prNote">@T["NoDelivery"]</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(order.WaybillNumber))
+    {
+        <p>@T["Waybill"]<br /><strong>@order.WaybillNumber</strong></p>
+    }
+    @if (order.ConfirmedAtUtc.HasValue)
+    {
+        <p>@T["ConfirmedDate"] <client-time utc="@order.ConfirmedAtUtc.Value"></client-time></p>
+    }
+    @if (order.DeliveredOn.HasValue)
+    {
+        <p>@T["ReceivedDate"] @order.DeliveredOn.Value.ToString("dd.MM.yyyy")</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(order.Comment)) { <p><strong>@Checkout["Comment"]</strong><br />@order.Comment</p> }
+    <h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg>
+        @T["Payment"]
+    </h2>
+    @if (order.DepositRequired && order.DepositPercent.HasValue)
+    {
+        <p>@Shipping["DepositPercentLabel"] @order.DepositPercent.Value.ToString("0.##")%
+            @if (order.DepositExempt == true) { <span>— @Shipping["DepositExemptLabel"]</span> }
+        </p>
+    }
+    @if (order.DeferredPaymentDays > 0)
+    {
+        <p>@Shipping["DeferredDaysLabel"] — @order.DeferredPaymentDays</p>
+    }
+    @if (order.PaymentDueOn.HasValue)
+    {
+        <p>@Shipping["PaymentDueLabel"] @order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</p>
+    }
+    @if (delivery != null && !order.DepositRequired && order.DeferredPaymentDays is null or 0 && !order.PaymentDueOn.HasValue)
+    {
+        <p>@T["OnReceipt"]</p>
+    }
+    <details class="prNote"><summary>@T["PaymentInfo"]</summary><p>@Shipping["PaymentNotice"]</p></details>
+    @if (!string.IsNullOrWhiteSpace(order.InvoiceDetails))
+    {
+        <p><strong>@Checkout["Invoice"]</strong><br />@order.InvoiceDetails</p>
+    }
+</aside>

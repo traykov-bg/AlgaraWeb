@@ -5,6 +5,7 @@ using Algara.Data.Models;
 using Algara.Data.Repositories;
 using Algara.Identity.Authorization;
 using Algara.Web.Authorization;
+using Algara.Web.Services;
 using Algara.Web.Services.Checkout;
 using Algara.Web.Services.Email;
 using Algara.Web.Services.Inquiries;
@@ -45,9 +46,6 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         return url?.StartsWith('/') == true ? url : null;
     }
 
-    private string? ProductImage(Product product, ProductVariant? variant) =>
-        LocalImage(product.GetVariantImageUrl(variant)) ?? LocalImage(product.GetMainImageUrl());
-
     private (string? Url, string? Hex) Swatch(CatalogColor? color)
     {
         var hex = color?.HexColor;
@@ -79,7 +77,7 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
             var swatch = Swatch(color);
             form.SelectedProduct = new InquiryProductCard(
                 product.GetName(language), variant?.Sku ?? product.Sku,
-                ProductImage(product, variant),
+                PublicProductImages.Resolve(product, variant, Request.PathBase),
                 color?.Fabric?.GetName(language), color?.GetName(language),
                 swatch.Url, swatch.Hex);
         }
@@ -138,13 +136,14 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
 
         var productIds = rows.Where(q => q.ProductN.HasValue).Select(q => q.ProductN!.Value).Distinct().ToArray();
         var variantIds = rows.Where(q => q.VariantN.HasValue).Select(q => q.VariantN!.Value).Distinct().ToArray();
-        var images = await PublicProductsForImages(productIds, variantIds);
+        var images = await PublicProductImages.LoadAsync(db, productIds, variantIds, Ct);
         var fabric = rows.Any(q => q.ProductN == null) ? LocalImage(await products.GetPublicFabricImageAsync()) : null;
         foreach (var row in rows)
         {
             string? image = row.ProductN == null ? fabric : null;
             if (row.ProductN is int productN && images.TryGetValue(productN, out var product))
-                image = ProductImage(product, product.GetSelectableVariants().SingleOrDefault(v => v.N == row.VariantN));
+                image = PublicProductImages.Resolve(product,
+                    product.GetSelectableVariants().SingleOrDefault(v => v.N == row.VariantN), Request.PathBase);
 
             var summary = row.Summary;
             if (summary.Length > 160)
@@ -153,21 +152,6 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
                 row.ProductName, summary, image, row.Price, row.OrderN));
         }
         return View("Mine", model);
-    }
-
-    // Load the cover and only the requested variants in batches. The same catalogue
-    // availability checks apply to both thumbnails and the full enquiry.
-    private async Task<Dictionary<int, Product>> PublicProductsForImages(int[] productIds, int[] variantIds)
-    {
-        if (productIds.Length == 0) return [];
-        var query = db.Products.AsNoTracking().Where(p => productIds.Contains(p.N) && p.IsActive && !p.IsService && !p.IsStaffOnly)
-            .Include(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Take(1))
-            .AsSplitQuery();
-        if (variantIds.Length > 0)
-            query = query.Include(p => p.Variants.Where(v => variantIds.Contains(v.N) && v.IsActive)).ThenInclude(v => v.Image)
-                .Include(p => p.Variants).ThenInclude(v => v.Color).ThenInclude(c => c.Fabric)
-                .Include(p => p.FabricSurcharges);
-        return await query.ToDictionaryAsync(p => p.N, Ct);
     }
 
     [HttpGet("/admin/inquiries"), RequirePermission(PermissionCatalog.Inquiries.View)]
@@ -241,10 +225,16 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
             }
         }
         var choices = canConvert ? await ProductChoices(draft?.ProductSearch) : [];
+        var linkedOrder = inquiry.OrderN.HasValue
+            ? await db.Orders.Where(o => o.N == inquiry.OrderN).Select(o => new { o.Status, o.UserN }).SingleOrDefaultAsync(Ct)
+            : null;
         var model = new InquiryDetails { Inquiry = inquiry, Staff = staff, Error = error,
             Draft = draft ?? new InquiryUpdate { Version = Convert.ToBase64String(inquiry.RowVersion) },
             CanConvert = canConvert, Choices = choices.Take(30).ToList(),
-            LinkedOrderStatus = inquiry.OrderN.HasValue ? await db.Orders.Where(o => o.N == inquiry.OrderN).Select(o => (OrderStatus?)o.Status).SingleOrDefaultAsync(Ct) : null,
+            LinkedOrderStatus = linkedOrder?.Status,
+            CanViewLinkedOrder = !staff && User.Identity?.IsAuthenticated == true &&
+                inquiry.CustomerId is string customerId && linkedOrder?.UserN is int ownerN &&
+                await service.CustomerOwnsOrderAsync(customerId, ownerN, Ct),
             CanManage = staff && await access.HasPermissionAsync(User, PermissionCatalog.Inquiries.Manage, Ct),
             Attachments = files.Select(x => (x.N, x.FileName)).ToList(),
             AccessLink = !staff && inquiry.CustomerId == null && InquiryService.HasGuestAccess(inquiry, Guest(n)) ?
@@ -256,11 +246,12 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         (model.SelectedDescription, model.CustomerMessage) = InquiryProductSelection.SplitDescription(inquiry);
         if (inquiry.ProductN is int productN)
         {
-            var images = await PublicProductsForImages([productN], inquiry.VariantN is int variantN ? [variantN] : []);
+            var images = await PublicProductImages.LoadAsync(db, [productN],
+                inquiry.VariantN is int variantN ? [variantN] : [], Ct);
             if (images.TryGetValue(productN, out var product))
             {
                 var variant = product.GetSelectableVariants().SingleOrDefault(v => v.N == inquiry.VariantN);
-                model.ImageUrl = ProductImage(product, variant);
+                model.ImageUrl = PublicProductImages.Resolve(product, variant, Request.PathBase);
                 (model.SwatchImageUrl, model.SwatchColorHex) = Swatch(variant?.Color);
             }
         }

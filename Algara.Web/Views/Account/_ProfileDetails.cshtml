@@ -1,0 +1,117 @@
+﻿@model Algara.Web.ViewModels.ProfileViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileSettingsResources> T
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
+@{
+    var isCustomer = Model.Assistance == null && User.Identity?.IsAuthenticated == true
+        && !await StaffAccess.IsStaffAsync(User, Context.RequestAborted);
+    var canChangeEmail = isCustomer && !Algara.Identity.Services.ExternalLoginSession.IsExternal(User);
+    var linked = Model.ExternalLinkedProviders;
+    var available = Model.ExternalLink?.AvailableProviders;
+    var canLink = canChangeEmail && available is { Count: > 0 };
+    var linkError = isCustomer ? TempData["ExternalLinkError"] as string : null;
+    var panelOpen = canLink && (linkError != null || Context.Request.Query["link"].ToString() == "1");
+}
+<div class="prPersonal">
+    <form class="prCard" asp-controller="Account" asp-action="UpdateProfile" method="post">
+        <input asp-for="Details.ExpectedVersion" type="hidden" />
+        <span asp-validation-for="Details.ExpectedVersion"></span>
+        <div asp-validation-summary="ModelOnly" class="prError" role="alert"></div>
+        @if (linkError != null && !canLink)
+        {
+            <p class="prError" role="alert">@linkError</p>
+        }
+        <div class="prFields">
+            <label>
+                @T["FirstName"] *
+                <input asp-for="Details.FirstName" autocomplete="given-name" required maxlength="100" />
+                <span asp-validation-for="Details.FirstName"></span>
+            </label>
+            <label>
+                @T["LastName"] *
+                <input asp-for="Details.LastName" autocomplete="family-name" required maxlength="100" />
+                <span asp-validation-for="Details.LastName"></span>
+            </label>
+            <label>
+                @T["Phone"]
+                <input asp-for="Details.PhoneNumber" autocomplete="tel" maxlength="40" />
+                <span asp-validation-for="Details.PhoneNumber"></span>
+            </label>
+            <div class="prEmail prWide">
+                <label>
+                    @T["LoginEmail"]
+                    <input type="email" id="Details_Email" value="@Model.Details.Email" readonly />
+                </label>
+                @if (canChangeEmail)
+                {
+                    <a asp-controller="AccountEmailChange" asp-action="ChangeEmail" class="prMain">@T["ChangeEmail"]</a>
+                }
+            </div>
+        </div>
+        <div class="prActions">
+            <button type="submit" class="prMain">@T["Save"]</button>
+            @if (canLink)
+            {
+                <a id="profile-link-toggle" asp-controller="Account" asp-action="Profile" asp-route-tab="details"
+                   asp-route-link="@(panelOpen ? null : "1")" asp-fragment="@(panelOpen ? null : "profile-link-panel")"
+                   aria-controls="profile-link-panel" aria-expanded="@(panelOpen ? "true" : "false")" class="prOutline">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 13 4-4m-8 3-2 2a4 4 0 0 0 6 6l4-4a4 4 0 0 0 0-6m4 2 2-2a4 4 0 0 0-6-6l-4 4a4 4 0 0 0 0 6" /></svg>
+                    @T["Link"]
+                </a>
+            }
+        </div>
+    </form>
+    @if (isCustomer && (linked.Count > 0 || canLink))
+    {
+        <aside class="prSummary" id="profile-link-column" hidden="@(linked.Count == 0 && !panelOpen)">
+            @if (linked.Count > 0)
+            {
+                <h2>@T["Linked"]</h2>
+                @foreach (var provider in linked)
+                {
+                    var logo = provider.Key switch
+                    {
+                        "google" => "google-g.png",
+                        "facebook" => "facebook-login.svg",
+                        "apple" => "apple-white.png",
+                        _ => null
+                    };
+                    <div class="prLinked" data-linked-provider="@provider.Key">
+                        @if (logo != null)
+                        {
+                            <img class="prBrand" src="@Url.Content($"~/images/external-login/{logo}")" alt="" width="19" height="19" />
+                        }
+                        @provider.Name
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6" /></svg>
+                        <span class="visually-hidden">@T["Connected"]</span>
+                    </div>
+                }
+            }
+            @if (canLink)
+            {
+                <section id="profile-link-panel" aria-labelledby="profile-link-heading" hidden="@(!panelOpen)">
+                    <h2 id="profile-link-heading">@T["Link"]</h2>
+                    @if (linkError != null)
+                    {
+                        <div id="profile-link-error" class="prError" role="alert">@linkError</div>
+                    }
+                    <form asp-controller="ExternalLogin" asp-action="Link" method="post" data-external-link-form>
+                        <div class="prFields">
+                            <label class="prWide">
+                                @T["AlgaraPassword"]
+                                <input type="password" id="profile-link-password" name="CurrentPassword" autocomplete="current-password"
+                                       required maxlength="1024" aria-describedby="@(linkError != null ? "profile-link-error" : null)" />
+                            </label>
+                        </div>
+                        <div class="algara-external-actions" role="group" aria-label="@T["Link"]">
+                            @foreach (var provider in available!)
+                            {
+                                var label = T["LinkWith", provider.Name].Value;
+                                <partial name="_ExternalProviderButton" model="@((provider, label))" />
+                            }
+                        </div>
+                    </form>
+                </section>
+            }
+        </aside>
+    }
+</div>

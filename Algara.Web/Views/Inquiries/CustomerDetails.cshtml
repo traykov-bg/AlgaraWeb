@@ -1,6 +1,7 @@
 ﻿@model Algara.Web.ViewModels.InquiryDetails
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> Profile
 @{
     var inquiry = Model.Inquiry;
     var heading = T["InquiryNumber", inquiry.N];
@@ -68,6 +69,13 @@
                     <div>
                         <strong>@T["OrderNumber", inquiry.OrderN.Value]</strong>
                         @if (Model.LinkedOrderStatus.HasValue) { <p>@Checkout[Model.LinkedOrderStatus.Value.ToString()]</p> }
+                        @if (Model.CanViewLinkedOrder)
+                        {
+                            <a class="ofText" asp-controller="Account" asp-action="OrderDetails" asp-route-n="@inquiry.OrderN.Value">
+                                @Profile["ViewOrder"]
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                            </a>
+                        }
                     </div>
                 </div>
             }

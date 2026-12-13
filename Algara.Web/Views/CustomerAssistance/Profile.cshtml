@@ -1,0 +1,379 @@
+﻿@model Algara.Web.ViewModels.ProfileViewModel
+@using System.Text.Encodings.Web
+@{
+    ViewData["Title"] = "Моят профил";
+    var assistance = Model.Assistance!;
+    Layout = "_CustomerAssistanceLayout";
+    ViewData["Assistance"] = assistance;
+    const string profileController = "CustomerAssistance";
+    var canViewOrders = assistance.CanViewOrders;
+    var canEditProfile = assistance.CanEditProfile;
+    var canManageAddresses = assistance.CanManageAddresses;
+    var activeTab = Model.ActiveTab;
+    string Active(string tab) => activeTab == tab ? "active" : "";
+    string Selected(string tab) => activeTab == tab ? "true" : "false";
+    string Show(string tab) => activeTab == tab ? "show active" : "";
+}
+
+<div class="algara-profile py-4 py-lg-5">
+    <div class="d-flex flex-column flex-lg-row justify-content-between gap-3 align-items-lg-end mb-4">
+        <div>
+            <h1 class="h3 mb-1">Моят профил</h1>
+            <p class="text-muted mb-0">Клиентски екран с данните на избрания акаунт.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+    {
+        <div class="alert alert-success" role="alert">@Model.StatusMessage</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="alert alert-danger" role="alert">@Model.ErrorMessage</div>
+    }
+
+    <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+
+    <ul class="nav algara-profile-tabs" id="profileTabs" role="tablist">
+        @if (canViewOrders)
+        {
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @Active("current")" id="current-tab" data-bs-toggle="tab" data-bs-target="#current-pane" type="button" role="tab" aria-controls="current-pane" aria-selected="@Selected("current")">
+                Текущи поръчки
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @Active("history")" id="history-tab" data-bs-toggle="tab" data-bs-target="#history-pane" type="button" role="tab" aria-controls="history-pane" aria-selected="@Selected("history")">
+                История на поръчките
+            </button>
+        </li>
+        }
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @Active("addresses")" id="addresses-tab" data-bs-toggle="tab" data-bs-target="#addresses-pane" type="button" role="tab" aria-controls="addresses-pane" aria-selected="@Selected("addresses")">
+                Моите адреси
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @Active("details")" id="details-tab" data-bs-toggle="tab" data-bs-target="#details-pane" type="button" role="tab" aria-controls="details-pane" aria-selected="@Selected("details")">
+                Лични данни
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content algara-profile-tab-content">
+        @if (canViewOrders)
+        {
+        <section class="tab-pane fade @Show("current")" id="current-pane" role="tabpanel" aria-labelledby="current-tab" tabindex="0">
+            <div class="algara-profile-panel">
+                <div class="algara-profile-panel__header">
+                    <h2 class="h5 mb-0">Текущи поръчки</h2>
+                </div>
+                @await Html.PartialAsync("~/Views/Account/_ProfileOrdersTable.cshtml", Model.CurrentOrders)
+            </div>
+        </section>
+
+        <section class="tab-pane fade @Show("history")" id="history-pane" role="tabpanel" aria-labelledby="history-tab" tabindex="0">
+            <div class="algara-profile-panel">
+                <div class="algara-profile-panel__header">
+                    <h2 class="h5 mb-0">История на поръчките</h2>
+                </div>
+                @await Html.PartialAsync("~/Views/Account/_ProfileOrdersTable.cshtml", Model.OrderHistory)
+            </div>
+        </section>
+        }
+        <section class="tab-pane fade @Show("addresses")" id="addresses-pane" role="tabpanel" aria-labelledby="addresses-tab" tabindex="0">
+            <div class="algara-address-grid">
+                @foreach (var address in Model.Addresses)
+                {
+                    <article class="algara-address-card @(address.IsDefault ? "is-default" : "")">
+                        @if (canManageAddresses)
+                        {
+                        <div class="algara-address-card__actions">
+                            <button type="button"
+                                    class="btn btn-sm btn-link algara-icon-action js-address-edit"
+                                    title="Редактирай"
+                                    data-address-n="@address.N"
+                                    data-address-first-name="@address.FirstName"
+                                    data-address-last-name="@address.LastName"
+                                    data-address-phone="@address.PhoneNumber"
+                                    data-address-email="@address.Email"
+                                    data-address-line1="@address.AddressLine1"
+                                    data-address-line2="@address.AddressLine2"
+                                    data-address-city="@address.City"
+                                    data-address-postal="@address.PostalCode"
+                                    data-address-country="@address.Country"
+                                    data-address-default="@address.IsDefault.ToString().ToLowerInvariant()">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <form asp-controller="@profileController" asp-action="DeleteAddress" asp-route-sessionId="@assistance.SessionId" method="post" class="d-inline js-delete-address">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="n" value="@address.N" />
+                                <input type="hidden" name="expectedVersion" value="@Model.AddressBookVersion" />
+                                <input type="hidden" name="expectedAccountVersion" value="@Model.AccountVersion" />
+                                <button type="submit" class="btn btn-sm btn-link algara-icon-action text-danger" title="Изтрий">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </form>
+                        </div>
+
+                        }
+                        @if (address.IsDefault)
+                        {
+                            <span class="algara-address-card__badge">Основен</span>
+                        }
+                        else if (canManageAddresses)
+                        {
+                            <form asp-controller="CustomerAssistance" asp-action="SetDefaultAddress" asp-route-sessionId="@assistance.SessionId" method="post" class="mb-3">
+                                <input type="hidden" name="n" value="@address.N" />
+                                <input type="hidden" name="expectedVersion" value="@Model.AddressBookVersion" />
+                                <input type="hidden" name="expectedAccountVersion" value="@Model.AccountVersion" />
+                                <button type="submit" class="btn btn-sm algara-btn-outline">Направи основен</button>
+                            </form>
+                        }
+                        <dl class="mb-0">
+                            <dt>Имейл:</dt>
+                            <dd>@address.Email</dd>
+                            <dt>Телефон:</dt>
+                            <dd>@(string.IsNullOrWhiteSpace(address.PhoneNumber) ? "—" : address.PhoneNumber)</dd>
+                            <dt>Име:</dt>
+                            <dd>@address.FirstName</dd>
+                            <dt>Фамилия:</dt>
+                            <dd>@address.LastName</dd>
+                            <dt>Адрес:</dt>
+                            <dd>@address.AddressText</dd>
+                        </dl>
+                    </article>
+                }
+
+                @if (canManageAddresses)
+                {
+                <button type="button" class="algara-address-card algara-address-card--add js-address-add">
+                    <span class="algara-address-add-icon"><i class="bi bi-plus-lg"></i></span>
+                    <span>Добави нов</span>
+                </button>
+                }
+            </div>
+        </section>
+
+        <section class="tab-pane fade @Show("details")" id="details-pane" role="tabpanel" aria-labelledby="details-tab" tabindex="0">
+            <div class="algara-profile-panel">
+                <div class="algara-profile-panel__header">
+                    <h2 class="h5 mb-0">Лични данни</h2>
+                </div>
+                @if (canEditProfile)
+                {
+                <div class="algara-profile-details-layout">
+                <form asp-controller="@profileController" asp-action="UpdateProfile" asp-route-sessionId="@assistance.SessionId" method="post" class="row g-3 algara-profile-form algara-profile-form--details">
+                    @Html.AntiForgeryToken()
+                    <input asp-for="Details.ExpectedVersion" type="hidden" />
+                    <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+                    <div class="col-md-6">
+                        <label asp-for="Details.FirstName" class="form-label"></label>
+                        <input asp-for="Details.FirstName" class="form-control" autocomplete="given-name" />
+                        <span asp-validation-for="Details.FirstName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Details.LastName" class="form-label"></label>
+                        <input asp-for="Details.LastName" class="form-control" autocomplete="family-name" />
+                        <span asp-validation-for="Details.LastName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Details.PhoneNumber" class="form-label"></label>
+                        <input asp-for="Details.PhoneNumber" class="form-control" autocomplete="tel" />
+                        <span asp-validation-for="Details.PhoneNumber" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Details.Email" class="form-label"></label>
+                        <div class="input-group">
+                            <input asp-for="Details.Email" class="form-control" disabled />
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn algara-btn-primary">
+                            <i class="bi bi-check2 me-1"></i>Запази промените
+                        </button>
+                    </div>
+                </form>
+                </div>
+                }
+                else
+                {
+                    <dl class="row mb-0">
+                        <dt class="col-sm-3">Име</dt><dd class="col-sm-9">@Model.Details.FirstName</dd>
+                        <dt class="col-sm-3">Фамилия</dt><dd class="col-sm-9">@Model.Details.LastName</dd>
+                        <dt class="col-sm-3">Телефон</dt><dd class="col-sm-9">@(string.IsNullOrWhiteSpace(Model.Details.PhoneNumber) ? "—" : Model.Details.PhoneNumber)</dd>
+                        <dt class="col-sm-3">Имейл</dt><dd class="col-sm-9 text-break">@Model.Details.Email</dd>
+                    </dl>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@if (canManageAddresses)
+{
+<div class="modal fade" id="addressModal" tabindex="-1" aria-labelledby="addressModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content algara-login-modal">
+            <form asp-controller="@profileController" asp-action="SaveAddress" asp-route-sessionId="@assistance.SessionId" method="post" class="modal-body">
+                @Html.AntiForgeryToken()
+                <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                    <h2 class="h5 mb-0" id="addressModalTitle">Нов адрес</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Затвори"></button>
+                </div>
+
+                <input asp-for="Address.N" type="hidden" />
+                <input asp-for="Address.ExpectedVersion" type="hidden" />
+                <input asp-for="Address.ExpectedAccountVersion" type="hidden" />
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Address.FirstName" class="form-label"></label>
+                        <input asp-for="Address.FirstName" class="form-control" autocomplete="given-name" />
+                        <span asp-validation-for="Address.FirstName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Address.LastName" class="form-label"></label>
+                        <input asp-for="Address.LastName" class="form-control" autocomplete="family-name" />
+                        <span asp-validation-for="Address.LastName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Address.PhoneNumber" class="form-label"></label>
+                        <input asp-for="Address.PhoneNumber" class="form-control" autocomplete="tel" />
+                        <span asp-validation-for="Address.PhoneNumber" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Address.Email" class="form-label"></label>
+                        <input asp-for="Address.Email" class="form-control" autocomplete="email" />
+                        <span asp-validation-for="Address.Email" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="Address.AddressLine1" class="form-label"></label>
+                        <input asp-for="Address.AddressLine1" class="form-control" autocomplete="address-line1" />
+                        <span asp-validation-for="Address.AddressLine1" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="Address.AddressLine2" class="form-label"></label>
+                        <input asp-for="Address.AddressLine2" class="form-control" autocomplete="address-line2" />
+                        <span asp-validation-for="Address.AddressLine2" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-5">
+                        <label asp-for="Address.City" class="form-label"></label>
+                        <input asp-for="Address.City" class="form-control" autocomplete="address-level2" />
+                        <span asp-validation-for="Address.City" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="Address.PostalCode" class="form-label"></label>
+                        <input asp-for="Address.PostalCode" class="form-control" autocomplete="postal-code" />
+                        <span asp-validation-for="Address.PostalCode" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="Address.Country" class="form-label"></label>
+                        <input asp-for="Address.Country" class="form-control" autocomplete="country-name" />
+                        <span asp-validation-for="Address.Country" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input asp-for="Address.IsDefault" class="form-check-input" />
+                            <label asp-for="Address.IsDefault" class="form-check-label"></label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Откажи</button>
+                    <button type="submit" class="btn algara-btn-primary">
+                        <i class="bi bi-check2 me-1"></i>Запази адреса
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var assistanceContent = document.getElementById('assistance-content');
+            if (assistanceContent && assistanceContent.hidden) return;
+
+            var modalEl = document.getElementById('addressModal');
+            if (!modalEl || !window.bootstrap) return;
+
+            var modal = new bootstrap.Modal(modalEl);
+            var title = document.getElementById('addressModalTitle');
+            var fields = {
+                n: document.getElementById('Address_N'),
+                firstName: document.getElementById('Address_FirstName'),
+                lastName: document.getElementById('Address_LastName'),
+                phone: document.getElementById('Address_PhoneNumber'),
+                email: document.getElementById('Address_Email'),
+                line1: document.getElementById('Address_AddressLine1'),
+                line2: document.getElementById('Address_AddressLine2'),
+                city: document.getElementById('Address_City'),
+                postal: document.getElementById('Address_PostalCode'),
+                country: document.getElementById('Address_Country'),
+                isDefault: document.getElementById('Address_IsDefault')
+            };
+
+            function setField(field, value) {
+                if (field) field.value = value || '';
+            }
+
+            function resetAddressForm() {
+                title.textContent = 'Нов адрес';
+                setField(fields.n, '');
+                setField(fields.firstName, '@JavaScriptEncoder.Default.Encode(Model.Details.FirstName)');
+                setField(fields.lastName, '@JavaScriptEncoder.Default.Encode(Model.Details.LastName)');
+                setField(fields.phone, '@JavaScriptEncoder.Default.Encode(Model.Details.PhoneNumber ?? "")');
+                setField(fields.email, '@JavaScriptEncoder.Default.Encode(Model.Details.Email)');
+                setField(fields.line1, '');
+                setField(fields.line2, '');
+                setField(fields.city, '');
+                setField(fields.postal, '');
+                setField(fields.country, 'България');
+                if (fields.isDefault) fields.isDefault.checked = @((!Model.Addresses.Any()).ToString().ToLowerInvariant());
+            }
+
+            document.querySelectorAll('.js-address-add').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    resetAddressForm();
+                    modal.show();
+                });
+            });
+
+            document.querySelectorAll('.js-address-edit').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    title.textContent = 'Редакция на адрес';
+                    setField(fields.n, button.dataset.addressN);
+                    setField(fields.firstName, button.dataset.addressFirstName);
+                    setField(fields.lastName, button.dataset.addressLastName);
+                    setField(fields.phone, button.dataset.addressPhone);
+                    setField(fields.email, button.dataset.addressEmail);
+                    setField(fields.line1, button.dataset.addressLine1);
+                    setField(fields.line2, button.dataset.addressLine2);
+                    setField(fields.city, button.dataset.addressCity);
+                    setField(fields.postal, button.dataset.addressPostal);
+                    setField(fields.country, button.dataset.addressCountry);
+                    if (fields.isDefault) fields.isDefault.checked = button.dataset.addressDefault === 'true';
+                    modal.show();
+                });
+            });
+
+            document.querySelectorAll('.js-delete-address').forEach(function (form) {
+                form.addEventListener('submit', function (event) {
+                    if (!confirm('Сигурни ли сте, че искате да изтриете този адрес?')) {
+                        event.preventDefault();
+                    }
+                });
+            });
+
+            if (@Model.ShowAddressModal.ToString().ToLowerInvariant()) {
+                title.textContent = fields.n && fields.n.value ? 'Редакция на адрес' : 'Нов адрес';
+                modal.show();
+            }
+        })();
+    </script>
+}

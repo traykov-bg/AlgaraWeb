@@ -1,0 +1,120 @@
+﻿.prAccount .field-validation-valid,
+.prAccount .field-validation-error:empty,
+.prAccount .prError:empty { display: none; }
+
+.prAccount .field-validation-error,
+.prAccount .validation-summary-errors,
+.prAccount #profile-link-error {
+    color: #962e25;
+    font-size: 14px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.prAccount .validation-summary-errors ul { margin: 0 0 16px; padding-left: 18px; }
+.prAccount .prFields input.input-validation-error:not([type=checkbox]) { border-color: #b83626; }
+.prAccount .prFields label:not(.prCheck) { align-content: start; }
+
+.prAccount .prPersonal:has(#profile-link-column:not([hidden])) { align-items: start; }
+.prAccount .prPersonal > .prCard:only-child,
+.prAccount .prPersonal:has(#profile-link-column[hidden]) > .prCard {
+    grid-column: 1 / -1;
+    width: min(100%, 680px);
+}
+.prAccount .prEmail .prMain { min-height: 46px; }
+.prAccount .prEmail:has(label:only-child) { grid-template-columns: minmax(0, 1fr); }
+.prAccount #profile-link-column { min-width: 0; }
+.prAccount .prLinked + #profile-link-panel { border-top: 1px solid #dcd4c9; margin-top: 18px; padding-top: 17px; }
+.prAccount [data-linked-provider="apple"] .prBrand { filter: invert(1); }
+.prAccount #profile-link-panel .algara-external-actions { margin-top: 14px; }
+.prAccount #profile-link-panel .algara-provider-button {
+    background: var(--provider-bg);
+    color: var(--provider-text);
+    border: 1px solid var(--provider-border);
+    padding-inline: 8px;
+    font-size: 14px;
+    gap: 5px;
+}
+.prAccount #profile-link-panel .algara-provider-button:not(:disabled):hover {
+    border-color: var(--provider-hover-border);
+    background: var(--provider-hover-bg, var(--provider-bg));
+}
+
+.prAccount .prPrivacy > [data-pr-open] { margin-top: 15px; }
+.prAccount .prPrivacy > .prText { color: #962e25; }
+.prAccount .prPrivacy .prDialog button { margin-top: 0; }
+.prAccount .prPrivacy .prDialog .prCheck { margin: 18px 0 0; align-items: start; }
+.prAccount .prPrivacy .prCheck input { margin-top: 3px; }
+
+body:has(.prDialog:modal) { overflow: hidden; }
+.prAccount .prDialog {
+    width: min(500px, calc(100vw - 28px));
+    max-width: 100%;
+    padding: clamp(18px, 3vw, 30px);
+    border: 1px solid var(--line);
+    border-radius: 17px;
+    background: var(--paper);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+.prAccount .prDialog:not([open]) { display: none; }
+.prAccount .prDialog[open] { position: static; margin: 20px 0 0; }
+.prAccount .prDialog:modal {
+    position: fixed;
+    margin: auto;
+    max-height: 90vh;
+    max-height: 90dvh;
+    box-shadow: 0 12px 58px #21170d24;
+    overscroll-behavior: contain;
+}
+.prAccount .prDialog::backdrop { background: #211b1680; backdrop-filter: blur(3px); }
+.prAccount .prDialog h2 { font-size: clamp(25px, 3vw, 31px); margin: 0 0 15px; }
+.prAccount .prDialog p { margin: 10px 0; }
+.prAccount .prDialog .prActions { margin-top: 22px; }
+
+.prAccount .abTools, .prAccount .abTitle, .prAccount .abFoot,
+.prAccount .abTitle h2, .prAccount .abBadge, .prAccount .abDelete { display: flex; align-items: center; }
+.prAccount .abTools, .prAccount .abTitle { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.prAccount .abTools { margin-bottom: 20px; }
+.prAccount .abTools p { margin: 0; }
+.prAccount .abGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 328px), 1fr));
+    gap: 18px;
+}
+.prAccount .abCard { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.prAccount .abCard.abMain { border-color: #d6af99; background: #fffcf8; }
+.prAccount .abTitle h2 { gap: 9px; margin: 0; font: normal 26px/1.2 var(--serif); letter-spacing: -.02em; }
+.prAccount .abTitle h2 svg { color: var(--accent); }
+.prAccount .abBadge {
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #854022;
+    background: #f6e8df;
+    border-radius: 20px;
+    padding: 4px 11px;
+}
+.prAccount .abBadge svg { width: 15px; height: 15px; }
+.prAccount .abLocation { margin: 15px 0; font-size: 16px; line-height: 1.55; }
+.prAccount .abContact { display: grid; gap: 2px; color: var(--dim); font-size: 14px; padding-bottom: 19px; }
+.prAccount .abContact strong { font-weight: 600; color: var(--ink); font-size: 15px; }
+.prAccount .abFoot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; gap: 2px 14px; flex-wrap: wrap; }
+.prAccount .abFoot .prText { font-size: 14px; min-height: 40px; padding-inline: 0; }
+.prAccount .abFoot svg { width: 17px; height: 17px; }
+.prAccount .abDelete { margin-left: auto; justify-content: center; height: 40px; width: 40px; border-radius: 10px; color: var(--dim); }
+.prAccount .abDelete:hover { background: #f8eae6; color: #9e342b; }
+.prAccount .abEditor { width: min(624px, calc(100vw - 28px)); }
+.prAccount .abForm { margin-top: 15px; }
+.prAccount .abForm .prFields .prCheck { min-height: 46px; align-self: end; display: flex; align-items: center; gap: 9px; }
+.prAccount .abForm .prCheck input[type=checkbox] { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--accent); }
+
+@media (max-width: 540px) {
+    .prAccount .abForm .prFields { grid-template-columns: minmax(0, 1fr); }
+    .prAccount .abForm .prFields .prWide { grid-column: 1 / -1; }
+    .prAccount .abGrid { gap: 14px; }
+    .prAccount .abTools { margin-bottom: 14px; }
+    .prAccount .abFoot { gap: 2px 10px; }
+    .prAccount .abFoot > form { order: 1; flex-basis: 100%; }
+    .prAccount .prEmail .prMain { justify-self: start; }
+}

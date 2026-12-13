@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+<resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+<resheader name="version"><value>2.0</value></resheader>
+<data name="FirstName" xml:space="preserve"><value>First name</value></data>
+<data name="LastName" xml:space="preserve"><value>Last name</value></data>
+<data name="Phone" xml:space="preserve"><value>Phone</value></data>
+<data name="LoginEmail" xml:space="preserve"><value>Sign-in email</value></data>
+<data name="ChangeEmail" xml:space="preserve"><value>Change email</value></data>
+<data name="Save" xml:space="preserve"><value>Save changes</value></data>
+<data name="Link" xml:space="preserve"><value>Link account</value></data>
+<data name="Linked" xml:space="preserve"><value>Linked accounts</value></data>
+<data name="Connected" xml:space="preserve"><value>Linked</value></data>
+<data name="AlgaraPassword" xml:space="preserve"><value>Algara password</value></data>
+<data name="LinkWith" xml:space="preserve"><value>Link with {0}</value></data>
+<data name="CurrentPassword" xml:space="preserve"><value>Current password</value></data>
+<data name="NewPassword" xml:space="preserve"><value>New password</value></data>
+<data name="RepeatPassword" xml:space="preserve"><value>Repeat new password</value></data>
+<data name="Mismatch" xml:space="preserve"><value>The passwords do not match.</value></data>
+<data name="PasswordHint" xml:space="preserve"><value>Use 6 to 100 characters for your new password.</value></data>
+<data name="ChangePassword" xml:space="preserve"><value>Change password</value></data>
+<data name="Marketing" xml:space="preserve"><value>Marketing messages</value></data>
+<data name="OptedIn" xml:space="preserve"><value>You agreed to receive news and offers from Algara.</value></data>
+<data name="OptedOut" xml:space="preserve"><value>You have no active marketing consent.</value></data>
+<data name="Withdraw" xml:space="preserve"><value>Withdraw consent</value></data>
+<data name="ConfirmWithdraw" xml:space="preserve"><value>Stop receiving marketing messages?</value></data>
+<data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+<data name="Deletion" xml:space="preserve"><value>Delete account</value></data>
+<data name="DeletionHelp" xml:space="preserve"><value>You will lose access to your account and your personal details will be anonymised. We retain your order history for accounting and warranty purposes.</value></data>
+<data name="DeleteAccount" xml:space="preserve"><value>Delete account</value></data>
+<data name="ConfirmDelete" xml:space="preserve"><value>I understand account deletion is permanent.</value></data>
+<data name="DefaultHint" xml:space="preserve"><value>Your default address is suggested first at checkout.</value></data>
+<data name="NoAddresses" xml:space="preserve"><value>You have no saved addresses yet.</value></data>
+<data name="AddAddress" xml:space="preserve"><value>Add address</value></data>
+<data name="Default" xml:space="preserve"><value>Default</value></data>
+<data name="Edit" xml:space="preserve"><value>Edit</value></data>
+<data name="MakeDefault" xml:space="preserve"><value>Set as default</value></data>
+<data name="RemoveAddress" xml:space="preserve"><value>Delete address</value></data>
+<data name="RemoveTitle" xml:space="preserve"><value>Delete address</value></data>
+<data name="RemoveQuestion" xml:space="preserve"><value>Delete this address?</value></data>
+<data name="ReplaceDefault" xml:space="preserve"><value>Your new default address will be {0}.</value></data>
+<data name="ConfirmRemove" xml:space="preserve"><value>Delete address</value></data>
+<data name="NewAddress" xml:space="preserve"><value>New address</value></data>
+<data name="EditAddress" xml:space="preserve"><value>Edit address</value></data>
+<data name="RequiredHint" xml:space="preserve"><value>Fields marked * are required.</value></data>
+<data name="Email" xml:space="preserve"><value>Email</value></data>
+<data name="Street" xml:space="preserve"><value>Street address</value></data>
+<data name="Extra" xml:space="preserve"><value>Address line 2</value></data>
+<data name="City" xml:space="preserve"><value>City</value></data>
+<data name="PostalCode" xml:space="preserve"><value>Postal code</value></data>
+<data name="Country" xml:space="preserve"><value>Country</value></data>
+<data name="DefaultAddress" xml:space="preserve"><value>Default address</value></data>
+<data name="SaveAddress" xml:space="preserve"><value>Save address</value></data>
+</root>

@@ -55,7 +55,7 @@ public sealed class CustomerAssistanceController(ICustomerAssistanceService assi
         var context = ToViewModel(snapshot.Context);
         snapshot.Details.Assistance = context;
         ViewData["Assistance"] = context;
-        return View("~/Views/Account/OrderDetails.cshtml", snapshot.Details);
+        return View(nameof(OrderDetails), snapshot.Details);
     }
 
     [HttpPost("{sessionId:guid}/profile"), ValidateAntiForgeryToken]
@@ -165,7 +165,7 @@ public sealed class CustomerAssistanceController(ICustomerAssistanceService assi
         if (address != null) { profile.Address = address; profile.ShowAddressModal = snapshot.CanManageAddresses; }
         profile.StatusMessage = status;
         ViewData["Assistance"] = context;
-        return View("~/Views/Account/Profile.cshtml", profile);
+        return View(nameof(Profile), profile);
     }
 
     private ViewResult Unavailable()

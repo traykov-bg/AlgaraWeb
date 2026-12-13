@@ -1,0 +1,44 @@
+﻿@model (string DisplayName, string LoginEmail, string ActiveTab)
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> Inquiry
+@{
+    var tabs = new[] {
+        ("current", "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5v4"),
+        ("mine", "M21 13a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4zM8 8h8M8 12h5"),
+        ("addresses", "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0zm-5 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z"),
+        ("details", "M16 7a4 4 0 1 0-8 0 4 4 0 1 0 8 0zM4 21a8 7 0 0 1 16 0"),
+        ("password", "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"),
+        ("privacy", "M12 2 3.5 5v6c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5zM8.8 11.6l2.2 2.2 4.5-4.5")
+    };
+    var name = string.IsNullOrWhiteSpace(Model.DisplayName) ? Model.LoginEmail : Model.DisplayName;
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+        .Select(part => System.Globalization.StringInfo.GetNextTextElement(part))).ToUpperInvariant();
+}
+<aside class="prSide" aria-label="@T["Account"]">
+    <div class="prIdentity">
+        <span class="prInitials" aria-hidden="true">@initials</span>
+        <span class="prUser">
+            <strong>@name</strong>
+            @if (!string.Equals(name, Model.LoginEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                <small>@Model.LoginEmail</small>
+            }
+        </span>
+    </div>
+    <button class="prMobile" type="button" aria-controls="prNav" aria-expanded="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@tabs[3].Item2" /></svg>
+        <span>@T["Account"]</span><b>@T["Menu"]</b>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+    </button>
+    <nav id="prNav" class="prNav" aria-label="@T["Account"]">
+        @foreach (var (tab, icon) in tabs)
+        {
+            if (tab == "password" && Algara.Identity.Services.ExternalLoginSession.IsExternal(User)) { continue; }
+            var href = tab == "mine" ? Url.Action("Mine", "Inquiries") : Url.Action("Profile", "Account", new { tab });
+            <a class="prNavItem" href="@href" aria-current="@(tab == Model.ActiveTab ? "page" : null)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@icon" /></svg>
+                <span>@(tab == "mine" ? Inquiry["InquiryHistory"] : T[tab])</span>
+            </a>
+        }
+    </nav>
+</aside>

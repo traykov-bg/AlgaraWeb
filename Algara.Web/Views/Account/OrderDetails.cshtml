@@ -1,91 +1,134 @@
 ﻿@model Algara.Web.ViewModels.ProfileOrderDetailViewModel
+@using Algara.Web.ViewModels
+@using Algara.Web.Services.Checkout
+@using Algara.Web.Services.Shipping
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
 @{
-    if (Model.Assistance != null) { Layout = "_CustomerAssistanceLayout"; ViewData["Assistance"] = Model.Assistance; }
-    ViewData["Title"] = $"Поръчка #{Model.Order.N}";
+    var order = Model.Order;
+    var heading = T["Number", order.N];
+    ViewData["Title"] = heading;
+    ViewData["FullWidth"] = true;
+    var delivery = Model.IsShared ? null : ProfileOrderDelivery.Read(order.DeliverySnapshot);
+    var pickup = delivery?.Method == DeliveryMethod.Pickup && order.Status != OrderStatus.Shipped;
+    var goods = order.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N).ToList();
+    var services = order.OrderItems.Where(i => i.IsService).OrderBy(OrderServiceLines.IsDelivery).ThenBy(i => i.N).ToList();
+    var steps = new[] {
+        (OrderStatus.Pending, "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2"),
+        (OrderStatus.Confirmed, "M5 3h10l4 4v14H5zM14 3v6h5M9 13h6m-6 4h5"),
+        (OrderStatus.Shipped, "M3 17H2V5h13v12H9m6-9h4l3 5v4h-1m-4 0h-2M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M21 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0"),
+        (OrderStatus.Delivered, "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5v4")
+    };
 }
-
-<div class="algara-profile py-4 py-lg-5">
-    <div class="mb-3">
-        <a asp-controller="@(Model.Assistance == null ? "Account" : "CustomerAssistance")" asp-action="Profile" asp-route-sessionId="@Model.Assistance?.SessionId" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-arrow-left me-1"></i>Обратно към профила
-        </a>
-    </div>
-
-    <div class="algara-profile-panel mb-4">
-        <div class="algara-profile-panel__header">
-            <div>
-                <h1 class="h4 mb-1">Поръчка #@Model.Order.N</h1>
-                <div class="text-muted small">@Model.Order.CreatedAt.ToString("dd.MM.yyyy HH:mm")</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-profile.css" asp-append-version="true" />
+}
+<div class="store-wrap prAccount">
+    <div class="prLayout">
+        @await Html.PartialAsync("_ProfileMenu", (Model.DisplayName, Model.LoginEmail, "current"))
+        <section class="prContent" aria-labelledby="prHeading">
+            <a class="prBack" asp-action="Profile" asp-route-orderScope="@Model.OrderScope" asp-route-orderPage="@Model.OrderPage"
+               asp-route-orderFilter="@Model.OrderFilter" asp-route-orderSearch="@Model.OrderSearch">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                @T["Back"]
+            </a>
+            <div class="prTitle">
+                <h1 id="prHeading">@heading</h1>
+                <span class="prStatus ps@((int)order.Status)">@T[order.Status.ToString()]</span>
             </div>
-            <span class="badge @Model.StatusCssClass">@Model.StatusLabel</span>
-        </div>
-
-        <div class="row g-3">
-            <div class="col-md-4">
-                <div class="algara-order-stat">
-                    <span class="text-muted small">Обща сума</span>
-                    <strong>@Model.Order.TotalAmount.ToString("N2") €</strong>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="algara-order-stat">
-                    <span class="text-muted small">Артикули</span>
-                    <strong>@Model.Order.OrderItems.Where(i=>!i.IsService).Sum(i => i.Quantity)</strong>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="algara-order-stat">
-                    <span class="text-muted small">Последна промяна</span>
-                    <strong>@(Model.Order.UpdatedAt?.ToString("dd.MM.yyyy HH:mm") ?? "няма")</strong>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <section class="algara-profile-panel">
-        <div class="algara-profile-panel__header">
-            <h2 class="h5 mb-0">Артикули</h2>
-        </div>
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
-                <thead>
-                    <tr>
-                        <th>Продукт</th>
-                        <th class="text-center">Количество</th>
-                        <th class="text-end">Ед. цена</th>
-                        <th class="text-end">Сума</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in Model.Order.OrderItems.OrderBy(i=>i.IsService).ThenBy(i=>i.N))
+            <p class="prDates">
+                <client-time utc="@order.CreatedAt"></client-time>
+                @if (order.UpdatedAt.HasValue)
+                {
+                    <span> · @T["Updated"] <client-time utc="@order.UpdatedAt.Value"></client-time></span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.SiteName)) { <span> · @Model.SiteName</span> }
+            </p>
+            @if (order.Status != OrderStatus.Cancelled)
+            {
+                <ol class="prSteps" aria-label="@T["Progress"]">
+                    @foreach (var (step, icon) in steps)
                     {
-                        <tr>
-                            <td>
-                                <div class="fw-semibold">@(item.ProductName ?? item.Product?.Name ?? $"Продукт #{item.ProductN}")</div>
-                                @if (item.IsService) { <div class="text-muted small">Услуга</div> }
-                                else if (!string.IsNullOrWhiteSpace(item.Product?.ImageUrl))
-                                {
-                                    <div class="text-muted small">Каталожен артикул</div>
-                                }
-                            </td>
-                            <td class="text-center">@item.Quantity<br /><small>@item.VariantName @item.Sku</small></td>
-                            <td class="text-end">@item.UnitPrice.ToString("N2") €</td>
-                            <td class="text-end fw-semibold">@((item.UnitPrice * item.Quantity).ToString("N2")) €</td>
-                        </tr>
+                        if (pickup && step == OrderStatus.Shipped) { continue; }
+                        var current = step == order.Status;
+                        var past = step < order.Status;
+                        <li class="@(past ? "prPast" : current ? "prCurrent" : null)" aria-current="@(current ? "step" : null)">
+                            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="@(past ? "M4 13l5 5L20 6" : icon)" /></svg></span>
+                            @T[pickup && step == OrderStatus.Delivered ? "Collected" : step.ToString()]
+                        </li>
                     }
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <td colspan="3" class="text-end fw-semibold">Общо:</td>
-                        <td class="text-end fw-bold">@Model.Order.TotalAmount.ToString("N2") €</td>
-                    </tr>
-                </tfoot>
-            </table>
-        </div>
-    </section>
+                </ol>
+            }
+            <div class="prOrderGrid">
+                <section>
+                    <h2>@T["Items"] (@goods.Sum(i => i.Quantity))</h2>
+                    @foreach (var item in goods)
+                    {
+                        <div class="prItem">
+                            <partial name="_ProfilePhoto" model="Model.ImageUrlFor(item)" />
+                            <div>
+                                <h3>@(item.ProductName ?? item.Product?.Name ?? T["Product", item.ProductN].Value)</h3>
+                                <div class="prNote">@string.Join(" · ", new[] { item.VariantName, item.Sku }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
+                                <div>@item.Quantity × @item.UnitPrice.ToString("N2") €</div>
+                            </div>
+                            <strong>@((item.Quantity * item.UnitPrice).ToString("N2")) €</strong>
+                        </div>
+                    }
+                    @foreach (var item in services)
+                    {
+                        <div class="prLine">
+                            <span>
+                                @(item.ProductName ?? item.Product?.Name ?? T["Service"].Value)
+                                @if (item.Quantity != 1) { <small>@item.Quantity × @item.UnitPrice.ToString("N2") €</small> }
+                            </span>
+                            <strong>@((item.Quantity * item.UnitPrice).ToString("N2")) €</strong>
+                        </div>
+                    }
+                    @if (order.DeliveryAmount > 0 && !services.Any(OrderServiceLines.IsDelivery)
+                        && order.OrderItems.Sum(i => i.UnitPrice * i.Quantity) + order.DeliveryAmount == order.TotalAmount)
+                    {
+                        <div class="prLine"><span>@T["Delivery"]</span><strong>@order.DeliveryAmount.ToString("N2") €</strong></div>
+                    }
+                    <div class="prLine prGrand"><span>@T["Total"]</span><strong>@order.TotalAmount.ToString("N2") €</strong></div>
+                    @if (!Model.IsShared && order.InquiryN.HasValue)
+                    {
+                        <section class="prSpec">
+                            <h2>@T["Spec"]</h2>
+                            @foreach (var line in goods.Where(i => !string.IsNullOrWhiteSpace(i.ExecutionComment)))
+                            {
+                                <p><strong>@line.ProductName @line.VariantName</strong><br />@line.ExecutionComment</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(Model.OfferDescription)) { <p>@Model.OfferDescription</p> }
+                            @if (!string.IsNullOrWhiteSpace(Model.OfferTerms))
+                            {
+                                <h3>@T["Terms"]</h3>
+                                <p>@Model.OfferTerms</p>
+                            }
+                            @if (Model.InquiryN.HasValue)
+                            {
+                                <a class="prText" asp-controller="Inquiries" asp-action="Details" asp-route-n="@Model.InquiryN">
+                                    @T["Inquiry", Model.InquiryN.Value]
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+                                </a>
+                            }
+                        </section>
+                    }
+                </section>
+                @if (Model.IsShared)
+                {
+                    <aside class="prSummary">
+                        <h2>@T["Shared"]</h2>
+                        <p class="prNote">@T["SharedInfo"]</p>
+                    </aside>
+                }
+                else
+                {
+                    @await Html.PartialAsync("_ProfileDelivery", (order, delivery))
+                }
+            </div>
+        </section>
+    </div>
 </div>
-
-@if (!Model.IsShared)
-{
-    <partial name="_OrderDelivery" model="Model.Order" />
+@section Scripts {
+    <script src="~/js/client-time.js" asp-append-version="true"></script>
+    <script src="~/js/store-profile.js" asp-append-version="true"></script>
 }

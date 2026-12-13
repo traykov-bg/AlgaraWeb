@@ -70,6 +70,7 @@ public sealed class InquiryDetails
     public bool CanConvert { get; set; }
     public List<AgreedOfferLine> Choices { get; set; } = [];
     public OrderStatus? LinkedOrderStatus { get; set; }
+    public bool CanViewLinkedOrder { get; set; }
     public string? AccessLink { get; set; }
     public string? Error { get; set; }
 }

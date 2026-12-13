@@ -1,0 +1,71 @@
+﻿@model Algara.Web.ViewModels.AddressFormViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileSettingsResources> T
+@{
+    ViewData.TemplateInfo.HtmlFieldPrefix = "Address";
+    var fixedDefault = ViewData["AddressIsFixed"] is true;
+}
+<form asp-controller="Account" asp-action="SaveAddress" method="post" class="abForm">
+    <input asp-for="N" type="hidden" />
+    <input asp-for="ExpectedVersion" type="hidden" />
+    <input asp-for="ExpectedAccountVersion" type="hidden" />
+    <span asp-validation-for="N"></span>
+    <span asp-validation-for="ExpectedVersion"></span>
+    <span asp-validation-for="ExpectedAccountVersion"></span>
+    <div class="prFields">
+        <label>
+            @T["FirstName"] *
+            <input asp-for="FirstName" autocomplete="given-name" required maxlength="100" />
+            <span asp-validation-for="FirstName"></span>
+        </label>
+        <label>
+            @T["LastName"] *
+            <input asp-for="LastName" autocomplete="family-name" required maxlength="100" />
+            <span asp-validation-for="LastName"></span>
+        </label>
+        <label>
+            @T["Phone"]
+            <input asp-for="PhoneNumber" autocomplete="tel" maxlength="40" />
+            <span asp-validation-for="PhoneNumber"></span>
+        </label>
+        <label>
+            @T["Email"] *
+            <input asp-for="Email" autocomplete="email" required maxlength="256" />
+            <span asp-validation-for="Email"></span>
+        </label>
+        <label class="prWide">
+            @T["Street"] *
+            <input asp-for="AddressLine1" autocomplete="address-line1" required maxlength="250" />
+            <span asp-validation-for="AddressLine1"></span>
+        </label>
+        <label class="prWide">
+            @T["Extra"]
+            <input asp-for="AddressLine2" autocomplete="address-line2" maxlength="250" />
+            <span asp-validation-for="AddressLine2"></span>
+        </label>
+        <label>
+            @T["City"] *
+            <input asp-for="City" autocomplete="address-level2" required maxlength="100" />
+            <span asp-validation-for="City"></span>
+        </label>
+        <label>
+            @T["PostalCode"]
+            <input asp-for="PostalCode" autocomplete="postal-code" maxlength="20" />
+            <span asp-validation-for="PostalCode"></span>
+        </label>
+        <label>
+            @T["Country"] *
+            <input asp-for="Country" autocomplete="country-name" required maxlength="100" />
+            <span asp-validation-for="Country"></span>
+        </label>
+        <label class="prCheck">
+            <input id="Address_IsDefault" type="checkbox" name="Address.IsDefault" value="true"
+                   checked="@(Model.IsDefault || fixedDefault)" disabled="@fixedDefault" />
+            <input type="hidden" name="Address.IsDefault" value="true" disabled="@(!fixedDefault)" />
+            @T["DefaultAddress"]
+        </label>
+    </div>
+    <div class="prActions">
+        <a asp-action="Profile" asp-route-tab="addresses" class="prOutline" data-pr-close>@T["Cancel"]</a>
+        <button class="prMain" type="submit">@T["SaveAddress"]</button>
+    </div>
+</form>

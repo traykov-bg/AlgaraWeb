@@ -169,8 +169,10 @@ namespace Algara.Web.Controllers
         [Authorize]
         [HttpGet]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-        public async Task<IActionResult> Profile(string? tab = null, string? orderScope = null, int orderPage = 1)
+        public async Task<IActionResult> Profile(string? tab = null, string? orderScope = null, int orderPage = 1,
+            string? orderSearch = null, string? orderFilter = null)
         {
+            Response.Headers["Referrer-Policy"] = "no-referrer";
             var user = await GetCurrentUserAsync();
             if (user == null)
             {
@@ -178,14 +180,23 @@ namespace Algara.Web.Controllers
                 return RedirectToAction(nameof(Login));
             }
 
-            return View(await BuildProfileViewModelAsync(user, activeTab: tab, orderScope: orderScope, orderPage: orderPage));
+            var query = new ProfileOrderQuery(orderSearch, orderFilter, orderPage);
+            if (Request.Headers["X-Profile-Orders"] == "1" && NormalizeProfileTab(tab) == "current")
+            {
+                var model = new ProfileViewModel();
+                await PopulateOrdersAsync(model, user.N, orderScope, query);
+                return PartialView("_ProfileOrders", model);
+            }
+            return View(await BuildProfileViewModelAsync(user, activeTab: tab, orderScope: orderScope, orderQuery: query));
         }
 
         [Authorize]
         [HttpGet]
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-        public async Task<IActionResult> OrderDetails(int n)
+        public async Task<IActionResult> OrderDetails(int n, string? orderScope = null, int orderPage = 1,
+            string? orderSearch = null, string? orderFilter = null)
         {
+            Response.Headers["Referrer-Policy"] = "no-referrer";
             var user = await GetCurrentUserAsync();
             if (user == null)
                 return RedirectToAction(nameof(Login));
@@ -198,10 +209,35 @@ namespace Algara.Web.Controllers
             if (order == null)
                 return NotFound();
 
+            var shared = order.UserN != user.N;
+            var query = new ProfileOrderQuery(orderSearch, orderFilter, orderPage);
+            var siteName = order.PartnerN == null ? null : await _shopDb.Partners
+                .Where(p => p.N == order.PartnerN && p.Kind == PartnerKind.CompanySite)
+                .Select(p => p.SiteName).FirstOrDefaultAsync(ct);
+            var images = await ProfileOrderQuery.ImagesAsync(_shopDb, order.OrderItems.Where(i => !i.IsService)
+                .Select(i => (i.ProductN, i.VariantN)), Request.PathBase, ct);
+            var inquiryN = shared || order.InquiryN == null ? null : await _shopDb.Set<FurnitureInquiry>()
+                .Where(q => q.N == order.InquiryN && q.CustomerId == user.Id)
+                .Select(q => (int?)q.N).SingleOrDefaultAsync(ct);
+            var offer = shared || order.InquiryOfferN == null || order.InquiryN == null ? null
+                : await _shopDb.Set<InquiryOffer>().Where(o => o.N == order.InquiryOfferN && o.InquiryN == order.InquiryN)
+                    .Select(o => new { o.Terms, o.Description }).SingleOrDefaultAsync(ct);
             return View(new ProfileOrderDetailViewModel
             {
-                Order = order,
-                IsShared = order.UserN != user.N,
+                DisplayName = ProfileDisplayName(user),
+                LoginEmail = user.Email,
+                Order = shared ? ProfileOrderQuery.SharedDetails(order) : order,
+                IsShared = shared,
+                SiteName = siteName,
+                Images = images,
+                InquiryN = inquiryN,
+                OfferTerms = offer?.Terms,
+                OfferDescription = offer?.Description,
+                OrderScope = orderScope == "sites" ? "sites" :
+                    int.TryParse(orderScope, out var siteN) && siteN > 0 ? siteN.ToString(System.Globalization.CultureInfo.InvariantCulture) : "mine",
+                OrderSearch = query.Search,
+                OrderFilter = query.Filter,
+                OrderPage = query.RequestedPage,
                 StatusLabel = StatusLabel(order.Status),
                 StatusCssClass = StatusCssClass(order.Status)
             });
@@ -216,8 +252,11 @@ namespace Algara.Web.Controllers
             if (user == null)
                 return RedirectToAction(nameof(Login));
 
+            // Login email changes have a separate, verified flow.
+            ModelState.Remove("Details.Email");
+            details.Email = user.Email;
             if (!ModelState.IsValid)
-                return View("Profile", await BuildProfileViewModelAsync(user, details: details));
+                return View("Profile", await BuildProfileViewModelAsync(user, details: details, activeTab: "details"));
 
             var result = await _customerManagement.EditOwnProfileAsync(User, new CustomerProfileUpdate
             {
@@ -269,6 +308,27 @@ namespace Algara.Web.Controllers
                 return View("Profile", await BuildProfileViewModelAsync(user, address: address, activeTab: "addresses", showAddressModal: true));
             }
             TempData["ProfileStatus"] = address.N.HasValue ? "Адресът е обновен." : "Адресът е добавен.";
+            return RedirectToAction(nameof(Profile), new { tab = "addresses" });
+        }
+
+        [Authorize]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SetDefaultAddress(int n, string? expectedVersion, string? expectedAccountVersion)
+        {
+            if (await GetCurrentUserAsync() == null)
+                return RedirectToAction(nameof(Login));
+
+            var result = await _customerManagement.SetDefaultOwnAddressAsync(User, new CustomerAddressAction
+            {
+                AddressN = n,
+                ExpectedAccountVersion = expectedAccountVersion,
+                ExpectedAddressesVersion = expectedVersion
+            }, HttpContext.RequestAborted);
+            if (result.Success)
+                TempData["ProfileStatus"] = "Основният адрес е променен.";
+            else
+                TempData["ProfileError"] = result.Error ?? "Основният адрес не е променен. Презаредете страницата и опитайте отново.";
             return RedirectToAction(nameof(Profile), new { tab = "addresses" });
         }
 
@@ -448,6 +508,48 @@ namespace Algara.Web.Controllers
             return await _identityDb.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive);
         }
 
+        private async Task PopulateOrdersAsync(ProfileViewModel model, int userN, string? orderScope, ProfileOrderQuery query)
+        {
+            var ct = HttpContext.RequestAborted;
+            var canUseSiteMemberships = await CanUseSiteMembershipsAsync(userN);
+            var sites = canUseSiteMemberships ? await CustomerOrderAccess.SitesAsync(_shopDb, userN, ct) : [];
+            if (sites.Count == 1 && !await CustomerOrderAccess.HasSharedSiteOrdersAsync(_shopDb, userN, ct))
+                sites.Clear();
+            model.OrderSites = sites;
+            model.CanManageSiteOrders = canUseSiteMemberships && await CustomerOrderAccess.SiteMemberships(_shopDb)
+                .AnyAsync(link => link.UserN == userN && link.CanManageSiteOrderAccess, ct);
+            var selectedSite = int.TryParse(orderScope, out var selectedN) ? sites.Find(site => site.N == selectedN) : null;
+            if (orderScope == "sites" && sites.Count == 1)
+                selectedSite = sites[0];
+            var allSites = orderScope == "sites" && sites.Count > 1;
+            var mine = !allSites && selectedSite == null;
+            model.OrderScope = selectedSite?.N.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? (allSites ? "sites" : "mine");
+            model.OrderSearch = query.Search;
+            model.OrderFilter = query.Filter;
+
+            var visible = CustomerOrderAccess.OrderList(_shopDb, userN, mine, selectedSite?.N);
+            var matching = query.SearchVisible(visible);
+            var counts = await matching.GroupBy(o => o.Status).Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(c => c.Status, c => c.Count, ct);
+            var pages = query.Pages(counts);
+            model.AllOrderCount = pages.All;
+            model.ActiveOrderCount = pages.Active;
+            model.DoneOrderCount = pages.Done;
+            model.OrderPage = pages.Page;
+            model.OrderPageCount = pages.PageCount;
+            model.HasMoreOrders = pages.Page < pages.PageCount;
+            model.CurrentOrders = await query.Rows(matching, _shopDb.Partners, userN, pages.Page).ToListAsync(ct);
+            var images = await ProfileOrderQuery.ImagesAsync(_shopDb, model.CurrentOrders.SelectMany(o => o.Lines)
+                .Select(i => (i.ProductN, i.VariantN)), Request.PathBase, ct);
+            foreach (var order in model.CurrentOrders)
+            {
+                order.StatusLabel = StatusLabel(order.Status);
+                order.StatusCssClass = StatusCssClass(order.Status);
+                foreach (var item in order.Lines)
+                    item.ImageUrl = images.GetValueOrDefault((item.ProductN, item.VariantN), string.Empty);
+            }
+        }
+
         private async Task<ProfileViewModel> BuildProfileViewModelAsync(
             ApplicationUser user,
             ProfileDetailsViewModel? details = null,
@@ -457,46 +559,54 @@ namespace Algara.Web.Controllers
             string? activeTab = null,
             bool showAddressModal = false,
             string? orderScope = null,
-            int orderPage = 1)
+            ProfileOrderQuery? orderQuery = null)
         {
-            const int pageSize = 20;
-            var ct = HttpContext.RequestAborted;
-            var canUseSiteMemberships = await CanUseSiteMembershipsAsync(user.N);
-            var sites = canUseSiteMemberships ? await CustomerOrderAccess.SitesAsync(_shopDb, user.N, ct) : [];
-            if (sites.Count == 1 && !await CustomerOrderAccess.HasSharedSiteOrdersAsync(_shopDb, user.N, ct))
-                sites.Clear();
-            var canManageSiteOrders = canUseSiteMemberships && await CustomerOrderAccess.SiteMemberships(_shopDb)
-                .AnyAsync(link => link.UserN == user.N && link.CanManageSiteOrderAccess, ct);
-            var selectedSite = int.TryParse(orderScope, out var selectedN) ? sites.Find(site => site.N == selectedN) : null;
-            if (orderScope == "sites" && sites.Count == 1)
-                selectedSite = sites[0];
-            var allSites = orderScope == "sites" && sites.Count > 1;
-            var mine = !allSites && selectedSite == null;
-            orderPage = Math.Clamp(orderPage, 1, int.MaxValue / pageSize);
-            var orders = await CustomerOrderAccess.OrderList(_shopDb, user.N, mine, selectedSite?.N)
-                .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N)
-                .Skip((orderPage - 1) * pageSize).Take(pageSize + 1)
-                .Select(o => new ProfileOrderRowViewModel
-                {
-                    N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
-                    ItemCount = o.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity),
-                    SiteName = _shopDb.Partners.Where(p => p.N == o.PartnerN && p.Kind == PartnerKind.CompanySite)
-                        .Select(p => p.SiteName).FirstOrDefault()
-                }).ToListAsync(ct);
-            foreach (var order in orders)
-            {
-                order.StatusLabel = StatusLabel(order.Status);
-                order.StatusCssClass = StatusCssClass(order.Status);
-            }
+            // Validation errors also return the full profile from a POST.
+            Response.Headers.CacheControl = "no-store, no-cache";
+            Response.Headers["Referrer-Policy"] = "no-referrer";
+            var tab = NormalizeProfileTab(activeTab);
+            if (tab == "password" && ExternalLoginSession.IsExternal(User)) tab = "details";
             var (firstName, lastName) = ResolveProfileNames(user);
+            var accountVersion = CustomerManagementVersions.Account(user);
+            var model = new ProfileViewModel
+            {
+                DisplayName = ProfileDisplayName(user),
+                LoginEmail = user.Email,
+                AccountVersion = accountVersion,
+                Details = details ?? new ProfileDetailsViewModel
+                {
+                    ExpectedVersion = accountVersion,
+                    FirstName = firstName,
+                    LastName = lastName,
+                    PhoneNumber = user.PhoneNumber,
+                    Email = user.Email
+                },
+                Password = password ?? new ChangePasswordViewModel(),
+                DeleteAccount = deleteAccount ?? new DeleteAccountViewModel(),
+                MarketingConsent = user.MarketingConsent,
+                ActiveTab = tab,
+                ShowAddressModal = showAddressModal,
+                StatusMessage = TempData["ProfileStatus"] as string,
+                ErrorMessage = TempData["ProfileError"] as string
+            };
+            if (tab == "current")
+                await PopulateOrdersAsync(model, user.N, orderScope, orderQuery ?? new ProfileOrderQuery(null, null, 1));
+            else if (tab == "addresses")
+                await PopulateAddressesAsync(model, user, address);
+            else if (tab == "details")
+                await PopulateProvidersAsync(model, user);
+            return model;
+        }
+
+        private async Task PopulateAddressesAsync(ProfileViewModel model, ApplicationUser user, AddressFormViewModel? address)
+        {
             var addressEntities = await _identityDb.UsersAddresses.AsNoTracking()
                 .Where(a => a.UserN == user.N)
                 .OrderByDescending(a => a.IsDefault)
                 .ThenByDescending(a => a.UpdatedAt ?? a.CreatedAt)
-                .ToListAsync();
-            var accountVersion = CustomerManagementVersions.Account(user);
-            var addressesVersion = CustomerManagementVersions.AddressBook(addressEntities);
-            var addresses = addressEntities.Select(a => new ProfileAddressViewModel
+                .ToListAsync(HttpContext.RequestAborted);
+            model.AddressBookVersion = CustomerManagementVersions.AddressBook(addressEntities);
+            model.Addresses = addressEntities.Select(a => new ProfileAddressViewModel
                 {
                     N = a.N,
                     FirstName = a.FirstName,
@@ -514,55 +624,27 @@ namespace Algara.Web.Controllers
 
             if (address == null)
             {
-                address = BuildDefaultAddressForm(user, firstName, lastName);
-                address.ExpectedVersion = addressesVersion;
-                address.ExpectedAccountVersion = accountVersion;
+                address = BuildDefaultAddressForm(user, model.Details.FirstName, model.Details.LastName);
+                address.ExpectedVersion = model.AddressBookVersion;
+                address.ExpectedAccountVersion = model.AccountVersion;
             }
+            model.Address = address;
+        }
 
+        private async Task PopulateProvidersAsync(ProfileViewModel model, ApplicationUser user)
+        {
             var linkedProviderKeys = await _identityDb.UserExternalLogins.AsNoTracking()
                 .Where(login => login.UserN == user.N)
                 .Select(login => login.Provider)
                 .ToListAsync(HttpContext.RequestAborted);
-            var linkedProviders = ExternalLoginProtocol.SupportedProviders
+            model.ExternalLinkedProviders = ExternalLoginProtocol.SupportedProviders
                 .Where(provider => linkedProviderKeys.Contains(provider.Key)).ToArray();
-            ExternalLinkForm? externalLink = null;
             if (!ExternalLoginSession.IsExternal(User) && ExternalLoginSession.HasLocalPassword(user))
             {
                 var available = _externalLogin.Providers
                     .Where(provider => !linkedProviderKeys.Contains(provider.Key)).ToArray();
-                if (available.Length > 0) externalLink = new ExternalLinkForm { AvailableProviders = available };
+                if (available.Length > 0) model.ExternalLink = new ExternalLinkForm { AvailableProviders = available };
             }
-
-            return new ProfileViewModel
-            {
-                AccountVersion = accountVersion,
-                AddressBookVersion = addressesVersion,
-                ExternalLink = externalLink,
-                ExternalLinkedProviders = linkedProviders,
-                Details = details ?? new ProfileDetailsViewModel
-                {
-                    ExpectedVersion = accountVersion,
-                    FirstName = firstName,
-                    LastName = lastName,
-                    PhoneNumber = user.PhoneNumber,
-                    Email = user.Email
-                },
-                Password = password ?? new ChangePasswordViewModel(),
-                Address = address,
-                DeleteAccount = deleteAccount ?? new DeleteAccountViewModel(),
-                MarketingConsent = user.MarketingConsent,
-                ActiveTab = NormalizeProfileTab(activeTab),
-                ShowAddressModal = showAddressModal,
-                Addresses = addresses,
-                CurrentOrders = orders.Take(pageSize).ToArray(),
-                OrderSites = sites,
-                CanManageSiteOrders = canManageSiteOrders,
-                OrderScope = selectedSite?.N.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? (allSites ? "sites" : "mine"),
-                OrderPage = orderPage,
-                HasMoreOrders = orders.Count > pageSize,
-                StatusMessage = TempData["ProfileStatus"] as string,
-                ErrorMessage = TempData["ProfileError"] as string
-            };
         }
 
         private UserConsent BuildMarketingConsent(int userN, bool granted) => new()
@@ -575,6 +657,13 @@ namespace Algara.Web.Controllers
             UserAgent = Request.Headers.UserAgent.ToString(),
             ConsentedAt = DateTime.UtcNow
         };
+
+        private static string ProfileDisplayName(ApplicationUser user)
+        {
+            var (first, last) = ResolveProfileNames(user);
+            var name = $"{first} {last}".Trim();
+            return name.Length > 0 ? name : string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email : user.DisplayName;
+        }
 
         private static (string FirstName, string LastName) ResolveProfileNames(ApplicationUser user)
         {

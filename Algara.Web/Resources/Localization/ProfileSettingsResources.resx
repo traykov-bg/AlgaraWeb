@@ -1,0 +1,54 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+<resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+<resheader name="version"><value>2.0</value></resheader>
+<data name="FirstName" xml:space="preserve"><value>Име</value></data>
+<data name="LastName" xml:space="preserve"><value>Фамилия</value></data>
+<data name="Phone" xml:space="preserve"><value>Телефон</value></data>
+<data name="LoginEmail" xml:space="preserve"><value>Имейл за вход</value></data>
+<data name="ChangeEmail" xml:space="preserve"><value>Смени имейла</value></data>
+<data name="Save" xml:space="preserve"><value>Запази промените</value></data>
+<data name="Link" xml:space="preserve"><value>Обвържи профила</value></data>
+<data name="Linked" xml:space="preserve"><value>Свързани профили</value></data>
+<data name="Connected" xml:space="preserve"><value>Свързан</value></data>
+<data name="AlgaraPassword" xml:space="preserve"><value>Парола за Алгара</value></data>
+<data name="LinkWith" xml:space="preserve"><value>Свържи с {0}</value></data>
+<data name="CurrentPassword" xml:space="preserve"><value>Настояща парола</value></data>
+<data name="NewPassword" xml:space="preserve"><value>Нова парола</value></data>
+<data name="RepeatPassword" xml:space="preserve"><value>Повтори новата парола</value></data>
+<data name="Mismatch" xml:space="preserve"><value>Паролите не съвпадат.</value></data>
+<data name="PasswordHint" xml:space="preserve"><value>Използвай от 6 до 100 знака за новата парола.</value></data>
+<data name="ChangePassword" xml:space="preserve"><value>Смени паролата</value></data>
+<data name="Marketing" xml:space="preserve"><value>Маркетингови съобщения</value></data>
+<data name="OptedIn" xml:space="preserve"><value>Имаш активно съгласие за новини и предложения от Алгара.</value></data>
+<data name="OptedOut" xml:space="preserve"><value>Нямаш активно съгласие за маркетингови съобщения.</value></data>
+<data name="Withdraw" xml:space="preserve"><value>Оттегли съгласието</value></data>
+<data name="ConfirmWithdraw" xml:space="preserve"><value>Искаш ли да спреш маркетинговите съобщения?</value></data>
+<data name="Cancel" xml:space="preserve"><value>Отказ</value></data>
+<data name="Deletion" xml:space="preserve"><value>Изтриване на профила</value></data>
+<data name="DeletionHelp" xml:space="preserve"><value>Ще загубиш достъп до профила си и личните ти данни ще бъдат анонимизирани. Запазваме историята на поръчките за счетоводни и гаранционни цели.</value></data>
+<data name="DeleteAccount" xml:space="preserve"><value>Изтрий профила</value></data>
+<data name="ConfirmDelete" xml:space="preserve"><value>Разбирам, че изтриването на профила е необратимо.</value></data>
+<data name="DefaultHint" xml:space="preserve"><value>Основният адрес се предлага първи при поръчка.</value></data>
+<data name="NoAddresses" xml:space="preserve"><value>Все още нямаш запазени адреси.</value></data>
+<data name="AddAddress" xml:space="preserve"><value>Добави адрес</value></data>
+<data name="Default" xml:space="preserve"><value>Основен</value></data>
+<data name="Edit" xml:space="preserve"><value>Редактирай</value></data>
+<data name="MakeDefault" xml:space="preserve"><value>Направи основен</value></data>
+<data name="RemoveAddress" xml:space="preserve"><value>Изтрий адрес</value></data>
+<data name="RemoveTitle" xml:space="preserve"><value>Изтриване на адрес</value></data>
+<data name="RemoveQuestion" xml:space="preserve"><value>Да изтрия ли този адрес?</value></data>
+<data name="ReplaceDefault" xml:space="preserve"><value>Новият основен адрес ще бъде {0}.</value></data>
+<data name="ConfirmRemove" xml:space="preserve"><value>Изтрий адреса</value></data>
+<data name="NewAddress" xml:space="preserve"><value>Нов адрес</value></data>
+<data name="EditAddress" xml:space="preserve"><value>Редактиране на адрес</value></data>
+<data name="RequiredHint" xml:space="preserve"><value>Полетата със * са задължителни.</value></data>
+<data name="Email" xml:space="preserve"><value>Имейл</value></data>
+<data name="Street" xml:space="preserve"><value>Адрес</value></data>
+<data name="Extra" xml:space="preserve"><value>Допълнение към адреса</value></data>
+<data name="City" xml:space="preserve"><value>Град</value></data>
+<data name="PostalCode" xml:space="preserve"><value>Пощенски код</value></data>
+<data name="Country" xml:space="preserve"><value>Държава</value></data>
+<data name="DefaultAddress" xml:space="preserve"><value>Основен адрес</value></data>
+<data name="SaveAddress" xml:space="preserve"><value>Запази адреса</value></data>
+</root>

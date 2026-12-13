@@ -1,0 +1,89 @@
+﻿@model Algara.Web.ViewModels.ProfileViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@{
+    var tabs = new[] { ("all", Model.AllOrderCount), ("active", Model.ActiveOrderCount), ("done", Model.DoneOrderCount) };
+    string? ListUrl(string filter, int page = 1) => Url.Action("Profile", new {
+        orderScope = Model.OrderScope, orderFilter = filter, orderSearch = Model.OrderSearch, orderPage = page
+    });
+}
+<div id="prResults" aria-live="polite">
+    @if (Model.AllOrderCount > 0 || Model.OrderSearch.Length > 0)
+    {
+        <nav class="prTabs" aria-label="@T["Filter"]">
+            @foreach (var (filter, count) in tabs)
+            {
+                <a class="prTab" href="@ListUrl(filter)" aria-current="@(Model.OrderFilter == filter ? "page" : null)">
+                    @T[filter] <span>@count</span>
+                </a>
+            }
+        </nav>
+    }
+    @if (Model.CurrentOrders.Count == 0)
+    {
+        var empty = Model.OrderSearch.Length == 0 && Model.AllOrderCount == 0;
+        <div class="prEmpty">
+            <h2>@T[empty ? "Empty" : "NoMatches"]</h2>
+            <p>@T[empty ? "EmptyHelp" : "NoMatchesHelp"]</p>
+            @if (empty)
+            {
+                <a asp-controller="Product" asp-action="Index" class="prMain">@T["Browse"]</a>
+            }
+            else
+            {
+                <a asp-action="Profile" asp-route-orderScope="@Model.OrderScope" class="prOutline">@T["Clear"]</a>
+            }
+        </div>
+    }
+    @foreach (var row in Model.CurrentOrders)
+    {
+        var dateExtra = !string.IsNullOrWhiteSpace(row.SiteName) ? row.SiteName : row.IsCustom ? T["Custom"].Value : null;
+        <a class="prOrder" asp-action="OrderDetails" asp-route-n="@row.N" data-order="@row.N"
+           asp-route-orderScope="@Model.OrderScope" asp-route-orderSearch="@Model.OrderSearch"
+           asp-route-orderFilter="@Model.OrderFilter" asp-route-orderPage="@Model.OrderPage">
+            <span class="prPictures @(row.Lines.Count > 1 ? "prPair" : null)" aria-hidden="true">
+                @if (row.Lines.Count == 0)
+                {
+                    <partial name="_ProfilePhoto" model="string.Empty" />
+                }
+                @foreach (var line in row.Lines)
+                {
+                    <partial name="_ProfilePhoto" model="line.ImageUrl" />
+                }
+            </span>
+            <span class="prOrderTitle">
+                <small>
+                    <client-time utc="@row.CreatedAt" data-date-only></client-time>
+                    @if (dateExtra != null) { <i></i><span>@dateExtra</span> }
+                </small>
+                <span class="prOrderNumber">@T["Number", row.N]</span>
+                <span class="prProducts">
+                    @foreach (var line in row.Lines)
+                    {
+                        <span class="prProduct"><b>@line.Quantity ×</b> <span>@line.ProductName</span></span>
+                    }
+                    @if (row.RemainingLineCount > 0)
+                    {
+                        <span class="prRemainder">@T["More", row.RemainingLineCount]</span>
+                    }
+                </span>
+            </span>
+            <span class="prStatus ps@((int)row.Status)">@T[row.Status.ToString()]</span>
+            <strong class="prTotal">@row.TotalAmount.ToString("N2") €</strong>
+            <span class="prArrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+        </a>
+    }
+    @if (Model.OrderPageCount > 1)
+    {
+        <nav aria-label="@T["Pages"]" class="prPager">
+            @if (Model.OrderPage > 1)
+            {
+                <a class="prText" href="@ListUrl(Model.OrderFilter, Model.OrderPage - 1)" rel="prev">@T["Previous"]</a>
+            }
+            <span>@Model.OrderPage / @Model.OrderPageCount</span>
+            @if (Model.HasMoreOrders)
+            {
+                <a class="prText" href="@ListUrl(Model.OrderFilter, Model.OrderPage + 1)" rel="next">@T["Next"]</a>
+            }
+        </nav>
+    }
+</div>

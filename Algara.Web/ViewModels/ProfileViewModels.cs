@@ -9,6 +9,8 @@ namespace Algara.Web.ViewModels
     public class ProfileViewModel
     {
         public CustomerAssistanceViewModel? Assistance { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+        public string LoginEmail { get; set; } = string.Empty;
         public ProfileDetailsViewModel Details { get; set; } = new();
         public ExternalLinkForm? ExternalLink { get; set; }
         public IReadOnlyList<ExternalLoginProvider> ExternalLinkedProviders { get; set; } = [];
@@ -26,7 +28,13 @@ namespace Algara.Web.ViewModels
         public IReadOnlyList<CustomerSite> OrderSites { get; set; } = [];
         public bool CanManageSiteOrders { get; set; }
         public string OrderScope { get; set; } = "mine";
+        public string OrderSearch { get; set; } = string.Empty;
+        public string OrderFilter { get; set; } = "all";
+        public int AllOrderCount { get; set; }
+        public int ActiveOrderCount { get; set; }
+        public int DoneOrderCount { get; set; }
         public int OrderPage { get; set; } = 1;
+        public int OrderPageCount { get; set; } = 1;
         public bool HasMoreOrders { get; set; }
         public string? StatusMessage { get; set; }
         public string? ErrorMessage { get; set; }
@@ -182,6 +190,19 @@ namespace Algara.Web.ViewModels
         public bool ConfirmDeletion { get; set; }
     }
 
+    public sealed class ProfileOrderLineViewModel
+    {
+        public int ProductN { get; init; }
+        public int? VariantN { get; init; }
+        public string ProductName { get; init; } = string.Empty;
+        public string? VariantName { get; init; }
+        internal string? SnapshotSku { get; init; }
+        internal string? CatalogSku { get; init; }
+        public string? Sku => SnapshotSku ?? CatalogSku;
+        public int Quantity { get; init; }
+        public string ImageUrl { get; set; } = string.Empty;
+    }
+
     public class ProfileOrderRowViewModel
     {
         public int N { get; set; }
@@ -191,6 +212,11 @@ namespace Algara.Web.ViewModels
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
         public int ItemCount { get; set; }
+        public bool IsShared { get; set; }
+        public bool IsCustom { get; set; }
+        public IReadOnlyList<ProfileOrderLineViewModel> Lines { get; set; } = [];
+        public int LineCount { get; set; }
+        public int RemainingLineCount => Math.Max(0, LineCount - Lines.Count);
         public string StatusLabel { get; set; } = string.Empty;
         public string StatusCssClass { get; set; } = string.Empty;
     }
@@ -198,7 +224,21 @@ namespace Algara.Web.ViewModels
     public class ProfileOrderDetailViewModel
     {
         public CustomerAssistanceViewModel? Assistance { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+        public string LoginEmail { get; set; } = string.Empty;
+        public string OrderScope { get; set; } = "mine";
+        public string OrderSearch { get; set; } = string.Empty;
+        public string OrderFilter { get; set; } = "all";
+        public int OrderPage { get; set; } = 1;
         public bool IsShared { get; set; }
+        public string? SiteName { get; set; }
+        public int? InquiryN { get; set; }
+        public string? OfferTerms { get; set; }
+        public string? OfferDescription { get; set; }
+        public IReadOnlyDictionary<(int ProductN, int? VariantN), string> Images { get; set; }
+            = new Dictionary<(int, int?), string>();
+        public string ImageUrlFor(OrderItem item) => item.IsService
+            ? string.Empty : Images.GetValueOrDefault((item.ProductN, item.VariantN), string.Empty);
         public Order Order { get; set; } = null!;
         public string StatusLabel { get; set; } = string.Empty;
         public string StatusCssClass { get; set; } = string.Empty;
