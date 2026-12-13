@@ -1,0 +1,12 @@
+﻿@model InquiryStatus
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+@{
+    var label = Model switch
+    {
+        InquiryStatus.New => "NewStatus",
+        InquiryStatus.Offered => "HasOffer",
+        InquiryStatus.Converted => "Ordered",
+        _ => Model.ToString()
+    };
+}
+<span class="ofBadge of@(Model)">@T[label]</span>

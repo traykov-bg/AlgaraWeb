@@ -24,4 +24,19 @@ public sealed class InquiryFiles(ProductImageStorage images)
     }
 
     public static bool LooksLikePdf(byte[] bytes) => PrivateDocumentUploads.LooksLikePdf(bytes);
+
+    // Stored names and extensions are generated after validation at upload. Avoid
+    // rendering unknown legacy formats or files whose type disagrees with the name.
+    public static string? PreviewContentType(InquiryAttachment file)
+    {
+        var bytes = file.Contents.AsSpan();
+        return Path.GetExtension(file.FileName).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" when bytes is [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+            ".png" when bytes is [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ..] => "image/png",
+            ".webp" when bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..].StartsWith("WEBP"u8) => "image/webp",
+            ".pdf" when LooksLikePdf(file.Contents) => "application/pdf",
+            _ => null
+        };
+    }
 }

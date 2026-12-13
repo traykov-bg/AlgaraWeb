@@ -5,6 +5,7 @@
 <data name="Title" xml:space="preserve"><value>Запитвания за индивидуални мебели</value></data>
 <data name="New" xml:space="preserve"><value>Ново запитване</value></data>
 <data name="Mine" xml:space="preserve"><value>Моите запитвания</value></data>
+<data name="InquiryHistory" xml:space="preserve"><value>История на запитванията</value></data>
 <data name="Name" xml:space="preserve"><value>Име</value></data>
 <data name="Phone" xml:space="preserve"><value>Телефон</value></data>
 <data name="Email" xml:space="preserve"><value>Имейл (незадължителен)</value></data>
@@ -159,4 +160,72 @@
 <data name="BrowseCatalog" xml:space="preserve"><value>Към каталога</value></data>
 <data name="LanguageFailed" xml:space="preserve"><value>Езикът не се смени. Данните са запазени във формата. Опитай отново.</value></data>
 <data name="TooLong" xml:space="preserve"><value>Съкрати текста до посочения брой знаци.</value></data>
+<data name="MyAccount" xml:space="preserve"><value>Моят профил</value></data>
+<data name="FilterStatus" xml:space="preserve"><value>Филтър по статус</value></data>
+<data name="ToReview" xml:space="preserve"><value>За отговор</value></data>
+<data name="WithoutOffer" xml:space="preserve"><value>Без оферта</value></data>
+<data name="CustomerHistory" xml:space="preserve"><value>История</value></data>
+<data name="HasOffer" xml:space="preserve"><value>Има оферта</value></data>
+<data name="Ordered" xml:space="preserve"><value>Поръчано</value></data>
+<data name="ViewOffer" xml:space="preserve"><value>Виж офертата</value></data>
+<data name="AwaitingOffer" xml:space="preserve"><value>Очаква оферта</value></data>
+<data name="WithVat" xml:space="preserve"><value>с ДДС</value></data>
+<data name="Updated" xml:space="preserve"><value>Обновено</value></data>
+<data name="OrderNumber" xml:space="preserve"><value>Поръчка №{0}</value></data>
+<data name="InquiryNumber" xml:space="preserve"><value>Запитване №{0}</value></data>
+<data name="SentOn" xml:space="preserve"><value>Изпратено на</value></data>
+<data name="NoInquiries" xml:space="preserve"><value>Все още нямаш запитвания</value></data>
+<data name="NoMatches" xml:space="preserve"><value>Няма запитвания в тази група</value></data>
+<data name="FirstInquiryHelp" xml:space="preserve"><value>Опиши мебелта, която търсиш. Тук ще можеш да следиш запитването и да разгледаш офертата си.</value></data>
+<data name="OtherInquiries" xml:space="preserve"><value>Можеш да прегледаш останалите си запитвания.</value></data>
+<data name="ViewAll" xml:space="preserve"><value>Виж всички</value></data>
+<data name="YourInquiry" xml:space="preserve"><value>Твоето запитване</value></data>
+<data name="Received" xml:space="preserve"><value>Получихме запитването ти</value></data>
+<data name="ReceivedHelp" xml:space="preserve"><value>Ще прегледаме детайлите и ще се свържем с теб за уточнения.</value></data>
+<data name="Working" xml:space="preserve"><value>Работим по запитването ти</value></data>
+<data name="WorkingHelp" xml:space="preserve"><value>Преглеждаме размерите и материалите. Ще видиш офертата тук, когато е готова.</value></data>
+<data name="OfferAccepted" xml:space="preserve"><value>Офертата е приета</value></data>
+<data name="AcceptedHelp" xml:space="preserve"><value>Екипът ще се свърже с теб за поръчката. Приемането на офертата не създава поръчка и не резервира наличности.</value></data>
+<data name="InquiryWithdrawn" xml:space="preserve"><value>Запитването е отказано</value></data>
+<data name="OfferDeclined" xml:space="preserve"><value>Офертата е отказана</value></data>
+<data name="DeclinedHelp" xml:space="preserve"><value>Подробностите остават достъпни за справка. Можеш да направиш ново запитване.</value></data>
+<data name="InquiryClosed" xml:space="preserve"><value>Запитването е приключено</value></data>
+<data name="ClosedHelp" xml:space="preserve"><value>Можеш да прегледаш запитването си тук.</value></data>
+<data name="NeverOffered" xml:space="preserve"><value>Няма изготвена оферта.</value></data>
+<data name="OfferTitle" xml:space="preserve"><value>Оферта</value></data>
+<data name="ReadOnly" xml:space="preserve"><value>Само за преглед</value></data>
+<data name="OfferItem" xml:space="preserve"><value>Артикул</value></data>
+<data name="CountShort" xml:space="preserve"><value>Брой</value></data>
+<data name="UnitShort" xml:space="preserve"><value>Ед. цена</value></data>
+<data name="CustomMade" xml:space="preserve"><value>Индивидуална изработка</value></data>
+<data name="ToConfirm" xml:space="preserve"><value>Ще се уточни</value></data>
+<data name="Free" xml:space="preserve"><value>Безплатна</value></data>
+<data name="WithoutDelivery" xml:space="preserve"><value>Сума без доставка</value></data>
+<data name="FinalTotal" xml:space="preserve"><value>Крайна цена</value></data>
+<data name="DeliveryLater" xml:space="preserve"><value>Ще уточним цената на доставката при поръчката.</value></data>
+<data name="OfferTerms" xml:space="preserve"><value>Срок и условия</value></data>
+<data name="CustomerAgreement" xml:space="preserve"><value>Прегледах текущата оферта и потвърждавам условията ѝ.</value></data>
+<data name="AcceptanceNotice" xml:space="preserve"><value>Приемането на офертата не създава поръчка и не резервира наличности.</value></data>
+<data name="Withdraw" xml:space="preserve"><value>Откажи запитването</value></data>
+<data name="WithdrawTitle" xml:space="preserve"><value>Отказ на запитване</value></data>
+<data name="DeclineTitle" xml:space="preserve"><value>Отказ на оферта</value></data>
+<data name="WithdrawHelp" xml:space="preserve"><value>След отказа екипът няма да подготвя оферта по това запитване.</value></data>
+<data name="DeclineHelp" xml:space="preserve"><value>След отказа няма да можеш да приемеш тази оферта.</value></data>
+<data name="ConfirmDecline" xml:space="preserve"><value>Потвърди отказа</value></data>
+<data name="GoBack" xml:space="preserve"><value>Назад</value></data>
+<data name="CloseDialog" xml:space="preserve"><value>Затвори</value></data>
+<data name="DownloadFile" xml:space="preserve"><value>Изтегли файла</value></data>
+<data name="PreviewFailed" xml:space="preserve"><value>Снимката не се зареди. Можеш да опиташ да я изтеглиш.</value></data>
+<data name="PrivateAccessHelp" xml:space="preserve"><value>Тази лична връзка отваря само твоето запитване и офертите към него. Запази я и не я споделяй.</value></data>
+<data name="MissingLink" xml:space="preserve"><value>Отвори цялата лична връзка, която получи след изпращането на запитването.</value></data>
+<data name="AccessLanguageError" xml:space="preserve"><value>Езикът не се смени. Опитай отново.</value></data>
+<data name="AccessNeedsScript" xml:space="preserve"><value>Включи JavaScript и отвори личната връзка отново.</value></data>
+<data name="SaveLink" xml:space="preserve"><value>Запази личната си връзка</value></data>
+<data name="KeepPrivate" xml:space="preserve"><value>С нея можеш да отвориш това запитване отново. Не я споделяй.</value></data>
+<data name="ShowLink" xml:space="preserve"><value>Виж връзката</value></data>
+<data name="PrivateLink" xml:space="preserve"><value>Лична връзка</value></data>
+<data name="OpenLink" xml:space="preserve"><value>Отвори връзката</value></data>
+<data name="Copy" xml:space="preserve"><value>Копирай</value></data>
+<data name="Copied" xml:space="preserve"><value>Връзката е копирана.</value></data>
+<data name="CopyManually" xml:space="preserve"><value>Копирай маркирания текст.</value></data>
 </root>

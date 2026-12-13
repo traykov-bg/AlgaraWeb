@@ -1,5 +1,6 @@
 ﻿using Algara.Data.Models;
 using System.Globalization;
+using Algara.Web.ViewModels;
 namespace Algara.Web.Services.Inquiries;
 public static class InquiryProductSelection
 {
@@ -34,5 +35,32 @@ public static class InquiryProductSelection
         if (product.DepthCm is { } depth)
             parts.Add(en ? $"Depth {depth:0.##} cm" : $"Дълбочина {depth:0.##} см");
         return string.Join(", ", parts);
+    }
+
+    // Keep the original wording, SKU and option even if the catalogue has since changed.
+    // Legacy or free-text descriptions are displayed intact unless the saved header matches.
+    public static (string? Selection, string Message) SplitDescription(FurnitureInquiry inquiry)
+    {
+        var text = inquiry.Description;
+        var end = text.IndexOf(InquiryForm.SelectionSeparator, StringComparison.Ordinal);
+        if (end <= 0 || inquiry.ProductN == null || inquiry.Quantity is not (>= 1 and <= 99))
+            return (null, text);
+
+        var en = inquiry.Language == "en";
+        var lines = text[..end].Split('\n');
+        var quantity = (en ? "Quantity: " : "Количество: ") + inquiry.Quantity.Value.ToString(CultureInfo.InvariantCulture);
+        if (lines.Length != (inquiry.VariantN.HasValue ? 4 : 3)
+            || !lines[0].EndsWith($" (#{inquiry.ProductN})", StringComparison.Ordinal)
+            || !lines[1].StartsWith("SKU: ", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(lines[1][5..])
+            || lines[^1] != quantity)
+            return (null, text);
+
+        if (inquiry.VariantN.HasValue &&
+            (!lines[2].StartsWith(en ? "Selection: " : "Избор: ", StringComparison.Ordinal)
+                || !lines[2].EndsWith($" (#{inquiry.VariantN})", StringComparison.Ordinal)))
+            return (null, text);
+
+        var message = text[(end + InquiryForm.SelectionSeparator.Length)..];
+        return string.IsNullOrWhiteSpace(message) ? (null, text) : (text[..end], message);
     }
 }

@@ -1,0 +1,132 @@
+﻿@model Algara.Web.ViewModels.InquiryDetails
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
+@{
+    var inquiry = Model.Inquiry;
+    var heading = T["InquiryNumber", inquiry.N];
+    var offers = inquiry.Offers.OrderByDescending(x => x.N).ToList();
+    var current = offers.FirstOrDefault();
+    var closed = inquiry.Status is InquiryStatus.Closed or InquiryStatus.Declined;
+    var pageNumber = Model.Page > 1 ? Model.Page : (int?)null;
+    ViewData["Title"] = heading;
+    ViewData["FullWidth"] = true;
+    ViewData["StoreInquiry"] = true;
+    // A failed reply renders this view at a POST-only address.
+    if (Model.Error != null)
+    {
+        ViewData["LanguageReturnUrl"] = Url.Action("Details", new { n = inquiry.N, page = pageNumber, filter = Model.Filter });
+    }
+    var (title, help) = inquiry.Status switch
+    {
+        InquiryStatus.New => ("Received", "ReceivedHelp"),
+        InquiryStatus.InProgress => ("Working", "WorkingHelp"),
+        InquiryStatus.Accepted => ("OfferAccepted", "AcceptedHelp"),
+        InquiryStatus.Declined => (current == null ? "InquiryWithdrawn" : "OfferDeclined", "DeclinedHelp"),
+        InquiryStatus.Closed => ("InquiryClosed", "ClosedHelp"),
+        _ => (null, null)
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-offers.css" asp-append-version="true" />
+}
+<div class="store-wrap store-offers">
+    @if (Model.AccessLink != null)
+    {
+        <partial name="_GuestInquiryLink" model="Model.AccessLink" />
+    }
+    else if (inquiry.CustomerId != null)
+    {
+        <a asp-action="Mine" asp-route-filter="@Model.Filter" asp-route-page="@pageNumber" class="ofBack ofText">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+            @T["Mine"]
+        </a>
+    }
+    <div class="ofGrid">
+        <div class="ofLead">
+            <div class="ofKicker">@heading</div>
+            <h1>@(string.IsNullOrWhiteSpace(inquiry.ProductName) ? T["ProjectKicker"].Value : inquiry.ProductName)</h1>
+            <div class="ofMeta">
+                <partial name="_MineStatus" model="inquiry.Status" />
+                <span>@T["SentOn"] <client-time utc="@inquiry.CreatedAtUtc" data-date-only></client-time></span>
+            </div>
+        </div>
+        <div class="ofMain">
+            @if (Model.Error != null)
+            {
+                <div class="ofAlert" role="alert">
+                    @T[Model.Error]
+                    @if (Model.Error == "Changed")
+                    {
+                        <a asp-action="Details" asp-route-n="@inquiry.N" asp-route-page="@pageNumber" asp-route-filter="@Model.Filter">@T["Reload"]</a>
+                    }
+                </div>
+            }
+            @if (inquiry.OrderN.HasValue)
+            {
+                <div class="ofTip ofOk" role="status">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l2 13H3zM9 10V6a3 3 0 0 1 6 0v4" /></svg>
+                    <div>
+                        <strong>@T["OrderNumber", inquiry.OrderN.Value]</strong>
+                        @if (Model.LinkedOrderStatus.HasValue) { <p>@Checkout[Model.LinkedOrderStatus.Value.ToString()]</p> }
+                    </div>
+                </div>
+            }
+            else if (title != null && help != null)
+            {
+                var success = inquiry.Status is InquiryStatus.Accepted or InquiryStatus.New;
+                <div class="ofTip @(success ? "ofOk" : null)" role="status">
+                    @if (success)
+                    {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6" /></svg>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2" /></svg>
+                    }
+                    <div><strong>@T[title]</strong><p>@T[help]</p></div>
+                </div>
+            }
+            <section class="ofSection">
+                @if (current == null)
+                {
+                    <h2>@T["Offers"]</h2>
+                    <p>@T[closed ? "NeverOffered" : "NoOffer"]</p>
+                }
+                else
+                {
+                    <div class="ofLine">
+                        <div class="ofQuoteTitle">
+                            <h2>@T[inquiry.Status == InquiryStatus.Offered ? "Current" : "OfferTitle"]</h2>
+                            <span>№ @current.N</span>
+                        </div>
+                        <client-time utc="@current.AtUtc" data-date-only></client-time>
+                    </div>
+                    <partial name="_CustomerOffer" model="current" />
+                }
+                @if (Model.Error != "Changed" && inquiry.Status is InquiryStatus.New or InquiryStatus.InProgress or InquiryStatus.Offered)
+                {
+                    <partial name="_OfferReply" model="Model" />
+                }
+                @foreach (var previous in offers.Skip(1))
+                {
+                    <details class="ofHistory">
+                        <summary class="ofSummary">
+                            <span>
+                                @T["PreviousOffer"] №@previous.N
+                                <small><client-time utc="@previous.AtUtc" data-date-only></client-time> · @T["ReadOnly"]</small>
+                            </span>
+                            <b>@previous.Price.ToString("N2") €</b>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                        </summary>
+                        <div class="ofCompact"><partial name="_CustomerOffer" model="previous" /></div>
+                    </details>
+                }
+            </section>
+        </div>
+        <partial name="_CustomerRequest" model="Model" />
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/client-time.js" asp-append-version="true"></script>
+    <script src="~/js/store-offers.js" asp-append-version="true"></script>
+}

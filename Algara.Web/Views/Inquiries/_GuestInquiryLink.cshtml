@@ -1,0 +1,25 @@
+﻿@model string
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+<div class="ofAccessLine">
+    <div>
+        <strong>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg>
+            @T["SaveLink"]
+        </strong>
+        <p>@T["KeepPrivate"]</p>
+    </div>
+    <details class="ofCtl">
+        <summary class="ofText">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2" /></svg>
+            @T["ShowLink"]
+        </summary>
+        <div id="ofLinkBox">
+            <input hidden readonly aria-label="@T["PrivateLink"]" autocomplete="off" />
+            <div class="ofLine">
+                <a href="@Model" rel="noreferrer">@T["OpenLink"]</a>
+                <button hidden type="button" class="ofText" data-copied="@T["Copied"]" data-manual="@T["CopyManually"]">@T["Copy"]</button>
+            </div>
+            <div role="status"></div>
+        </div>
+    </details>
+</div>

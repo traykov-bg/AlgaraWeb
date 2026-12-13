@@ -1,0 +1,68 @@
+﻿@model InquiryOffer
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+@{
+    // Older offers store a single agreed amount without item or delivery data.
+    var deliveryPending = Model.LinesJson != null && !Model.DeliveryAmount.HasValue;
+}
+<p>@Model.Description</p>
+@if (Model.LinesJson != null)
+{
+    <table class="ofParts" aria-label="@T["OfferItems"]">
+        <thead>
+            <tr>
+                <th scope="col">@T["OfferItem"]</th>
+                <th scope="col" class="ofDesktop">@T["CountShort"]</th>
+                <th scope="col" class="ofDesktop">@T["UnitShort"]</th>
+                <th scope="col">@T["Total"]</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var line in AgreedOffer.Lines(Model.LinesJson))
+            {
+                var details = string.Join(" · ", new[] { line.VariantName, line.Sku }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                <tr>
+                    <td>
+                        <strong>@line.Name</strong>
+                        @if (details.Length > 0) { <small>@details</small> }
+                        @if (line.IndividualManufacture) { <small class="ofCustom">@T["CustomMade"]</small> }
+                        @if (!string.IsNullOrWhiteSpace(line.Comment)) { <small>@line.Comment</small> }
+                        <small class="ofInline">@line.Quantity × @line.UnitPrice.ToString("N2") €</small>
+                    </td>
+                    <td class="ofDesktop">@line.Quantity</td>
+                    <td class="ofDesktop">@line.UnitPrice.ToString("N2") €</td>
+                    <td><strong>@((line.Quantity * line.UnitPrice).ToString("N2")) €</strong></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="ofFees">
+        @foreach (var service in AgreedOffer.Services(Model.ServicesJson))
+        {
+            <div class="ofLine"><span>@service.Name</span><span>@service.Amount.ToString("N2") €</span></div>
+        }
+        <div class="ofLine">
+            <span>@T["Delivery"]</span>
+            <span>@(Model.DeliveryAmount switch
+            {
+                null => T["ToConfirm"].Value,
+                0m => T["Free"].Value,
+                decimal sum => sum.ToString("N2") + " €"
+            })</span>
+        </div>
+    </div>
+}
+<div class="ofTotal">
+    <div><b>@T[deliveryPending ? "WithoutDelivery" : "FinalTotal"]</b><small>@T["WithVat"]</small></div>
+    <strong>@Model.Price.ToString("N2") €</strong>
+</div>
+@if (deliveryPending)
+{
+    <div class="ofConditions">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17H1V5h14v12H7m8 0h2m4 0h2v-6l-4-4h-4M7 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm14 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" /></svg>
+        <div>@T["DeliveryLater"]</div>
+    </div>
+}
+<div class="ofConditions">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2" /></svg>
+    <div><strong>@T["OfferTerms"]</strong>@Model.Terms</div>
+</div>

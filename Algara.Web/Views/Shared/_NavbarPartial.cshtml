@@ -10,7 +10,7 @@
 @{
     var selectedLanguage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     var cartCount = CartStore.Read().Sum(entry => entry.Quantity);
-    var languageReturnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+    var languageReturnUrl = ViewData["LanguageReturnUrl"] as string ?? Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
     var navCategories = (await _catRepo.GetAllWithSubCategoriesAsync())
         .Where(c => c.IsActive).OrderByDescending(c => c.IsFeatured).ThenBy(c => c.Name).ThenBy(c => c.N).ToList();
     var searchQuery = (ViewData.Model as Algara.Web.ViewModels.CatalogViewModel)?.SearchQuery;
@@ -105,7 +105,7 @@
                     <div class="dropdown-menu dropdown-menu-end store-profile">
                         <div class="store-profile-name">@(navDisplayName ?? User.Identity.Name)</div>
                         <a class="dropdown-item" asp-controller="Account" asp-action="Profile">@T["Profile"]</a>
-                        <a class="dropdown-item" asp-controller="Inquiries" asp-action="Mine">@Inquiry["Mine"]</a>
+                        <a class="dropdown-item text-wrap" asp-controller="Inquiries" asp-action="Mine">@Inquiry["InquiryHistory"]</a>
                         @if (staffEntryUrl != null)
                         {
                             <a class="dropdown-item" href="@staffEntryUrl">@T["Administration"]</a>

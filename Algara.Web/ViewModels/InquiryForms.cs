@@ -57,6 +57,13 @@ public sealed class InquiryDetails
 {
     public InquiryUpdate Draft { get; set; } = new();
     public FurnitureInquiry Inquiry { get; set; } = null!;
+    public string? ImageUrl { get; set; }
+    public string? SwatchImageUrl { get; set; }
+    public string? SwatchColorHex { get; set; }
+    public string? SelectedDescription { get; set; }
+    public string CustomerMessage { get; set; } = "";
+    public int Page { get; set; } = 1;
+    public string? Filter { get; set; }
     public List<(int N, string FileName)> Attachments { get; set; } = [];
     public bool Staff { get; set; }
     public bool CanManage { get; set; }

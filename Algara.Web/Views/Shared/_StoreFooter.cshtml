@@ -2,7 +2,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
 @{
     var english = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
-    var returnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+    var returnUrl = ViewData["LanguageReturnUrl"] as string ?? Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
 }
 <footer class="store-footer">
     <div class="store-wrap">

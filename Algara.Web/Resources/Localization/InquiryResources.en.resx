@@ -5,6 +5,7 @@
 <data name="Title" xml:space="preserve"><value>Custom furniture inquiries</value></data>
 <data name="New" xml:space="preserve"><value>New inquiry</value></data>
 <data name="Mine" xml:space="preserve"><value>My inquiries</value></data>
+<data name="InquiryHistory" xml:space="preserve"><value>Inquiry history</value></data>
 <data name="Name" xml:space="preserve"><value>Name</value></data>
 <data name="Phone" xml:space="preserve"><value>Phone</value></data>
 <data name="Email" xml:space="preserve"><value>Email (optional)</value></data>
@@ -159,4 +160,72 @@
 <data name="BrowseCatalog" xml:space="preserve"><value>Browse catalogue</value></data>
 <data name="LanguageFailed" xml:space="preserve"><value>Could not switch languages. Your entries are still in the form. Please try again.</value></data>
 <data name="TooLong" xml:space="preserve"><value>Shorten the text to the indicated character limit.</value></data>
+<data name="MyAccount" xml:space="preserve"><value>My account</value></data>
+<data name="FilterStatus" xml:space="preserve"><value>Filter by status</value></data>
+<data name="ToReview" xml:space="preserve"><value>To review</value></data>
+<data name="WithoutOffer" xml:space="preserve"><value>No offer</value></data>
+<data name="CustomerHistory" xml:space="preserve"><value>History</value></data>
+<data name="HasOffer" xml:space="preserve"><value>Offer ready</value></data>
+<data name="Ordered" xml:space="preserve"><value>Ordered</value></data>
+<data name="ViewOffer" xml:space="preserve"><value>View offer</value></data>
+<data name="AwaitingOffer" xml:space="preserve"><value>Awaiting offer</value></data>
+<data name="WithVat" xml:space="preserve"><value>incl. VAT</value></data>
+<data name="Updated" xml:space="preserve"><value>Updated</value></data>
+<data name="OrderNumber" xml:space="preserve"><value>Order #{0}</value></data>
+<data name="InquiryNumber" xml:space="preserve"><value>Inquiry #{0}</value></data>
+<data name="SentOn" xml:space="preserve"><value>Sent on</value></data>
+<data name="NoInquiries" xml:space="preserve"><value>No inquiries yet</value></data>
+<data name="NoMatches" xml:space="preserve"><value>No inquiries in this group</value></data>
+<data name="FirstInquiryHelp" xml:space="preserve"><value>Tell us what you have in mind. You can follow the progress and review your offer here.</value></data>
+<data name="OtherInquiries" xml:space="preserve"><value>You can browse your other inquiries.</value></data>
+<data name="ViewAll" xml:space="preserve"><value>View all</value></data>
+<data name="YourInquiry" xml:space="preserve"><value>Your inquiry</value></data>
+<data name="Received" xml:space="preserve"><value>We received your inquiry</value></data>
+<data name="ReceivedHelp" xml:space="preserve"><value>We’ll review the details and contact you to discuss the project.</value></data>
+<data name="Working" xml:space="preserve"><value>Your inquiry is in progress</value></data>
+<data name="WorkingHelp" xml:space="preserve"><value>We’re reviewing the measurements and materials. Your offer will appear here when it is ready.</value></data>
+<data name="OfferAccepted" xml:space="preserve"><value>Offer accepted</value></data>
+<data name="AcceptedHelp" xml:space="preserve"><value>Our team will contact you about the order. Acceptance does not place an order or reserve stock.</value></data>
+<data name="InquiryWithdrawn" xml:space="preserve"><value>Inquiry withdrawn</value></data>
+<data name="OfferDeclined" xml:space="preserve"><value>Offer declined</value></data>
+<data name="DeclinedHelp" xml:space="preserve"><value>The details remain available for reference. You can start a new inquiry.</value></data>
+<data name="InquiryClosed" xml:space="preserve"><value>Inquiry closed</value></data>
+<data name="ClosedHelp" xml:space="preserve"><value>You can still review the details here.</value></data>
+<data name="NeverOffered" xml:space="preserve"><value>No offer was issued.</value></data>
+<data name="OfferTitle" xml:space="preserve"><value>Offer</value></data>
+<data name="ReadOnly" xml:space="preserve"><value>Read only</value></data>
+<data name="OfferItem" xml:space="preserve"><value>Item</value></data>
+<data name="CountShort" xml:space="preserve"><value>Qty</value></data>
+<data name="UnitShort" xml:space="preserve"><value>Unit price</value></data>
+<data name="CustomMade" xml:space="preserve"><value>Made to measure</value></data>
+<data name="ToConfirm" xml:space="preserve"><value>To be confirmed</value></data>
+<data name="Free" xml:space="preserve"><value>Free</value></data>
+<data name="WithoutDelivery" xml:space="preserve"><value>Excl. delivery</value></data>
+<data name="FinalTotal" xml:space="preserve"><value>Total</value></data>
+<data name="DeliveryLater" xml:space="preserve"><value>We’ll agree the delivery cost when you order.</value></data>
+<data name="OfferTerms" xml:space="preserve"><value>Timing and terms</value></data>
+<data name="CustomerAgreement" xml:space="preserve"><value>I have reviewed the current offer and agree to its terms.</value></data>
+<data name="AcceptanceNotice" xml:space="preserve"><value>Accepting the offer does not create an order or reserve stock.</value></data>
+<data name="Withdraw" xml:space="preserve"><value>Withdraw inquiry</value></data>
+<data name="WithdrawTitle" xml:space="preserve"><value>Withdraw this inquiry?</value></data>
+<data name="DeclineTitle" xml:space="preserve"><value>Decline this offer?</value></data>
+<data name="WithdrawHelp" xml:space="preserve"><value>Once withdrawn, this inquiry will no longer receive an offer.</value></data>
+<data name="DeclineHelp" xml:space="preserve"><value>You won’t be able to accept this offer after declining it.</value></data>
+<data name="ConfirmDecline" xml:space="preserve"><value>Confirm</value></data>
+<data name="GoBack" xml:space="preserve"><value>Go back</value></data>
+<data name="CloseDialog" xml:space="preserve"><value>Close</value></data>
+<data name="DownloadFile" xml:space="preserve"><value>Download file</value></data>
+<data name="PreviewFailed" xml:space="preserve"><value>The photo did not load. You can try downloading it.</value></data>
+<data name="PrivateAccessHelp" xml:space="preserve"><value>This private link opens only your inquiry and its offers. Keep it safe and don’t share it.</value></data>
+<data name="MissingLink" xml:space="preserve"><value>Open the complete private link you received after submitting your inquiry.</value></data>
+<data name="AccessLanguageError" xml:space="preserve"><value>The language could not be changed. Please try again.</value></data>
+<data name="AccessNeedsScript" xml:space="preserve"><value>Enable JavaScript and reopen the private link.</value></data>
+<data name="SaveLink" xml:space="preserve"><value>Save your private link</value></data>
+<data name="KeepPrivate" xml:space="preserve"><value>Use it to reopen this inquiry. Keep it private.</value></data>
+<data name="ShowLink" xml:space="preserve"><value>Show link</value></data>
+<data name="PrivateLink" xml:space="preserve"><value>Private link</value></data>
+<data name="OpenLink" xml:space="preserve"><value>Open link</value></data>
+<data name="Copy" xml:space="preserve"><value>Copy</value></data>
+<data name="Copied" xml:space="preserve"><value>Link copied.</value></data>
+<data name="CopyManually" xml:space="preserve"><value>Copy the selected link.</value></data>
 </root>

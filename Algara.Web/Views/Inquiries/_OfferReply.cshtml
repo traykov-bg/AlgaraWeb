@@ -1,0 +1,53 @@
+﻿@model Algara.Web.ViewModels.InquiryDetails
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+@{
+    var inquiry = Model.Inquiry;
+    var current = inquiry.Status == InquiryStatus.Offered ? inquiry.Offers.MaxBy(o => o.N) : null;
+}
+<form asp-action="Reply" asp-route-n="@inquiry.N" asp-route-filter="@Model.Filter"
+      asp-route-page="@(Model.Page > 1 ? Model.Page : (int?)null)" method="post" class="ofReply">
+    <input type="hidden" name="Version" value="@Model.Draft.Version" />
+    @if (current != null)
+    {
+        <label class="ofConsent">
+            <input id="agreement" type="checkbox" name="Agreement" value="true" required autocomplete="off" />
+            @T["CustomerAgreement"]
+        </label>
+    }
+    <div class="ofActions">
+        @if (current != null)
+        {
+            <button type="submit" name="Command" value="Accept" class="ofBtn" aria-describedby="replyNotice">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6" /></svg>
+                @T["Accept"]
+            </button>
+        }
+        <button type="button" class="ofText" data-decline hidden aria-haspopup="dialog" aria-controls="confirmDecline">
+            @T[current == null ? "Withdraw" : "Decline"]
+        </button>
+        <details class="ofDecline">
+            <summary class="ofText">@T[current == null ? "Withdraw" : "Decline"]</summary>
+            <div class="ofDialog">
+                <p>
+                    <strong>@(inquiry.ProductName ?? T["ProjectKicker"].Value)</strong><br />
+                    @T["InquiryNumber", inquiry.N]
+                    @if (current != null) { <text> · @T["OfferTitle"] №@current.N · @current.Price.ToString("N2") €</text> }
+                </p>
+                <p>@T[current == null ? "WithdrawHelp" : "DeclineHelp"]</p>
+                <div class="ofActions">
+                    <button type="button" class="ofText" data-close hidden>@T["GoBack"]</button>
+                    <button type="submit" name="Command" value="Decline" formnovalidate class="ofBtn ofLight">@T["ConfirmDecline"]</button>
+                </div>
+            </div>
+        </details>
+    </div>
+    <div class="ofMuted" id="replyNotice">@T[current == null ? "Notice" : "AcceptanceNotice"]</div>
+    <dialog id="confirmDecline" class="ofConfirm" aria-labelledby="confirmTitle">
+        <div class="dialogTop">
+            <h2 id="confirmTitle">@T[current == null ? "WithdrawTitle" : "DeclineTitle"]</h2>
+            <button type="button" class="ofClose" data-close aria-label="@T["CloseDialog"]">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6" /></svg>
+            </button>
+        </div>
+    </dialog>
+</form>

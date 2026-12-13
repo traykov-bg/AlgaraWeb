@@ -37,7 +37,10 @@
             <span class="inquiry-kicker">@T[modelInquiry ? "FromCatalog" : "ProjectKicker"]</span>
             @if (User.Identity?.IsAuthenticated == true)
             {
-                <a class="inquiry-link" asp-action="Mine">@T["Mine"]</a>
+                <a class="inquiry-link inquiry-history" asp-action="Mine">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v5h5M3 9a9 9 0 1 1 0 6M12 7v5l3 2" /></svg>
+                    @T["InquiryHistory"]
+                </a>
             }
         </div>
         <h1 id="inquiryTitle" tabindex="-1">

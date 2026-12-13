@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using ContentDispositionHeaderValue = Microsoft.Net.Http.Headers.ContentDispositionHeaderValue;
 
 namespace Algara.Web.Controllers;
 
@@ -44,6 +45,16 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         return url?.StartsWith('/') == true ? url : null;
     }
 
+    private string? ProductImage(Product product, ProductVariant? variant) =>
+        LocalImage(product.GetVariantImageUrl(variant)) ?? LocalImage(product.GetMainImageUrl());
+
+    private (string? Url, string? Hex) Swatch(CatalogColor? color)
+    {
+        var hex = color?.HexColor;
+        return (LocalImage(color?.ImageUrl) ?? LocalImage(color?.Fabric?.ImageUrl),
+            hex is { Length: 7 } && hex[0] == '#' && hex.Skip(1).All(char.IsAsciiHexDigit) ? hex : null);
+    }
+
     private async Task<ViewResult> NewViewAsync(InquiryForm form)
     {
         if (!form.Staff && !form.ProductN.HasValue)
@@ -65,13 +76,12 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         if (!form.Staff)
         {
             var color = variant?.Color;
-            var hex = color?.HexColor;
+            var swatch = Swatch(color);
             form.SelectedProduct = new InquiryProductCard(
                 product.GetName(language), variant?.Sku ?? product.Sku,
-                LocalImage(product.GetVariantImageUrl(variant)) ?? LocalImage(product.GetMainImageUrl()),
+                ProductImage(product, variant),
                 color?.Fabric?.GetName(language), color?.GetName(language),
-                LocalImage(color?.ImageUrl) ?? LocalImage(color?.Fabric?.ImageUrl),
-                hex is { Length: 7 } && hex[0] == '#' && hex.Skip(1).All(char.IsAsciiHexDigit) ? hex : null);
+                swatch.Url, swatch.Hex);
         }
         if (initial) {
             form.Dimensions = InquiryProductSelection.Dimensions(product, language);
@@ -110,20 +120,60 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
     }
 
     [HttpGet("/inquiries"), Authorize]
-    public async Task<IActionResult> Mine(int page = 1)
+    public async Task<IActionResult> Mine(int page = 1, string? filter = null)
     {
-        ViewData["Staff"] = false;
-        page = Math.Clamp(page, 1, 100000); ViewData["Page"] = page;
         var id = await service.CurrentCustomerIdAsync(User, Ct);
         if (id == null) return Forbid();
-        return View("List", await db.Set<FurnitureInquiry>().AsNoTracking().Where(x => x.CustomerId == id)
-            .OrderByDescending(x => x.N).Skip((page - 1) * 50).Take(50).ToListAsync(Ct));
+
+        var own = db.Set<FurnitureInquiry>().AsNoTracking().Where(q => q.CustomerId == id);
+        var counts = await own.GroupBy(q => q.Status).Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(c => c.Status, c => c.Count, Ct);
+        var model = new CustomerInquiryList(counts, filter, page);
+        var rows = await model.ApplyPage(own).Select(q => new
+        {
+            q.N, q.Status, q.CreatedAtUtc, q.UpdatedAtUtc, q.ProductName, q.ProductN, q.VariantN, q.OrderN,
+            Summary = q.Dimensions != "" ? q.Dimensions : q.Materials != "" ? q.Materials : q.Description,
+            Price = q.Offers.OrderByDescending(o => o.N).Select(o => (decimal?)o.Price).FirstOrDefault()
+        }).ToListAsync(Ct);
+
+        var productIds = rows.Where(q => q.ProductN.HasValue).Select(q => q.ProductN!.Value).Distinct().ToArray();
+        var variantIds = rows.Where(q => q.VariantN.HasValue).Select(q => q.VariantN!.Value).Distinct().ToArray();
+        var images = await PublicProductsForImages(productIds, variantIds);
+        var fabric = rows.Any(q => q.ProductN == null) ? LocalImage(await products.GetPublicFabricImageAsync()) : null;
+        foreach (var row in rows)
+        {
+            string? image = row.ProductN == null ? fabric : null;
+            if (row.ProductN is int productN && images.TryGetValue(productN, out var product))
+                image = ProductImage(product, product.GetSelectableVariants().SingleOrDefault(v => v.N == row.VariantN));
+
+            var summary = row.Summary;
+            if (summary.Length > 160)
+                summary = summary[..(char.IsHighSurrogate(summary[159]) ? 159 : 160)] + "…";
+            model.Items.Add(new(row.N, row.Status, row.CreatedAtUtc, row.UpdatedAtUtc,
+                row.ProductName, summary, image, row.Price, row.OrderN));
+        }
+        return View("Mine", model);
+    }
+
+    // Load the cover and only the requested variants in batches. The same catalogue
+    // availability checks apply to both thumbnails and the full enquiry.
+    private async Task<Dictionary<int, Product>> PublicProductsForImages(int[] productIds, int[] variantIds)
+    {
+        if (productIds.Length == 0) return [];
+        var query = db.Products.AsNoTracking().Where(p => productIds.Contains(p.N) && p.IsActive && !p.IsService && !p.IsStaffOnly)
+            .Include(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Take(1))
+            .AsSplitQuery();
+        if (variantIds.Length > 0)
+            query = query.Include(p => p.Variants.Where(v => variantIds.Contains(v.N) && v.IsActive)).ThenInclude(v => v.Image)
+                .Include(p => p.Variants).ThenInclude(v => v.Color).ThenInclude(c => c.Fabric)
+                .Include(p => p.FabricSurcharges);
+        return await query.ToDictionaryAsync(p => p.N, Ct);
     }
 
     [HttpGet("/admin/inquiries"), RequirePermission(PermissionCatalog.Inquiries.View)]
     public async Task<IActionResult> Index(string? q, InquiryStatus? status, int page = 1)
     {
-        ViewData["Staff"] = true; ViewData["Query"] = q; ViewData["Status"] = status;
+        ViewData["Query"] = q; ViewData["Status"] = status;
         page = Math.Clamp(page, 1, 100000); ViewData["Page"] = page;
         var rows = db.Set<FurnitureInquiry>().AsNoTracking();
         if (status.HasValue) rows = rows.Where(x => x.Status == status);
@@ -137,7 +187,8 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
     }
 
     [HttpGet("/inquiries/{n:int}")]
-    public Task<IActionResult> Details(int n) => DetailCore(n, false);
+    public Task<IActionResult> Details(int n, int page = 1, string? filter = null) =>
+        DetailCore(n, false, page: page, filter: filter);
     [HttpGet("/admin/inquiries/{n:int}"), RequirePermission(PermissionCatalog.Inquiries.View)]
     public Task<IActionResult> StaffDetails(int n) => DetailCore(n, true);
 
@@ -165,7 +216,8 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         return choices;
     }
 
-    private async Task<IActionResult> DetailCore(int n, bool staff, string? error = null, InquiryUpdate? draft = null)
+    private async Task<IActionResult> DetailCore(int n, bool staff, string? error = null, InquiryUpdate? draft = null,
+        int page = 1, string? filter = null)
     {
         Response.Headers["Referrer-Policy"] = "no-referrer";
         var inquiry = await db.Set<FurnitureInquiry>().AsNoTracking().SingleOrDefaultAsync(x => x.N == n, Ct);
@@ -177,7 +229,7 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
             && await access.HasPermissionAsync(User, PermissionCatalog.Orders.View, Ct)
             && await access.HasPermissionAsync(User, PermissionCatalog.Orders.Create, Ct)
             && await access.HasPermissionAsync(User, PermissionCatalog.Partners.View, Ct);
-        if (draft == null) {
+        if (staff && draft == null) {
             var latest = inquiry.Offers.FirstOrDefault();
             draft = new InquiryUpdate { Version = Convert.ToBase64String(inquiry.RowVersion), Terms = latest?.Terms,
                 Description = latest?.Description ?? inquiry.Description, DeliveryAmount = latest?.DeliveryAmount,
@@ -188,19 +240,37 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
                 draft.Lines.Add(initial);
             }
         }
-        var choices = canConvert ? await ProductChoices(draft.ProductSearch) : [];
-        return View("Details", new InquiryDetails { Inquiry = inquiry, Staff = staff, Error = error,
+        var choices = canConvert ? await ProductChoices(draft?.ProductSearch) : [];
+        var model = new InquiryDetails { Inquiry = inquiry, Staff = staff, Error = error,
             Draft = draft ?? new InquiryUpdate { Version = Convert.ToBase64String(inquiry.RowVersion) },
             CanConvert = canConvert, Choices = choices.Take(30).ToList(),
             LinkedOrderStatus = inquiry.OrderN.HasValue ? await db.Orders.Where(o => o.N == inquiry.OrderN).Select(o => (OrderStatus?)o.Status).SingleOrDefaultAsync(Ct) : null,
             CanManage = staff && await access.HasPermissionAsync(User, PermissionCatalog.Inquiries.Manage, Ct),
             Attachments = files.Select(x => (x.N, x.FileName)).ToList(),
             AccessLink = !staff && inquiry.CustomerId == null && InquiryService.HasGuestAccess(inquiry, Guest(n)) ?
-                Url.Action(nameof(Access)) + "#" + Guest(n) : null });
+                Url.Action(nameof(Access)) + "#" + Guest(n) : null };
+        if (staff) return View("Details", model);
+
+        model.Page = Math.Max(1, page);
+        model.Filter = CustomerInquiryList.NormalizeFilter(filter);
+        (model.SelectedDescription, model.CustomerMessage) = InquiryProductSelection.SplitDescription(inquiry);
+        if (inquiry.ProductN is int productN)
+        {
+            var images = await PublicProductsForImages([productN], inquiry.VariantN is int variantN ? [variantN] : []);
+            if (images.TryGetValue(productN, out var product))
+            {
+                var variant = product.GetSelectableVariants().SingleOrDefault(v => v.N == inquiry.VariantN);
+                model.ImageUrl = ProductImage(product, variant);
+                (model.SwatchImageUrl, model.SwatchColorHex) = Swatch(variant?.Color);
+            }
+        }
+        else model.ImageUrl = LocalImage(await products.GetPublicFabricImageAsync());
+        return View("CustomerDetails", model);
     }
 
     [HttpPost("/inquiries/{n:int}/reply"), ValidateAntiForgeryToken, EnableRateLimiting("Inquiries")]
-    public Task<IActionResult> Reply(int n, InquiryUpdate form) => UpdateCore(n, form, false);
+    public Task<IActionResult> Reply(int n, InquiryUpdate form, int page = 1, string? filter = null) =>
+        UpdateCore(n, form, false, page, CustomerInquiryList.NormalizeFilter(filter));
     [HttpPost("/admin/inquiries/{n:int}"), ValidateAntiForgeryToken]
     [RequirePermission(PermissionCatalog.Inquiries.View, PermissionCatalog.Inquiries.Manage)]
     public async Task<IActionResult> Update(int n, InquiryUpdate form)
@@ -254,7 +324,7 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         return await UpdateCore(n, form, true);
     }
 
-    private async Task<IActionResult> UpdateCore(int n, InquiryUpdate form, bool staff)
+    private async Task<IActionResult> UpdateCore(int n, InquiryUpdate form, bool staff, int page = 1, string? filter = null)
     {
         form.N = n;
         if (form.Command is not ("Offer" or "Complete"))
@@ -292,23 +362,35 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
             }
         }
         var error = ModelState.IsValid ? await service.UpdateAsync(form, User, Guest(n), staff, Ct) : "Invalid";
-        if (error != null) { Response.StatusCode = error == "AccessDenied" ? 404 : 409; return await DetailCore(n, staff, error, form); }
-        return RedirectToAction(staff ? nameof(StaffDetails) : nameof(Details), new { n });
+        if (error != null) { Response.StatusCode = error == "AccessDenied" ? 404 : 409; return await DetailCore(n, staff, error, form, page, filter); }
+        return staff ? RedirectToAction(nameof(StaffDetails), new { n })
+            : RedirectToAction(nameof(Details), new { n, page = page > 1 ? page : (int?)null, filter });
     }
 
     [HttpGet("/inquiries/{n:int}/files/{id:int}")]
-    public Task<IActionResult> Download(int n, int id) => FileCore(n, id, false);
+    public Task<IActionResult> Download(int n, int id, [FromQuery] bool preview = false) => FileCore(n, id, false, preview);
     [HttpGet("/admin/inquiries/{n:int}/files/{id:int}"), RequirePermission(PermissionCatalog.Inquiries.View)]
     public Task<IActionResult> StaffDownload(int n, int id) => FileCore(n, id, true);
-    private async Task<IActionResult> FileCore(int n, int id, bool staff)
+    private async Task<IActionResult> FileCore(int n, int id, bool staff, bool preview = false)
     {
         var inquiry = await db.Set<FurnitureInquiry>().AsNoTracking().SingleOrDefaultAsync(x => x.N == n, Ct);
         if (inquiry == null || !await service.CanReadAsync(inquiry, User, Guest(n), staff, Ct)) return NotFound();
         var file = await db.Set<InquiryAttachment>().AsNoTracking().SingleOrDefaultAsync(x => x.N == id && x.InquiryN == n, Ct);
         if (file == null) return NotFound();
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
         Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (preview)
+        {
+            var contentType = InquiryFiles.PreviewContentType(file);
+            if (contentType == null) return NotFound();
+            var disposition = new ContentDispositionHeaderValue("inline");
+            disposition.SetHttpFileName(file.FileName);
+            Response.GetTypedHeaders().ContentDisposition = disposition;
+            Response.Headers["Content-Security-Policy"] = "frame-ancestors 'none'";
+            Response.Headers["X-Frame-Options"] = "DENY";
+            return File(file.Contents, contentType, enableRangeProcessing: true);
+        }
+        Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
         return File(file.Contents, "application/octet-stream", file.FileName);
     }
 

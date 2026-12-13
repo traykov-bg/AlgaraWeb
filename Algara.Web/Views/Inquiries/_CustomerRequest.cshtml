@@ -1,0 +1,100 @@
+﻿@model Algara.Web.ViewModels.InquiryDetails
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+@{
+    var inquiry = Model.Inquiry;
+}
+<aside class="ofPanel">
+    @if (Model.ImageUrl != null)
+    {
+        <img class="ofHero" src="@Model.ImageUrl" alt="" />
+    }
+    else
+    {
+        <div class="ofHero ofPlaceholder" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3" /></svg>
+        </div>
+    }
+    <div class="ofSpecs">
+        <h2>@T["YourInquiry"]</h2>
+        <p>@Model.CustomerMessage</p>
+        <dl>
+            @if (inquiry.ProductN.HasValue)
+            {
+                <div>
+                    <dt>@T["SelectedModel"]</dt>
+                    @if (Model.SelectedDescription != null)
+                    {
+                        <dd>@Model.SelectedDescription</dd>
+                    }
+                    else
+                    {
+                        <dd>@inquiry.ProductName (#@inquiry.ProductN)@if (inquiry.Quantity.HasValue) {<text> · @T["PieceCount", inquiry.Quantity.Value]</text>}</dd>
+                    }
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(inquiry.Dimensions))
+            {
+                <div><dt>@T["Dimensions"]</dt><dd>@inquiry.Dimensions</dd></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(inquiry.Materials))
+            {
+                <div>
+                    <dt>@T["Materials"]</dt>
+                    <dd class="ofMini">
+                        @if (Model.SwatchImageUrl != null)
+                        {
+                            <img class="ofSwatch" alt="" src="@Model.SwatchImageUrl" />
+                        }
+                        else if (Model.SwatchColorHex != null)
+                        {
+                            <span class="ofSwatch" aria-hidden="true" style="background-color:@Model.SwatchColorHex"></span>
+                        }
+                        <div>@inquiry.Materials</div>
+                    </dd>
+                </div>
+            }
+            @if (Model.Attachments.Count > 0)
+            {
+                <div>
+                    <dt>@T["Attachments"]</dt>
+                    <dd class="ofFiles">
+                        @foreach (var file in Model.Attachments)
+                        {
+                            var photo = !file.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+                            <a class="ofFile" asp-action="Download" asp-route-n="@inquiry.N" asp-route-id="@file.N"
+                               asp-route-preview="true" target="_blank" rel="noopener noreferrer"
+                               data-download="@(photo ? Url.Action("Download", new { n = inquiry.N, id = file.N }) : null)">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6L9 17a2 2 0 0 1-3-3l8-8" /></svg>
+                                @file.FileName
+                            </a>
+                        }
+                    </dd>
+                </div>
+            }
+        </dl>
+        <details>
+            <summary class="ofSummary">@T["ContactDetails"]<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></summary>
+            <address>
+                @inquiry.ContactName<br />
+                @inquiry.Phone
+                @if (!string.IsNullOrWhiteSpace(inquiry.Email)) { <br />@inquiry.Email }
+            </address>
+        </details>
+    </div>
+</aside>
+@if (Model.Attachments.Count > 0)
+{
+    <dialog class="ofConfirm ofPhotoDialog" aria-labelledby="pictureTitle">
+        <div class="dialogTop">
+            <h2 id="pictureTitle"></h2>
+            <button type="button" class="ofClose" aria-label="@T["CloseDialog"]" data-close>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6" /></svg>
+            </button>
+        </div>
+        <div class="ofDialog">
+            <img class="ofAttachment" alt="" />
+            <p hidden role="alert">@T["PreviewFailed"]</p>
+            <a class="ofText" download>@T["DownloadFile"]</a>
+        </div>
+    </dialog>
+}

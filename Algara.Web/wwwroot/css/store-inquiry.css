@@ -222,6 +222,20 @@ body:has(.inquiry-dialog[open]) { overflow: hidden; }
 }
 .inquiry-link svg { width: 18px; height: 18px; }
 
+.inquiry-history {
+    justify-content: center;
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid #cfa994;
+    border-radius: 12px;
+    background: #fffaf6;
+}
+.inquiry-history:hover {
+    background: #f6e8df;
+    border-color: var(--store-accent);
+    text-decoration: none;
+}
+
 .inquiry-side-end {
     border-top: 1px solid #dcd3c6;
     padding-top: 16px;
@@ -523,6 +537,9 @@ body:has(.inquiry-dialog[open]) { overflow: hidden; }
 
 @media (max-width: 600px) {
     .store-inquiry { padding-top: 27px; }
+    .inquiry-head:has(.inquiry-history) { display: flex; flex-direction: column; }
+    .inquiry-head .inquiry-heading-row { display: contents; }
+    .inquiry-history { order: 1; align-self: flex-start; margin-top: 14px; }
     .inquiry-kicker { font-size: 11px; }
     #inquiryTitle { font-size: clamp(30px, 8.7vw, 45px); margin: 10px 0; }
     .inquiry-head p { font-size: 15px; }

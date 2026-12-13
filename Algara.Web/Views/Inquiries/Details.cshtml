@@ -1,7 +1,7 @@
 ﻿@model Algara.Web.ViewModels.InquiryDetails
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
 @{
-    Layout = Model.Staff ? "_AdminLayout" : "_Layout";
+    Layout = "_AdminLayout";
     var inquiry = Model.Inquiry;
     ViewData["Title"] = T["Title"] + " #" + inquiry.N;
     var version = Model.Error == null ? Convert.ToBase64String(inquiry.RowVersion) : Model.Draft.Version;
@@ -12,8 +12,7 @@
     <p><strong class="inquiry-status">@T[inquiry.Status == InquiryStatus.New ? "NewStatus" : inquiry.Status.ToString()]</strong> · <client-time utc="@inquiry.UpdatedAtUtc"></client-time></p>
     <p class="text-muted">@T["Notice"]</p>
     @if (Model.Error != null && ViewData.ModelState.IsValid) { <div role="alert" class="alert @(Model.Error == "DraftOnly" ? "alert-info" : "alert-danger")">@T[Model.Error]</div> }
-    @if (Model.Error == "Changed") { <a asp-action="@(Model.Staff ? "StaffDetails" : "Details")" asp-route-n="@inquiry.N">@T["Reload"]</a> }
-    @if (Model.AccessLink != null) { <div class="alert alert-info">@T["AccessLink"] <a href="@Model.AccessLink">@T["Open"]</a></div> }
+    @if (Model.Error == "Changed") { <a asp-action="StaffDetails" asp-route-n="@inquiry.N">@T["Reload"]</a> }
     <div class="row g-3">
         <div class="col-md-6"><h2 class="h5">@T["Name"]</h2><p>@inquiry.ContactName<br />@inquiry.Phone<br />@inquiry.Email</p></div>
         <div class="col-md-6"><h2 class="h5">@T["Dimensions"] / @T["Materials"]</h2><p style="white-space:pre-wrap">@inquiry.Dimensions<br />@inquiry.Materials</p></div>
@@ -21,7 +20,7 @@
     @if (inquiry.ProductN.HasValue) { <p>@T["Product"]: @inquiry.ProductName (#@inquiry.ProductN)</p> }
     <h2 class="h5">@T["Description"]</h2><p style="white-space:pre-wrap">@inquiry.Description</p>
     <h2 class="h5">@T["Attachments"]</h2>
-    <ul>@foreach (var file in Model.Attachments) { <li><a asp-action="@(Model.Staff ? "StaffDownload" : "Download")" asp-route-n="@inquiry.N" asp-route-id="@file.N">@file.FileName</a></li> }</ul>
+    <ul>@foreach (var file in Model.Attachments) { <li><a asp-action="StaffDownload" asp-route-n="@inquiry.N" asp-route-id="@file.N">@file.FileName</a></li> }</ul>
     @if (inquiry.OrderN.HasValue) { <p>@T["Converted"]: #@inquiry.OrderN · @Model.LinkedOrderStatus
         @if (Model.Staff) { <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@inquiry.OrderN" staff-permission="Orders.View">@T["OpenOrder"]</a> }</p> }
     <h2 class="h4 mt-4">@T["Offers"]</h2>
@@ -34,18 +33,6 @@
             <partial name="_OfferLines" model="offer" />
             <p style="white-space:pre-wrap">@offer.Description</p><strong>@T["Terms"]</strong><p style="white-space:pre-wrap">@offer.Terms</p>
         </div></section>
-    }
-    @if (!Model.Staff && inquiry.Status is InquiryStatus.New or InquiryStatus.InProgress or InquiryStatus.Offered)
-    {
-        <form asp-action="Reply" asp-route-n="@inquiry.N" method="post" class="mb-4">
-            <input type="hidden" name="Version" value="@version" />
-            @if (inquiry.Status == InquiryStatus.Offered)
-            {
-                <div class="form-check mb-3">@Html.CheckBox("Agreement", Model.Draft.Agreement, new { id = "agreement", @class = "form-check-input" })<label for="agreement" class="form-check-label">@T["AgreementLabel"]</label></div>
-                <button name="Command" value="Accept" class="btn btn-primary">@T["Accept"]</button>
-            }
-            <button name="Command" value="Decline" class="btn btn-outline-secondary">@T["Decline"]</button>
-        </form>
     }
     @if (Model.CanManage)
     {

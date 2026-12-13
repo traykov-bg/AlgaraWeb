@@ -1,0 +1,135 @@
+﻿@model Algara.Web.ViewModels.CustomerInquiryList
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
+@{
+    ViewData["Title"] = T["Mine"];
+    ViewData["FullWidth"] = true;
+    ViewData["StoreInquiry"] = true;
+    var filters = new (string? Value, string Label, int Count)[]
+    {
+        (null, "All", Model.Total),
+        ("reply", "ToReview", Model.ReplyCount),
+        ("waiting", "WithoutOffer", Model.WaitingCount),
+        ("history", "CustomerHistory", Model.HistoryCount)
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-offers.css" asp-append-version="true" />
+}
+<div class="store-wrap store-offers">
+    <div class="ofHeading">
+        <div>
+            <div class="ofKicker">@T["MyAccount"]</div>
+            <h1>@T["Mine"]</h1>
+        </div>
+        <a asp-action="New" class="ofBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+            @T["New"]
+        </a>
+    </div>
+    @if (Model.Total > 0)
+    {
+        <nav class="ofTabs" aria-label="@T["FilterStatus"]">
+            @foreach (var tab in filters)
+            {
+                <a class="ofTab" asp-action="Mine" asp-route-filter="@tab.Value"
+                   aria-current="@(tab.Value == Model.Filter ? "page" : null)">
+                    @T[tab.Label] <span>@tab.Count</span>
+                </a>
+            }
+        </nav>
+    }
+    @if (Model.Items.Count == 0)
+    {
+        <section class="ofEmpty">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4v-4a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2ZM7 8h10M7 12h6" /></svg>
+            <h2>@T[Model.Total == 0 ? "NoInquiries" : "NoMatches"]</h2>
+            <p>@T[Model.Total == 0 ? "FirstInquiryHelp" : "OtherInquiries"]</p>
+            @if (Model.Total == 0)
+            {
+                <a asp-controller="Product" asp-action="Index" class="ofText">
+                    @T["BrowseCatalog"]
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                </a>
+            }
+            else
+            {
+                <a asp-action="Mine" class="ofText">@T["ViewAll"]</a>
+            }
+        </section>
+    }
+    else
+    {
+        <section aria-label="@T["Mine"]">
+            @foreach (var row in Model.Items)
+            {
+                var ready = row.Status == InquiryStatus.Offered && row.Price.HasValue;
+                var title = string.IsNullOrWhiteSpace(row.ProductName) ? T["ProjectKicker"].Value : row.ProductName;
+                var action = T[ready ? "ViewOffer" : "Details"];
+                <article class="ofRow" data-inquiry="@row.N">
+                    @if (row.ImageUrl != null)
+                    {
+                        <img src="@row.ImageUrl" loading="lazy" alt="" class="ofPhoto" />
+                    }
+                    else
+                    {
+                        <div class="ofPhoto ofPlaceholder" aria-hidden="true">
+                            <svg viewBox="0 0 24 24"><path d="M2 16 16 2l6 6L8 22zM6 12l3 3m0-6 2 2m1-5 3 3" /></svg>
+                        </div>
+                    }
+                    <div class="ofCopy">
+                        <small>№ @row.N <i></i> <client-time utc="@row.CreatedAtUtc" data-date-only></client-time></small>
+                        <h2>@title</h2>
+                        <div class="ofRowNote">@row.Summary</div>
+                    </div>
+                    <div class="ofStatus">
+                        <partial name="_MineStatus" model="row.Status" />
+                        <span class="ofUpdated">
+                            @if (row.OrderN.HasValue)
+                            {
+                                @T["OrderNumber", row.OrderN.Value]
+                            }
+                            else
+                            {
+                                @T["Updated"] <client-time utc="@row.UpdatedAtUtc" data-date-only></client-time>
+                            }
+                        </span>
+                    </div>
+                    <div class="ofCost">
+                        @if (row.Price.HasValue)
+                        {
+                            <strong>@row.Price.Value.ToString("N2") €</strong>
+                            <small>@T["WithVat"]</small>
+                        }
+                        else
+                        {
+                            <small>@T[row.Status is InquiryStatus.New or InquiryStatus.InProgress ? "AwaitingOffer" : "WithoutOffer"]</small>
+                        }
+                    </div>
+                    <a class="ofOpen @(ready ? "ofQuote" : null)" asp-action="Details" asp-route-n="@row.N"
+                       asp-route-filter="@Model.Filter" asp-route-page="@(Model.Page > 1 ? Model.Page : (int?)null)"
+                       aria-label="@action · @title №@row.N">
+                        @action
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+                    </a>
+                </article>
+            }
+        </section>
+    }
+    @if (Model.PageCount > 1)
+    {
+        <nav class="ofPager" aria-label="@T["Mine"]">
+            @if (Model.Page > 1)
+            {
+                <a asp-action="Mine" asp-route-page="@(Model.Page - 1)" asp-route-filter="@Model.Filter" rel="prev" class="ofText">@T["Previous"]</a>
+            }
+            <span>@Model.Page / @Model.PageCount</span>
+            @if (Model.Page < Model.PageCount)
+            {
+                <a asp-action="Mine" asp-route-page="@(Model.Page + 1)" asp-route-filter="@Model.Filter" rel="next" class="ofText">@T["NextPage"]</a>
+            }
+        </nav>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/client-time.js" asp-append-version="true"></script>
+}
