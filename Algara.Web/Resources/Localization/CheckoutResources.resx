@@ -103,16 +103,16 @@
     <value>Поръчката е получена</value>
   </data>
   <data name="PendingHelp" xml:space="preserve">
-    <value>Очаква служебно потвърждение. Сроковете започват от потвърждаването. Непотвърдените поръчки се анулират след 7 календарни дни.</value>
+    <value>Сроковете започват от потвърждението на поръчката от екипа ни. Ако тя остане непотвърдена 7 календарни дни, се анулира автоматично.</value>
   </data>
   <data name="Access" xml:space="preserve">
-    <value>Отваряне на поръчката</value>
+    <value>Преглед на поръчката</value>
   </data>
   <data name="Open" xml:space="preserve">
     <value>Отвори поръчката</value>
   </data>
   <data name="Pending" xml:space="preserve">
-    <value>Чакаща потвърждение</value>
+    <value>Очаква потвърждение</value>
   </data>
   <data name="Confirmed" xml:space="preserve">
     <value>Потвърдена</value>
@@ -127,10 +127,10 @@
     <value>Анулирана</value>
   </data>
   <data name="LinkHelp" xml:space="preserve">
-    <value>За да свържете само тази поръчка с профил, влезте с потвърден имейл, съвпадащ с имейла на поръчката, и отворете защитения линк от писмото.</value>
+    <value>Можеш да следиш поръчката от връзката в имейла. За да я добавиш в „Моите поръчки“, влез в профил със същия потвърден имейл.</value>
   </data>
   <data name="LinkOrder" xml:space="preserve">
-    <value>Свържи тази поръчка с моя профил</value>
+    <value>Свържи поръчката</value>
   </data>
   <data name="AddressDetails" xml:space="preserve">
     <value>Вход, етаж, апартамент и указания (незадължително)</value>
@@ -179,4 +179,38 @@
   <data name="RetryQuote" xml:space="preserve"><value>Изчисли отново</value></data>
   <data name="EditCart" xml:space="preserve"><value>Промени количката</value></data>
   <data name="DeliveryPending" xml:space="preserve"><value>Крайната сума зависи от начина и мястото на получаване.</value></data>
+  <data name="PrivateLink" xml:space="preserve"><value>Лична връзка</value></data>
+  <data name="OpenHelp" xml:space="preserve"><value>Тази връзка дава достъп само до една поръчка. Отвори я, за да видиш артикулите, сумата и текущия статус.</value></data>
+  <data name="KeepPrivate" xml:space="preserve"><value>Пази връзката за себе си. Можеш да я ползваш и без профил.</value></data>
+  <data name="InvalidLink" xml:space="preserve"><value>Невалидна връзка</value></data>
+  <data name="InvalidLinkHelp" xml:space="preserve"><value>Не можем да отворим поръчката с тази връзка. Опитай отново от оригиналното писмо или се свържи с нас.</value></data>
+  <data name="ThanksName" xml:space="preserve"><value>Благодарим ти, {0}!</value></data>
+  <data name="Thanks" xml:space="preserve"><value>Благодарим ти!</value></data>
+  <data name="YourOrder" xml:space="preserve"><value>Твоята поръчка</value></data>
+  <data name="PendingMessage" xml:space="preserve"><value>Ще прегледаме поръчката и ще се свържем с теб за потвърждение.</value></data>
+  <data name="ConfirmedMessage" xml:space="preserve"><value>Поръчката е потвърдена. Ще се свържем с теб за доставката.</value></data>
+  <data name="PickupMessage" xml:space="preserve"><value>Ще се свържем с теб, когато можеш да вземеш поръчката от магазина.</value></data>
+  <data name="ShippedMessage" xml:space="preserve"><value>Поръчката ти е на път.</value></data>
+  <data name="HandedToCourier" xml:space="preserve"><value>Предадохме пратката на {0}.</value></data>
+  <data name="WaybillHint" xml:space="preserve"><value>Номерът на товарителницата е в данните за доставка.</value></data>
+  <data name="DeliveredMessage" xml:space="preserve"><value>Поръчката е доставена. Благодарим ти, че избра Алгара!</value></data>
+  <data name="Collected" xml:space="preserve"><value>Взета от магазина</value></data>
+  <data name="CollectedMessage" xml:space="preserve"><value>Поръчката е взета от магазина. Благодарим ти, че избра Алгара!</value></data>
+  <data name="CancelledMessage" xml:space="preserve"><value>Тази поръчка е анулирана. Ако имаш въпроси, свържи се с нас.</value></data>
+  <data name="OrderValue" xml:space="preserve"><value>Стойност на поръчката</value></data>
+  <data name="LeadTimes" xml:space="preserve"><value>Кога започват сроковете?</value></data>
+  <data name="OurDelivery" xml:space="preserve"><value>Доставка от Алгара</value></data>
+  <data name="Billing" xml:space="preserve"><value>Данни за фактура</value></data>
+  <data name="Questions" xml:space="preserve"><value>Имаш въпрос?</value></data>
+  <data name="ContactUs" xml:space="preserve"><value>Свържи се с нас</value></data>
+  <data name="PrintOrder" xml:space="preserve"><value>Разпечатай</value></data>
+  <data name="SaveOrder" xml:space="preserve"><value>Запази в профила си</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Вход в профила</value></data>
+  <data name="SignInHelp" xml:space="preserve"><value>Влез в профила си, за да прегледаш и останалите си поръчки.</value></data>
+  <data name="ReadyToLink" xml:space="preserve"><value>Имейлът ти съвпада. Избери „Свържи поръчката“, за да добавиш само нея към профила си.</value></data>
+  <data name="InAccount" xml:space="preserve"><value>В твоя профил</value></data>
+  <data name="OrderLinked" xml:space="preserve"><value>Добавена в профила</value></data>
+  <data name="InAccountHelp" xml:space="preserve"><value>Можеш да следиш поръчката и от „Моите поръчки“.</value></data>
+  <data name="VerifyEmail" xml:space="preserve"><value>Потвърди имейла си</value></data>
+  <data name="VerifyEmailHelp" xml:space="preserve"><value>Поръчката вече е в новия ти профил. Преди първия вход потвърди имейла си чрез писмото за регистрация.</value></data>
 </root>

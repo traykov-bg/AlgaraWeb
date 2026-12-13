@@ -84,38 +84,6 @@ test('manual copy remains possible when the clipboard is unavailable', async () 
     assert.equal(status.textContent, 'manual');
 });
 
-function gate(value) {
-    return node({ '#order-access-token': { value }, '[type="submit"]': { disabled: true },
-        '[data-missing-link]': { hidden: true }, '[data-language-error]': { hidden: true } });
-}
-
-test('missing fragment leaves the access form disabled and explains how to reopen it', () => {
-    const form = gate('');
-    mount({ '#order-access': form });
-    assert.equal(form.querySelector('[type="submit"]').disabled, true);
-    assert.equal(form.querySelector('[data-missing-link]').hidden, false);
-});
-
-test('language switch restores only the local fragment and sends only the language form', async () => {
-    const form = gate('example');
-    const selector = { action: '/Language/Select', matches: () => true };
-    const posted = [];
-    let restored;
-    const { document, window } = mount({ '#order-access': form }, {
-        FormData: class extends Map { constructor(element) { super(); assert.equal(element, selector); } },
-        history: { replaceState(_state, _title, url) { restored = url; } },
-        fetch: async (url, options) => { posted.push([url, ...options.body]); return { ok: true }; }
-    });
-    let reloaded = false;
-    window.location = { reload() { reloaded = true; } };
-    assert.deepEqual(posted, []);
-    assert.equal(form.querySelector('[type="submit"]').disabled, false);
-    await document.emit('submit', { target: selector, submitter: { value: 'en' }, preventDefault() {} });
-    assert.deepEqual(posted, [['/Language/Select', ['language', 'en']]]);
-    assert.equal(restored, '#example');
-    assert.equal(reloaded, true);
-});
-
 test('date-only mode keeps the exact local time available without changing other pages', () => {
     const time = fs.readFileSync(require.resolve('../../Algara.Web/wwwroot/js/client-time.js'), 'utf8');
     const date = { getAttribute: name => name === 'datetime' ? '2026-03-01T22:30:00Z' : 'Europe/Sofia',

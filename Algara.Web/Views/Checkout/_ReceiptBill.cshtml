@@ -1,0 +1,125 @@
+﻿@using Algara.Web.Localization
+@using Algara.Web.Services.Checkout
+@using Algara.Web.Services.Shipping
+@model Algara.Web.ViewModels.ReceivedOrderViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ProfileResources> P
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
+@{
+    var order = Model.Order;
+    var pending = order.Status == OrderStatus.Pending;
+    var pickup = Model.Delivery?.Method == DeliveryMethod.Pickup;
+    var number = P["Number", order.N];
+    var status = pickup && order.Status == OrderStatus.Delivered ? "Collected" : order.Status.ToString();
+    var icon = order.Status switch
+    {
+        OrderStatus.Pending => "clock",
+        OrderStatus.Shipped => "delivery",
+        OrderStatus.Cancelled => "close",
+        _ => "check"
+    };
+}
+<section class="rxBill" aria-label="@number">
+    <div class="rxBillHead">
+        <div>
+            <h2>@(pending ? number : P["Items"])</h2>
+            <p>
+                <client-time utc="@order.CreatedAt"></client-time>
+                <i aria-hidden="true"></i> @(Model.ItemCount == 1 ? C["SingleItem"] : C["ItemCount", Model.ItemCount])
+            </p>
+        </div>
+        <span class="rxBadge rxS@((int)order.Status)"><partial name="_ReceiptIcon" model="icon" /> @C[status]</span>
+    </div>
+    @foreach (var item in Model.Goods)
+    {
+        var name = string.IsNullOrWhiteSpace(item.ProductName) ? P["Product", item.ProductN].Value : item.ProductName;
+        var link = Model.ProductUrlFor(item);
+        var photo = Model.ImageUrlFor(item);
+        <article class="rxItem">
+            @if (link != null)
+            {
+                <a href="@link" class="rxPhoto" aria-label="@name">
+                    <partial name="_ReceiptIcon" model='"parcel"' />
+                    @if (photo.Length > 0) { <img src="@photo" alt="" /> }
+                </a>
+            }
+            else
+            {
+                <span class="rxPhoto"><partial name="_ReceiptIcon" model='"parcel"' /></span>
+            }
+            <div class="rxProduct">
+                @if (!string.IsNullOrWhiteSpace(item.Sku)) { <small>@Catalog["ShortCode"] @item.Sku</small> }
+                <h3>
+                    @if (link != null) { <a href="@link">@name</a> }
+                    else { @name }
+                </h3>
+                @if (!string.IsNullOrWhiteSpace(item.VariantName))
+                {
+                    <span class="rxVariant">
+                        @if (Model.SwatchUrlFor(item) is string swatch) { <img src="@swatch" alt="" /> }
+                        @item.VariantName
+                    </span>
+                }
+            </div>
+            <span class="rxQuantity">@item.Quantity × @item.UnitPrice.ToString("N2") €</span>
+            <strong>@((item.Quantity * item.UnitPrice).ToString("N2")) €</strong>
+        </article>
+    }
+    <div class="rxMoney">
+        <div class="rxSum"><span>@C["GoodsLabel"]</span><strong>@Model.GoodsTotal.ToString("N2") €</strong></div>
+        @foreach (var item in Model.Services)
+        {
+            var delivery = OrderServiceLines.IsDelivery(item);
+            var free = delivery && item.UnitPrice == 0;
+            <div class="rxSum @(free ? "rxFree" : null)">
+                <span>
+                    @(delivery ? S["Delivery"].Value : item.ProductName ?? P["Service"].Value)
+                    @if (item.Quantity != 1) { <small>@item.Quantity × @item.UnitPrice.ToString("N2") €</small> }
+                </span>
+                <strong>@(free ? C["FreeShipping"].Value : $"{item.Quantity * item.UnitPrice:N2} €")</strong>
+            </div>
+        }
+        @if (Model.ShowSeparateDelivery)
+        {
+            var free = order.DeliveryAmount == 0;
+            <div class="rxSum @(free ? "rxFree" : null)">
+                <span>@S[pickup ? "Pickup" : "Delivery"]</span>
+                <strong>@(free ? C["FreeShipping"].Value : $"{order.DeliveryAmount:N2} €")</strong>
+            </div>
+        }
+        <div class="rxSum rxGrand">
+            <span>@(order.Status == OrderStatus.Cancelled ? C["OrderValue"] : S["Total"])</span>
+            <strong>@order.TotalAmount.ToString("N2") €</strong>
+        </div>
+    </div>
+    @if (pending)
+    {
+        <details class="rxRules">
+            <summary><partial name="_ReceiptIcon" model='"info"' /> @C["LeadTimes"] <partial name="_ReceiptIcon" model='"down"' /></summary>
+            <p>@C["PendingHelp"]</p>
+        </details>
+    }
+    @if (order.InquiryN.HasValue)
+    {
+        var specs = Model.Goods.Where(i => !string.IsNullOrWhiteSpace(i.ExecutionComment)).ToArray();
+        @if (specs.Length > 0)
+        {
+            <section class="rxSpec">
+                <h3>@P["Spec"]</h3>
+                @foreach (var item in specs)
+                {
+                    <p><strong>@item.ProductName @item.VariantName @item.Sku</strong><br />@item.ExecutionComment</p>
+                }
+            </section>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.OfferTerms) || !string.IsNullOrWhiteSpace(Model.OfferDescription))
+        {
+            <section class="rxSpec">
+                <h3>@P["Terms"]</h3>
+                @if (!string.IsNullOrWhiteSpace(Model.OfferTerms)) { <p>@Model.OfferTerms</p> }
+                @if (!string.IsNullOrWhiteSpace(Model.OfferDescription)) { <p>@Model.OfferDescription</p> }
+            </section>
+        }
+    }
+</section>

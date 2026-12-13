@@ -85,6 +85,8 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         if (result.Order != null)
         {
             SetAccess(result.GuestSecret!);
+            if (form.CreateAccount && result.Order.UserN.HasValue)
+                TempData["RegistrationOrder"] = result.Order.N;
             var current = await cart.GetAsync();
             if (current.Lines.Count == result.Order.OrderItems.Count(i=>!i.IsService) && current.Lines.All(l => result.Order.OrderItems.Any(i =>
                 !i.IsService && i.ProductN == l.Entry.ProductN && i.VariantN == l.Entry.VariantN && i.Quantity == l.Entry.Quantity))) cart.Clear();
@@ -118,17 +120,25 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
     public IActionResult Access()
     {
         Response.Headers["Referrer-Policy"] = "no-referrer";
-        return View();
+        return View(false);
     }
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("AccountEmail")]
     public async Task<IActionResult> Access(string? token)
     {
-        if (!AccountEmailRules.TryParse(token, out var id, out var secret)) return NotFound();
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        if (!AccountEmailRules.TryParse(token, out var id, out var secret)) return InvalidOrderLink();
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(o => o.SubmissionId == id);
-        if (order?.GuestTokenHash == null || !AccountEmailRules.MatchesHash(secret, order.GuestTokenHash)) return NotFound();
+        if (order?.GuestTokenHash == null || !AccountEmailRules.MatchesHash(secret, order.GuestTokenHash)) return InvalidOrderLink();
         SetAccess(token!);
         return RedirectToAction(nameof(Details), new { n = order.N });
+    }
+
+    private IActionResult InvalidOrderLink()
+    {
+        Response.StatusCode = StatusCodes.Status404NotFound;
+        ModelState.Clear();
+        return View(nameof(Access), true);
     }
 
     [HttpGet]
@@ -138,7 +148,8 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         var order = await db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == n);
         if (order == null) return NotFound();
         var owner = CheckoutService.Owner(User);
-        var allowed = owner != "guest" && order.UserN != null && await identity.Users.AnyAsync(u => u.N == order.UserN && u.Id == owner);
+        var isOwner = owner != "guest" && order.UserN != null && await identity.Users.AnyAsync(u => u.N == order.UserN && u.Id == owner);
+        var allowed = isOwner;
         if (!allowed && order.SubmissionId != null && AccountEmailRules.TryParse(Request.Cookies["AlgaraOrder_" + order.SubmissionId.Value.ToString("N")], out var id, out var secret))
             allowed = id == order.SubmissionId && order.GuestTokenHash != null && AccountEmailRules.MatchesHash(secret, order.GuestTokenHash);
         if (!allowed && order.PartnerN.HasValue)
@@ -149,7 +160,17 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
                 await CustomerOrderAccess.OrdersForDetails(db, user.N, canUseSiteMemberships: true).AnyAsync(o => o.N == n, ct))
                 return RedirectToAction(nameof(AccountController.OrderDetails), "Account", new { n });
         }
-        return allowed ? View(order) : NotFound();
+        if (!allowed) return NotFound();
+
+        var model = await ReceivedOrderViewModel.CreateAsync(db, order, Request.PathBase, HttpContext.RequestAborted);
+        if (isOwner)
+            model.Account = Equals(TempData["LinkedOrder"], n) ? ReceiptAccountState.Linked : ReceiptAccountState.Owner;
+        else if (owner == "guest")
+            model.Account = !order.UserN.HasValue ? ReceiptAccountState.Guest :
+                Equals(TempData["RegistrationOrder"], n) ? ReceiptAccountState.ConfirmEmail : ReceiptAccountState.SignIn;
+        else if (await GuestOrderLinkService.EligibleOwnerAsync(db, identity, order, User, HttpContext.RequestAborted) != null)
+            model.Account = ReceiptAccountState.CanLink;
+        return View(model);
     }
 
     [HttpPost, ValidateAntiForgeryToken, Microsoft.AspNetCore.Authorization.Authorize]
@@ -157,7 +178,8 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
     {
         var submission = await db.Orders.Where(o => o.N == n).Select(o => o.SubmissionId).SingleOrDefaultAsync();
         if (submission == null || !await linking.LinkAsync(n, Request.Cookies["AlgaraOrder_" + submission.Value.ToString("N")], User, HttpContext.RequestAborted)) return NotFound();
-        return RedirectToAction(nameof(Details), new { n });
+        TempData["LinkedOrder"] = n;
+        return RedirectToAction(nameof(Details), null, new { n }, "rxAccount");
     }
 
     private Task<List<int>> EnabledCouriersAsync() => identity.CourierConfigurations.AsNoTracking()

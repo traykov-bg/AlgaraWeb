@@ -1,0 +1,42 @@
+﻿@using Algara.Web.ViewModels
+@using Algara.Web.Localization
+@model ReceivedOrderViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ProfileResources> P
+@{
+    var (title, help, icon) = Model.Account switch
+    {
+        ReceiptAccountState.ConfirmEmail => ("VerifyEmail", "VerifyEmailHelp", "mail"),
+        ReceiptAccountState.SignIn => ("InAccount", "SignInHelp", "person"),
+        ReceiptAccountState.Linked => ("OrderLinked", "InAccountHelp", "check"),
+        ReceiptAccountState.Owner => ("InAccount", "InAccountHelp", "check"),
+        ReceiptAccountState.CanLink => ("SaveOrder", "ReadyToLink", "person"),
+        _ => ("SaveOrder", "LinkHelp", "person")
+    };
+}
+<aside id="rxAccount" class="rxAccount" tabindex="-1">
+    <div class="rxToken"><partial name="_ReceiptIcon" model="icon" /></div>
+    <div>
+        <h3>@C[title]</h3>
+        <p>@C[help]</p>
+    </div>
+    @if (Model.Account == ReceiptAccountState.CanLink)
+    {
+        <form asp-action="Link" asp-route-n="@Model.Order.N" method="post">
+            <button type="submit" class="rxPrimary">@C["LinkOrder"] <partial name="_ReceiptIcon" model='"link"' /></button>
+        </form>
+    }
+    else if (Model.Account is ReceiptAccountState.Owner or ReceiptAccountState.Linked)
+    {
+        <a class="rxOutline" asp-controller="Account" asp-action="Profile" asp-route-tab="current">
+            @P["current"] <partial name="_ReceiptIcon" model='"arrow"' />
+        </a>
+    }
+    else
+    {
+        <a class="rxOutline" asp-controller="Account" asp-action="Login"
+           asp-route-returnUrl="@(Url.Action("Details", "Checkout", new { n = Model.Order.N }) + "#rxAccount")">
+            @C["SignIn"] <partial name="_ReceiptIcon" model='"arrow"' />
+        </a>
+    }
+</aside>

@@ -67,38 +67,6 @@
         });
     }
 
-    function access(form) {
-        // order-access.js moves the secret from the fragment to the access form.
-        const token = form.querySelector('#order-access-token');
-        const open = form.querySelector('[type="submit"]');
-        if (!token.value) {
-            form.querySelector('[data-missing-link]').hidden = false;
-            return;
-        }
-        open.disabled = false;
-        // Submit only the language selector. Keep the token out of the return URL,
-        // storage and request body until the visitor explicitly opens the inquiry.
-        const error = form.querySelector('[data-language-error]');
-        document.addEventListener('submit', async event => {
-            const selector = event.target;
-            if (!selector.matches('.algara-language-selector') || !event.submitter) return;
-            event.preventDefault();
-            if (open.disabled || event.submitter.value === document.documentElement.lang) return;
-            open.disabled = true;
-            try {
-                const data = new FormData(selector);
-                data.set('language', event.submitter.value);
-                const response = await fetch(selector.action, { method: 'POST', mode: 'same-origin', body: data });
-                if (!response.ok) throw new Error();
-                history.replaceState(null, '', '#' + token.value);
-                window.location.reload();
-            } catch {
-                open.disabled = false;
-                error.hidden = false;
-            }
-        });
-    }
-
     const root = document.querySelector('.store-offers');
     if (!root) return;
     const form = root.querySelector('.ofReply');
@@ -107,8 +75,6 @@
     if (photo) photos(photo);
     const link = root.querySelector('#ofLinkBox');
     if (link) privateLink(link);
-    const gate = root.querySelector('#order-access');
-    if (gate) access(gate);
     root.querySelectorAll('dialog [data-close]').forEach(button => {
         button.hidden = false;
         button.addEventListener('click', () => button.closest('dialog').close());

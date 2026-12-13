@@ -1,0 +1,129 @@
+﻿@using Algara.Web.Localization
+@using Algara.Web.Services.Shipping
+@model Algara.Web.ViewModels.ReceivedOrderViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ProfileResources> P
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<InformationResources> Info
+@{
+    var order = Model.Order;
+    var delivery = Model.Delivery;
+    var pickup = delivery?.Method == DeliveryMethod.Pickup;
+    var office = delivery?.Office;
+    var deferred = order.DeferredPaymentDays > 0 || order.PaymentDueOn.HasValue;
+}
+<aside class="rxBox">
+    <h2>@P["Receiving"]</h2>
+    @if (delivery?.IsTest == true) { <p class="rxNotice">@P["TestQuote"]</p> }
+    <div class="rxDetail">
+        <partial name="_ReceiptIcon" model='@(pickup ? "shop" : office != null ? "parcel" : "delivery")' />
+        <div>
+            @if (delivery?.Method is { } method)
+            {
+                <h3>@(method == DeliveryMethod.OwnTransport ? C["OurDelivery"] : S[method.ToString()])</h3>
+                @if (pickup)
+                {
+                    <p>@Info["Street"]<br />@Info["City"]</p>
+                    <p><partial name="~/Views/Home/_StoreHours.cshtml" /></p>
+                }
+                else
+                {
+                    @if (office != null) { <p>@office.Name<br />@office.Address</p> }
+                    @if (!string.IsNullOrWhiteSpace(delivery.Address) || !string.IsNullOrWhiteSpace(delivery.AddressDetails))
+                    {
+                        <p>@delivery.Address @delivery.AddressDetails</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(delivery.City) || !string.IsNullOrWhiteSpace(delivery.PostalCode))
+                    {
+                        <p>@delivery.PostalCode @delivery.City</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(delivery.ResolvedAddress) && delivery.ResolvedAddress != delivery.Address
+                        && delivery.ResolvedAddress != office?.Address && delivery.ResolvedAddress != delivery.City)
+                    {
+                        <p>@delivery.ResolvedAddress</p>
+                    }
+                }
+            }
+            else
+            {
+                <p>@P["NoDelivery"]</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(order.WaybillNumber))
+            {
+                <p class="rxWay">@P["Waybill"] <b>@order.WaybillNumber</b></p>
+            }
+            @if (order.ConfirmedAtUtc.HasValue)
+            {
+                <p>@P["ConfirmedDate"] <client-time utc="@order.ConfirmedAtUtc.Value"></client-time></p>
+            }
+            @if (order.DeliveredOn.HasValue)
+            {
+                <p>@P["ReceivedDate"] @order.DeliveredOn.Value.ToString("dd.MM.yyyy")</p>
+            }
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(order.ContactName) || !string.IsNullOrWhiteSpace(order.ContactPhone) || !string.IsNullOrWhiteSpace(order.ContactEmail))
+    {
+        <div class="rxDetail">
+            <partial name="_ReceiptIcon" model='"person"' />
+            <div>
+                <h3>@(string.IsNullOrWhiteSpace(order.ContactName) ? C["Contacts"].Value : order.ContactName)</h3>
+                <p>@order.ContactPhone<br />@order.ContactEmail</p>
+            </div>
+        </div>
+    }
+    @if (delivery != null || order.DepositRequired || deferred)
+    {
+        <div class="rxDetail">
+            <partial name="_ReceiptIcon" model='"card"' />
+            <div>
+                <h3>@P["Payment"]</h3>
+                @if (order.DepositRequired)
+                {
+                    @if (order.DepositPercent.HasValue)
+                    {
+                        <p>@S["DepositPercentLabel"] @order.DepositPercent.Value.ToString("0.##")%</p>
+                    }
+                    @if (order.DepositExempt == true)
+                    {
+                        <p>@S["DepositExemptLabel"]</p>
+                    }
+                    else if (order.Status == OrderStatus.Pending)
+                    {
+                        <p>@C["DepositNotice"]</p>
+                    }
+                }
+                @if (order.DeferredPaymentDays > 0)
+                {
+                    <p>@S["DeferredDaysLabel"] — @order.DeferredPaymentDays</p>
+                }
+                @if (order.PaymentDueOn.HasValue)
+                {
+                    <p>@S["PaymentDueLabel"] @order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</p>
+                }
+                @if ((!order.DepositRequired || order.DepositExempt == true) && !deferred)
+                {
+                    <p>@P["OnReceipt"]</p>
+                }
+                <details class="rxRules">
+                    <summary>@P["PaymentInfo"] <partial name="_ReceiptIcon" model='"down"' /></summary>
+                    <p>@S["PaymentNotice"]</p>
+                </details>
+            </div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(order.Comment))
+    {
+        <div class="rxDetail">
+            <partial name="_ReceiptIcon" model='"chat"' />
+            <div><h3>@C["Note"]</h3><p class="rxNote">@order.Comment</p></div>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(order.InvoiceDetails))
+    {
+        <div class="rxDetail">
+            <partial name="_ReceiptIcon" model='"document"' />
+            <div><h3>@C["Billing"]</h3><p class="rxNote">@order.InvoiceDetails</p></div>
+        </div>
+    }
+</aside>

@@ -1,0 +1,373 @@
+﻿/* Order receipt and the private link from the order email. */
+#receipt {
+    --rxSerif: Georgia, "Times New Roman", serif;
+    --rxDeep: #843b23;
+    --rxSpace: clamp(40px, 5vw, 86px);
+    max-width: 1550px;
+    padding-block: clamp(34px, 3.8vw, 60px) clamp(48px, 5.4vw, 82px);
+    font: 16px/1.5 "Segoe UI", Arial, sans-serif;
+    overflow-wrap: anywhere;
+}
+#store-main:has(#receipt) + .store-footer { margin-top: 0; }
+#receipt [hidden] { display: none !important; }
+#receipt :where(div, section, article, aside, form) { min-width: 0; }
+#receipt :focus-visible { outline: 3px solid #227b89; outline-offset: 3px; }
+:where(#receipt) :is(h1, h2, h3, p) { margin: 0; }
+:where(#receipt) button { padding: 0; background: none; border: 0; color: inherit; }
+:where(#receipt) button:disabled { opacity: .55; cursor: default; }
+:where(#receipt) a { color: inherit; text-decoration: none; }
+:where(#receipt) :is(a, button, summary) { touch-action: manipulation; }
+:where(#receipt) svg:where(:not(.rxScene)) {
+    width: 21px;
+    height: 21px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.rxHero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 26px;
+    margin-bottom: clamp(32px, 3.4vw, 54px);
+    padding-bottom: clamp(26px, 2.6vw, 42px);
+    border-bottom: 1px solid var(--store-line);
+}
+.rxHero .rxScene, .rxGate .rxScene {
+    width: clamp(252px, 24.5vw, 376px);
+    height: auto;
+    max-width: 100%;
+    flex: none;
+}
+.rxEyebrow {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: .13em;
+    line-height: 1.45;
+    font-weight: 650;
+    color: #38624b;
+}
+.rxEyebrow svg { border-radius: 50%; width: 35px; height: 35px; padding: 7px; stroke-width: 2; background: #e1eddf; }
+.rxDim { color: var(--store-dim); }
+.rxDim svg { background: var(--store-cream); }
+#rxTitle, .rxGate h1 { font: 400 clamp(44px, 4.65vw, 76px)/1.07 var(--rxSerif); letter-spacing: -.043em; text-wrap: balance; margin: 14px 0 15px; }
+.rxHero p, .rxGate p { font-size: clamp(16px, 1.3vw, 19px); color: #594f45; line-height: 1.54; max-width: 70ch; text-wrap: pretty; }
+
+.rxColumns { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: var(--rxSpace); align-items: start; }
+.rxBillHead, .rxSum, .rxDetail, .rxNeed, .rxAccount, .rxBottom, .rxRules summary { display: flex; align-items: center; }
+.rxBillHead, .rxSum, .rxAccount { justify-content: space-between; }
+.rxBillHead { gap: 15px; flex-wrap: wrap; padding: 4px 0 20px; }
+.rxBillHead h2, .rxBox h2 { font: 400 clamp(29px, 2.55vw, 42px)/1.12 var(--rxSerif); letter-spacing: -.03em; }
+.rxBillHead p { color: var(--store-dim); font-size: 15px; margin-top: 8px; }
+.rxBillHead i {
+    display: inline-block;
+    width: 3px;
+    height: 3px;
+    background: #a49a8d;
+    border-radius: 50%;
+    vertical-align: middle;
+    margin: 0 10px;
+}
+.rxBadge {
+    color: #8f4c20;
+    background: #faeddd;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 22px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.rxBadge svg { width: 17px; height: 17px; stroke-width: 1.8; }
+.rxS1, .rxS3 { color: #346049; background: #e6efe2; }
+.rxS2 { color: #315b68; background: #e4eef0; }
+.rxS4 { color: #6b5047; background: #f2e8e4; }
+
+.rxItem {
+    display: grid;
+    align-items: center;
+    grid-template-columns: clamp(105px, 9vw, 140px) minmax(0, 1fr) max-content max-content;
+    gap: clamp(15px, 1.6vw, 28px);
+    border-top: 1px solid var(--store-line);
+    padding-block: clamp(16px, 1.45vw, 22px);
+}
+.rxPhoto {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1.17;
+    width: 100%;
+    background: var(--store-cream);
+    border-radius: 13px;
+    overflow: hidden;
+}
+.rxPhoto img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 55% 60%; }
+.rxPhoto svg { width: 34%; height: auto; color: #9e826c; stroke-width: 1.25; }
+.rxPhoto:has(img) svg { display: none; }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    a.rxPhoto img { transition: transform .35s ease; }
+    a.rxPhoto:hover img { transform: scale(1.055); }
+}
+.rxProduct small { color: var(--store-dim); font-size: 12px; letter-spacing: .04em; }
+.rxProduct h3 { margin: 2px 0 6px; font: 400 clamp(22px, 1.83vw, 30px)/1.1 var(--rxSerif); letter-spacing: -.02em; }
+.rxProduct a:hover { color: var(--store-accent); text-decoration: underline; text-underline-offset: 4px; }
+.rxVariant { display: flex; align-items: center; gap: 8px; color: #62584f; font-size: 15px; }
+.rxVariant img { object-fit: cover; flex: none; height: 19px; width: 19px; border-radius: 50%; border: 1px solid #554b4126; }
+.rxQuantity, .rxSum, .rxItem > strong { font-variant-numeric: tabular-nums; }
+.rxQuantity { max-width: 12em; text-wrap: pretty; font-size: 15px; color: var(--store-dim); }
+.rxItem > strong { max-width: 9em; min-width: 5.25em; text-align: right; font-size: 18px; font-weight: 600; }
+
+.rxMoney { border-top: 1px solid var(--store-line); padding-top: 13px; }
+.rxSum { gap: 12px; padding: 5px 0; color: #50483f; }
+.rxSum strong { font-weight: 550; text-align: right; }
+.rxFree strong { color: #38624b; }
+.rxGrand {
+    border-top: 1px solid var(--store-line);
+    margin-top: 11px;
+    padding-top: 13px;
+    color: var(--store-ink);
+    font-weight: 600;
+    font-size: 19px;
+}
+.rxGrand strong { font-weight: 600; font-size: clamp(25px, 1.9vw, 31px); letter-spacing: -.03em; }
+
+.rxRules summary {
+    color: var(--store-dim);
+    width: fit-content;
+    list-style: none;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    min-height: 44px;
+}
+.rxRules summary:hover { color: var(--store-accent); }
+.rxRules summary::-webkit-details-marker { display: none; }
+.rxRules svg { width: 17px; height: 17px; }
+.rxRules[open] svg:last-child { transform: rotate(180deg); }
+.rxRules p, .rxAccount p, .rxDetail p, .rxSpec p { color: var(--store-dim); line-height: 1.54; font-size: 15px; margin: 5px 0 0; }
+.rxRules p { padding: 0 0 10px 25px; max-width: 62ch; }
+
+.rxBox { background: #f4efe7; border-radius: 20px; padding: clamp(20px, 2.4vw, 38px); }
+.rxBox h2 { font-size: clamp(28px, 2.24vw, 37px); margin-bottom: 4px; }
+.rxDetail { align-items: flex-start; gap: 16px; padding: 21px 0; }
+.rxDetail + .rxDetail { border-top: 1px solid #dfd6c9; }
+.rxDetail:last-child { padding-bottom: 0; }
+.rxDetail > svg { color: var(--store-accent); height: 23px; width: 23px; margin-top: 1px; }
+.rxDetail h3, .rxAccount h3, .rxSpec h3 {
+    font: 600 clamp(17px, 1.25vw, 19px)/1.38 'Segoe UI', sans-serif;
+    letter-spacing: -.012em;
+    margin: 0;
+}
+.rxDetail p { color: #5d544b; }
+.rxSpec { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--store-line); }
+.rxSpec p, .rxNote { white-space: pre-wrap; }
+.rxSpec :is(h3, p) + h3 { margin-top: 16px; }
+.rxNotice {
+    margin-top: 15px;
+    border: 1px solid #e4c39f;
+    border-radius: 12px;
+    padding: 12px 15px;
+    color: #78421e;
+    background: #fff6e8;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.rxDetail .rxWay { margin-top: 10px; }
+.rxNeed { gap: 7px; justify-content: center; flex-wrap: wrap; font-size: 14px; color: var(--store-dim); margin-top: 8px; }
+.rxNeed svg { width: 18px; margin-right: 2px; }
+
+.rxPrimary, .rxText, .rxOutline {
+    max-width: 100%;
+    text-align: center;
+    line-height: 1.35;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 44px;
+    font-size: 15px;
+    font-weight: 600;
+}
+.rxText { color: var(--store-accent); }
+.rxText:hover { text-decoration: underline; text-underline-offset: 5px; color: var(--rxDeep); }
+.rxNeed .rxText { font-size: 14px; }
+.rxPrimary, .rxOutline {
+    padding: 12px 22px;
+    gap: 22px;
+    border-radius: 14px;
+    background: var(--store-accent);
+    color: white;
+    min-height: 49px;
+}
+.rxPrimary:hover { background: var(--rxDeep); color: white; }
+.rxOutline { background: transparent; border: 1px solid #bf8168; color: var(--rxDeep); }
+.rxOutline:hover { background: #f6ece5; border-color: var(--store-accent); color: var(--rxDeep); }
+
+.rxAccount {
+    scroll-margin-top: 24px;
+    margin-top: clamp(23px, 2.6vw, 40px);
+    gap: 19px;
+    padding: 24px clamp(22px, 2.2vw, 34px);
+    border: 1px solid #ded5c9;
+    border-radius: 18px;
+    background: #fffefa;
+}
+.rxToken {
+    display: grid;
+    place-items: center;
+    background: #f6ece5;
+    border-radius: 50%;
+    flex: none;
+    width: 50px;
+    height: 50px;
+    color: var(--store-accent);
+}
+.rxToken svg { width: 25px; height: 25px; }
+.rxAccount > :is(a, button, form) { margin-left: auto; flex: none; max-width: 100%; }
+.rxAccount p { max-width: 76ch; }
+.rxBottom { margin-top: 28px; gap: 28px; flex-wrap: wrap; }
+.rxBottom .rxText:not(:hover) { color: var(--store-dim); }
+
+.rxGate { display: grid; grid-template-columns: 1fr 1.4fr; align-items: center; gap: 7%; max-width: 1020px; margin: 5vh auto 12vh; }
+.rxGate .rxScene { width: 100%; }
+.rxGate h1 { font-size: clamp(40px, 4.1vw, 64px); }
+.rxGate .rxPrimary { margin-top: 24px; }
+.rxGate small { display: block; color: var(--store-dim); font-size: 14px; margin-top: 18px; }
+
+@media (max-width: 1150px) {
+    #receipt { --rxSpace: 32px; --store-gutter: 4vw; }
+    .rxColumns { grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr); }
+    .rxItem { grid-template-columns: 104px minmax(0, 1fr) max-content; gap: 12px 16px; }
+    .rxPhoto { grid-row: 1/3; align-self: start; aspect-ratio: 1; }
+    .rxQuantity { grid-column: 2; align-self: end; }
+    .rxItem > strong { grid-column: 3; grid-row: 1/3; }
+    .rxDetail { gap: 12px; padding: 17px 0; }
+    .rxBox { padding: 24px; }
+    .rxBadge { font-size: 13px; padding: 7px 10px; }
+    .rxAccount p { max-width: 58ch; }
+}
+
+@media (max-width: 950px) {
+    #receipt { --rxSpace: 24px; }
+    .rxBillHead { gap: 11px; }
+    .rxBillHead p { margin-top: 5px; font-size: 14px; }
+    .rxHero { gap: 12px; }
+    .rxHero .rxScene { width: 26%; }
+    .rxItem { grid-template-columns: 90px minmax(0, 1fr) max-content; gap: 7px 12px; }
+    .rxItem > strong { font-size: 16px; min-width: 0; }
+    .rxVariant, .rxQuantity, .rxDetail p { font-size: 14px; }
+    .rxDetail { gap: 10px; }
+    .rxBox { padding: 19px; }
+    .rxAccount { gap: 14px; }
+    .rxAccount :is(.rxPrimary, .rxOutline) { padding-inline: 16px; gap: 10px; }
+    .rxToken { width: 43px; height: 43px; }
+}
+
+@media (max-width: 820px) {
+    .rxColumns { grid-template-columns: minmax(0, 1fr); }
+    .rxItem { grid-template-columns: 100px minmax(0, 1fr) max-content; gap: 7px 19px; }
+    .rxItem > strong { font-size: 18px; }
+    .rxBox { padding: 24px; }
+    .rxDetail { gap: 15px; }
+    .rxDetail p { font-size: 15px; }
+    .rxHero .rxScene { width: 25%; }
+    .rxGate { gap: 4%; }
+    .rxAccount { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+    .rxToken { align-self: start; }
+    .rxAccount > :is(a, button, form) { grid-column: 2; margin: 0; justify-self: start; }
+}
+
+@media (max-width: 680px) {
+    #receipt { --store-gutter: 5vw; padding-top: 29px; --rxSpace: 17px; }
+    .rxHero { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 6px; padding-bottom: 23px; margin-bottom: 19px; }
+    .rxHero > div { display: contents; }
+    .rxHero p { grid-column: 1/-1; }
+    .rxHero .rxEyebrow { grid-area: 1/1; }
+    .rxHero #rxTitle { grid-area: 2/1; }
+    .rxHero .rxScene { grid-area: 1/2/3/3; width: 100%; margin-bottom: 5px; }
+    .rxEyebrow { letter-spacing: .085em; font-size: 11px; gap: 9px; }
+    .rxEyebrow svg { width: 29px; height: 29px; padding: 6px; }
+    #rxTitle { font-size: clamp(34px, 7vw, 46px); margin-block: 12px 14px; letter-spacing: -.04em; }
+    .rxHero p { font-size: 16px; }
+    .rxBillHead h2 { font-size: 28px; }
+    .rxBillHead { padding-bottom: 15px; }
+    .rxBadge { font-size: 12px; gap: 6px; }
+    .rxItem { gap: 7px 12px; grid-template-columns: 86px minmax(0, 1fr) max-content; }
+    .rxPhoto { aspect-ratio: .86; }
+    .rxProduct h3 { font-size: 21px; }
+    .rxProduct small { font-size: 11px; }
+    .rxVariant { gap: 6px; }
+    .rxVariant img { width: 16px; height: 16px; }
+    .rxItem > strong { font-size: 16px; align-self: end; grid-row: 2; }
+    .rxProduct { grid-column: 2/-1; }
+    .rxSum { font-size: 15px; }
+    .rxGrand { font-size: 18px; }
+    .rxBox { padding: 22px; border-radius: 16px; }
+    .rxAccount { padding: 18px; gap: 13px 10px; }
+    .rxAccount h3 { font-size: 18px; }
+    .rxAccount > :is(a, button, form) { grid-column: 1/-1; width: 100%; }
+    .rxAccount form button { width: 100%; }
+    .rxToken { width: 35px; height: 35px; }
+    .rxToken svg { width: 20px; height: 20px; }
+    .rxBottom { gap: 10px 19px; justify-content: space-between; margin-top: 22px; }
+    .rxBottom :is(a, button) { font-size: 14px; gap: 9px; }
+    .rxBottom .rxPrimary { padding-inline: 16px; }
+    .rxGate { display: block; text-align: center; margin: 0 auto 50px; }
+    .rxGate .rxScene { width: 210px; }
+    .rxGate .rxEyebrow { margin: 18px auto 0; justify-content: center; max-width: none; }
+    .rxGate h1 { max-width: none; font-size: 36px; }
+}
+
+@media (max-width: 410px) {
+    .rxHero .rxScene { grid-area: 2/2; }
+    .rxHero .rxEyebrow { grid-column: 1/-1; }
+    #rxTitle { font-size: clamp(29px, 8.35vw, 34px); }
+    .rxItem { grid-template-columns: 70px minmax(0, 1fr) max-content; column-gap: 10px; }
+    .rxPhoto { aspect-ratio: .74; }
+    .rxProduct h3 { font-size: 20px; }
+    .rxVariant, .rxQuantity, .rxRules summary { font-size: 13px; }
+    .rxItem > strong { font-size: 15px; max-width: 38vw; }
+    .rxDetail p { font-size: 14px; }
+    .rxBottom .rxPrimary { width: 100%; }
+    .rxBottom .rxText { margin-inline: auto; }
+    .rxNeed { gap: 5px; font-size: 13px; }
+    .rxNeed .rxText { font-size: 13px; }
+    .rxAccount p { font-size: 14px; }
+}
+
+/* Only print order information, including any test quote warning. */
+@media print {
+    .store-page:has(#receipt) {
+        display: block;
+        min-height: 0;
+        background: white;
+        color: black;
+    }
+    .store-page:has(#receipt) > :is(header, footer, .store-skip),
+    #receipt :is(.rxNeed, .rxBottom, .rxAccount, .rxRules, .rxScene, .rxPhoto, .rxGateArt, .rxPrimary, .rxOutline, .rxText) {
+        display: none !important;
+    }
+    #receipt { max-width: none; padding: 0; font-size: 13px; }
+    #receipt .rxHero { display: block; margin: 0 0 16px; padding: 0 0 14px; }
+    #receipt #rxTitle { font-size: 30px; }
+    #receipt :is(.rxColumns, .rxGate) { display: block; }
+    #receipt :is(.rxBillHead, h2, h3) { break-after: avoid; }
+    #receipt :is(.rxMoney, .rxDetail, .rxItem, .rxNotice) { break-inside: avoid; }
+    #receipt .rxItem { display: flex; justify-content: space-between; padding: 10px 0; }
+    #receipt .rxProduct { flex: 1; }
+    #receipt .rxBox { padding: 16px 0 0; background: none; }
+    #receipt .rxDetail { padding: 9px 0; }
+    #receipt .rxSpec p, #receipt .rxNote { orphans: 3; widows: 3; }
+    #receipt h2 { font-size: 22px; }
+    #receipt :is(h3, .rxItem > strong) { font-size: 16px; }
+    #receipt :is(p, .rxQuantity, .rxVariant) { font-size: 13px; }
+}

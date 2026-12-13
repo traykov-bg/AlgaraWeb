@@ -103,10 +103,10 @@
     <value>Order received</value>
   </data>
   <data name="PendingHelp" xml:space="preserve">
-    <value>Awaiting staff confirmation. Fulfilment times start at confirmation. Unconfirmed orders are cancelled after 7 calendar days.</value>
+    <value>Lead times start when our team confirms your order. Orders left unconfirmed for 7 calendar days are cancelled automatically.</value>
   </data>
   <data name="Access" xml:space="preserve">
-    <value>Open order</value>
+    <value>View your order</value>
   </data>
   <data name="Open" xml:space="preserve">
     <value>Open order</value>
@@ -127,10 +127,10 @@
     <value>Cancelled</value>
   </data>
   <data name="LinkHelp" xml:space="preserve">
-    <value>To link only this order, sign in with the matching verified email and open the protected link from your order email.</value>
+    <value>Use the link in your email to check this order. To add it to My orders, sign in with the same verified email address.</value>
   </data>
   <data name="LinkOrder" xml:space="preserve">
-    <value>Link this order to my account</value>
+    <value>Link order</value>
   </data>
   <data name="AddressDetails" xml:space="preserve">
     <value>Entrance, floor, apartment and directions (optional)</value>
@@ -179,4 +179,38 @@
   <data name="RetryQuote" xml:space="preserve"><value>Recalculate</value></data>
   <data name="EditCart" xml:space="preserve"><value>Edit cart</value></data>
   <data name="DeliveryPending" xml:space="preserve"><value>Your total depends on the delivery option and destination.</value></data>
+  <data name="PrivateLink" xml:space="preserve"><value>Private link</value></data>
+  <data name="OpenHelp" xml:space="preserve"><value>This link gives access to a single order. Open it to see the items, total and current status.</value></data>
+  <data name="KeepPrivate" xml:space="preserve"><value>Keep this link private. No account is needed.</value></data>
+  <data name="InvalidLink" xml:space="preserve"><value>Invalid link</value></data>
+  <data name="InvalidLinkHelp" xml:space="preserve"><value>We can’t open an order with this link. Try the original email again or contact us.</value></data>
+  <data name="ThanksName" xml:space="preserve"><value>Thank you, {0}!</value></data>
+  <data name="Thanks" xml:space="preserve"><value>Thank you!</value></data>
+  <data name="YourOrder" xml:space="preserve"><value>Your order</value></data>
+  <data name="PendingMessage" xml:space="preserve"><value>We’ll review your order and contact you to confirm it.</value></data>
+  <data name="ConfirmedMessage" xml:space="preserve"><value>Your order is confirmed. We’ll contact you about the delivery.</value></data>
+  <data name="PickupMessage" xml:space="preserve"><value>We’ll contact you when your order is ready to collect.</value></data>
+  <data name="ShippedMessage" xml:space="preserve"><value>Your order is on its way.</value></data>
+  <data name="HandedToCourier" xml:space="preserve"><value>We’ve handed your parcel to {0}.</value></data>
+  <data name="WaybillHint" xml:space="preserve"><value>Find your waybill number in the delivery details.</value></data>
+  <data name="DeliveredMessage" xml:space="preserve"><value>Your order has been delivered. Thank you for choosing Algara!</value></data>
+  <data name="Collected" xml:space="preserve"><value>Collected</value></data>
+  <data name="CollectedMessage" xml:space="preserve"><value>Your order has been collected. Thank you for choosing Algara!</value></data>
+  <data name="CancelledMessage" xml:space="preserve"><value>This order has been cancelled. Please contact us with any questions.</value></data>
+  <data name="OrderValue" xml:space="preserve"><value>Order value</value></data>
+  <data name="LeadTimes" xml:space="preserve"><value>When does the lead time start?</value></data>
+  <data name="OurDelivery" xml:space="preserve"><value>Algara delivery</value></data>
+  <data name="Billing" xml:space="preserve"><value>Billing details</value></data>
+  <data name="Questions" xml:space="preserve"><value>Questions?</value></data>
+  <data name="ContactUs" xml:space="preserve"><value>Contact us</value></data>
+  <data name="PrintOrder" xml:space="preserve"><value>Print order</value></data>
+  <data name="SaveOrder" xml:space="preserve"><value>Save to your account</value></data>
+  <data name="SignIn" xml:space="preserve"><value>Sign in</value></data>
+  <data name="SignInHelp" xml:space="preserve"><value>Sign in to your account to see your other orders.</value></data>
+  <data name="ReadyToLink" xml:space="preserve"><value>Your email matches. Select “Link order” to add just this order to your account.</value></data>
+  <data name="InAccount" xml:space="preserve"><value>In your account</value></data>
+  <data name="OrderLinked" xml:space="preserve"><value>Added to your account</value></data>
+  <data name="InAccountHelp" xml:space="preserve"><value>You can also follow this order in My orders.</value></data>
+  <data name="VerifyEmail" xml:space="preserve"><value>Verify your email</value></data>
+  <data name="VerifyEmailHelp" xml:space="preserve"><value>This order is already in your new account. Verify your email before your first sign-in.</value></data>
 </root>

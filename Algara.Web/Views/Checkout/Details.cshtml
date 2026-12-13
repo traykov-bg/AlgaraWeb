@@ -1,24 +1,83 @@
-﻿@model Algara.Data.Models.Order
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> C
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ShippingResources> T
-@{ ViewData["Title"] = C["Received"]; }
-<div class="mx-auto py-4" style="max-width:50rem">
-    <h1 class="h3">@C["Received"] #@Model.N</h1>
-    <p class="fw-bold">@C[Model.Status.ToString()]</p>
-    @if (Model.Status == Algara.Data.Models.OrderStatus.Pending) { <p>@C["PendingHelp"]</p> }
-    <p>@Model.ContactName · @Model.ContactEmail · @Model.ContactPhone</p>
-    @foreach (var item in Model.OrderItems.OrderBy(i=>i.IsService).ThenBy(i=>i.N))
+﻿@using Algara.Web.Localization
+@using Algara.Web.Services.Shipping
+@using Algara.Web.ViewModels
+@model ReceivedOrderViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ProfileResources> P
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
+@{
+    var order = Model.Order;
+    var method = Model.Delivery?.Method;
+    var pickup = method == DeliveryMethod.Pickup;
+    var pending = order.Status == OrderStatus.Pending;
+    var cancelled = order.Status == OrderStatus.Cancelled;
+    var firstName = order.ContactName?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+    var title = pending ? C["Received"] : P["Number", order.N];
+    var greeting = !pending ? C["YourOrder"] : firstName == null ? C["Thanks"] : C["ThanksName", firstName];
+    var carrier = method switch
     {
-        <div class="card card-body mb-2"><strong>@item.ProductName</strong><span>@item.VariantName · @item.Sku</span><span>@item.Quantity × @item.UnitPrice.ToString("N2") €</span></div>
-    }
-    <p class="fs-5">@T["Total"]: <strong>@Model.TotalAmount.ToString("N2") €</strong></p>
-    <partial name="_OrderDelivery" model="Model" />
-    @if (Model.UserN == null)
+        DeliveryMethod.EcontOffice or DeliveryMethod.EcontAddress => "Econt",
+        DeliveryMethod.SpeedyOffice or DeliveryMethod.SpeedyAddress => "Speedy",
+        _ => null
+    };
+    var message = order.Status switch
     {
-        <p>@C["LinkHelp"]</p>
-        @if (User.Identity?.IsAuthenticated == true)
-        { <form asp-action="Link" asp-route-n="@Model.N" method="post"><button class="btn btn-outline-secondary">@C["LinkOrder"]</button></form> }
-        else
-        { <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Details", "Checkout", new { n = Model.N })">@C["Login"]</a> }
+        OrderStatus.Pending => C["PendingMessage"],
+        OrderStatus.Confirmed => C[pickup ? "PickupMessage" : "ConfirmedMessage"],
+        OrderStatus.Shipped when carrier != null => C["HandedToCourier", C[carrier].Value],
+        OrderStatus.Shipped => C["ShippedMessage"],
+        OrderStatus.Delivered => C[pickup ? "CollectedMessage" : "DeliveredMessage"],
+        OrderStatus.Cancelled => C["CancelledMessage"],
+        _ => C["YourOrder"]
+    };
+    var icon = cancelled ? "close" : order.Status == OrderStatus.Shipped ? "delivery" : "check";
+    ViewData["Title"] = title;
+    ViewData["FullWidth"] = true;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-received.css" asp-append-version="true" />
+}
+<div id="receipt" class="store-wrap">
+    <section class="rxHero">
+        <div>
+            <div class="rxEyebrow @(cancelled ? "rxDim" : null)">
+                <partial name="_ReceiptIcon" model="icon" /> @greeting
+            </div>
+            <h1 id="rxTitle">@title</h1>
+            <p>
+                @message
+                @if (order.Status == OrderStatus.Shipped && !string.IsNullOrWhiteSpace(order.WaybillNumber))
+                {
+                    @C["WaybillHint"]
+                }
+            </p>
+        </div>
+        <partial name="_ReceiptScene" />
+    </section>
+    <div class="rxColumns">
+        <partial name="_ReceiptBill" model="Model" />
+        <div>
+            <partial name="_ReceiptDelivery" model="Model" />
+            <div class="rxNeed">
+                <partial name="_ReceiptIcon" model='"chat"' /> @C["Questions"]
+                <a class="rxText" asp-controller="Home" asp-action="Contact">@C["ContactUs"]</a>
+            </div>
+        </div>
+    </div>
+    @if (Model.Account != ReceiptAccountState.None)
+    {
+        <partial name="_ReceiptAccount" model="Model" />
     }
+    <div class="rxBottom">
+        <a class="rxPrimary" asp-controller="Product" asp-action="Index">
+            @Catalog["DeliveryBrowseCatalog"] <partial name="_ReceiptIcon" model='"arrow"' />
+        </a>
+        <button type="button" class="rxText" data-receipt-print hidden>
+            <partial name="_ReceiptIcon" model='"print"' /> @C["PrintOrder"]
+        </button>
+    </div>
 </div>
+@section Scripts {
+    <script src="~/js/client-time.js" asp-append-version="true"></script>
+    <script src="~/js/store-received.js" asp-append-version="true"></script>
+}

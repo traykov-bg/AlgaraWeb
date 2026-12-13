@@ -1,8 +1,49 @@
-﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> C
-@{ ViewData["Title"] = C["Access"]; }
-<h1 class="h3">@C["Access"]</h1>
-<form asp-action="Access" method="post" id="order-access">
-    <input type="hidden" name="token" id="order-access-token" />
-    <button type="submit" class="btn algara-btn-primary">@C["Open"]</button>
-</form>
-@section Scripts { <script src="~/js/order-access.js" asp-append-version="true"></script> }
+﻿@model bool
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<InquiryResources> I
+@{
+    var invalid = Model;
+    ViewData["Title"] = C[invalid ? "InvalidLink" : "Access"];
+    ViewData["FullWidth"] = true;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-received.css" asp-append-version="true" />
+}
+<div id="receipt" class="store-wrap">
+    <section class="rxGate">
+        <div class="rxGateArt"><partial name="_ReceiptScene" /></div>
+        <div>
+            <div class="rxEyebrow"><partial name="_ReceiptIcon" model='"lock"' />@C["PrivateLink"]</div>
+            @if (!invalid)
+            {
+                <div data-open-link>
+                    <h1>@C["Access"]</h1>
+                    <p>@C["OpenHelp"]</p>
+                    <form asp-action="Access" method="post" id="order-access">
+                        <input type="hidden" name="token" id="order-access-token" />
+                        <button class="rxPrimary" type="submit" disabled>
+                            @C["Open"] <partial name="_ReceiptIcon" model='"arrow"' />
+                        </button>
+                        <small>@C["KeepPrivate"]</small>
+                        <small hidden role="alert" data-language-error>@I["AccessLanguageError"]</small>
+                        <noscript><small>@I["AccessNeedsScript"]</small></noscript>
+                    </form>
+                </div>
+            }
+            <div data-missing-link hidden="@(!invalid)">
+                <h1>@C["InvalidLink"]</h1>
+                <p>@C["InvalidLinkHelp"]</p>
+                <a class="rxPrimary" asp-controller="Home" asp-action="Contact">
+                    @C["ContactUs"] <partial name="_ReceiptIcon" model='"arrow"' />
+                </a>
+            </div>
+        </div>
+    </section>
+</div>
+@section Scripts {
+    @if (!invalid)
+    {
+        <script src="~/js/order-access.js" asp-append-version="true"></script>
+    }
+}
