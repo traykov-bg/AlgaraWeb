@@ -1,0 +1,96 @@
+﻿@model int
+<svg class="rvRoom" viewBox="0 0 600 490" aria-hidden="true" focusable="false" stroke="none" fill="none">
+    <defs>
+        <linearGradient id="rv-wall" x1="0" x2="1" y1="0" y2="1">
+            <stop stop-color="#eadcc9"/>
+            <stop offset="1" stop-color="#f6eee2"/>
+        </linearGradient>
+        <linearGradient id="rv-seat" x1="0" y1="0" x2=".8" y2="1">
+            <stop stop-color="#ce7952"/>
+            <stop offset="1" stop-color="#924329"/>
+        </linearGradient>
+        <linearGradient id="rv-wood">
+            <stop stop-color="#b87b4e"/>
+            <stop offset="1" stop-color="#765033"/>
+        </linearGradient>
+        <clipPath id="rv-arc">
+            <path d="M74 403V243a226 226 0 1 1 452 0V403Z"/>
+        </clipPath>
+        <path id="rv-leaf" d="M0 0Q-16-18 2-38Q14-17 0 0"/>
+    </defs>
+    <g clip-path="url(#rv-arc)">
+        <rect x="74" y="12" width="452" height="392" fill="url(#rv-wall)"/>
+        <path fill="#fffaf0" opacity=".60" d="M-50 399 310 -10H374L14 399Zm92 0L402 -10H513L153 399Zm127 0L529 -10H596L236 399Z"/>
+        <path d="M74 390H526V403H74Z" fill="#dac7b0"/>
+        <path d="M253 74h116v139H253z" opacity=".06" fill="#633f29"/>
+        @if (Model >= 500)
+        {
+            <circle cx="306" cy="134" r="44" stroke="#996b4b" stroke-width="5" fill="#fff9ee"/>
+            <path d="M306 105V134L326 147" stroke="#6b4934" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <circle cx="306" cy="134" r="4" fill="#ae5837"/>
+        }
+        else
+        {
+            <rect x="245" y="67" width="116" height="138" fill="#6c462e"/>
+            <rect x="250" y="72" width="106" height="128" fill="#fdf9f1"/>
+            <rect x="261" y="83" width="84" height="105" fill="#efe4d4"/>
+            @if (Model == 403)
+            {
+                <path d="M273 188V126a30 30 0 1 1 60 0v62Z" fill="#847960"/>
+                <circle cx="303" cy="130" r="11" fill="#fff8eb"/>
+                <path d="M303 129L295 161H311Z" fill="#fff8eb"/>
+            }
+            else
+            {
+                <circle cx="317" cy="111" r="16" fill="#ce794c"/>
+                <path d="M261 187v-61q25-1 48 30l22 31Z" fill="#b9a585"/>
+                <path d="M261 188Q285 152 345 133V188Z" fill="#685e48"/>
+            }
+        }
+    </g>
+    <ellipse cx="301" cy="431" rx="283" ry="33" fill="#efe5d7"/>
+    <ellipse cx="285" cy="435" rx="193" ry="13" fill="#dfceba"/>
+    <path d="M113 419V169a55 55 0 0 1 110 0" fill="none" stroke="#644737" stroke-width="5"/>
+    <path d="M223 166v19" stroke="#644737" stroke-width="7"/>
+    <ellipse cx="114" cy="421" rx="38" ry="6" fill="#5a4031"/>
+    <circle cx="223" cy="215" r="14" fill="#fffcf6"/>
+    <path d="M175 217a49 39 0 0 1 96 0Z" fill="#b5824e"/>
+    <path d="M184 211q4-17 25-26" stroke="#ebbf8e" stroke-width="3" fill="none"/>
+    <g fill="#66432c">
+        <path d="M205 383 196 438H208L227 381Zm188 0 6 55H387L369 384Zm-49-2 2 37H335L326 378Z"/>
+    </g>
+    <path d="M184 358 172 273Q168 223 218 219L314 214Q357 212 364 251L378 356Z" fill="url(#rv-seat)"/>
+    <path d="M224 333 211 266Q202 224 238 223L308 219Q348 217 354 251L364 334Z" fill="#bc5d38"/>
+    <path d="M214 278q-1-42 32-48l70-5" fill="none" stroke="#dc8964" stroke-width="2"/>
+    <path d="M196 335H382V397Q382 404 372 404H203Q194 404 194 395Z" fill="#803d2a"/>
+    <g transform="rotate(-13 266 294)">
+        <path d="M229 249Q266 257 304 247Q300 286 309 324Q264 319 228 327Q237 282 229 249" fill="#fff3d8"/>
+        <path d="M242 254Q251 294 242 322M250 254Q259 294 250 322M287 253Q284 296 294 321" stroke="#d7b48e" stroke-width="3" fill="none"/>
+    </g>
+    <path d="M201 348Q201 328 222 324L358 319Q378 319 378 338V360L212 370Z" fill="#da8256"/>
+    <rect x="211" y="341" width="171" height="36" rx="13" fill="#c76a41"/>
+    <path d="M161 314Q160 290 186 291L206 292Q233 293 233 319V386Q233 404 213 404L191 401Q170 398 169 377Z" fill="url(#rv-seat)"/>
+    <path d="M183 321Q182 296 208 296Q233 296 233 320V387Q232 404 216 404H203Q188 404 187 386Z" fill="#b35636"/>
+    <rect x="358" y="290" width="60" height="114" rx="23" fill="url(#rv-seat)"/>
+    <path d="M361 317Q361 298 379 295" fill="none" stroke="#e69871" stroke-width="2"/>
+    <g fill="url(#rv-wood)">
+        <path d="M449 346H459L452 424H443ZM509 346H519L526 424H517ZM480 346H490V408H480Z"/>
+        <rect x="429" y="335" width="112" height="14" rx="7"/>
+    </g>
+    <ellipse cx="485" cy="335" rx="56" ry="6" fill="#c89767"/>
+    <g fill="none" stroke="#687052" stroke-width="2">
+        <path d="M486 305Q486 223 454 189M486 285Q498 239 536 222M486 271Q486 203 508 169M486 298Q480 265 443 245"/>
+    </g>
+    <g fill="#75805e">
+        <use href="#rv-leaf" transform="translate(463 206) rotate(-35)"/>
+        <use href="#rv-leaf" transform="translate(479 240) rotate(-56)"/>
+        <use href="#rv-leaf" transform="translate(489 229) rotate(-18)"/>
+        <use href="#rv-leaf" transform="translate(499 188) rotate(21)"/>
+        <use href="#rv-leaf" transform="translate(487 252) rotate(41)"/>
+        <use href="#rv-leaf" transform="translate(516 234) rotate(58)"/>
+        <use href="#rv-leaf" transform="translate(498 259) rotate(83)"/>
+        <use href="#rv-leaf" transform="translate(466 266) rotate(-57)"/>
+    </g>
+    <path d="M474 282H498L496 295C512 311 503 336 498 336H474C469 336 460 311 476 295Z" fill="#af9071"/>
+    <path d="M479 285 481 298Q467 318 480 334H474Q462 314 476 295L474 282H480Z" fill="#d0b496"/>
+</svg>

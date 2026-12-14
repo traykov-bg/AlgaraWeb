@@ -6,7 +6,7 @@ namespace Algara.Web.ViewModels;
 
 public sealed record SiteMemberAccess(int UserN, string Name, bool ViewAll, string Version);
 public sealed record CustomerSiteAccessViewModel(IReadOnlyList<CustomerSite> Sites, CustomerSite SelectedSite,
-    IReadOnlyList<SiteMemberAccess> Members);
+    IReadOnlyList<SiteMemberAccess> Members, string DisplayName, string LoginEmail);
 
 public sealed class CustomerSiteAccessForm
 {

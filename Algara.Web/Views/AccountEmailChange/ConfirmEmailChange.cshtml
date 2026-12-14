@@ -1,19 +1,24 @@
 ﻿@model Algara.Web.ViewModels.AccountEmailTokenForm
-@{ ViewData["Title"] = "Потвърждаване на новия имейл"; }
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-md-8 col-lg-6">
-            <h1 class="h3">Потвърждаване на новия имейл</h1>
-            <p class="text-muted">Потвърдете, за да използвате този имейл за вход. Връзката е еднократна и е валидна 24 часа.</p>
-            <partial name="~/Views/AccountEmail/_TokenHelp.cshtml" />
-            <form asp-action="ConfirmEmailChange" method="post" data-account-email-token>
-                <input asp-for="Token" type="hidden" autocomplete="off" />
-                <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
-                <button type="submit" class="btn algara-btn-primary">Потвърди новия имейл</button>
-            </form>
-        </div>
-    </div>
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    Layout = "~/Views/AccountEmail/_MessageLayout.cshtml";
+    ViewData["Title"] = A["ConfirmChange"].Value;
+}
+<span class="auEmblem"><partial name="_AccessIcon" model='"ixMail"' /></span>
+<h1 id="auHeading">@ViewData["Title"]</h1>
+<partial name="_ChangeLinkHelp" />
+<div data-token-content hidden>
+    <p class="auIntro">@A["ConfirmChangeHelp"]</p>
+    <form asp-action="ConfirmEmailChange" method="post" data-account-email-token="@(Context.Request.Method == "GET" ? "entry" : "retry")">
+        <input asp-for="Token" type="hidden" autocomplete="off" />
+        <div asp-validation-summary="ModelOnly" class="auNotice" role="alert"></div>
+        <button type="submit" class="auPrimary" disabled>
+            @A["ConfirmChangeAction"] <partial name="_AccessIcon" model='"arrow"' />
+        </button>
+    </form>
+    <p class="auSecurity"><partial name="_AccessIcon" model='"shield"' /> <span>@A["ConfirmChangeSessions"]</span></p>
 </div>
+
 @section Scripts {
     <script src="~/js/account-email-token.js" asp-append-version="true"></script>
 }

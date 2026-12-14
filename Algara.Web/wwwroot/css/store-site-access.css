@@ -1,0 +1,49 @@
+﻿.svAccess { max-width: 880px; }
+.svAccess select {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    background: white;
+    color: var(--ink);
+    border: 1px solid #d9d3ca;
+    border-radius: 9px;
+    padding: 9px 12px;
+    font: 400 16px/1.4 "Segoe UI", Arial, sans-serif;
+}
+.svAccess .prSites svg { color: var(--accent); }
+.svAccess .prSites strong { color: var(--ink); }
+.svAccess .prNote { display: flex; align-items: flex-start; gap: 8px; max-width: 76ch; }
+.svAccess .prNote svg { color: var(--accent); width: 19px; height: 19px; margin-top: 2px; }
+.svMembers { container-type: inline-size; }
+.svMembers>p { line-height: 1.55; max-width: 66ch; }
+.svRow {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(265px,42%) auto;
+    align-items: center;
+    column-gap: 18px;
+    border-top: 1px solid var(--line);
+    margin-top: 20px;
+    padding-top: 20px;
+}
+.svRow label { line-height: 1.4; }
+.svRow small { display: block; color: var(--dim); font-size: 13px; margin-top: 3px; }
+.svRow select { width: 100%; }
+.svState { grid-column: 2/-1; color: var(--accent); font-size: 14px; }
+.svState span { display: flex; align-items: center; gap: 6px; padding-top: 7px; }
+.svState [data-saved] { color: #315d3b; }
+.svState svg { width: 17px; height: 17px; }
+@container (max-width:560px) {
+    .svRow { grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; }
+    .svRow label { grid-column: 1/-1; margin-bottom: 10px; }
+    .svRow small { display: inline-block; margin: 0 0 0 9px; }
+    .svState { grid-column: 1/-1; }
+}
+@container (max-width:385px) {
+    .svRow { grid-template-columns: minmax(0,1fr); }
+    .svRow button { margin-top: 10px; }
+    .svRow select { padding-inline: 7px; }
+}
+@media (max-width:500px) {
+    .svAccess .prSites { gap: 7px; }
+    .svAccess .prSites select { width: 100%; }
+}

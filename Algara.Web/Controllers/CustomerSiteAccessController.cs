@@ -18,6 +18,7 @@ public sealed class CustomerSiteAccessController(ShopDbContext shop, IdentityDbC
     [HttpGet("")]
     public async Task<IActionResult> Index(int? siteN)
     {
+        Response.Headers["Referrer-Policy"] = "no-referrer";
         var ct = HttpContext.RequestAborted;
         var actor = await StaffAccessService.FindAuthenticatedUserAsync(identity, User, ct);
         if (actor == null || await CustomerOrderAccess.IsStaffAsync(identity, actor.N, ct)) return NotFound();
@@ -39,7 +40,8 @@ public sealed class CustomerSiteAccessController(ShopDbContext shop, IdentityDbC
         return View(new CustomerSiteAccessViewModel(sites, selected, members
             .Select(user => new SiteMemberAccess(user.N, (user.FirstName + " " + user.LastName).Trim(),
                 byUser[user.N].CanViewSiteOrders, Convert.ToBase64String(byUser[user.N].RowVersion)))
-            .OrderBy(user => user.Name).ThenBy(user => user.UserN).ToArray()));
+            .OrderBy(user => user.Name).ThenBy(user => user.UserN).ToArray(),
+            AccountController.ProfileDisplayName(actor), actor.Email));
     }
 
     [HttpPost("{siteN:int}"), ValidateAntiForgeryToken]
@@ -50,7 +52,7 @@ public sealed class CustomerSiteAccessController(ShopDbContext shop, IdentityDbC
             ? await dossier.SetDelegatedSiteAccessAsync(User, form.UserN, siteN, form.ExpectedVersion, form.ViewAll, ct)
             : CustomerDossierResult.Reject("Презаредете страницата и опитайте отново.");
 
-        if (result.Success) TempData["SiteAccessStatus"] = "Видимостта е записана.";
+        if (result.Success) TempData["SiteAccessSaved"] = $"{siteN}/{form.UserN}/{form.ViewAll}";
         else TempData["SiteAccessError"] = result.Error;
         return RedirectToAction(nameof(Index), new { siteN });
     }

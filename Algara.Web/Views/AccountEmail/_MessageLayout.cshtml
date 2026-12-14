@@ -2,6 +2,10 @@
     Layout = "_Layout";
     ViewData["FullWidth"] = true;
     var wide = ViewData["AccessWide"] is true;
+    if (ViewData["EmailChangeOutcome"] is string outcome)
+    {
+        ViewData["LanguageReturnUrl"] = Url.Action("EmailChangeResult", "AccountEmailChange", new { outcome });
+    }
 }
 <div id="entry" class="store-wrap">
     <section class="auLayout @(wide ? "auWide" : null)" aria-labelledby="auHeading">

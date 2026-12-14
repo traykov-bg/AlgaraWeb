@@ -6,7 +6,8 @@
     var returnUrl = ViewContext.RouteData.Values["controller"]?.ToString() switch
     {
         "Account" => Url.IsLocalUrl(target) ? target : string.Empty,
-        "AccountEmail" or "ExternalLogin" => string.Empty,
+        "AccountEmail" or "AccountEmailChange" or "ExternalLogin" => string.Empty,
+        _ when ViewData.Model is ErrorViewModel => string.Empty,
         _ when HttpMethods.IsGet(request.Method) => $"{request.PathBase}{request.Path}{request.QueryString}",
         _ => string.Empty
     };

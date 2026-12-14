@@ -51,4 +51,69 @@
 <data name="Country" xml:space="preserve"><value>Държава</value></data>
 <data name="DefaultAddress" xml:space="preserve"><value>Основен адрес</value></data>
 <data name="SaveAddress" xml:space="preserve"><value>Запази адреса</value></data>
+<data name="CompanyLocation" xml:space="preserve"><value>Фирмен обект</value></data>
+<data name="SiteHelp" xml:space="preserve"><value>Избери кои поръчки да вижда всеки колега в този обект. Запази избора за всеки поотделно.</value></data>
+<data name="SiteEmpty" xml:space="preserve"><value>В този обект няма други активни клиентски профили.</value></data>
+<data name="AccountNumber" xml:space="preserve"><value>Профил №{0}</value></data>
+<data name="SiteOwn" xml:space="preserve"><value>Само своите поръчки</value></data>
+<data name="SiteAll" xml:space="preserve"><value>Всички поръчки на обекта</value></data>
+<data name="SitePrivacy" xml:space="preserve"><value>В споделените поръчки се виждат артикулите, сумата и статусът. Данните за получателя и адресът за доставка остават скрити.</value></data>
+<data name="SaveVisibility" xml:space="preserve"><value>Запази</value></data>
+<data name="Saved" xml:space="preserve"><value>Запазено</value></data>
+<data name="Unsaved" xml:space="preserve"><value>Незапазена промяна</value></data>
+<data name="SiteSaved" xml:space="preserve"><value>Видимостта е записана.</value></data>
+<data name="SiteConflict" xml:space="preserve"><value>Междувременно има промяна в обекта. Провери актуалната видимост за всеки колега.</value></data>
+<data name="SiteRequestFailed" xml:space="preserve"><value>Не успяхме да проверим актуалните данни. Презареди страницата, преди да опиташ отново.</value></data>
+<data name="ProfileVersion" xml:space="preserve"><value>Презаредете профила преди запис.</value></data>
+<data name="AddressVersion" xml:space="preserve"><value>Презаредете адресите преди запис.</value></data>
+<data name="FirstLength" xml:space="preserve"><value>Името може да бъде до 100 символа.</value></data>
+<data name="LastLength" xml:space="preserve"><value>Фамилията може да бъде до 100 символа.</value></data>
+<data name="PhoneLength" xml:space="preserve"><value>Телефонът може да бъде до 40 символа.</value></data>
+<data name="StreetLength" xml:space="preserve"><value>Адресът може да бъде до 250 символа.</value></data>
+<data name="ExtraLength" xml:space="preserve"><value>Допълнението към адреса може да бъде до 250 символа.</value></data>
+<data name="CityLength" xml:space="preserve"><value>Градът може да бъде до 100 символа.</value></data>
+<data name="PostcodeLength" xml:space="preserve"><value>Пощенският код може да бъде до 20 символа.</value></data>
+<data name="CountryLength" xml:space="preserve"><value>Държавата може да бъде до 100 символа.</value></data>
+<data name="StreetRequired" xml:space="preserve"><value>Адресът е задължителен.</value></data>
+<data name="CityRequired" xml:space="preserve"><value>Градът е задължителен.</value></data>
+<data name="CountryRequired" xml:space="preserve"><value>Държавата е задължителна.</value></data>
+<data name="CurrentRequired" xml:space="preserve"><value>Текущата парола е задължителна.</value></data>
+<data name="NewRequired" xml:space="preserve"><value>Новата парола е задължителна.</value></data>
+<data name="PasswordLength" xml:space="preserve"><value>Паролата трябва да бъде между 6 и 100 символа.</value></data>
+<data name="RepeatRequired" xml:space="preserve"><value>Потвърдете новата парола.</value></data>
+<data name="DeletionPassword" xml:space="preserve"><value>Въведете паролата си, за да потвърдите.</value></data>
+<data name="DeletionConfirmation" xml:space="preserve"><value>Потвърждението е задължително.</value></data>
+<data name="Презаредете страницата и опитайте отново." xml:space="preserve"><value>Презаредете страницата и опитайте отново.</value></data>
+<data name="Нямате право да променяте видимостта за този профил." xml:space="preserve"><value>Нямате право да променяте видимостта за този профил.</value></data>
+<data name="Профилът вече не е наличен." xml:space="preserve"><value>Профилът вече не е наличен.</value></data>
+<data name="Видимостта е променена междувременно. Презаредете страницата." xml:space="preserve"><value>Видимостта е променена междувременно. Презаредете страницата.</value></data>
+<data name="Данните се обработват от друго действие. Опитайте отново." xml:space="preserve"><value>Данните се обработват от друго действие. Опитайте отново.</value></data>
+<data name="Връзката е променена или прекратена. Презаредете страницата." xml:space="preserve"><value>Връзката е променена или прекратена. Презаредете страницата.</value></data>
+<data name="Текущата парола е грешна." xml:space="preserve"><value>Текущата парола е грешна.</value></data>
+<data name="Акаунтът е променен. Презаредете страницата и влезте отново." xml:space="preserve"><value>Акаунтът е променен. Презаредете страницата и влезте отново.</value></data>
+<data name="Потвърдете, че желаете изтриване на акаунта." xml:space="preserve"><value>Потвърдете, че желаете изтриване на акаунта.</value></data>
+<data name="Паролата е грешна." xml:space="preserve"><value>Паролата е грешна.</value></data>
+<data name="Акаунтът не е изтрит." xml:space="preserve"><value>Акаунтът не е изтрит.</value></data>
+<data name="Сесията е невалидна. Влезте отново." xml:space="preserve"><value>Сесията е невалидна. Влезте отново.</value></data>
+<data name="Акаунтът е променен. Презаредете страницата." xml:space="preserve"><value>Акаунтът е променен. Презаредете страницата.</value></data>
+<data name="Последният активен администратор не може да изтрие акаунта си. Първо определете друг администратор." xml:space="preserve"><value>Последният активен администратор не може да изтрие акаунта си. Първо определете друг администратор.</value></data>
+<data name="Профилът не е обновен. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Профилът не е обновен. Презаредете страницата и опитайте отново.</value></data>
+<data name="Адресът не е записан. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Адресът не е записан. Презаредете страницата и опитайте отново.</value></data>
+<data name="Данните са променени или не съществуват. Презаредете страницата." xml:space="preserve"><value>Данните са променени или не съществуват. Презаредете страницата.</value></data>
+<data name="Нямате актуално право за това действие или акаунтът не може да бъде управляван." xml:space="preserve"><value>Нямате актуално право за това действие или акаунтът не може да бъде управляван.</value></data>
+<data name="Промяната и историята не са записани. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Промяната и историята не са записани. Презаредете страницата и опитайте отново.</value></data>
+<data name="Данните се обработват от друго действие. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Данните се обработват от друго действие. Презаредете страницата и опитайте отново.</value></data>
+<data name="Въведете име и фамилия до 100 знака и валиден телефон до 40 знака." xml:space="preserve"><value>Въведете име и фамилия до 100 знака и валиден телефон до 40 знака.</value></data>
+<data name="Въведете един валиден имейл адрес до 256 знака." xml:space="preserve"><value>Въведете един валиден имейл адрес до 256 знака.</value></data>
+<data name="Попълнете адрес до 250 знака, град и държава до 100 знака и пощенски код до 20 знака." xml:space="preserve"><value>Попълнете адрес до 250 знака, град и държава до 100 знака и пощенски код до 20 знака.</value></data>
+<data name="Свързването не беше потвърдено. Започнете отново от собствения си профил." xml:space="preserve"><value>Свързването не беше потвърдено. Започнете отново от собствения си профил.</value></data>
+<data name="Проверете текущата си парола и опитайте отново от собствения си профил." xml:space="preserve"><value>Проверете текущата си парола и опитайте отново от собствения си профил.</value></data>
+<data name="В профила вече има свързан вход чрез този доставчик." xml:space="preserve"><value>В профила вече има свързан вход чрез този доставчик.</value></data>
+<data name="Външното удостоверяване е изтекло. Започнете свързването отново." xml:space="preserve"><value>Външното удостоверяване е изтекло. Започнете свързването отново.</value></data>
+<data name="Този външен вход вече е свързан с друг профил." xml:space="preserve"><value>Този външен вход вече е свързан с друг профил.</value></data>
+<data name="Започнете свързването отново от собствения си профил." xml:space="preserve"><value>Започнете свързването отново от собствения си профил.</value></data>
+<data name="Нужна е активна клиентска сесия с вход с парола." xml:space="preserve"><value>Нужна е активна клиентска сесия с вход с парола.</value></data>
+<data name="Изберете достъпен доставчик." xml:space="preserve"><value>Изберете достъпен доставчик.</value></data>
+<data name="Изберете доставчик." xml:space="preserve"><value>Изберете доставчик.</value></data>
+<data name="Въведете текущата парола." xml:space="preserve"><value>Въведете текущата парола.</value></data>
 </root>

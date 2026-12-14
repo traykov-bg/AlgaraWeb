@@ -108,3 +108,35 @@ test('highlighting handles literal punctuation and escapes product titles withou
     await page.resolve(1, 'Chair [X]');
     assert.match(page.dropdown.innerHTML, /Chair <strong>\[X\]<\/strong>/);
 });
+
+test('language changes move the live search form and its sibling results together', () => {
+    const search = (label) => {
+        const input = {
+            placeholder: label, getAttribute: () => label, setAttribute(name, value) { this[name] = value; }
+        };
+        const wrapper = { dropdown: {}, replaceWith(current) { this.moved = current; } };
+        return {
+            dataset: { searchAllLabel: label }, input, wrapper,
+            closest: s => s === '.algara-search-wrapper' ? wrapper : null,
+            querySelector: () => input
+        };
+    };
+    const page = (lang, label) => {
+        const form = search(label);
+        return {
+            form, documentElement: { lang },
+            getElementById: id => id === 'algaraSearchForm' ? form : null,
+            querySelector: () => ({ replaceWith() {} })
+        };
+    };
+    const document = page('bg', 'Търси'), next = page('en', 'Search');
+    const context = { document };
+    vm.runInNewContext(source, context);
+    context.algaraTranslateNavigation(next);
+    assert.equal(next.form.wrapper.moved, document.form.wrapper);
+    assert.equal(next.form.wrapper.moved.dropdown, document.form.wrapper.dropdown);
+    assert.equal(document.form.input.placeholder, 'Search');
+    assert.equal(document.form.input['aria-label'], 'Search');
+    assert.equal(document.form.dataset.searchAllLabel, 'Search');
+    assert.equal(document.documentElement.lang, 'en');
+});

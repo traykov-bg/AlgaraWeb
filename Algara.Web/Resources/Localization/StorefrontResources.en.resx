@@ -8,7 +8,7 @@
   <data name="Menu" xml:space="preserve"><value>Menu</value></data>
   <data name="AllProducts" xml:space="preserve"><value>All products</value></data>
   <data name="Subcategories" xml:space="preserve"><value>Subcategories</value></data>
-  <data name="SearchHint" xml:space="preserve"><value>Search by product or code</value></data>
+  <data name="SearchHint" xml:space="preserve"><value>Search by name or code</value></data>
   <data name="Furniture" xml:space="preserve"><value>Furniture</value></data>
   <data name="AboutBrand" xml:space="preserve"><value>About Algara</value></data>
   <data name="Information" xml:space="preserve"><value>Information</value></data>
@@ -48,4 +48,20 @@
   <data name="NoAccount" xml:space="preserve"><value>No account yet?</value></data>
   <data name="Register" xml:space="preserve"><value>Register</value></data>
   <data name="Error" xml:space="preserve"><value>Something went wrong. Please try again.</value></data>
+  <data name="ErrorNumber" xml:space="preserve"><value>Error {0}</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>You don’t have access to this page</value></data>
+  <data name="AccessDeniedHelp" xml:space="preserve"><value>Your account doesn’t have permission to view this page. Contact us if you think this is a mistake.</value></data>
+  <data name="Restricted" xml:space="preserve"><value>Access is restricted</value></data>
+  <data name="RestrictedHelp" xml:space="preserve"><value>This page is only available to accounts with the required permissions. Sign in if you have access.</value></data>
+  <data name="PageNotFound" xml:space="preserve"><value>Page not found</value></data>
+  <data name="PageNotFoundHelp" xml:space="preserve"><value>The address may have changed or the link may be out of date. Search by name or code, or browse the catalogue.</value></data>
+  <data name="ServerError" xml:space="preserve"><value>Something went wrong</value></data>
+  <data name="ServerErrorHelp" xml:space="preserve"><value>We couldn’t load the page. Try again in a few minutes. If the problem continues, contact us.</value></data>
+  <data name="RequestError" xml:space="preserve"><value>We couldn’t process your request</value></data>
+  <data name="RequestErrorHelp" xml:space="preserve"><value>Go to the home page or contact us if you need help.</value></data>
+  <data name="GoToLogin" xml:space="preserve"><value>Sign in</value></data>
+  <data name="GoToProfile" xml:space="preserve"><value>My account</value></data>
+  <data name="GoHome" xml:space="preserve"><value>Home</value></data>
+  <data name="ContactUs" xml:space="preserve"><value>Contact us</value></data>
+  <data name="RequestId" xml:space="preserve"><value>Request ID</value></data>
 </root>

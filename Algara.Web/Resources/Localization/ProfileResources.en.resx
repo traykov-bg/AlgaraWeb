@@ -63,11 +63,13 @@
 <data name="Payment" xml:space="preserve"><value>Payment</value></data>
 <data name="PaymentInfo" xml:space="preserve"><value>Payment terms</value></data>
 <data name="OnReceipt" xml:space="preserve"><value>On receipt</value></data>
-<data name="EmailChange" xml:space="preserve"><value>Change sign-in email</value></data>
-<data name="EmailHelp" xml:space="preserve"><value>We’ll send a confirmation link to your new address. Keep using the current email to sign in until you confirm. All other active sessions will end upon confirmation.</value></data>
+<data name="EmailChange" xml:space="preserve"><value>Change email</value></data>
+<data name="EmailHelp" xml:space="preserve"><value>Until you confirm the new address, sign in with</value></data>
+<data name="EmailChangeSessions" xml:space="preserve"><value>The link is valid for 24 hours. Confirming the change ends all other active sessions.</value></data>
+<data name="EmailWait" xml:space="preserve"><value>Wait before changing your email again</value></data>
 <data name="NewEmail" xml:space="preserve"><value>New email</value></data>
 <data name="CurrentPassword" xml:space="preserve"><value>Current password</value></data>
-<data name="SendLink" xml:space="preserve"><value>Send link</value></data>
+<data name="SendLink" xml:space="preserve"><value>Send confirmation link</value></data>
 <data name="BackToDetails" xml:space="preserve"><value>Back to personal details</value></data>
 <data name="Профилът е обновен." xml:space="preserve"><value>Profile updated.</value></data>
 <data name="Адресът е обновен." xml:space="preserve"><value>Address updated.</value></data>
@@ -76,7 +78,10 @@
 <data name="Основният адрес е променен." xml:space="preserve"><value>Default address changed.</value></data>
 <data name="Паролата е сменена успешно." xml:space="preserve"><value>Password changed.</value></data>
 <data name="Маркетинг съгласието е оттеглено." xml:space="preserve"><value>Marketing consent withdrawn.</value></data>
-<data name="Заявката за смяна на имейла е записана. Ще получите връзка за потвърждение на новия адрес." xml:space="preserve"><value>Email change requested. We will send a confirmation link to your new email.</value></data>
+<data name="EmailPending" xml:space="preserve"><value>Check your new inbox</value></data>
+<data name="EmailPendingTo" xml:space="preserve"><value>Within 24 hours, open the link sent to</value></data>
+<data name="EmailPendingHelp" xml:space="preserve"><value>Until then, sign in with your current email.</value></data>
 <data name="Основният адрес не е променен. Презаредете страницата и опитайте отново." xml:space="preserve"><value>The default address was not changed. Reload the page and try again.</value></data>
 <data name="Адресът не е изтрит. Презаредете страницата и опитайте отново." xml:space="preserve"><value>The address was not deleted. Reload the page and try again.</value></data>
+<data name="Външният вход е свързан с профила." xml:space="preserve"><value>Sign-in provider linked to your account.</value></data>
 </root>

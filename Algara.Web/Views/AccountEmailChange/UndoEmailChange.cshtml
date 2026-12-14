@@ -1,31 +1,24 @@
 ﻿@model Algara.Web.ViewModels.ResetPasswordForm
-@{ ViewData["Title"] = "Възстановяване на предишния имейл"; }
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-md-8 col-lg-6">
-            <h1 class="h3">Възстановяване на предишния имейл</h1>
-            <p class="text-muted">Ако не сте поискали смяната на имейла, задайте нова парола. След потвърждение предишният адрес се възстановява и всички досегашни сесии се прекратяват. Връзката е еднократна и е валидна 48 часа.</p>
-            <p data-token-missing hidden class="alert alert-warning">Отворете отново пълната връзка от писмото.</p>
-            <noscript><p class="alert alert-warning">Включете JavaScript и отворете отново връзката от писмото.</p></noscript>
-            <form asp-action="UndoEmailChange" method="post" data-account-email-token>
-                <input asp-for="Token" type="hidden" autocomplete="off" />
-                <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
-                <span asp-validation-for="Token" class="text-danger small"></span>
-                <div class="mb-3">
-                    <label asp-for="Password" class="form-label">Нова парола</label>
-                    <input asp-for="Password" class="form-control" autocomplete="new-password" value="" />
-                    <span asp-validation-for="Password" class="text-danger small"></span>
-                </div>
-                <div class="mb-3">
-                    <label asp-for="ConfirmPassword" class="form-label">Потвърдете новата парола</label>
-                    <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" value="" />
-                    <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
-                </div>
-                <button type="submit" class="btn algara-btn-primary">Възстанови имейла</button>
-            </form>
-        </div>
-    </div>
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    Layout = "~/Views/AccountEmail/_MessageLayout.cshtml";
+    ViewData["Title"] = A["UndoChange"].Value;
+}
+<h1 id="auHeading">@ViewData["Title"]</h1>
+<partial name="_ChangeLinkHelp" />
+<div data-token-content hidden>
+    <p class="auIntro">@A["UndoChangeHelp"]</p>
+    <form class="auFields" asp-action="UndoEmailChange" method="post" data-account-email-token="@(Context.Request.Method == "GET" ? "entry" : "retry")">
+        <input asp-for="Token" type="hidden" autocomplete="off" />
+        <div asp-validation-summary="ModelOnly" class="auNotice" role="alert"></div>
+        <partial name="~/Views/AccountEmail/_NewPasswords.cshtml" model="Model" />
+        <button type="submit" class="auPrimary" disabled>
+            @A["UndoChangeAction"] <partial name="_AccessIcon" model='"arrow"' />
+        </button>
+    </form>
+    <p class="auSecurity"><partial name="_AccessIcon" model='"shield"' /> <span>@A["UndoChangeSessions"]</span></p>
 </div>
+
 @section Scripts {
     <script src="~/js/account-email-token.js" asp-append-version="true"></script>
     <partial name="_ValidationScriptsPartial" />

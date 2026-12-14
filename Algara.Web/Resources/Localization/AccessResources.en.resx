@@ -51,4 +51,14 @@
   <data name="ExternalExpired" xml:space="preserve"><value>Your provider session expired. Start again from the sign-in page.</value></data>
   <data name="ProviderLinked" xml:space="preserve"><value>This provider is already linked to an account. Return to sign-in and try again.</value></data>
   <data name="EmailReserved" xml:space="preserve"><value>This email is in use or reserved. If you have an account, sign in and link the provider in Personal details.</value></data>
+  <data name="CurrentPasswordRequired" xml:space="preserve"><value>Enter your current password.</value></data>
+  <data name="CurrentPasswordLength" xml:space="preserve"><value>The current password cannot exceed 1024 characters.</value></data>
+  <data name="CurrentPasswordInvalid" xml:space="preserve"><value>We couldn’t verify your current password.</value></data>
+  <data name="AddressUnavailable" xml:space="preserve"><value>This email address is not available.</value></data>
+  <data name="EmailChangeSession" xml:space="preserve"><value>Sign in to your customer account with your password to change your email.</value></data>
+  <data name="SameEmail" xml:space="preserve"><value>Choose a different email address.</value></data>
+  <data name="SamePassword" xml:space="preserve"><value>Choose a different password.</value></data>
+  <data name="EmailChangeWait" xml:space="preserve"><value>To allow time to restore your previous address, you can change your email again 48 hours after confirmation.</value></data>
+  <data name="EmailChangeRateLimit" xml:space="preserve"><value>Wait at least one minute between requests. You can request up to five links per hour.</value></data>
+  <data name="EmailChangeFailed" xml:space="preserve"><value>The change could not be saved. Try again.</value></data>
 </root>

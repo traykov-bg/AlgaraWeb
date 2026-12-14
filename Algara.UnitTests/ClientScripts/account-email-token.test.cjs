@@ -7,10 +7,12 @@ const test = require('node:test');
 const source = fs.readFileSync(path.join(__dirname, '../../Algara.Web/wwwroot/js/account-email-token.js'), 'utf8');
 const token = '0123456789abcdef0123456789abcdef.' + 'A'.repeat(43);
 
-function open({ hash = '', retained = '', hasForm = true, mode = 'entry', ok = true } = {}) {
+function open({ hash = '', retained = '', hasForm = true, mode = 'entry', ok = true, change = false } = {}) {
     const input = { value: retained };
     const button = { disabled: true };
-    const message = { hidden: true };
+    const message = change ? { hidden: true, dataset: { title: 'Incomplete link' } } : { hidden: true };
+    const panel = change ? { hidden: true } : null;
+    const heading = { textContent: 'Confirm your new email' };
     const languageError = { hidden: true };
     const posted = [];
     const replacements = [];
@@ -26,8 +28,10 @@ function open({ hash = '', retained = '', hasForm = true, mode = 'entry', ok = t
     const selector = { action: '/Language/Select', matches: key => key === '.algara-language-selector' };
     const document = {
         documentElement: { lang: 'bg' },
+        getElementById: key => key === 'auHeading' ? heading : null,
         querySelector: key => ({
             '[data-account-email-token]': hasForm ? form : null,
+            '[data-token-content]': panel,
             '[data-token-missing]': message,
             '[data-language-error]': languageError
         })[key],
@@ -56,8 +60,30 @@ function open({ hash = '', retained = '', hasForm = true, mode = 'entry', ok = t
         return request;
     }
     return { input, button, message, replacements, get submissions() { return submissions; },
-        document, form, location, language, languageError, posted };
+        document, form, location, language, languageError, posted, panel, heading };
 }
+
+test('email changes show help instead of a form if the link is missing or malformed', () => {
+    for (const hash of ['', '#partial']) {
+        const page = open({ hash, change: true });
+        assert.equal(page.panel.hidden, true);
+        assert.equal(page.message.hidden, false);
+        assert.equal(page.heading.textContent, 'Incomplete link');
+        assert.equal(page.button.disabled, true);
+        assert.equal(page.input.value, '');
+    }
+});
+
+test('the change form is visible on first open and on a correctable password retry', () => {
+    for (const options of [{ hash: '#' + token }, { retained: token, mode: 'retry' }]) {
+        const page = open({ change: true, ...options });
+        assert.equal(page.panel.hidden, false);
+        assert.equal(page.message.hidden, true);
+        assert.equal(page.heading.textContent, 'Confirm your new email');
+        assert.equal(page.button.disabled, false);
+        assert.equal(page.submissions, 0);
+    }
+});
 
 test('a canonical fragment is moved into the POST form and removed from browser history without submitting', () => {
     const page = open({ hash: '#' + token });

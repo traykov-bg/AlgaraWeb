@@ -1,0 +1,13 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+<div data-token-missing data-title="@A["IncompleteLink"]" hidden>
+    <p class="auIntro" role="alert">@A["IncompleteLinkHelp"]</p>
+    <a class="auPrimary" asp-controller="Home" asp-action="Contact">
+        @A["ContactUs"] <partial name="_AccessIcon" model='"arrow"' />
+    </a>
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <a class="auText" asp-controller="Account" asp-action="Login">@A["SignIn"]</a>
+    }
+</div>
+<p data-language-error hidden class="auNotice" role="alert">@A["LanguageError"]</p>
+<noscript><p class="auNotice">@A["NeedsScript"]</p></noscript>

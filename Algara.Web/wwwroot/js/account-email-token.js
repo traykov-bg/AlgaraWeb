@@ -12,11 +12,20 @@
     }
     const buttons = form.querySelectorAll('button[type="submit"]');
     const valid = pattern.test(input.value);
+    const content = document.querySelector('[data-token-content]');
+    if (content) content.hidden = !valid;
     buttons.forEach(button => { button.disabled = !valid; });
     if (!valid) {
         input.value = '';
         var message = document.querySelector('[data-token-missing]');
-        if (message) message.hidden = false;
+        if (message) {
+            message.hidden = false;
+            if (message.dataset?.title) {
+                const heading = document.getElementById('auHeading');
+                if (heading) heading.textContent = message.dataset.title;
+                document.title = message.dataset.title + ' - Алгара';
+            }
+        }
         return;
     }
 

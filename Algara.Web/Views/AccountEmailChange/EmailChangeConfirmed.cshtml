@@ -1,17 +1,27 @@
-﻿@{ ViewData["Title"] = "Имейлът за вход е сменен"; }
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-md-8 col-lg-6">
-            <h1 class="h3">Имейлът за вход е сменен</h1>
-            <p>При следващия вход използвайте новия имейл.</p>
-            @if (User.Identity?.IsAuthenticated == true)
-            {
-                <a asp-controller="Account" asp-action="Profile" asp-route-tab="details" class="btn algara-btn-primary">Към профила</a>
-            }
-            else
-            {
-                <a asp-controller="Account" asp-action="Login" class="btn algara-btn-primary">Към входа</a>
-            }
-        </div>
-    </div>
-</div>
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessMessageResources> A
+@{
+    Layout = "~/Views/AccountEmail/_MessageLayout.cshtml";
+    ViewData["Title"] = A["EmailChanged"].Value;
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
+<span class="auEmblem auSuccess"><partial name="_AccessIcon" model='"check"' /></span>
+<h1 id="auHeading">@ViewData["Title"]</h1>
+<p class="auIntro">
+    @A["EmailChangedHelp"]
+    @if (!signedIn)
+    {
+        @A["SeparateLogin"]
+    }
+</p>
+@if (signedIn)
+{
+    <a class="auPrimary" asp-controller="Account" asp-action="Profile" asp-route-tab="details">
+        @A["BackToProfile"] <partial name="_AccessIcon" model='"arrow"' />
+    </a>
+}
+else
+{
+    <a class="auPrimary" asp-controller="Account" asp-action="Login">
+        @A["SignIn"] <partial name="_AccessIcon" model='"arrow"' />
+    </a>
+}

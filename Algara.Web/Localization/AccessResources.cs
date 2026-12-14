@@ -21,6 +21,8 @@ public sealed class AccessResources
     public static string PhoneInvalid => Get(nameof(PhoneInvalid));
     public static string PhoneLength => Get(nameof(PhoneLength));
     public static string PasswordRequired => Get(nameof(PasswordRequired));
+    public static string CurrentPasswordRequired => Get(nameof(CurrentPasswordRequired));
+    public static string CurrentPasswordLength => Get(nameof(CurrentPasswordLength));
     public static string PasswordLength => Get(nameof(PasswordLength));
     public static string ConfirmRequired => Get(nameof(ConfirmRequired));
     public static string Mismatch => Get(nameof(Mismatch));

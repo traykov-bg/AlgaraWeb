@@ -18,7 +18,7 @@
         <div asp-validation-summary="ModelOnly" class="prError" role="alert"></div>
         @if (linkError != null && !canLink)
         {
-            <p class="prError" role="alert">@linkError</p>
+            <p class="prError" role="alert">@T[linkError]</p>
         }
         <div class="prFields">
             <label>
@@ -92,7 +92,7 @@
                     <h2 id="profile-link-heading">@T["Link"]</h2>
                     @if (linkError != null)
                     {
-                        <div id="profile-link-error" class="prError" role="alert">@linkError</div>
+                        <div id="profile-link-error" class="prError" role="alert">@T[linkError]</div>
                     }
                     <form asp-controller="ExternalLogin" asp-action="Link" method="post" data-external-link-form>
                         <div class="prFields">

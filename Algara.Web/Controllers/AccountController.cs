@@ -268,7 +268,8 @@ namespace Algara.Web.Controllers
             }, HttpContext.RequestAborted);
             if (!result.Success)
             {
-                ModelState.AddModelError(string.Empty, result.Error ?? "Профилът не е обновен. Презаредете страницата и опитайте отново.");
+                ModelState.AddModelError(string.Empty, ProfileSettingsResources.Get(
+                    result.Error ?? "Профилът не е обновен. Презаредете страницата и опитайте отново."));
                 return View("Profile", await BuildProfileViewModelAsync(user, details: details, activeTab: "details"));
             }
             TempData["ProfileStatus"] = "Профилът е обновен.";
@@ -305,7 +306,8 @@ namespace Algara.Web.Controllers
             }, HttpContext.RequestAborted);
             if (!result.Success)
             {
-                ModelState.AddModelError(string.Empty, result.Error ?? "Адресът не е записан. Презаредете страницата и опитайте отново.");
+                ModelState.AddModelError(string.Empty, ProfileSettingsResources.Get(
+                    result.Error ?? "Адресът не е записан. Презаредете страницата и опитайте отново."));
                 return View("Profile", await BuildProfileViewModelAsync(user, address: address, activeTab: "addresses", showAddressModal: true));
             }
             TempData["ProfileStatus"] = address.N.HasValue ? "Адресът е обновен." : "Адресът е добавен.";
@@ -329,7 +331,8 @@ namespace Algara.Web.Controllers
             if (result.Success)
                 TempData["ProfileStatus"] = "Основният адрес е променен.";
             else
-                TempData["ProfileError"] = result.Error ?? "Основният адрес не е променен. Презаредете страницата и опитайте отново.";
+                TempData["ProfileError"] = result.Error is null ? "Основният адрес не е променен. Презаредете страницата и опитайте отново."
+                    : ProfileSettingsResources.Get(result.Error);
             return RedirectToAction(nameof(Profile), new { tab = "addresses" });
         }
 
@@ -350,7 +353,8 @@ namespace Algara.Web.Controllers
             }, HttpContext.RequestAborted);
             if (!result.Success)
             {
-                TempData["ProfileError"] = result.Error ?? "Адресът не е изтрит. Презаредете страницата и опитайте отново.";
+                TempData["ProfileError"] = result.Error is null ? "Адресът не е изтрит. Презаредете страницата и опитайте отново."
+                    : ProfileSettingsResources.Get(result.Error);
                 return RedirectToAction(nameof(Profile), new { tab = "addresses" });
             }
 
@@ -373,13 +377,13 @@ namespace Algara.Web.Controllers
 
             if (!await _userService.VerifyPasswordAsync(user.UserName, password.CurrentPassword))
             {
-                ModelState.AddModelError("Password.CurrentPassword", "Текущата парола е грешна.");
+                ModelState.AddModelError("Password.CurrentPassword", ProfileSettingsResources.Get("Текущата парола е грешна."));
                 return View("Profile", await BuildProfileViewModelAsync(user, password: password, activeTab: "password"));
             }
 
             if (!await _userService.ChangePasswordAsync(user.UserName, password.NewPassword, User))
             {
-                ModelState.AddModelError("Password.CurrentPassword", "Акаунтът е променен. Презаредете страницата и влезте отново.");
+                ModelState.AddModelError("Password.CurrentPassword", ProfileSettingsResources.Get("Акаунтът е променен. Презаредете страницата и влезте отново."));
                 return View("Profile", await BuildProfileViewModelAsync(user, activeTab: "password"));
             }
             user = await GetCurrentUserAsync();
@@ -423,13 +427,13 @@ namespace Algara.Web.Controllers
             if (!ModelState.IsValid || !deleteAccount.ConfirmDeletion)
             {
                 if (!deleteAccount.ConfirmDeletion)
-                    ModelState.AddModelError("DeleteAccount.ConfirmDeletion", "Потвърдете, че желаете изтриване на акаунта.");
+                    ModelState.AddModelError("DeleteAccount.ConfirmDeletion", ProfileSettingsResources.Get("Потвърдете, че желаете изтриване на акаунта."));
                 return View("Profile", await BuildProfileViewModelAsync(user, deleteAccount: deleteAccount, activeTab: "privacy"));
             }
 
             if (!await _userService.VerifyPasswordAsync(user.UserName, deleteAccount.Password))
             {
-                ModelState.AddModelError("DeleteAccount.Password", "Паролата е грешна.");
+                ModelState.AddModelError("DeleteAccount.Password", ProfileSettingsResources.Get("Паролата е грешна."));
                 return View("Profile", await BuildProfileViewModelAsync(user, deleteAccount: deleteAccount, activeTab: "privacy"));
             }
 
@@ -438,7 +442,7 @@ namespace Algara.Web.Controllers
                 HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), HttpContext.RequestAborted);
             if (!result.Succeeded)
             {
-                ModelState.AddModelError("DeleteAccount.ConfirmDeletion", result.Error ?? "Акаунтът не е изтрит.");
+                ModelState.AddModelError("DeleteAccount.ConfirmDeletion", ProfileSettingsResources.Get(result.Error ?? "Акаунтът не е изтрит."));
                 return View("Profile", await BuildProfileViewModelAsync(user, deleteAccount: deleteAccount, activeTab: "privacy"));
             }
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -453,9 +457,11 @@ namespace Algara.Web.Controllers
         }
 
         [HttpGet]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public IActionResult AccessDenied()
         {
-            return View();
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            return View("Error", new ErrorViewModel(Response.StatusCode));
         }
 
         [HttpPost]
@@ -598,7 +604,22 @@ namespace Algara.Web.Controllers
             else if (tab == "addresses")
                 await PopulateAddressesAsync(model, user, address);
             else if (tab == "details")
+            {
                 await PopulateProvidersAsync(model, user);
+                // Only the session that requested the change can see the new address.
+                if (!ExternalLoginSession.IsExternal(User) && User.FindFirstValue("SessionId") is { Length: > 0 } sessionId)
+                {
+                    var now = DateTime.UtcNow;
+                    model.PendingEmail = await _identityDb.AccountEmailTokens.AsNoTracking()
+                        .Where(t => t.UserN == user.N && t.Purpose == AccountEmailPurpose.EmailChangeConfirmation &&
+                            t.RequestSessionId == sessionId && t.ExpectedEmail == user.Email &&
+                            t.ExpectedSecurityStamp == user.SecurityStamp && t.ConsumedAtUtc == null &&
+                            t.RevokedAtUtc == null && t.ExpiresAtUtc > now)
+                        .OrderByDescending(t => t.CreatedAtUtc)
+                        .Select(t => t.Email)
+                        .FirstOrDefaultAsync(HttpContext.RequestAborted);
+                }
+            }
             return model;
         }
 
@@ -662,7 +683,7 @@ namespace Algara.Web.Controllers
             ConsentedAt = DateTime.UtcNow
         };
 
-        private static string ProfileDisplayName(ApplicationUser user)
+        internal static string ProfileDisplayName(ApplicationUser user)
         {
             var (first, last) = ResolveProfileNames(user);
             var name = $"{first} {last}".Trim();

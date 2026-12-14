@@ -1,36 +1,56 @@
 ﻿@model Algara.Web.ViewModels.ChangeLoginEmailForm
+@using System.Security.Claims
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessResources> A
 @{
-    ViewData["Title"] = T["EmailChange"];
-    ViewData["FullWidth"] = true;
+    Layout = "~/Views/AccountEmail/_MessageLayout.cshtml";
+    var wait = ViewData["EmailChangeWait"] is true;
+    ViewData["Title"] = T[wait ? "EmailWait" : "EmailChange"].Value;
 }
-@section Styles {
-    <link rel="stylesheet" href="~/css/store-profile.css" asp-append-version="true" />
-}
-<div class="store-wrap prAccount prEmailChange">
-    <a class="prBack" asp-controller="Account" asp-action="Profile" asp-route-tab="details">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
-        @T["BackToDetails"]
+@if (wait)
+{
+    <span class="auEmblem"><partial name="_AccessIcon" model='"rxClock"' /></span>
+    <h1 id="auHeading">@ViewData["Title"]</h1>
+    <p class="auIntro">@A["EmailChangeWait"]</p>
+    <a class="auPrimary" asp-controller="Account" asp-action="Profile" asp-route-tab="details">
+        @T["BackToDetails"] <partial name="_AccessIcon" model='"arrow"' />
     </a>
-    <div class="prTitle"><h1>@T["EmailChange"]</h1></div>
-    <form class="prCard" asp-action="ChangeEmail" method="post">
-        <p>@T["EmailHelp"]</p>
-        <div asp-validation-summary="ModelOnly" class="prError" role="alert"></div>
-        <div class="prFields">
-            <label class="prWide">
-                @T["NewEmail"]
-                <input asp-for="Email" type="email" autocomplete="email" required />
-                <span asp-validation-for="Email" class="prError"></span>
-            </label>
-            <label class="prWide">
-                @T["CurrentPassword"]
-                <input asp-for="CurrentPassword" autocomplete="current-password" value="" required />
-                <span asp-validation-for="CurrentPassword" class="prError"></span>
-            </label>
+}
+else
+{
+    <a class="auReturn" asp-controller="Account" asp-action="Profile" asp-route-tab="details">
+        <partial name="_AccessIcon" model='"back"' /> @T["BackToDetails"]
+    </a>
+    <h1 id="auHeading">@ViewData["Title"]</h1>
+    <p class="auIntro">@T["EmailHelp"] <bdi>@(User.FindFirstValue(ClaimTypes.Email) ?? User.Identity?.Name)</bdi>.</p>
+    <form class="auFields" asp-action="ChangeEmail" method="post">
+        <div asp-validation-summary="ModelOnly" class="auNotice" role="alert"></div>
+        <div class="auField">
+            <label asp-for="Email">@T["NewEmail"]</label>
+            <div class="auInput">
+                <partial name="_AccessIcon" model='"ixMail"' />
+                <input asp-for="Email" type="email" autocomplete="email" spellcheck="false"
+                       required maxlength="256" aria-describedby="auEmailError" />
+            </div>
+            <span class="auError" id="auEmailError" asp-validation-for="Email"></span>
         </div>
-        <div class="prActions"><button type="submit" class="prMain">@T["SendLink"]</button></div>
+        <div class="auField">
+            <label asp-for="CurrentPassword">@T["CurrentPassword"]</label>
+            <div class="auInput">
+                <partial name="_AccessIcon" model='"rxLock"' />
+                <input asp-for="CurrentPassword" type="password" value="" autocomplete="current-password"
+                       required maxlength="1024" aria-describedby="auCurrentError" />
+                <partial name="_AccessReveal" model='"CurrentPassword"' />
+            </div>
+            <span class="auError" id="auCurrentError" asp-validation-for="CurrentPassword"></span>
+        </div>
+        <button class="auPrimary" type="submit">
+            @T["SendLink"] <partial name="_AccessIcon" model='"arrow"' />
+        </button>
     </form>
-</div>
+    <p class="auSecurity"><partial name="_AccessIcon" model='"shield"' /> <span>@T["EmailChangeSessions"]</span></p>
+}
+
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }

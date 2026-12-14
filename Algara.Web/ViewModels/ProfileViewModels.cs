@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Algara.Web.Services.ExternalLogin;
 using Algara.Web.Services.Checkout;
+using Algara.Web.Localization;
 
 namespace Algara.Web.ViewModels
 {
@@ -11,6 +12,7 @@ namespace Algara.Web.ViewModels
         public CustomerAssistanceViewModel? Assistance { get; set; }
         public string DisplayName { get; set; } = string.Empty;
         public string LoginEmail { get; set; } = string.Empty;
+        public string? PendingEmail { get; set; }
         public ProfileDetailsViewModel Details { get; set; } = new();
         public ExternalLinkForm? ExternalLink { get; set; }
         public IReadOnlyList<ExternalLoginProvider> ExternalLinkedProviders { get; set; } = [];
@@ -42,41 +44,41 @@ namespace Algara.Web.ViewModels
 
     public class ProfileDetailsViewModel
     {
-        [BindRequired, Required(ErrorMessage = "Презаредете профила преди запис.")]
+        [BindRequired, Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.ProfileVersion))]
         public string? ExpectedVersion { get; set; }
 
-        [Required(ErrorMessage = "Името е задължително.")]
-        [StringLength(100, ErrorMessage = "Името може да бъде до 100 символа.")]
+        [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstRequired))]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.FirstLength))]
         [Display(Name = "Име")]
         public string FirstName { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Фамилията е задължителна.")]
-        [StringLength(100, ErrorMessage = "Фамилията може да бъде до 100 символа.")]
+        [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.LastRequired))]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.LastLength))]
         [Display(Name = "Фамилия")]
         public string LastName { get; set; } = string.Empty;
 
-        [Phone(ErrorMessage = "Въведете валиден телефон.")]
-        [StringLength(40, ErrorMessage = "Телефонът може да бъде до 40 символа.")]
+        [Phone(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.PhoneInvalid))]
+        [StringLength(40, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.PhoneLength))]
         [Display(Name = "Телефон")]
         public string? PhoneNumber { get; set; }
 
-        [StringLength(250, ErrorMessage = "Адресът може да бъде до 250 символа.")]
+        [StringLength(250, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.StreetLength))]
         [Display(Name = "Адрес")]
         public string? AddressLine1 { get; set; }
 
-        [StringLength(250, ErrorMessage = "Допълнението към адреса може да бъде до 250 символа.")]
+        [StringLength(250, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.ExtraLength))]
         [Display(Name = "Допълнение към адреса")]
         public string? AddressLine2 { get; set; }
 
-        [StringLength(100, ErrorMessage = "Градът може да бъде до 100 символа.")]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.CityLength))]
         [Display(Name = "Град")]
         public string? City { get; set; }
 
-        [StringLength(20, ErrorMessage = "Пощенският код може да бъде до 20 символа.")]
+        [StringLength(20, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.PostcodeLength))]
         [Display(Name = "Пощенски код")]
         public string? PostalCode { get; set; }
 
-        [StringLength(100, ErrorMessage = "Държавата може да бъде до 100 символа.")]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.CountryLength))]
         [Display(Name = "Държава")]
         public string? Country { get; set; }
 
@@ -86,52 +88,52 @@ namespace Algara.Web.ViewModels
     public class AddressFormViewModel
     {
         public int? N { get; set; }
-        [BindRequired, Required(ErrorMessage = "Презаредете адресите преди запис.")]
+        [BindRequired, Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.AddressVersion))]
         public string? ExpectedVersion { get; set; }
-        [BindRequired, Required(ErrorMessage = "Презаредете профила преди запис.")]
+        [BindRequired, Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.ProfileVersion))]
         public string? ExpectedAccountVersion { get; set; }
 
-        [Required(ErrorMessage = "Името е задължително.")]
-        [StringLength(100, ErrorMessage = "Името може да бъде до 100 символа.")]
+        [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstRequired))]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.FirstLength))]
         [Display(Name = "Име")]
         public string FirstName { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Фамилията е задължителна.")]
-        [StringLength(100, ErrorMessage = "Фамилията може да бъде до 100 символа.")]
+        [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.LastRequired))]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.LastLength))]
         [Display(Name = "Фамилия")]
         public string LastName { get; set; } = string.Empty;
 
-        [Phone(ErrorMessage = "Въведете валиден телефон.")]
-        [StringLength(40, ErrorMessage = "Телефонът може да бъде до 40 символа.")]
+        [Phone(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.PhoneInvalid))]
+        [StringLength(40, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.PhoneLength))]
         [Display(Name = "Телефон")]
         public string? PhoneNumber { get; set; }
 
-        [Required(ErrorMessage = "Имейлът е задължителен.")]
-        [EmailAddress(ErrorMessage = "Въведете валиден имейл.")]
-        [StringLength(256, ErrorMessage = "Имейлът може да бъде до 256 символа.")]
+        [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailRequired))]
+        [EmailAddress(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailInvalid))]
+        [StringLength(256, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.EmailLength))]
         [Display(Name = "Имейл")]
         public string Email { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Адресът е задължителен.")]
-        [StringLength(250, ErrorMessage = "Адресът може да бъде до 250 символа.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.StreetRequired))]
+        [StringLength(250, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.StreetLength))]
         [Display(Name = "Адрес")]
         public string AddressLine1 { get; set; } = string.Empty;
 
-        [StringLength(250, ErrorMessage = "Допълнението към адреса може да бъде до 250 символа.")]
+        [StringLength(250, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.ExtraLength))]
         [Display(Name = "Допълнение към адреса")]
         public string? AddressLine2 { get; set; }
 
-        [Required(ErrorMessage = "Градът е задължителен.")]
-        [StringLength(100, ErrorMessage = "Градът може да бъде до 100 символа.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.CityRequired))]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.CityLength))]
         [Display(Name = "Град")]
         public string City { get; set; } = string.Empty;
 
-        [StringLength(20, ErrorMessage = "Пощенският код може да бъде до 20 символа.")]
+        [StringLength(20, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.PostcodeLength))]
         [Display(Name = "Пощенски код")]
         public string? PostalCode { get; set; }
 
-        [Required(ErrorMessage = "Държавата е задължителна.")]
-        [StringLength(100, ErrorMessage = "Държавата може да бъде до 100 символа.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.CountryRequired))]
+        [StringLength(100, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.CountryLength))]
         [Display(Name = "Държава")]
         public string Country { get; set; } = "България";
 
@@ -160,32 +162,32 @@ namespace Algara.Web.ViewModels
 
     public class ChangePasswordViewModel
     {
-        [Required(ErrorMessage = "Текущата парола е задължителна.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.CurrentRequired))]
         [DataType(DataType.Password)]
         [Display(Name = "Текуща парола")]
         public string CurrentPassword { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Новата парола е задължителна.")]
-        [StringLength(100, MinimumLength = 6, ErrorMessage = "Паролата трябва да бъде поне 6 символа.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.NewRequired))]
+        [StringLength(100, MinimumLength = 6, ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.PasswordLength))]
         [DataType(DataType.Password)]
         [Display(Name = "Нова парола")]
         public string NewPassword { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Потвърдете новата парола.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.RepeatRequired))]
         [DataType(DataType.Password)]
-        [Compare(nameof(NewPassword), ErrorMessage = "Паролите не съвпадат.")]
+        [Compare(nameof(NewPassword), ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.Mismatch))]
         [Display(Name = "Повтори новата парола")]
         public string ConfirmPassword { get; set; } = string.Empty;
     }
 
     public class DeleteAccountViewModel
     {
-        [Required(ErrorMessage = "Въведете паролата си, за да потвърдите.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.DeletionPassword))]
         [DataType(DataType.Password)]
         [Display(Name = "Парола")]
         public string Password { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Потвърждението е задължително.")]
+        [Required(ErrorMessageResourceType = typeof(ProfileSettingsResources), ErrorMessageResourceName = nameof(ProfileSettingsResources.DeletionConfirmation))]
         [Display(Name = "Потвърждавам")]
         public bool ConfirmDeletion { get; set; }
     }

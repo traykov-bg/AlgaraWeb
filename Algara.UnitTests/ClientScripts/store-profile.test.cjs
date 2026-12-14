@@ -16,7 +16,7 @@ function page(stored) {
     let timer;
     const calls = [];
     const menu = element(), photos = element(), field = element(), form = element(), scope = element();
-    const results = element(), root = element(), language = {};
+    const results = element(), root = element(), language = {}, footer = {};
     photos.setAttribute('aria-checked', 'true');
     menu.focus = () => { menu.focused = true; };
     form.action = '/Account/Profile';
@@ -29,7 +29,10 @@ function page(stored) {
     })[s];
     results.replaceWith = node => { root.replace = node; };
     const env = {
-        document: { querySelector: s => s === '.prAccount' ? root : language },
+        document: {
+            querySelector: s => s === '.prAccount' ? root : null,
+            querySelectorAll: s => s === '.algara-language-selector input[name="returnUrl"]' ? [language, footer] : []
+        },
         sessionStorage: {
             getItem() { if (stored === 'disabled') throw Error(); return stored; },
             setItem(k, v) { if (stored === 'disabled') throw Error(); root.stored = v; }
@@ -51,7 +54,7 @@ function page(stored) {
     env.window = env;
     vm.runInNewContext(source, env);
     const input = value => { field.value = value; field.events.input({}); };
-    return { photos, root, menu, form, scope, calls, language, input, element, run: () => timer?.() };
+    return { photos, root, menu, form, scope, calls, language, footer, input, element, run: () => timer?.() };
 }
 
 test('photos default on, can be hidden for the tab and work when storage is disabled', () => {
@@ -90,7 +93,7 @@ test('mobile menu closes with Escape and restores focus', () => {
 });
 
 test('only latest search updates results, dates, history and language return URL', async () => {
-    const { root, language, calls, input, run, element } = page();
+    const { root, language, footer, calls, input, run, element } = page();
     input('О');
     input('Ор');
     const first = run();
@@ -110,6 +113,7 @@ test('only latest search updates results, dates, history and language return URL
         orderFilter: 'active', orderScope: '3', orderSearch: 'Орион & №4'
     });
     assert.equal(language.value, '/Account/Profile' + root.url.search);
+    assert.equal(footer.value, language.value);
 });
 
 test('site change cancels pending search, resets filter and submits the form', () => {

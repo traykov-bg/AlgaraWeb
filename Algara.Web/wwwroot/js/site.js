@@ -140,3 +140,24 @@
     }
 
 })();
+
+// Keep the current form in the page while switching the surrounding storefront language.
+function algaraTranslateNavigation(page) {
+    // Preserve the live search listeners when the navigation labels change.
+    const search = document.getElementById('algaraSearchForm');
+    const replacement = page.getElementById('algaraSearchForm');
+    search.dataset.searchAllLabel = replacement.dataset.searchAllLabel;
+    search.querySelector('input').placeholder = replacement.querySelector('input').placeholder;
+    for (const selector of ['input', 'button']) {
+        search.querySelector(selector).setAttribute('aria-label', replacement.querySelector(selector).getAttribute('aria-label'));
+    }
+    replacement.closest('.algara-search-wrapper').replaceWith(search.closest('.algara-search-wrapper'));
+    for (const selector of ['.store-skip', '.store-nav', '.store-footer']) {
+        document.querySelector(selector).replaceWith(page.querySelector(selector));
+    }
+    const login = document.getElementById('loginModal');
+    const localized = page.getElementById('loginModal');
+    if (login && localized) login.replaceWith(localized);
+    document.documentElement.lang = page.documentElement.lang;
+    document.title = page.title;
+}

@@ -41,7 +41,7 @@
   <data name="Verified" xml:space="preserve"><value>Имейлът е потвърден</value></data>
   <data name="VerifiedHelp" xml:space="preserve"><value>Вече можеш да влезеш в профила си.</value></data>
   <data name="EmailRestored" xml:space="preserve"><value>Предишният имейл е възстановен</value></data>
-  <data name="EmailRestoredHelp" xml:space="preserve"><value>Влез с предишния си имейл и новата парола.</value></data>
+  <data name="EmailRestoredHelp" xml:space="preserve"><value>Влез с предишния си имейл и новата парола. Всички досегашни сесии са прекратени.</value></data>
   <data name="PasswordChanged" xml:space="preserve"><value>Паролата е сменена</value></data>
   <data name="PasswordChangedHelp" xml:space="preserve"><value>Предишните сесии са прекратени. Влез отново с новата парола.</value></data>
   <data name="Invited" xml:space="preserve"><value>Поканата е приета</value></data>
@@ -55,4 +55,23 @@
   <data name="LinkInterrupted" xml:space="preserve"><value>Свързването не е завършено</value></data>
   <data name="LinkInterruptedHelp" xml:space="preserve"><value>Отвори „Лични данни“ в профила си и опитай отново.</value></data>
   <data name="BackToProfile" xml:space="preserve"><value>Към профила</value></data>
+  <data name="ConfirmChange" xml:space="preserve"><value>Потвърди новия имейл</value></data>
+  <data name="ConfirmChangeAction" xml:space="preserve"><value>Потвърди новия имейл</value></data>
+  <data name="ConfirmChangeHelp" xml:space="preserve"><value>Потвърди този адрес, за да го използваш за вход в Алгара. Връзката е еднократна и е валидна 24 часа.</value></data>
+  <data name="ConfirmChangeSessions" xml:space="preserve"><value>Само сесията, от която е поискана смяната, може да остане активна. Ако не си поискал смяната, затвори страницата.</value></data>
+  <data name="EmailChanged" xml:space="preserve"><value>Имейлът за вход е сменен</value></data>
+  <data name="EmailChangedHelp" xml:space="preserve"><value>При следващия вход използвай новия си имейл.</value></data>
+  <data name="SeparateLogin" xml:space="preserve"><value>На това устройство трябва да влезеш отделно.</value></data>
+  <data name="UndoChange" xml:space="preserve"><value>Възстанови предишния имейл</value></data>
+  <data name="UndoChangeAction" xml:space="preserve"><value>Възстанови имейла</value></data>
+  <data name="UndoChangeHelp" xml:space="preserve"><value>Ако не си поискал смяната, задай нова парола с поне 6 знака, различна от сегашната. Връзката е еднократна и е валидна 48 часа.</value></data>
+  <data name="UndoChangeSessions" xml:space="preserve"><value>Ще възстановиш предишния имейл и ще излезеш от профила си на всички устройства.</value></data>
+  <data name="RepeatNewPassword" xml:space="preserve"><value>Повтори новата парола</value></data>
+  <data name="IncompleteLink" xml:space="preserve"><value>Връзката е непълна</value></data>
+  <data name="IncompleteLinkHelp" xml:space="preserve"><value>Отвори отново цялата връзка от писмото. Ако я копираш, провери дали си включил и края ѝ.</value></data>
+  <data name="InvalidChangeLink" xml:space="preserve"><value>Връзката за потвърждение е невалидна</value></data>
+  <data name="InvalidChangeLinkHelp" xml:space="preserve"><value>Възможно е срокът ѝ да е изтекъл или вече да е използвана. За нова връзка заяви смяната от „Лични данни“.</value></data>
+  <data name="InvalidUndoLink" xml:space="preserve"><value>Връзката за възстановяване е невалидна</value></data>
+  <data name="InvalidUndoLinkHelp" xml:space="preserve"><value>Възможно е срокът ѝ да е изтекъл или вече да е използвана. Ако не разпознаваш промяната, свържи се с нас.</value></data>
+  <data name="ContactUs" xml:space="preserve"><value>Свържи се с нас</value></data>
 </root>

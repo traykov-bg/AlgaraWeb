@@ -46,6 +46,16 @@
             {
                 <p class="prNotice" role="status">@T[Model.StatusMessage]</p>
             }
+            @if (tab == "details" && Model.PendingEmail != null)
+            {
+                <section class="rvPending" role="status">
+                    <partial name="_AccessIcon" model='"ixMail"' />
+                    <div>
+                        <strong>@T["EmailPending"]</strong>
+                        <p>@T["EmailPendingTo"] <bdi>@Model.PendingEmail</bdi>. @T["EmailPendingHelp"]</p>
+                    </div>
+                </section>
+            }
             @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
             {
                 <p class="prNotice prError" role="alert">@T[Model.ErrorMessage]</p>
@@ -74,7 +84,10 @@
                         }
                         @if (Model.CanManageSiteOrders)
                         {
-                            <a class="prText" asp-controller="CustomerSiteAccess" asp-action="Index">@T["Visibility"]</a>
+                            <a class="prText ms-md-auto" asp-controller="CustomerSiteAccess" asp-action="Index">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5v6c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5zM8.8 11.6l2.2 2.2 4.5-4.5" /></svg>
+                                @T["Visibility"]
+                            </a>
                         }
                     </div>
                 }

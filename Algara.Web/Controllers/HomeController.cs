@@ -56,10 +56,14 @@ namespace Algara.Web.Controllers
         }
 
         [Route("Home/HttpError/{code:int}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         public IActionResult HttpError([FromRoute] int code)
         {
+            if (code is < 400 or > 599)
+                code = StatusCodes.Status404NotFound;
+
             Response.StatusCode = code;
-            return View(code);
+            return View("Error", new ErrorViewModel(code));
         }
 
         public IActionResult About()
@@ -88,7 +92,8 @@ namespace Algara.Web.Controllers
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
         public IActionResult Error()
         {
-            return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+            Response.StatusCode = StatusCodes.Status500InternalServerError;
+            return View(new ErrorViewModel(Response.StatusCode, Activity.Current?.Id ?? HttpContext.TraceIdentifier));
         }
     }
 }

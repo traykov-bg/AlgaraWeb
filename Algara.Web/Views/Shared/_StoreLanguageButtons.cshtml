@@ -1,0 +1,8 @@
+﻿@{
+    var language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+}
+<button form="storeLanguage" type="submit" name="language" value="bg" lang="bg" title="Български"
+        aria-label="Български" aria-pressed="@(language == "bg" ? "true" : "false")">БГ</button>
+<span aria-hidden="true">/</span>
+<button form="storeLanguage" type="submit" name="language" value="en" lang="en" title="English"
+        aria-label="English" aria-pressed="@(language == "en" ? "true" : "false")">EN</button>

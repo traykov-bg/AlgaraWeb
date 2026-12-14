@@ -8,7 +8,6 @@
 @using Microsoft.EntityFrameworkCore
 @using System.Security.Claims
 @{
-    var selectedLanguage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     var cartCount = CartStore.Read().Sum(entry => entry.Quantity);
     var languageReturnUrl = ViewData["LanguageReturnUrl"] as string ?? Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
     var navCategories = (await _catRepo.GetAllWithSubCategoriesAsync())
@@ -89,11 +88,7 @@
             <form id="storeLanguage" asp-controller="Language" asp-action="Select" method="post"
                   class="algara-language-selector" aria-label="@T["Language"]">
                 <input type="hidden" name="returnUrl" value="@languageReturnUrl" />
-                <button type="submit" name="language" value="bg" lang="bg" title="Български"
-                        aria-pressed="@(selectedLanguage == "bg" ? "true" : "false")">БГ</button>
-                <span aria-hidden="true">/</span>
-                <button type="submit" name="language" value="en" lang="en" title="English"
-                        aria-pressed="@(selectedLanguage == "en" ? "true" : "false")">EN</button>
+                <partial name="_StoreLanguageButtons" />
             </form>
             @if (User.Identity?.IsAuthenticated == true)
             {
@@ -163,6 +158,9 @@
                         <span class="store-nav-mobile">@Store["Menu"]</span>
                         <span class="store-nav-desktop">@T["Catalog"]</span>
                     </h2>
+                    <div class="store-menu-languages" role="group" aria-label="@T["Language"]">
+                        <partial name="_StoreLanguageButtons" />
+                    </div>
                     <button class="store-nav-icon" data-bs-dismiss="modal" type="button" aria-label="@T["Close"]">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5" /></svg>
                     </button>
@@ -191,7 +189,7 @@
                             }
                         </div>
                     }
-                    <div class="store-nav-mobile store-menu-extras">
+                    <div class="store-menu-extras">
                         <a asp-controller="Inquiries" asp-action="New">@Store["MadeToMeasure"]</a>
                         <a asp-controller="Home" asp-action="Contact">@T["Contact"]</a>
                         <a asp-controller="Home" asp-action="Delivery">@T["Delivery"]</a>
@@ -200,8 +198,10 @@
                         {
                             <a asp-controller="Account" asp-action="Register">@T["Register"]</a>
                         }
-                        <button form="storeLanguage" type="submit" name="language" value="@(selectedLanguage == "bg" ? "en" : "bg")"
-                                lang="@(selectedLanguage == "bg" ? "en" : "bg")">@(selectedLanguage == "bg" ? "English" : "Български")</button>
+                        else
+                        {
+                            <a asp-controller="Account" asp-action="Profile">@T["Profile"]</a>
+                        }
                     </div>
                 </nav>
             </div>

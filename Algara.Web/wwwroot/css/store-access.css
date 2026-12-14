@@ -237,6 +237,19 @@
 .auState .auIntro { max-width: 48ch; line-height: 1.65; }
 .auState .auPrimary { margin-top: 26px; }
 .auState .auFields .auPrimary { margin-top: 3px; }
+.auForm:has(.auSecurity) { max-width: 488px; }
+.auIntro bdi { font-weight: 600; color: var(--store-ink); }
+.auSecurity {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    margin-top: 20px;
+    color: #665d56;
+    font-size: 14px;
+    line-height: 1.55;
+    text-wrap: pretty;
+}
+.auSecurity svg { margin-top: 2px; color: var(--store-accent); width: 19px; height: 19px; }
 .auWide .auFields { gap: 15px; }
 .auWide .auInput { gap: 9px; min-height: 48px; }
 .auWide .auInput input { height: 45px; }
@@ -308,6 +321,7 @@
     #entry { padding-top: 27px; }
     .auForm h1, .auState h1 { font-size: clamp(34px, 9vw, 44px); }
     .auForm .auIntro { font-size: 15px; margin-top: 10px; }
+    .auSecurity { gap: 9px; font-size: 13px; margin-top: 16px; }
     .auProviders { margin-top: 22px; gap: 7px; }
     .auProviders :is(button, a) { font-size: 14px; gap: 6px; min-height: 46px; border-radius: 11px; }
     .auProviders img { width: 18px; height: 18px; }

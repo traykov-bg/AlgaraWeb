@@ -1,25 +1,85 @@
 ﻿@model Algara.Web.ViewModels.ErrorViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
 @{
-    ViewData["Title"] = "Error";
+    var status = Model.StatusCode;
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var message = status switch
+    {
+        403 => signedIn ? "AccessDenied" : "Restricted",
+        404 => "PageNotFound",
+        >= 500 => "ServerError",
+        _ => "RequestError"
+    };
+    ViewData["Title"] = Store[message];
+    ViewData["FullWidth"] = true;
+    if (Model.RequestId != null)
+    {
+        Layout = "_ErrorLayout";
+    }
+    else
+    {
+        // Never replay the original request or carry its query string into a language change.
+        ViewData["LanguageReturnUrl"] = Url.Action("HttpError", "Home", new { code = status });
+    }
+
+    void Caption(string key, params object[] args)
+    {
+        if (Model.RequestId == null)
+        {
+            <text>@Store[key, args]</text>
+            return;
+        }
+        var current = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+        var other = current == "en" ? "bg" : "en";
+        <span lang="@current">@Store[key, args]</span>
+        <span lang="@other">@Algara.Web.Localization.StorefrontResources.Format(key, other, args)</span>
+    }
 }
-
-<h1 class="text-danger">Error.</h1>
-<h2 class="text-danger">An error occurred while processing your request.</h2>
-
-@if (Model.ShowRequestId)
-{
-    <p>
-        <strong>Request ID:</strong> <code>@Model.RequestId</code>
-    </p>
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-error.css" asp-append-version="true" />
 }
-
-<h3>Development Mode</h3>
-<p>
-    Swapping to <strong>Development</strong> environment will display more detailed information about the error that occurred.
-</p>
-<p>
-    <strong>The Development environment shouldn't be enabled for deployed applications.</strong>
-    It can result in displaying sensitive information from exceptions to end users.
-    For local debugging, enable the <strong>Development</strong> environment by setting the <strong>ASPNETCORE_ENVIRONMENT</strong> environment variable to <strong>Development</strong>
-    and restarting the app.
-</p>
+<section class="store-wrap rvIssue" aria-labelledby="rvHeading">
+    <div class="rvMessage">
+        <div class="rvCode">@{ Caption("ErrorNumber", status); }</div>
+        <h1 id="rvHeading">@{ Caption(message); }</h1>
+        <p>@{ Caption(message + "Help"); }</p>
+        <div class="rvPaths">
+            @if (status == 404)
+            {
+                <a asp-controller="Product" asp-action="Index">
+                    @Store["Browse"] <partial name="_AccessIcon" model="@("arrow")" />
+                </a>
+                <a href="#algaraSearchInput">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0zm-2 6 6 6" /></svg>
+                    @Store["SearchHint"]
+                </a>
+            }
+            else
+            {
+                @if (status == 403)
+                {
+                    <a asp-controller="Account" asp-action="@(signedIn ? "Profile" : "Login")">
+                        @Store[signedIn ? "GoToProfile" : "GoToLogin"] <partial name="_AccessIcon" model="@("arrow")" />
+                    </a>
+                }
+                @if (status != 403 || !signedIn)
+                {
+                    <a asp-controller="Home" asp-action="Index">
+                        @{ Caption("GoHome"); } <partial name="_AccessIcon" model="@("arrow")" />
+                    </a>
+                }
+                @if (status != 403 || signedIn)
+                {
+                    <a asp-controller="Home" asp-action="Contact">
+                        <partial name="_AccessIcon" model="@("ixMail")" /> @{ Caption("ContactUs"); }
+                    </a>
+                }
+            }
+        </div>
+        @if (Model.RequestId != null)
+        {
+            <p class="rvId">@{ Caption("RequestId"); } <code>@Model.RequestId</code></p>
+        }
+    </div>
+    <partial name="_ErrorRoom" model="status" />
+</section>

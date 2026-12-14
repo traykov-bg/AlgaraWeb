@@ -1,0 +1,38 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@{
+    var language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+}
+<!DOCTYPE html>
+<html lang="@language">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>@ViewData["Title"] - Алгара</title>
+    <link rel="stylesheet" href="~/css/storefront.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-navigation.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles")
+</head>
+<body class="store-page rvBasic">
+    <header class="store-nav">
+        <div class="store-wrap">
+            <a class="store-brand" asp-controller="Home" asp-action="Index" aria-label="Алгара · @T["Home"]">АЛГАРА</a>
+            @* Session validation itself may have failed. Keep the original request ID and avoid a second request. *@
+            <div class="rvLanguages" role="radiogroup" aria-label="@T["Language"]">
+                <label lang="bg">
+                    <input type="radio" name="language" value="bg" checked="@(language == "bg")" aria-label="Български" />
+                    <span>БГ</span>
+                </label>
+                <span aria-hidden="true">/</span>
+                <label lang="en">
+                    <input type="radio" name="language" value="en" checked="@(language == "en")" aria-label="English" />
+                    <span>EN</span>
+                </label>
+            </div>
+        </div>
+    </header>
+    <main id="store-main">
+        @RenderBody()
+    </main>
+</body>
+</html>

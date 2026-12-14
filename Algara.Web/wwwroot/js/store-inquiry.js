@@ -222,23 +222,7 @@
         translated.querySelector('#Consent').checked = form.querySelector('#Consent').checked;
         translated.elements.SubmissionToken.value = form.elements.SubmissionToken.value;
 
-        // Preserve the live search listeners when the navigation labels change.
-        const search = document.getElementById('algaraSearchForm');
-        const replacement = page.getElementById('algaraSearchForm');
-        search.dataset.searchAllLabel = replacement.dataset.searchAllLabel;
-        search.querySelector('input').placeholder = replacement.querySelector('input').placeholder;
-        for (const selector of ['input', 'button']) {
-            search.querySelector(selector).setAttribute('aria-label', replacement.querySelector(selector).getAttribute('aria-label'));
-        }
-        replacement.replaceWith(search);
-        for (const selector of ['.store-skip', '.store-nav', '.store-footer']) {
-            document.querySelector(selector).replaceWith(page.querySelector(selector));
-        }
-        const login = document.getElementById('loginModal');
-        const localized = page.getElementById('loginModal');
-        if (login && localized) login.replaceWith(localized);
-        document.documentElement.lang = page.documentElement.lang;
-        document.title = page.title;
+        algaraTranslateNavigation(page);
         translated.elements.Files.replaceWith(form.elements.Files);
         form.replaceWith(translated);
         initialize(translated, wasReview);

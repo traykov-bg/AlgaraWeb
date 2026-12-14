@@ -51,4 +51,14 @@
   <data name="ExternalExpired" xml:space="preserve"><value>Външното удостоверяване е изтекло. Започнете отново от страницата за вход.</value></data>
   <data name="ProviderLinked" xml:space="preserve"><value>Този вход вече е свързан с профил. Върнете се към входа и опитайте отново.</value></data>
   <data name="EmailReserved" xml:space="preserve"><value>За този имейл има профил или адресът е запазен. Ако имате профил, влезте в него и свържете доставчика от „Лични данни“.</value></data>
+  <data name="CurrentPasswordRequired" xml:space="preserve"><value>Въведи текущата си парола.</value></data>
+  <data name="CurrentPasswordLength" xml:space="preserve"><value>Текущата парола не може да е над 1024 знака.</value></data>
+  <data name="CurrentPasswordInvalid" xml:space="preserve"><value>Текущата парола не може да бъде потвърдена.</value></data>
+  <data name="AddressUnavailable" xml:space="preserve"><value>Този имейл адрес не е достъпен за смяна.</value></data>
+  <data name="EmailChangeSession" xml:space="preserve"><value>Влез в клиентския си профил с парола, за да смениш имейла.</value></data>
+  <data name="SameEmail" xml:space="preserve"><value>Избери адрес, различен от сегашния.</value></data>
+  <data name="SamePassword" xml:space="preserve"><value>Избери парола, различна от текущата.</value></data>
+  <data name="EmailChangeWait" xml:space="preserve"><value>За да можеш да върнеш предишния си адрес, следваща промяна е възможна 48 часа след потвърждението.</value></data>
+  <data name="EmailChangeRateLimit" xml:space="preserve"><value>Изчакай поне минута между заявките. Можеш да поискаш до 5 връзки за час.</value></data>
+  <data name="EmailChangeFailed" xml:space="preserve"><value>Промяната не е записана. Опитай отново.</value></data>
 </root>

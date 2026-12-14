@@ -3,6 +3,7 @@ using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Identity.Models;
 using Algara.Identity.Services;
+using Algara.Web.Localization;
 using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Email;
@@ -11,16 +12,15 @@ public sealed partial class AccountEmailService
 {
     private const int EmailChangeConfirmationHours = 24;
     private const int EmailChangeUndoHours = 48;
-    private const string AddressUnavailable = "Този имейл адрес не е достъпен за смяна.";
-    private const string InvalidUndo = "Връзката е невалидна, изтекла или вече използвана.";
+    private static string AddressUnavailable => AccessResources.Get("AddressUnavailable");
 
     public async Task<AccountEmailResult> RequestEmailChangeAsync(ClaimsPrincipal actor, string email, string currentPassword,
         CancellationToken ct = default)
     {
         if (ExternalLoginSession.IsExternal(actor))
-            return new(false, "Използвайте вход с местна парола, за да смените имейла.");
+            return new(false, AccessResources.Get("EmailChangeSession"));
         var newEmail = AccountEmailRules.NormalizeEmail(email);
-        if (newEmail == null) return new(false, "Въведете валиден нов имейл адрес.");
+        if (newEmail == null) return new(false, AccessResources.EmailInvalid);
         var site = await readiness.GetPublicSiteUrlAsync(ct);
         if (site == null) return new(false, Unavailable);
 
@@ -29,21 +29,21 @@ public sealed partial class AccountEmailService
             var sessionId = actor.FindFirstValue("SessionId");
             var user = await StaffAccessService.FindAuthenticatedUserAsync(identity, actor, ct);
             if (sessionId is not { Length: > 0 and <= 128 } || user == null || !await CanChangeLoginAsync(identity, user, ct))
-                return new(false, "Смяната на имейл е достъпна от активна клиентска сесия с вход с парола.");
+                return new(false, AccessResources.Get("EmailChangeSession"));
             if (user.LockoutUntil > clock.GetLocalNow().DateTime || !AccountPasswordCodec.Verify(currentPassword, user.PasswordHash, user.Salt))
-                return new(false, "Текущата парола не може да бъде потвърдена.");
+                return new(false, AccessResources.Get("CurrentPasswordInvalid"));
 
             var oldEmail = AccountEmailRules.NormalizeEmail(user.Email)!;
-            if (oldEmail == newEmail) return new(false, "Въведете адрес, различен от текущия.");
+            if (oldEmail == newEmail) return new(false, AccessResources.Get("SameEmail"));
             if (await HasActiveUndoAsync(identity, user.N, ct))
-                return new(false, "Можете да поискате нова смяна след изтичане на срока за връщане на предишния имейл.");
+                return new(false, AccessResources.Get("EmailChangeWait"));
             if (await AddressInUseAsync(identity, newEmail, ct)) return new(false, AddressUnavailable);
 
             var requests = identity.AccountEmailTokens.Where(t => t.UserN == user.N &&
                 t.Purpose == AccountEmailPurpose.EmailChangeConfirmation);
             if (!await MayIssueAsync(requests, ct) ||
                 !await MayIssueAsync(identity, newEmail, AccountEmailPurpose.EmailChangeConfirmation, ct))
-                return new(false, RateLimited);
+                return new(false, AccessResources.Get("EmailChangeRateLimit"));
 
             await RevokeAsync(identity, requests, ct);
             var token = QueueEmailChangeLink(identity, user, AccountEmailPurpose.EmailChangeConfirmation, newEmail, oldEmail, site, sessionId);
@@ -83,23 +83,23 @@ public sealed partial class AccountEmailService
     public Task<AccountEmailResult> UndoEmailChangeAsync(string token, string password, CancellationToken ct = default)
     {
         if (!AccountEmailRules.ValidPassword(password))
-            return Task.FromResult(new AccountEmailResult(false, "Паролата трябва да е между 6 и 1024 знака."));
+            return Task.FromResult(new AccountEmailResult(false, AccessResources.PasswordLength));
         if (!AccountEmailRules.TryParse(token, out var id, out var secret))
-            return Task.FromResult(new AccountEmailResult(false, InvalidUndo));
+            return Task.FromResult(new AccountEmailResult(false, AccountEmailRules.InvalidLink));
 
         return ExecuteAsync(async identity =>
         {
             var undo = await LoadTokenAsync(identity, id, ct);
             if (!ValidToken(undo, AccountEmailPurpose.EmailChangeUndo, secret) || undo!.UserN is not int userN)
-                return new(false, InvalidUndo);
+                return new(false, AccountEmailRules.InvalidLink);
             var user = await LoadUserAsync(identity, userN, ct);
             if (user == null || !AccountEmailRules.MatchesTokenUser(undo, user) ||
                 !await CanChangeLoginAsync(identity, user, ct))
-                return new(false, InvalidUndo);
+                return new(false, AccountEmailRules.InvalidLink);
             if (await identity.Users.AnyAsync(u => u.Email == undo.Email || u.UserName == undo.Email, ct))
                 return new(false, AddressUnavailable);
             if (AccountPasswordCodec.Verify(password, user.PasswordHash, user.Salt))
-                return new(false, "Въведете парола, различна от текущата.");
+                return new(false, AccessResources.Get("SamePassword"));
 
             undo.ConsumedAtUtc = Now;
             SetLoginEmail(user, undo.Email);

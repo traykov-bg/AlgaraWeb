@@ -1,9 +1,4 @@
 ﻿namespace Algara.Web.ViewModels
 {
-    public class ErrorViewModel
-    {
-        public string? RequestId { get; set; }
-
-        public bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
-    }
+    public sealed record ErrorViewModel(int StatusCode, string? RequestId = null);
 }

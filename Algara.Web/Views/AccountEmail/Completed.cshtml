@@ -5,7 +5,7 @@
     var title = (ViewContext.RouteData.Values["action"] as string) switch
     {
         "ResetPassword" => "PasswordChanged",
-        "UndoEmailChange" => "EmailRestored",
+        "UndoEmailChange" or "EmailChangeResult" => "EmailRestored",
         "AcceptInvitation" => "Invited",
         _ => "Verified"
     };

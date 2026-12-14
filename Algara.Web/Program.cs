@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Authorization;
 using Algara.Utils;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -207,6 +208,14 @@ try
         options.SlidingExpiration = true;
         options.Events.OnValidatePrincipal = async context =>
         {
+            // The public exception page never needs to authenticate a cookie.
+            // Do not retry a failing session lookup or sign the customer out.
+            if (context.HttpContext.Features.Get<IExceptionHandlerFeature>() != null)
+            {
+                context.RejectPrincipal();
+                return;
+            }
+
             var logger = context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
             var dbContext = context.HttpContext.RequestServices.GetRequiredService<IdentityDbContext>(); 
             var userStore = context.HttpContext.RequestServices.GetRequiredService<IUserStore<ApplicationUser>>();
@@ -280,7 +289,7 @@ try
     // Configure the HTTP request pipeline.
     if (!app.Environment.IsDevelopment())
     {
-        app.UseExceptionHandler("/Home/Error");
+        app.UseExceptionHandler("/Home/Error", createScopeForErrors: true);
         // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
         app.UseHsts();
     }
@@ -306,7 +315,8 @@ try
     app.UseRequestLocalization();
 
     app.UseAuthentication();
-    app.UseMiddleware<Algara.Web.Services.Cart.CartOwnershipMiddleware>();
+    app.UseWhen(context => context.Features.Get<IExceptionHandlerFeature>() == null,
+        normal => normal.UseMiddleware<Algara.Web.Services.Cart.CartOwnershipMiddleware>());
     app.UseAuthorization();
     app.UseRateLimiter();
 

@@ -48,4 +48,20 @@
   <data name="NoAccount" xml:space="preserve"><value>Нямаш акаунт?</value></data>
   <data name="Register" xml:space="preserve"><value>Регистрирай се</value></data>
   <data name="Error" xml:space="preserve"><value>Възникна грешка. Моля, опитайте отново.</value></data>
+  <data name="ErrorNumber" xml:space="preserve"><value>Грешка {0}</value></data>
+  <data name="AccessDenied" xml:space="preserve"><value>Нямаш достъп до тази страница</value></data>
+  <data name="AccessDeniedHelp" xml:space="preserve"><value>Профилът ти няма права за тази страница. Ако смяташ, че има грешка, свържи се с нас.</value></data>
+  <data name="Restricted" xml:space="preserve"><value>Достъпът е ограничен</value></data>
+  <data name="RestrictedHelp" xml:space="preserve"><value>Тази страница е достъпна само за профили с необходимите права. Ако имаш такъв профил, влез в него.</value></data>
+  <data name="PageNotFound" xml:space="preserve"><value>Не открихме страницата</value></data>
+  <data name="PageNotFoundHelp" xml:space="preserve"><value>Адресът може да е променен или връзката да е остаряла. Потърси мебел по име или код, или разгледай каталога.</value></data>
+  <data name="ServerError" xml:space="preserve"><value>Временна грешка</value></data>
+  <data name="ServerErrorHelp" xml:space="preserve"><value>Не успяхме да заредим страницата. Опитай отново след малко. Ако проблемът продължи, свържи се с нас.</value></data>
+  <data name="RequestError" xml:space="preserve"><value>Не успяхме да обработим заявката</value></data>
+  <data name="RequestErrorHelp" xml:space="preserve"><value>Върни се към началото или се свържи с нас, ако имаш нужда от помощ.</value></data>
+  <data name="GoToLogin" xml:space="preserve"><value>Към входа</value></data>
+  <data name="GoToProfile" xml:space="preserve"><value>Към профила</value></data>
+  <data name="GoHome" xml:space="preserve"><value>Към началото</value></data>
+  <data name="ContactUs" xml:space="preserve"><value>Свържи се с нас</value></data>
+  <data name="RequestId" xml:space="preserve"><value>Номер на заявката</value></data>
 </root>

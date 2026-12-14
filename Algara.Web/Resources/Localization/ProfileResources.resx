@@ -13,7 +13,7 @@
 <data name="Scope" xml:space="preserve"><value>Обхват</value></data>
 <data name="Own" xml:space="preserve"><value>Само моите поръчки</value></data>
 <data name="Sites" xml:space="preserve"><value>Всички мои обекти</value></data>
-<data name="Visibility" xml:space="preserve"><value>Видимост в обекта</value></data>
+<data name="Visibility" xml:space="preserve"><value>Видимост на поръчките</value></data>
 <data name="Show" xml:space="preserve"><value>Покажи</value></data>
 <data name="Search" xml:space="preserve"><value>Търси</value></data>
 <data name="SearchHint" xml:space="preserve"><value>Номер или артикул</value></data>
@@ -63,8 +63,10 @@
 <data name="Payment" xml:space="preserve"><value>Плащане</value></data>
 <data name="PaymentInfo" xml:space="preserve"><value>Условия за плащане</value></data>
 <data name="OnReceipt" xml:space="preserve"><value>При получаване</value></data>
-<data name="EmailChange" xml:space="preserve"><value>Смяна на имейла за вход</value></data>
-<data name="EmailHelp" xml:space="preserve"><value>Ще изпратим връзка за потвърждение на новия адрес. Дотогава използвай досегашния имейл за вход. След потвърждението другите активни сесии ще бъдат прекратени.</value></data>
+<data name="EmailChange" xml:space="preserve"><value>Смяна на имейла</value></data>
+<data name="EmailHelp" xml:space="preserve"><value>До потвърждението на новия адрес влизаш с</value></data>
+<data name="EmailChangeSessions" xml:space="preserve"><value>Връзката е валидна 24 часа. След потвърждение всички други активни сесии ще приключат.</value></data>
+<data name="EmailWait" xml:space="preserve"><value>Изчакай преди следващата смяна</value></data>
 <data name="NewEmail" xml:space="preserve"><value>Нов имейл</value></data>
 <data name="CurrentPassword" xml:space="preserve"><value>Текуща парола</value></data>
 <data name="SendLink" xml:space="preserve"><value>Изпрати връзка</value></data>
@@ -76,7 +78,10 @@
 <data name="Основният адрес е променен." xml:space="preserve"><value>Основният адрес е променен.</value></data>
 <data name="Паролата е сменена успешно." xml:space="preserve"><value>Паролата е сменена успешно.</value></data>
 <data name="Маркетинг съгласието е оттеглено." xml:space="preserve"><value>Маркетинг съгласието е оттеглено.</value></data>
-<data name="Заявката за смяна на имейла е записана. Ще получите връзка за потвърждение на новия адрес." xml:space="preserve"><value>Заявката за смяна на имейла е записана. Ще получите връзка за потвърждение на новия адрес.</value></data>
+<data name="EmailPending" xml:space="preserve"><value>Провери новата си поща</value></data>
+<data name="EmailPendingTo" xml:space="preserve"><value>До 24 часа отвори връзката от писмото до</value></data>
+<data name="EmailPendingHelp" xml:space="preserve"><value>Дотогава влизаш със сегашния си имейл.</value></data>
 <data name="Основният адрес не е променен. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Основният адрес не е променен. Презаредете страницата и опитайте отново.</value></data>
 <data name="Адресът не е изтрит. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Адресът не е изтрит. Презаредете страницата и опитайте отново.</value></data>
+<data name="Външният вход е свързан с профила." xml:space="preserve"><value>Външният вход е свързан с профила.</value></data>
 </root>

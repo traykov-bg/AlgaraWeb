@@ -84,8 +84,9 @@
             window.algaraClientTime?.render(next);
             checkImages(next);
             history.replaceState(history.state, '', url);
-            const returnUrl = document.querySelector('#storeLanguage input[name="returnUrl"]');
-            if (returnUrl) returnUrl.value = url.pathname + url.search;
+            for (const field of document.querySelectorAll('.algara-language-selector input[name="returnUrl"]')) {
+                field.value = url.pathname + url.search;
+            }
         } catch {
             if (!signal.aborted) form.requestSubmit();
         }

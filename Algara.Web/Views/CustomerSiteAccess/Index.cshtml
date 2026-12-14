@@ -1,57 +1,106 @@
 ﻿@model Algara.Web.ViewModels.CustomerSiteAccessViewModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileSettingsResources> S
 @{
-    ViewData["Title"] = "Видимост на поръчките в обекта";
+    ViewData["Title"] = T["Visibility"];
+    ViewData["FullWidth"] = true;
+    var pending = TempData["SiteAccessSaved"] as string;
+    var saved = Model.Members.FirstOrDefault(m => pending == $"{Model.SelectedSite.N}/{m.UserN}/{m.ViewAll}");
 }
-<div class="algara-profile py-4">
-    <a asp-controller="Account" asp-action="Profile" class="btn btn-sm btn-outline-secondary mb-3">Обратно към поръчките</a>
-    <div class="algara-profile-panel">
-        <h1 class="h4 mb-3">@ViewData["Title"]</h1>
-        @if (TempData["SiteAccessStatus"] is string status)
-        {
-            <p class="alert alert-success" role="status">@status</p>
-        }
-        @if (TempData["SiteAccessError"] is string error)
-        {
-            <p class="alert alert-danger" role="alert">@error</p>
-        }
-        @if (Model.Sites.Count > 1)
-        {
-            <form asp-action="Index" method="get" class="d-flex flex-wrap gap-2 align-items-center mb-3">
-                <label for="siteN" class="visually-hidden">Фирмен обект</label>
-                <select id="siteN" name="siteN" class="form-select w-auto mw-100">
-                    @foreach (var site in Model.Sites)
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-profile.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-site-access.css" asp-append-version="true" />
+}
+<div class="store-wrap prAccount">
+    <div class="prLayout">
+        @await Html.PartialAsync("~/Views/Account/_ProfileMenu.cshtml", (Model.DisplayName, Model.LoginEmail, "visibility"))
+        <section class="prContent" aria-labelledby="prHeading">
+            <a class="prBack" asp-controller="Account" asp-action="Profile">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+                @T["Back"]
+            </a>
+            <div class="prTitle"><h1 id="prHeading" tabindex="-1">@T["Visibility"]</h1></div>
+            <div class="svAccess" data-site="@Model.SelectedSite.N">
+                <p class="prNotice prError" data-site-alert role="alert" hidden>@S["SiteRequestFailed"]</p>
+                <p class="prNotice prError" data-site-conflict role="alert" hidden="@(pending == null || saved != null)">@S["SiteConflict"]</p>
+                @if (TempData["SiteAccessError"] is string error)
+                {
+                    <p class="prNotice prError" role="alert" tabindex="-1">@S[error]</p>
+                }
+                else if (saved != null)
+                {
+                    <noscript><p class="prNotice" role="status">@S["SiteSaved"]</p></noscript>
+                }
+                <form asp-action="Index" method="get" class="prSites" autocomplete="off">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M5 21V3h10v18m0-12h5v12M8 7h3m-3 4h3m-3 4h3m-3 6v-3h3v3" /></svg>
+                    @if (Model.Sites.Count > 1)
                     {
-                        <option value="@site.N" selected="@(site.N == Model.SelectedSite.N)">@site.Label</option>
+                        <label for="siteN">@S["CompanyLocation"]</label>
+                        <select id="siteN" name="siteN">
+                            @foreach (var site in Model.Sites)
+                            {
+                                <option value="@site.N" selected="@(site.N == Model.SelectedSite.N)">@site.Label</option>
+                            }
+                        </select>
+                        <button class="prOutline" type="submit">@T["Show"]</button>
                     }
-                </select>
-                <button class="btn btn-outline-secondary" type="submit">Покажи</button>
-            </form>
-        }
-        else
-        {
-            <p>@Model.SelectedSite.Label</p>
-        }
-        @if (Model.Members.Count == 0)
-        {
-            <p class="text-muted mb-0">Няма други активни клиентски профили в този обект.</p>
-        }
-        @foreach (var member in Model.Members)
-        {
-            <form asp-action="Update" asp-route-siteN="@Model.SelectedSite.N" method="post" class="row g-2 align-items-center border-top py-3">
-                <input type="hidden" name="UserN" value="@member.UserN" />
-                <input type="hidden" name="ExpectedVersion" value="@member.Version" />
-                <label for="view-@member.UserN" class="col-sm-4 col-form-label">
-                    @(string.IsNullOrWhiteSpace(member.Name) ? $"Профил #{member.UserN}" : member.Name)
-                    @if (!string.IsNullOrWhiteSpace(member.Name)) { <small class="text-muted">#@member.UserN</small> }
-                </label>
-                <div class="col-sm-5">
-                    <select id="view-@member.UserN" name="ViewAll" class="form-select">
-                        <option value="false" selected="@(!member.ViewAll)">Само собствените поръчки</option>
-                        <option value="true" selected="@member.ViewAll">Всички поръчки на обекта</option>
-                    </select>
+                    else
+                    {
+                        <span>@S["CompanyLocation"]</span><strong>@Model.SelectedSite.Label</strong>
+                    }
+                </form>
+                <div class="prCard svMembers">
+                    @if (Model.Members.Count == 0)
+                    {
+                        <p role="status">@S["SiteEmpty"]</p>
+                    }
+                    else
+                    {
+                        <p>@S["SiteHelp"]</p>
+                    }
+                    @foreach (var member in Model.Members)
+                    {
+                        var number = S["AccountNumber", member.UserN];
+                        <form asp-action="Update" asp-route-siteN="@Model.SelectedSite.N" method="post" class="svRow" id="svRow-@member.UserN" autocomplete="off">
+                            <input type="hidden" name="UserN" value="@member.UserN" />
+                            <input type="hidden" name="ExpectedVersion" value="@member.Version" />
+                            <label for="view-@member.UserN">
+                                @if (string.IsNullOrWhiteSpace(member.Name))
+                                {
+                                    <strong>@number</strong>
+                                }
+                                else
+                                {
+                                    <strong>@member.Name</strong><small>@number</small>
+                                }
+                            </label>
+                            <select id="view-@member.UserN" name="ViewAll" aria-describedby="state-@member.UserN">
+                                <option value="false" selected="@(!member.ViewAll)">@S["SiteOwn"]</option>
+                                <option value="true" selected="@member.ViewAll">@S["SiteAll"]</option>
+                            </select>
+                            <button class="prMain" type="submit" aria-label="@S["SaveVisibility"] · @member.Name @number">@S["SaveVisibility"]</button>
+                            <span class="svState" id="state-@member.UserN" role="status">
+                                <span data-unsaved hidden>@S["Unsaved"]</span>
+                                <span data-saved hidden="@(saved != member)">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6" /></svg>
+                                    @S["Saved"]
+                                </span>
+                            </span>
+                        </form>
+                    }
                 </div>
-                <div class="col-sm-3"><button class="btn btn-outline-primary" type="submit">Запази</button></div>
-            </form>
-        }
+                @if (Model.Members.Count > 0)
+                {
+                    <p class="prNote">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5v6c0 5 4 9 8.5 11 4.5-2 8.5-6 8.5-11V5zM8.8 11.6l2.2 2.2 4.5-4.5" /></svg>
+                        @S["SitePrivacy"]
+                    </p>
+                }
+            </div>
+        </section>
     </div>
 </div>
+@section Scripts {
+    <script src="~/js/store-profile.js" asp-append-version="true"></script>
+    <script src="~/js/store-site-access.js" asp-append-version="true"></script>
+}
