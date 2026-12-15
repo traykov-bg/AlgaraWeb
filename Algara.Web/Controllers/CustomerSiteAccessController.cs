@@ -33,9 +33,9 @@ public sealed class CustomerSiteAccessController(ShopDbContext shop, IdentityDbC
             .Select(link => new { link.UserN, link.CanViewSiteOrders, link.RowVersion }).ToListAsync(ct);
         var byUser = links.ToDictionary(link => link.UserN);
         var userNumbers = byUser.Keys.ToArray();
-        var staffRoles = StaffRoles.All.ToArray();
+        var staff = identity.StaffMemberships();
         var members = await identity.Users.AsNoTracking().Where(user => userNumbers.Contains(user.N) && user.IsActive &&
-                !identity.UserRoles.Any(role => role.UserN == user.N && staffRoles.Contains(role.Role.Name)))
+                !staff.Any(role => role.UserN == user.N))
             .Select(user => new { user.N, user.FirstName, user.LastName }).ToListAsync(ct);
         return View(new CustomerSiteAccessViewModel(sites, selected, members
             .Select(user => new SiteMemberAccess(user.N, (user.FirstName + " " + user.LastName).Trim(),

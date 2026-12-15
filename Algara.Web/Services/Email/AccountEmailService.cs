@@ -381,8 +381,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
 
     private static async Task<bool> MayManageTargetAsync(IdentityDbContext identity, ApplicationUser actor, ApplicationUser target, CancellationToken cancellationToken)
     {
-        var roles = StaffRoles.All.ToArray();
-        return !await identity.UserRoles.AnyAsync(r => r.UserN == target.N && roles.Contains(r.Role.Name), cancellationToken) ||
+        return !await identity.StaffMemberships().AnyAsync(r => r.UserN == target.N, cancellationToken) ||
             await identity.UserRoles.AnyAsync(r => r.UserN == actor.N && r.Role.Name == StaffRoles.Admin, cancellationToken);
     }
 

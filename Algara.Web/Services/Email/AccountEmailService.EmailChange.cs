@@ -135,8 +135,7 @@ public sealed partial class AccountEmailService
         var email = AccountEmailRules.NormalizeEmail(user.Email);
         if (email == null || !string.Equals(email, user.UserName, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrEmpty(user.PasswordHash)) return false;
-        var staff = StaffRoles.All.ToArray();
-        return !await identity.UserRoles.AnyAsync(r => r.UserN == user.N && staff.Contains(r.Role.Name), ct);
+        return !await identity.StaffMemberships().AnyAsync(r => r.UserN == user.N, ct);
     }
 
     private void SetLoginEmail(ApplicationUser user, string email)

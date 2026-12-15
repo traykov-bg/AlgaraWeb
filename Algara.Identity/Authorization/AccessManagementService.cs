@@ -27,8 +27,8 @@ public sealed class AccessManagementService(IdentityDbContext db)
         var target = await LoadTargetAsync(targetUserId, cancellationToken);
         if (target == null || !target.IsActive) return AccessChangeResult.Reject("Потребителят не е активен или не съществува.");
         if (target.SecurityStamp != expectedSecurityStamp) return AccessChangeResult.Reject("Потребителят е променен. Презаредете страницата.");
-        var role = await db.Roles.SingleOrDefaultAsync(r => r.Name == roleName, cancellationToken);
-        if (role == null) return AccessChangeResult.Reject("Ролята не съществува.");
+        var role = await db.Roles.AsNoTracking().SingleOrDefaultAsync(r => r.Name == roleName, cancellationToken);
+        if (role?.Name != roleName) return AccessChangeResult.Reject("Ролята не съществува.");
         var assignment = await db.UserRoles.SingleOrDefaultAsync(r => r.UserN == target.N && r.RoleN == role.N, cancellationToken);
         if (add == (assignment != null)) return AccessChangeResult.Success(false);
         if (add && StaffRoles.IsStaff(roleName) && !Algara.Identity.Services.ExternalLoginSession.HasLocalPassword(target) &&
@@ -47,51 +47,91 @@ public sealed class AccessManagementService(IdentityDbContext db)
         return AccessChangeResult.Success();
     }
 
+    public async Task<AccessChangeResult> CreateRoleAsync(ClaimsPrincipal actor, string displayName,
+        IEnumerable<string> permissionKeys, CancellationToken cancellationToken = default)
+    {
+        var roleName = StaffRoles.CustomName(displayName);
+        if (roleName.Length == 0)
+            return AccessChangeResult.Reject("Въведете валидно име на роля, различно от запазените имена.");
+        var error = ValidatePermissions(roleName, permissionKeys, out var keys);
+        if (error != null) return AccessChangeResult.Reject(error);
+
+        await using var transaction = await AcquireAsync(cancellationToken);
+        var administrator = await FindAdministratorAsync(actor, cancellationToken);
+        if (administrator == null) return AccessChangeResult.Reject("Само администратор може да създава роли.");
+
+        var label = StaffRoles.DisplayName(roleName);
+        // Respect both the database's unique index and case-insensitive display names.
+        var upperName = roleName.ToUpperInvariant();
+        var upperLabel = label.ToUpperInvariant();
+        if (await db.Roles.AnyAsync(r => r.Name == roleName || r.Name.ToUpper() == upperName ||
+                r.Name.ToUpper() == upperLabel, cancellationToken))
+            return AccessChangeResult.Reject("Вече има роля с това име.");
+        if (!await HasCatalogEntriesAsync(keys, cancellationToken))
+            return AccessChangeResult.Reject("Картотеката на правата не е актуална. Приложете миграцията.");
+
+        var role = new ApplicationRole { Name = roleName };
+        db.Roles.Add(role);
+        foreach (var key in keys) db.RolePermissions.Add(new RolePermission { Role = role, PermissionKey = key });
+        Audit(administrator, "RoleCreated", roleName, roleName, Array.Empty<string>(), keys);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return AccessChangeResult.Success();
+    }
+
+    private static string? ValidatePermissions(string roleName, IEnumerable<string> permissionKeys, out string[] keys)
+    {
+        var submitted = permissionKeys?.Take(PermissionCatalog.All.Count + 1).ToArray() ?? [];
+        keys = submitted.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (submitted.Length > PermissionCatalog.All.Count || submitted.Any(k => PermissionCatalog.Find(k) is not { AdminOnly: false }))
+            return "Списъкът съдържа неизвестни или запазени за Администратора права.";
+        if (keys.Any(key => !PermissionCatalog.Find(key)!.CanBeGrantedTo(roleName)))
+            return "Задаването на нова парола е достъпно само за Администратор и Модератор.";
+        foreach (var required in keys.SelectMany(PermissionCatalog.RequiredGrants))
+        {
+            if (keys.Contains(required, StringComparer.Ordinal)) continue;
+            return required switch
+            {
+                PermissionCatalog.Products.ChangePrice => "Създаването на продукт изисква право за задаване на цена.",
+                PermissionCatalog.Orders.View => "Графикът и плащанията изискват право за преглед на поръчките.",
+                PermissionCatalog.Scheduling.Manage => "Разрешаването на застъпващи се посещения изисква право за организиране на графика.",
+                PermissionCatalog.Partners.View => "Работата с групи или свързването на акаунт изисква преглед на контрагентите.",
+                PermissionCatalog.Users.ManagePartnerLinks => "Поканите за клиентски акаунт изискват право за свързване с контрагент.",
+                PermissionCatalog.Users.ViewDossier => "Действията и историята на клиентския акаунт изискват право за преглед на досието.",
+                PermissionCatalog.Users.ViewSessions => "Прекратяването на сесии изисква право за преглед на сесиите.",
+                _ => "За разрешените действия е необходимо и право за преглед на съответния раздел."
+            };
+        }
+        return null;
+    }
+
+    private async Task<bool> HasCatalogEntriesAsync(string[] keys, CancellationToken cancellationToken)
+    {
+        if (keys.Length == 0) return true;
+        var stored = await db.Permissions.AsNoTracking().Where(p => keys.Contains(p.Key)).Select(p => p.Key).ToListAsync(cancellationToken);
+        return stored.ToHashSet(StringComparer.Ordinal).SetEquals(keys);
+    }
+
     public async Task<AccessChangeResult> SaveRolePermissionsAsync(ClaimsPrincipal actor, string roleName,
         IEnumerable<string> permissionKeys, long expectedVersion, CancellationToken cancellationToken = default)
     {
         if (!StaffRoles.IsStaff(roleName) || roleName == StaffRoles.Admin)
             return AccessChangeResult.Reject("Пълните права на Администратора са защитени. Матрицата е само за служебни роли.");
-        var submitted = permissionKeys?.Take(PermissionCatalog.All.Count + 1).ToArray() ?? [];
-        if (submitted.Length > PermissionCatalog.All.Count || submitted.Any(k => PermissionCatalog.Find(k) is not { AdminOnly: false }))
-            return AccessChangeResult.Reject("Списъкът съдържа неизвестни или запазени за Администратора права.");
-        var keys = submitted.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        if (keys.Contains(PermissionCatalog.Users.ResetPassword, StringComparer.Ordinal) && roleName != StaffRoles.Moderator)
-            return AccessChangeResult.Reject("Задаването на нова парола е достъпно само за Администратор и Модератор.");
-        foreach (var key in keys)
-        {
-            var view = key.Split('.')[0] + ".View";
-            if (PermissionCatalog.Find(view) != null && !keys.Contains(view, StringComparer.Ordinal))
-                return AccessChangeResult.Reject("За разрешените действия е необходимо и право за преглед на съответния раздел.");
-        }
-        if (keys.Contains(PermissionCatalog.Products.Create, StringComparer.Ordinal) && !keys.Contains(PermissionCatalog.Products.ChangePrice, StringComparer.Ordinal))
-            return AccessChangeResult.Reject("Създаването на продукт изисква право за задаване на цена.");
-        if (keys.Contains(PermissionCatalog.Scheduling.View) && !keys.Contains(PermissionCatalog.Orders.View))
-            return AccessChangeResult.Reject("Прегледът на графика изисква право за преглед на поръчките.");
-        if (keys.Contains(PermissionCatalog.Scheduling.Override) && !keys.Contains(PermissionCatalog.Scheduling.Manage))
-            return AccessChangeResult.Reject("Разрешаването на застъпващи се посещения изисква право за организиране на графика.");
-        if (keys.Any(k => k.StartsWith("PartnerGroups.", StringComparison.Ordinal)) && !keys.Contains(PermissionCatalog.Partners.View, StringComparer.Ordinal))
-            return AccessChangeResult.Reject("Работата с групи изисква преглед на контрагентите, където се намира дървото на групите.");
-        if (keys.Any(PermissionCatalog.RequiresCustomerDossier) &&
-            !keys.Contains(PermissionCatalog.Users.ViewDossier, StringComparer.Ordinal))
-            return AccessChangeResult.Reject("Действията и историята на клиентския акаунт изискват право за преглед на досието.");
-        if (keys.Contains(PermissionCatalog.Users.RevokeSessions, StringComparer.Ordinal) &&
-            !keys.Contains(PermissionCatalog.Users.ViewSessions, StringComparer.Ordinal))
-            return AccessChangeResult.Reject("Прекратяването на сесии изисква право за преглед на сесиите.");
-        if (keys.Contains(PermissionCatalog.Users.ManagePartnerLinks, StringComparer.Ordinal) && !keys.Contains(PermissionCatalog.Partners.View, StringComparer.Ordinal))
-            return AccessChangeResult.Reject("Свързването на акаунт изисква право за преглед на контрагентите.");
+        var error = ValidatePermissions(roleName, permissionKeys, out var keys);
+        if (error != null) return AccessChangeResult.Reject(error);
         await using var transaction = await AcquireAsync(cancellationToken);
         var administrator = await FindAdministratorAsync(actor, cancellationToken);
         if (administrator == null) return AccessChangeResult.Reject("Само администратор може да променя матрицата на правата.");
         var role = await db.Roles.SingleOrDefaultAsync(r => r.Name == roleName, cancellationToken);
         if (role == null) return AccessChangeResult.Reject("Ролята не съществува.");
         await db.Entry(role).ReloadAsync(cancellationToken);
+        if (role.Name != roleName) return AccessChangeResult.Reject("Ролята не съществува.");
         if (role.PermissionsVersion != expectedVersion) return AccessChangeResult.Reject("Правата са променени от друг администратор. Презаредете страницата.");
         var existing = await db.RolePermissions.Where(p => p.RoleN == role.N).ToListAsync(cancellationToken);
         var before = existing.Select(p => p.PermissionKey).Order(StringComparer.Ordinal).ToArray();
         if (before.SequenceEqual(keys, StringComparer.Ordinal)) return AccessChangeResult.Success(false);
-        var catalogKeys = await db.Permissions.AsNoTracking().Where(p => keys.Contains(p.Key)).Select(p => p.Key).ToListAsync(cancellationToken);
-        if (catalogKeys.Count != keys.Length) return AccessChangeResult.Reject("Картотеката на правата не е актуална. Приложете миграцията.");
+        if (!await HasCatalogEntriesAsync(keys, cancellationToken))
+            return AccessChangeResult.Reject("Картотеката на правата не е актуална. Приложете миграцията.");
         db.RolePermissions.RemoveRange(existing.Where(p => !keys.Contains(p.PermissionKey, StringComparer.Ordinal)));
         foreach (var key in keys.Except(before, StringComparer.Ordinal)) db.RolePermissions.Add(new RolePermission { RoleN = role.N, PermissionKey = key });
         role.PermissionsVersion = checked(role.PermissionsVersion + 1);
@@ -147,7 +187,7 @@ public sealed class AccessManagementService(IdentityDbContext db)
     private async Task<ApplicationUser?> FindAdministratorAsync(ClaimsPrincipal actor, CancellationToken cancellationToken)
     {
         var user = await StaffAccessService.FindAuthenticatedUserAsync(db, actor, cancellationToken);
-        return user != null && await db.UserRoles.AsNoTracking().AnyAsync(r => r.UserN == user.N && r.Role.Name == StaffRoles.Admin, cancellationToken) ? user : null;
+        return user != null && (await RoleNamesAsync(user.N, cancellationToken)).Contains(StaffRoles.Admin, StringComparer.Ordinal) ? user : null;
     }
 
     private async Task<ApplicationUser?> LoadTargetAsync(string id, CancellationToken cancellationToken)

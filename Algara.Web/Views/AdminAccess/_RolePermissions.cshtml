@@ -1,0 +1,79 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminAccessFormViewModel
+@using Algara.Identity.Authorization
+@{
+    var selected = Model.PermissionKeys.ToHashSet(StringComparer.Ordinal);
+    var defaults = PermissionCatalog.DefaultGrants(Model.RoleName);
+    var permissions = Model.Definitions.Where(p => !Model.IsPreview || selected.Contains(p.Key));
+}
+<div class="access-tools">
+    <label class="access-search" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        <input type="search" autocomplete="off" placeholder="Търси раздел или право" aria-label="Търси раздел или право" data-role-search />
+    </label>
+    <strong><span data-role-count>@selected.Count</span> от @Model.Definitions.Count права</strong>
+</div>
+@if (Model.RoleName == StaffRoles.Admin)
+{
+    <p>Администраторът има пълен достъп. Тези права не могат да се изключат.</p>
+}
+else if (Model.IsPreview)
+{
+    <p>@(selected.Count == 0 ? "За тази роля все още няма избрани права." : "Тук виждаш само разрешените действия за тази роля.")</p>
+}
+else
+{
+    <p data-role-help hidden>Необходимите права се включват автоматично. При отнемане на право се изключват и зависимите от него действия.</p>
+    <noscript><p>За всяко действие избери и правата за преглед на съответния раздел. При запис ще бъдат проверени зависимостите между правата.</p></noscript>
+}
+<div class="access-permissions">
+    @foreach (var module in permissions.GroupBy(p => p.Module))
+    {
+        <fieldset>
+            <legend>@module.Key</legend>
+            @foreach (var permission in module)
+            {
+                var resetPassword = permission.Key == PermissionCatalog.Users.ResetPassword;
+                var disabled = Model.IsReadOnly || !permission.CanBeGrantedTo(Model.RoleName);
+                var id = "permission-" + permission.Key.Replace('.', '-');
+                <label for="@id">
+                    <input type="checkbox" name="PermissionKeys" value="@permission.Key" id="@id"
+                           checked="@selected.Contains(permission.Key)" disabled="@disabled"
+                           data-requires="@string.Join(" ", PermissionCatalog.RequiredGrants(permission.Key))"
+                           data-default="@(defaults.Contains(permission.Key) ? "yes" : null)" />
+                    <span>@permission.Name
+                        @if (!Model.IsReadOnly && permission.AdminOnly)
+                        {
+                            <small>Само администратор</small>
+                        }
+                        @if (!Model.IsReadOnly && resetPassword)
+                        {
+                            <small>Администратор и модератор</small>
+                        }
+                    </span>
+                </label>
+            }
+        </fieldset>
+    }
+</div>
+<p class="access-empty" role="status" hidden>Няма съвпадения. Опитай с друг раздел или право.</p>
+<footer class="access-footer">
+    <span role="status" data-role-note></span>
+    <div class="access-actions">
+        @if (Model.IsReadOnly)
+        {
+            @if (Model.IsPreview && Model.RoleName != StaffRoles.Admin)
+            {
+                <a class="access-button access-link" asp-action="Index" asp-route-roleName="@Model.RoleName">Редактирай права</a>
+            }
+            <a class="access-button" asp-action="Index" data-role-close>Затвори</a>
+        }
+        else
+        {
+            <button type="button" class="access-button access-link" data-role-defaults hidden>
+                @(defaults.Count == 0 ? "Изчисти избора" : "Начални права")
+            </button>
+            <a class="access-button" asp-action="Index" data-role-close>Отказ</a>
+            <button type="submit" class="access-button access-primary">@(Model.IsCreating ? "Създай роля" : "Запази правата")</button>
+        }
+    </div>
+</footer>

@@ -5,34 +5,51 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = "История на достъпа";
 }
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div><h1 class="h4 mb-1">История на достъпа</h1><p class="text-muted mb-0">Промени в роли и права, с извършител и стойности преди и след записа. Часовете са в UTC.</p></div>
-    <a class="btn btn-outline-secondary" asp-action="Index" staff-permission="Access.ManagePermissions">Роли и права</a>
-</div>
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>Дата (UTC)</th><th>Извършител</th><th>Действие / за кого</th><th>Промяна</th></tr></thead>
-            <tbody>
-                @foreach (var entry in Model.Events)
-                {
-                    <tr>
-                        <td class="small text-nowrap">@entry.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm:ss")</td>
-                        <td class="small text-break">@entry.ActorName</td>
-                        <td class="small"><strong>@AccessHistoryDisplay.ActionLabel(entry.Action)</strong><div class="text-break text-muted">@AdminAccessFormViewModel.RoleLabel(entry.TargetName)</div></td>
-                        <td style="min-width:220px;max-width:700px"><details><summary class="small">Преди и след</summary><div class="small mt-2"><strong>Преди:</strong> @AccessHistoryDisplay.Snapshot(entry.BeforeJson)</div><div class="small mt-2"><strong>След:</strong> @AccessHistoryDisplay.Snapshot(entry.AfterJson)</div></details></td>
-                    </tr>
-                }
-                @if (Model.Events.Count == 0)
-                {
-                    <tr><td colspan="4" class="text-muted text-center py-4">Няма записани промени в достъпа.</td></tr>
-                }
-            </tbody>
-        </table>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-access.css" asp-append-version="true" />
+}
+<section class="access-workspace" aria-labelledby="access-title">
+    <div class="access-heading">
+        <h1 id="access-title">История на достъпа</h1>
+        <a class="access-button" asp-action="Index" staff-permission="Access.ManagePermissions">
+            @await Html.PartialAsync("_AccessIcon", "back") Роли и права
+        </a>
     </div>
-</div>
-<nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Страници на историята">
-    <div>@if (Model.Page > 1) { <a class="btn btn-outline-secondary btn-sm" asp-action="History" asp-route-page="@(Model.Page - 1)">Предишна</a> }</div>
-    <span class="small text-muted">Страница @Model.Page</span>
-    <div>@if (Model.HasNextPage) { <a class="btn btn-outline-secondary btn-sm" asp-action="History" asp-route-page="@(Model.Page + 1)">Следваща</a> }</div>
-</nav>
+    <div class="access-log">
+        @if (Model.Events.Count == 0)
+        {
+            <p>Няма записани промени в достъпа.</p>
+        }
+        @foreach (var entry in Model.Events)
+        {
+            <details>
+                <summary>
+                    <time datetime="@entry.OccurredAtUtc.ToString("yyyy-MM-ddTHH:mm:ss")Z">@entry.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm:ss") UTC</time>
+                    <span><strong>@AccessHistoryDisplay.ActionLabel(entry.Action)</strong>
+                        <small>@AdminAccessFormViewModel.RoleLabel(entry.TargetName)</small>
+                    </span>
+                    <span><small>Извършител</small>@entry.ActorName</span>
+                    <span class="access-log-action">Преди и след <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+                </summary>
+                <dl>
+                    <div><dt>Преди</dt><dd>@AccessHistoryDisplay.Snapshot(entry.BeforeJson)</dd></div>
+                    <div><dt>След</dt><dd>@AccessHistoryDisplay.Snapshot(entry.AfterJson)</dd></div>
+                </dl>
+            </details>
+        }
+    </div>
+    @if (Model.Page > 1 || Model.HasNextPage)
+    {
+        <nav class="access-paging" aria-label="Страници на историята">
+            @if (Model.Page > 1)
+            {
+                <a class="access-button" asp-action="History" asp-route-page="@(Model.Page - 1)">Предишна</a>
+            }
+            <span>Страница @Model.Page</span>
+            @if (Model.HasNextPage)
+            {
+                <a class="access-button" asp-action="History" asp-route-page="@(Model.Page + 1)">Следваща</a>
+            }
+        </nav>
+    }
+</section>

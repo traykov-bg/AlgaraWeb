@@ -339,9 +339,8 @@ namespace Algara.Identity.Services
 
             if (provider != null)
             {
-                var staff = Algara.Identity.Authorization.StaffRoles.All.ToArray();
                 if (!await _context.UserExternalLogins.AnyAsync(l => l.UserN == user.N && l.Provider == provider && l.Subject == subject) ||
-                    await _context.UserRoles.AnyAsync(r => r.UserN == user.N && staff.Contains(r.Role.Name)) ||
+                    await _context.StaffMemberships().AnyAsync(r => r.UserN == user.N, httpContext.RequestAborted) ||
                     grantId is not Guid id || !await ExternalLoginGrants.ConsumeAsync(_context, id, httpContext.RequestAborted))
                     throw new InvalidOperationException("The account is not eligible for external sign-in.");
             }

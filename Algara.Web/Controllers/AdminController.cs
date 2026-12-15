@@ -689,9 +689,10 @@ namespace Algara.Web.Controllers
                 .Select(r => new { r.UserN, r.Role.Name }).ToListAsync(ct);
             var roles = roleRows.ToLookup(r => r.UserN, r => r.Name);
             ViewBag.AllRoles = canAssignRoles
-                ? (await _identityDb.Roles.AsNoTracking().Where(r => StaffRoles.All.Contains(r.Name) || r.Name == "User")
-                    .OrderBy(r => r.Name).Select(r => r.Name).ToListAsync(ct))
-                    .Select(name => new SelectListItem(AdminAccessFormViewModel.RoleLabel(name), name)).ToList()
+                ? (await _identityDb.Roles.AsNoTracking().Select(r => r.Name).ToListAsync(ct))
+                    .Where(name => name == "User" || StaffRoles.IsStaff(name))
+                    .Select(name => new SelectListItem(AdminAccessFormViewModel.RoleLabel(name), name))
+                    .OrderBy(item => item.Text).ToList()
                 : new List<SelectListItem>();
             return View(new AdminUserListViewModel
             {

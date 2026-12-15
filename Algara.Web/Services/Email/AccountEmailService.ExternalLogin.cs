@@ -80,9 +80,8 @@ public sealed partial class AccountEmailService
 
     private static async Task<bool> CanLinkExternalAsync(IdentityDbContext identity, ApplicationUser user, CancellationToken ct)
     {
-        var staff = StaffRoles.All.ToArray();
         return ExternalLoginSession.HasLocalPassword(user) &&
-            !await identity.UserRoles.AnyAsync(r => r.UserN == user.N && staff.Contains(r.Role.Name), ct);
+            !await identity.StaffMemberships().AnyAsync(r => r.UserN == user.N, ct);
     }
 
     private void AddExternalLogin(IdentityDbContext identity, ApplicationUser user, string provider, string subject, string action)

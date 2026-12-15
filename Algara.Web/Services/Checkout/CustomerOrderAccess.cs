@@ -1,6 +1,5 @@
 ﻿using Algara.Data.Data;
 using Algara.Data.Models;
-using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,11 +13,8 @@ public sealed record CustomerSite(int N, string Name, string? City, string? Stre
 
 public static class CustomerOrderAccess
 {
-    public static Task<bool> IsStaffAsync(IdentityDbContext identity, int userN, CancellationToken ct)
-    {
-        var staffRoles = StaffRoles.All.ToArray();
-        return identity.UserRoles.AnyAsync(role => role.UserN == userN && staffRoles.Contains(role.Role.Name), ct);
-    }
+    public static Task<bool> IsStaffAsync(IdentityDbContext identity, int userN, CancellationToken ct) =>
+        identity.StaffMemberships().AnyAsync(role => role.UserN == userN, ct);
 
     public static IQueryable<PartnerAccountLink> SiteMemberships(ShopDbContext db) =>
         db.ActivePartnerLinks().Where(link => link.Partner.Kind == PartnerKind.CompanySite &&

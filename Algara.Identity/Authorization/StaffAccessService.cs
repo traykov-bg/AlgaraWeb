@@ -42,8 +42,7 @@ public sealed class StaffAccessService(IdentityDbContext db)
         if (roleNumbers.Length == 0) return new(false, false, new(StringComparer.Ordinal));
         var grants = await db.RolePermissions.AsNoTracking().Where(p => roleNumbers.Contains(p.RoleN))
             .Select(p => new { p.PermissionKey, RoleName = p.Role.Name }).ToListAsync(cancellationToken);
-        return new(true, false, grants.Where(p => PermissionCatalog.Find(p.PermissionKey) is { AdminOnly: false } &&
-            (p.PermissionKey != PermissionCatalog.Users.ResetPassword || p.RoleName == StaffRoles.Moderator))
+        return new(true, false, grants.Where(p => PermissionCatalog.Find(p.PermissionKey)?.CanBeGrantedTo(p.RoleName) == true)
             .Select(p => p.PermissionKey).ToHashSet(StringComparer.Ordinal));
     }
 

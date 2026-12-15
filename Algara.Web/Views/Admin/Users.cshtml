@@ -56,7 +56,7 @@
                         <td>
                             @foreach (var role in row.Roles)
                             {
-                                <span class="badge bg-primary me-1">@AdminAccessFormViewModel.RoleLabel(role)</span>
+                                <span class="badge bg-primary me-1 text-wrap text-break">@AdminAccessFormViewModel.RoleLabel(role)</span>
                             }
                             @if (!row.Roles.Any())
                             {
@@ -77,24 +77,23 @@
                                         <button type="submit" class="btn btn-xs btn-outline-danger"
                                                 style="padding:.15rem .45rem;font-size:.75rem;"
                                                 title="Премахни роля @AdminAccessFormViewModel.RoleLabel(role)">
-                                            <i class="bi bi-x"></i> @AdminAccessFormViewModel.RoleLabel(role)
+                                            <span aria-hidden="true">×</span> <span class="visually-hidden">Премахни роля </span>@AdminAccessFormViewModel.RoleLabel(role)
                                         </button>
                                     </form>
                                 }
                                 <!-- Добавяне на роля -->
                                 <form asp-action="AssignRole" method="post" class="d-inline d-flex gap-1" staff-permission="Users.View,Access.AssignRoles">
                                     <input type="hidden" name="Username" value="@row.User.UserName" /><input type="hidden" name="ExpectedSecurityStamp" value="@row.User.SecurityStamp" />
-                                    <select name="RoleName" class="form-select form-select-sm" required aria-label="Роля за добавяне"
-                                            style="font-size:.78rem;padding:.15rem .4rem;min-width:90px;">
+                                    <select name="RoleName" class="form-select form-select-sm" required aria-label="Роля за добавяне на @row.User.UserName"
+                                            style="min-width:9rem;max-width:18rem;">
                                         <option value="">Изберете роля…</option>
                                         @foreach (var r in allRoles.Where(r => !row.Roles.Contains(r.Value)))
                                         {
                                             <option value="@r.Value">@r.Text</option>
                                         }
                                     </select>
-                                    <button type="submit" class="btn btn-xs btn-outline-success"
-                                            style="padding:.15rem .45rem;font-size:.75rem;" title="Добави роля">
-                                        <i class="bi bi-plus"></i>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" title="Добави роля">
+                                        Добави
                                     </button>
                                 </form>
                             </div>

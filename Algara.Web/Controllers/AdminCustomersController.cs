@@ -349,9 +349,7 @@ public sealed class AdminCustomersController(
             await staffAccess.HasPermissionAsync(User, PermissionCatalog.Users.ResetPassword, ct);
         vm.PasswordForm.ExpectedAccountVersion = managementVersion;
         var actorIsAdmin = await staffAccess.HasPermissionAsync(User, "Access.AssignRoles", ct);
-        var staffRoles = StaffRoles.All.ToArray();
-        vm.IsProtectedStaffTarget = !actorIsAdmin && await identityDb.UserRoles.AsNoTracking()
-            .AnyAsync(r => r.UserN == n && staffRoles.Contains(r.Role.Name), ct);
+        vm.IsProtectedStaffTarget = !actorIsAdmin && targetRoles.Any(StaffRoles.IsStaff);
         var canManageTarget = !vm.IsProtectedStaffTarget && (source.Profile.IsActive || source.Profile.AccessSuspendedAtUtc.HasValue);
         vm.CanEditProfile = canManageTarget && await staffAccess.HasPermissionAsync(User, "Users.EditProfile", ct);
         vm.CanManageAddresses = canManageTarget && await staffAccess.HasPermissionAsync(User, "Users.ManageAddresses", ct);

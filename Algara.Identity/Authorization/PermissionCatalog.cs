@@ -1,15 +1,10 @@
 ﻿namespace Algara.Identity.Authorization;
 
-public sealed record PermissionDefinition(string Key, string Module, string Name, bool AdminOnly = false);
-
-public static class StaffRoles
+public sealed record PermissionDefinition(string Key, string Module, string Name, bool AdminOnly = false)
 {
-    public const string Admin = "Admin";
-    public const string Moderator = "Moderator";
-    public const string CatalogEditor = "CatalogEditor";
-    public const string OrderManager = "OrderManager";
-    public static IReadOnlyList<string> All { get; } = Array.AsReadOnly(new[] { Admin, Moderator, CatalogEditor, OrderManager });
-    public static bool IsStaff(string name) => All.Contains(name, StringComparer.Ordinal);
+    // The creation form has no role key yet. It uses the same limits as an ordinary staff role.
+    public bool CanBeGrantedTo(string roleName) => roleName == StaffRoles.Admin ||
+        (!AdminOnly && (Key != PermissionCatalog.Users.ResetPassword || roleName == StaffRoles.Moderator));
 }
 
 public static class PermissionCatalog
@@ -81,6 +76,20 @@ public static class PermissionCatalog
     });
 
     public static PermissionDefinition? Find(string key) => All.FirstOrDefault(p => p.Key == key);
+
+    /// <summary>Direct prerequisites shared by the permission editor and server validation.</summary>
+    public static IEnumerable<string> RequiredGrants(string key)
+    {
+        var view = key.Split('.')[0] + ".View";
+        if (key != view && Find(view) != null) yield return view;
+        if (key == Products.Create) yield return Products.ChangePrice;
+        if (key is Scheduling.View or Payments.View) yield return Orders.View;
+        if (key == Scheduling.Override) yield return Scheduling.Manage;
+        if (key is PartnerGroups.View or Users.ManagePartnerLinks) yield return Partners.View;
+        if (RequiresCustomerDossier(key)) yield return Users.ViewDossier;
+        if (key == Users.ManageInvitations) yield return Users.ManagePartnerLinks;
+        if (key == Users.RevokeSessions) yield return Users.ViewSessions;
+    }
 
     public static bool RequiresCustomerDossier(string key) => key is
         Users.AddNotes or Users.ManagePartnerLinks or Users.ViewDossierHistory or Users.SendAccountEmails or

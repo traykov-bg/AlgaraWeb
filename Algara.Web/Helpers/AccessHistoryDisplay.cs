@@ -8,6 +8,7 @@ public static class AccessHistoryDisplay
 {
     public static string ActionLabel(string action) => action switch
     {
+        "RoleCreated" => "Създадена роля",
         "RoleAssigned" => "Добавена роля",
         "RoleRemoved" => "Отнета роля",
         "RolePermissionsChanged" => "Променени права",

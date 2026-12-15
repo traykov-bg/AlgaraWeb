@@ -1,0 +1,44 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminAccessFormViewModel
+@using Algara.Identity.Authorization
+@using Algara.Web.ViewModels.Admin
+@{
+    var heading = Model.IsCreating ? "Нова роля" :
+        (Model.IsReadOnly ? "Права · " : "Редактирай права · ") + AdminAccessFormViewModel.RoleLabel(Model.RoleName);
+}
+<dialog open class="access-editor" aria-labelledby="access-editor-title" data-role-editor>
+    <header>
+        <h2 id="access-editor-title">@heading</h2>
+        <a asp-action="Index" class="access-button access-close" aria-label="Затвори" data-role-close>
+            @await Html.PartialAsync("_AccessIcon", "close")
+        </a>
+    </header>
+    @if (Model.IsReadOnly)
+    {
+        <partial name="_RolePermissions" model="Model" />
+    }
+    else
+    {
+        <form asp-action="@(Model.IsCreating ? "Create" : "Index")" method="post" asp-antiforgery="true">
+            <div asp-validation-summary="All" class="alert alert-danger" role="alert" tabindex="-1"></div>
+            @if (Model.IsCreating)
+            {
+                <div class="access-name">
+                    <label asp-for="NewRoleName">Име на ролята</label>
+                    <input asp-for="NewRoleName" autocomplete="off" placeholder="Например Координатор доставки"
+                           required maxlength="@StaffRoles.MaxCustomNameLength" aria-describedby="access-name-note" />
+                    <small id="access-name-note">До @StaffRoles.MaxCustomNameLength знака. Използвай букви, цифри, интервали, тире, точка, наклонена черта или скоби. Ролята се задава отделно от „Потребители“.</small>
+                </div>
+            }
+            else
+            {
+                <input asp-for="RoleName" type="hidden" />
+                <input asp-for="ExpectedVersion" type="hidden" />
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <a class="access-reload" asp-action="Index" asp-route-roleName="@Model.RoleName">Презареди актуалните права</a>
+                }
+            }
+            <partial name="_RolePermissions" model="Model" />
+        </form>
+    }
+</dialog>

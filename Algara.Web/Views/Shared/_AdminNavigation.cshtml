@@ -1,0 +1,95 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> ServiceProductText
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.SchedulingResources> ScheduleText
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var catalog = controller == "Admin" && (action.StartsWith("Product") || action.StartsWith("Cat") ||
+        action.StartsWith("Fabric") || action.StartsWith("Color") || action.StartsWith("Promotion") || action.StartsWith("HeroSlide"));
+    var clients = controller is "AdminCustomers" or "AdminPartnerInvitations" or "AdminPartnerPaymentTerms" ||
+        controller == "Admin" && (action.StartsWith("User") || action.StartsWith("Compan") || action.StartsWith("Partner"));
+    var settings = controller is "AdminPaymentSettings" or "AdminServiceProducts" or "AdminEmailSettings" or "AdminDeliverySettings";
+    string? Current(bool selected) => selected ? "page" : null;
+}
+<nav id="admin-nav" aria-label="Основна навигация">
+    <a class="admin-item" asp-controller="Admin" asp-action="Index" staff-permission="Dashboard.View"
+       aria-current="@Current(controller == "Admin" && action == "Index")" title="Табло">
+        <partial name="_AdminIcon" model="@("board")" /><span>Табло</span>
+    </a>
+    <div class="admin-nav-set">
+        <div class="admin-caption">Ежедневна работа</div>
+        <a class="admin-item" asp-controller="Admin" asp-action="Orders" staff-permission="Orders.View"
+           aria-current="@Current(controller == "AdminOrderEditing" || controller == "Admin" && action.StartsWith("Order"))" title="Поръчки" data-query="search">
+            <partial name="_AdminIcon" model="@("bag")" /><span>Поръчки</span>
+        </a>
+        <a class="admin-item" asp-controller="Inquiries" asp-action="Index" staff-permission="Inquiries.View"
+           aria-current="@Current(controller == "Inquiries")" title="Запитвания" data-query="q">
+            <partial name="_AdminIcon" model="@("chat")" /><span>Запитвания</span>
+        </a>
+        <a class="admin-item" asp-controller="AdminSchedule" asp-action="Index" staff-permission="Orders.View,Scheduling.View"
+           aria-current="@Current(controller is "AdminSchedule" or "AdminScheduleTeams")" title="@ScheduleText["Title"]">
+            <partial name="_AdminIcon" model="@("calendar")" /><span>График</span>
+        </a>
+        <a class="admin-item" asp-controller="AdminPayments" asp-action="Index" staff-permission="Payments.View,Orders.View"
+           aria-current="@Current(controller == "AdminPayments")" title="Плащания" data-query="search">
+            <partial name="_AdminIcon" model="@("card")" /><span>Плащания</span>
+        </a>
+    </div>
+    <div class="admin-nav-set">
+        <div class="admin-caption">Управление</div>
+        <details name="admin-sections" open="@catalog">
+            <summary class="admin-item" title="Каталог">
+                <partial name="_AdminIcon" model="@("package")" /><span>Каталог</span><partial name="_AdminIcon" model="@("down")" />
+            </summary>
+            <div class="admin-nested">
+                <a asp-controller="Admin" asp-action="Products" staff-permission="Products.View"
+                   aria-current="@Current(catalog && (action.StartsWith("Product") || action.StartsWith("Catalog")))">Продукти</a>
+                <a asp-controller="Admin" asp-action="Categories" staff-permission="Categories.View"
+                   aria-current="@Current(catalog && action.StartsWith("Categor"))">Категории</a>
+                <a asp-controller="Admin" asp-action="Fabrics" staff-permission="Options.View"
+                   aria-current="@Current(catalog && action.StartsWith("Fabric"))">Дамаски</a>
+                <a asp-controller="Admin" asp-action="Colors" staff-permission="Options.View"
+                   aria-current="@Current(catalog && action.StartsWith("Color"))">Цветове и мостри</a>
+                <a asp-controller="Admin" asp-action="Promotions" staff-permission="Promotions.View"
+                   aria-current="@Current(catalog && action.StartsWith("Promotion"))">Промоции</a>
+                <a asp-controller="Admin" asp-action="HeroSlides" staff-permission="Content.View"
+                   aria-current="@Current(catalog && action.StartsWith("HeroSlide"))">Слайдер</a>
+            </div>
+        </details>
+        <details name="admin-sections" open="@clients">
+            <summary class="admin-item" title="Клиенти">
+                <partial name="_AdminIcon" model="@("users")" /><span>Клиенти</span><partial name="_AdminIcon" model="@("down")" />
+            </summary>
+            <div class="admin-nested">
+                <a asp-controller="Admin" asp-action="Users" staff-permission="Users.View" data-query="search"
+                   aria-current="@Current(controller == "AdminCustomers" || clients && action.StartsWith("User"))">Потребители</a>
+                <a asp-controller="Admin" asp-action="Companies" staff-permission="Companies.View" data-query="search"
+                   aria-current="@Current(clients && action.StartsWith("Compan"))">Фирми</a>
+                <a asp-controller="Admin" asp-action="Partners" staff-permission="Partners.View" data-query="search"
+                   aria-current="@Current(controller is "AdminPartnerInvitations" or "AdminPartnerPaymentTerms" || clients && action.StartsWith("Partner"))">Контрагенти</a>
+            </div>
+        </details>
+        <details name="admin-sections" open="@(controller == "AdminAccess")">
+            <summary class="admin-item" title="Достъп">
+                <partial name="_AdminIcon" model="@("shield")" /><span>Достъп</span><partial name="_AdminIcon" model="@("down")" />
+            </summary>
+            <div class="admin-nested">
+                <a href="@Url.Content("~/admin/access")" staff-permission="Access.ManagePermissions"
+                   aria-current="@Current(controller == "AdminAccess" && action != "History")">Роли и права</a>
+                <a href="@Url.Content("~/admin/access/history")" staff-permission="Access.ViewHistory"
+                   aria-current="@Current(controller == "AdminAccess" && action == "History")">История на достъпа</a>
+            </div>
+        </details>
+        <details name="admin-sections" open="@settings" staff-permission="Settings.Manage">
+            <summary class="admin-item" title="Настройки">
+                <partial name="_AdminIcon" model="@("settings")" /><span>Настройки</span><partial name="_AdminIcon" model="@("down")" />
+            </summary>
+            <div class="admin-nested">
+                <a asp-controller="AdminPaymentSettings" asp-action="Index" aria-current="@Current(controller == "AdminPaymentSettings")">Настройки за плащания</a>
+                <a asp-controller="AdminDeliverySettings" asp-action="Index" aria-current="@Current(controller == "AdminDeliverySettings")">Доставка и куриери</a>
+                <a asp-controller="AdminServiceProducts" asp-action="Index" aria-current="@Current(controller == "AdminServiceProducts")"
+                   title="@ServiceProductText["Title"]">Служебни артикули</a>
+                <a asp-controller="AdminEmailSettings" asp-action="Index" aria-current="@Current(controller == "AdminEmailSettings")">Имейл настройки</a>
+            </div>
+        </details>
+    </div>
+</nav>

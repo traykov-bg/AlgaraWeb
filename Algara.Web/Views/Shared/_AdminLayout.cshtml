@@ -1,7 +1,28 @@
-﻿<!DOCTYPE html>
+﻿@using System.Globalization
+@using System.Security.Claims
+@using Algara.Identity.Authorization
+@using Algara.Web.ViewModels.Admin
+@inject StaffAccessService StaffAccess
+@{
+    var canOpenDashboard = await StaffAccess.HasPermissionAsync(User, PermissionCatalog.Dashboard.View, Context.RequestAborted);
+    var home = canOpenDashboard ? Url.Action("Index", "Admin") : Url.Action("Index", "Home");
+    var homeLabel = canOpenDashboard ? "Алгара · Табло" : "Алгара · Към сайта";
+    var displayName = User.FindFirstValue("DisplayName");
+    if (string.IsNullOrWhiteSpace(displayName)) displayName = User.Identity?.Name ?? "Моят профил";
+    var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+    var roleNames = string.Join(" · ", User.FindAll(ClaimTypes.Role).Select(c => c.Value)
+        .Where(StaffRoles.IsStaff).Select(AdminAccessFormViewModel.RoleLabel));
+    var today = DateTime.Today;
+    var culture = CultureInfo.GetCultureInfo("bg-BG");
+    var viewPath = ViewContext.View.Path;
+    var dashboard = viewPath == "/Views/Admin/Index.cshtml";
+    // These screens previously used the title in the top bar as their only page heading.
+    var showTitle = viewPath.StartsWith("/Views/Admin/", StringComparison.OrdinalIgnoreCase) &&
+        System.IO.Path.GetFileName(viewPath) is not ("CatalogTransfer.cshtml" or "OrderCreate.cshtml" or "OrderSplit.cshtml" or "PartnerEdit.cshtml");
+}
+<!DOCTYPE html>
 <html lang="bg">
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> ServiceProductText
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.SchedulingResources> ScheduleText
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,220 +31,108 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-settings.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-shell.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
-    <style>
-        :root { --admin-sidebar: 230px; }
-
-        body { overflow-x: hidden; }
-
-        /* ── Sidebar ── */
-        .admin-sidebar {
-            width: var(--admin-sidebar);
-            min-height: 100vh;
-            background: #1a1d21;
-            display: flex;
-            flex-direction: column;
-            flex-shrink: 0;
-            position: sticky;
-            top: 0;
-            height: 100vh;
-            overflow-y: auto;
-        }
-        .admin-sidebar .sidebar-brand {
-            font-weight: 700;
-            font-size: 1rem;
-            color: #fff;
-            text-decoration: none;
-            padding: 1.25rem 1rem;
-            display: flex;
-            align-items: center;
-            gap: .5rem;
-            border-bottom: 1px solid rgba(255,255,255,.1);
-        }
-        .admin-sidebar .nav-link {
-            color: rgba(255,255,255,.65);
-            padding: .55rem 1rem;
-            font-size: .88rem;
-            border-radius: 6px;
-            margin: 1px 8px;
-            display: flex;
-            align-items: center;
-            gap: .6rem;
-            transition: background .15s, color .15s;
-        }
-        .admin-sidebar .nav-link:hover { color: #fff; background: rgba(255,255,255,.08); }
-        .admin-sidebar .nav-link.active { color: #fff; background: var(--algara-accent, #B85C38); }
-        .admin-sidebar .nav-section {
-            font-size: .7rem;
-            text-transform: uppercase;
-            letter-spacing: .08em;
-            color: rgba(255,255,255,.35);
-            padding: 1rem 1rem .3rem;
-        }
-
-        /* ── Content area ── */
-        .admin-content {
-            flex: 1;
-            min-width: 0;
-            background: #f4f6f9;
-            min-height: 100vh;
-        }
-        .admin-topbar {
-            background: #fff;
-            border-bottom: 1px solid #dee2e6;
-            padding: .75rem 1.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-        .admin-main { padding: 1.5rem; }
-    </style>
 </head>
-<body>
-<div class="d-flex">
-
-    <!-- ── Sidebar ─────────────────────────────────────────── -->
-    <nav class="admin-sidebar">
-        <a class="sidebar-brand" asp-controller="Admin" asp-action="Index" staff-permission="Dashboard.View">
-            <i class="bi bi-shield-check fs-5"></i> Алгара Админ
-        </a>
-
-        <div class="flex-grow-1 pt-2">
-            <div class="nav-section">Управление</div>
-            <a class="nav-link" asp-controller="Inquiries" asp-action="Index" staff-permission="Inquiries.View"><i class="bi bi-chat-square-text"></i> Запитвания</a>
-            <ul class="nav flex-column">
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Admin" && ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")"
-                       asp-controller="Admin" asp-action="Index" staff-permission="Dashboard.View">
-                        <i class="bi bi-speedometer2"></i> Табло
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Product") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="Products" staff-permission="Products.View">
-                        <i class="bi bi-box-seam"></i> Продукти
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Fabric") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="Fabrics" staff-permission="Options.View">
-                        <i class="bi bi-grid-3x3-gap"></i> Дамаски
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Color") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="Colors" staff-permission="Options.View">
-                        <i class="bi bi-palette"></i> Цветове и мостри
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Category") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="Categories" staff-permission="Categories.View">
-                        <i class="bi bi-tags"></i> Категории
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("HeroSlide") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="HeroSlides" staff-permission="Content.View">
-                        <i class="bi bi-images"></i> Слайдер
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Promotion") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="Promotions" staff-permission="Promotions.View">
-                        <i class="bi bi-tag"></i> Промоции
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "Admin" && ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Order") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="Orders" staff-permission="Orders.View">
-                        <i class="bi bi-bag-check"></i> Поръчки
-                    </a>
-                </li>
-                <li staff-permission="Orders.View,Scheduling.View">
-                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() is "AdminSchedule" or "AdminScheduleTeams" ? "active" : "")" asp-controller="AdminSchedule" asp-action="Index">
-                        <i class="bi bi-calendar-week"></i> @ScheduleText["Title"]
-                    </a>
-                </li>
-                <li>
-                    <a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminCustomers" || ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("User") == true ? "active" : "")"
-                       asp-controller="Admin" asp-action="Users" staff-permission="Users.View">
-                        <i class="bi bi-people"></i> Потребители
-                    </a>
-                </li>
-            </ul>
-
-            <div class="nav-section mt-2">Контрагенти</div>
-            <ul class="nav flex-column">
-                <li><a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Company") == true || ViewContext.RouteData.Values["action"]?.ToString() == "Companies" ? "active" : "")" asp-controller="Admin" asp-action="Companies" staff-permission="Companies.View"><i class="bi bi-buildings"></i> Фирми</a></li>
-                <li><a class="nav-link @(ViewContext.RouteData.Values["action"]?.ToString()?.StartsWith("Partner") == true ? "active" : "")" asp-controller="Admin" asp-action="Partners" staff-permission="Partners.View"><i class="bi bi-person-vcard"></i> Контрагенти</a></li>
-            </ul>
-
-            <div class="nav-section mt-2">Навигация</div>
-            <ul class="nav flex-column">
-                <li staff-permission="Access.ManagePermissions"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminAccess" && ViewContext.RouteData.Values["action"]?.ToString() == "Index" ? "active" : "")" href="@Url.Content("~/admin/access")"><i class="bi bi-shield-lock"></i> Роли и права</a></li>
-                <li staff-permission="Access.ViewHistory"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminAccess" && ViewContext.RouteData.Values["action"]?.ToString() == "History" ? "active" : "")" href="@Url.Content("~/admin/access/history")"><i class="bi bi-clock-history"></i> История на достъпа</a></li>
-                <li staff-permission="Payments.View,Orders.View"><a class="nav-link" asp-controller="AdminPayments" asp-action="Index">Плащания / Payments</a></li>
-                <li staff-permission="Settings.Manage"><a class="nav-link" asp-controller="AdminPaymentSettings" asp-action="Index">Настройки за плащания / Payment settings</a></li>
-                <li staff-permission="Settings.Manage"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminServiceProducts" ? "active" : "")" asp-controller="AdminServiceProducts" asp-action="Index"><i class="bi bi-tools"></i> @ServiceProductText["Title"]</a></li>
-                <li staff-permission="Settings.Manage"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminEmailSettings" ? "active" : "")" asp-controller="AdminEmailSettings" asp-action="Index"><i class="bi bi-envelope"></i> Имейл настройки</a></li>
-                <li staff-permission="Settings.Manage"><a class="nav-link @(ViewContext.RouteData.Values["controller"]?.ToString() == "AdminDeliverySettings" ? "active" : "")" asp-controller="AdminDeliverySettings" asp-action="Index"><i class="bi bi-truck"></i> Настройки за доставка</a></li>
-            </ul>
-            <ul class="nav flex-column">
-                <li>
-                    <a class="nav-link" asp-controller="Home" asp-action="Index" target="_blank">
-                        <i class="bi bi-arrow-up-right-square"></i> Към сайта
-                    </a>
-                </li>
-            </ul>
-        </div>
-
-        <div class="p-3 border-top" style="border-color: rgba(255,255,255,.1) !important;">
-            <div class="text-white-50 small mb-2 ps-1">
-                <i class="bi bi-person-circle me-1"></i>@User.Identity?.Name
-            </div>
-            <form asp-controller="Account" asp-action="Logout" method="post">
-                <button type="submit" class="btn btn-sm btn-outline-light w-100">
-                    <i class="bi bi-box-arrow-right me-1"></i>Изход
-                </button>
-            </form>
-        </div>
-    </nav>
-
-    <!-- ── Main content ─────────────────────────────────────── -->
-    <div class="admin-content d-flex flex-column">
-        <div class="admin-topbar">
-            <h6 class="mb-0 fw-semibold">@ViewData["Title"]</h6>
-            <small class="text-muted">@DateTime.Today.ToString("dd MMMM yyyy", new System.Globalization.CultureInfo("bg-BG"))</small>
-        </div>
-
-        <div class="admin-main flex-grow-1">
-            @if (TempData["Success"] != null)
-            {
-                <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 mb-3" role="alert">
-                    <i class="bi bi-check-circle-fill"></i>
-                    <span>@TempData["Success"]</span>
-                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
-                </div>
-            }
-            @if (TempData["Error"] != null)
-            {
-                <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center gap-2 mb-3" role="alert">
-                    <i class="bi bi-exclamation-triangle-fill"></i>
-                    <span>@TempData["Error"]</span>
-                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
-                </div>
-            }
-
-            <main role="main">
-                @RenderBody()
-            </main>
-        </div>
+<body class="admin-shell">
+<a class="visually-hidden-focusable admin-skip" href="#admin-main">Към съдържанието</a>
+<aside id="admin-sidebar" class="admin-sidebar offcanvas-lg offcanvas-start" tabindex="-1" aria-label="Меню">
+    <div class="admin-brand-row">
+        <a class="admin-brand" href="@home" aria-label="@homeLabel">АЛГАРА</a>
+        <button type="button" class="admin-tool d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#admin-sidebar" aria-label="Затвори менюто">
+            <partial name="_AdminIcon" model="@("close")" />
+        </button>
     </div>
+    <div class="admin-nav-scroll">
+        <partial name="_AdminNavigation" />
+        <svg viewBox="0 0 232 130" class="admin-scene" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path d="M7 115h218M45 95h106q6 0 6-7V78q0-8-7-8t-7 8v8H55v-8q0-8-7-8t-7 8v11q0 6 4 6zm2 0-2 12h3l5-12m97 0 3 12h-3l-5-12M47 70V55q0-8 9-8h85q9 0 9 8v15M56 85q-3-13 6-13h34q5 0 5 6v8m0-8q0-6 6-6h30q7 0 6 13M98 48v23"/>
+        <path d="M59 72l-4-13 19-4 5 17m3 0 6-11-10-4m31 15q8-11 17-14l9 14M72 30h43V6H72zm3-3 13-11 11 8 5-6 8 9m-6-14a2 2 0 1 0 .1 0M26 109h14m-7 0V58m-15 0 8-22h14l8 22zM33 36v-4"/>
+        <path d="M179 106h22l5-25h-32zm11-25q2-29-12-52 4 20 9 20m4 19q5-22 19-31-3 17-15 17m-4 20q10-14 25-13-9 13-23 11m-2-7q-17-21-26-18 5 14 21 14m3 18q-15-14-26-12 7 10 21 10m7-24q-2-34 7-39 4 17-7 28M34 115l18 11h111l18-11"/>
+        </svg>
+    </div>
+    <div class="admin-sidefoot">
+        <a class="admin-item" asp-controller="Home" asp-action="Index" target="_blank" rel="noopener" title="Към сайта">
+            <partial name="_AdminIcon" model="@("upRight")" /><span>Към сайта</span>
+        </a>
+        <form id="admin-logout" asp-controller="Account" asp-action="Logout" method="post">
+            <button type="submit" class="admin-tool" aria-label="Изход" title="Изход"><partial name="_AdminIcon" model="@("exit")" /></button>
+        </form>
+    </div>
+</aside>
+<div class="admin-content">
+    <header class="admin-topbar">
+        <div class="admin-bar">
+            <button type="button" class="admin-tool d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#admin-sidebar"
+                    aria-controls="admin-sidebar" aria-label="Отвори менюто"><partial name="_AdminIcon" model="@("menu")" /></button>
+            <a class="admin-brand d-lg-none" href="@home" aria-label="@homeLabel">АЛГАРА</a>
+            <button type="button" class="admin-tool admin-toggle d-none d-lg-flex" aria-controls="admin-sidebar"
+                    aria-expanded="true" aria-label="Свий менюто" title="Свий менюто"><partial name="_AdminIcon" model="@("sidebar")" /></button>
+            <button type="button" class="admin-find" aria-label="Търсене" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" hidden>
+                <partial name="_AdminIcon" model="@("search")" /><span>Търси по номер, име или раздел…</span><kbd>Ctrl K</kbd>
+            </button>
+            <div class="admin-account">
+                <div class="admin-date">
+                    <partial name="_AdminIcon" model="@("calendar")" />
+                    <time datetime="@today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@culture.TextInfo.ToTitleCase(today.ToString("dddd", culture)), @today.ToString("dd MMMM yyyy", culture)</time>
+                </div>
+                <div class="dropdown">
+                    <button class="admin-identity" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Профил · @displayName">
+                        <span class="admin-avatar">@initials</span>
+                        <span class="admin-name"><strong>@displayName</strong><small>@roleNames</small></span>
+                        <partial name="_AdminIcon" model="@("down")" />
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end">
+                        <div class="admin-account-name">@displayName<small>@roleNames</small></div>
+                        <a class="dropdown-item" asp-controller="Account" asp-action="Profile">Моят профил</a>
+                        <button class="dropdown-item" type="submit" form="admin-logout">Изход</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+    <main id="admin-main" class="admin-main" tabindex="-1">
+        @if (!dashboard && canOpenDashboard)
+        {
+            <nav class="admin-crumb" aria-label="Път до страницата">
+                <a href="@home">Табло</a><span aria-hidden="true">›</span><span aria-current="page">@ViewData["Title"]</span>
+            </nav>
+        }
+        @if (showTitle)
+        {
+            <h1 class="admin-title">@(dashboard ? "Работно табло" : ViewData["Title"])</h1>
+        }
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 mb-3" role="alert">
+                <i class="bi bi-check-circle-fill"></i>
+                <span>@TempData["Success"]</span>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Затвори"></button>
+            </div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center gap-2 mb-3" role="alert">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>@TempData["Error"]</span>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Затвори"></button>
+            </div>
+        }
+        @RenderBody()
+    </main>
 </div>
-
+<dialog class="admin-search" aria-labelledby="admin-search-title">
+    <form method="dialog">
+        <h2 id="admin-search-title">Търсене</h2>
+        <button type="submit" class="admin-tool" aria-label="Затвори търсенето"><partial name="_AdminIcon" model="@("close")" /></button>
+    </form>
+    <input type="search" class="form-control" aria-label="Търси" autocomplete="off" maxlength="100" autofocus
+           placeholder="Номер, име или раздел" aria-controls="admin-results" />
+    <div id="admin-results"></div>
+</dialog>
 <script src="~/lib/jquery/dist/jquery.min.js"></script>
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/admin-shell.js" asp-append-version="true"></script>
 <script src="~/js/admin-form-keyboard.js" asp-append-version="true"></script>
 @await RenderSectionAsync("Scripts", required: false)
 </body>
