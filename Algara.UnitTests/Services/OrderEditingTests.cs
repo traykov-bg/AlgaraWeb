@@ -1,6 +1,8 @@
 ﻿using Algara.Data.Models;
 using Algara.Identity.Authorization;
 using Algara.Web.Services.Checkout;
+using Algara.Web.Services.Shipping;
+using Algara.Web.ViewModels.Admin;
 
 namespace Algara.UnitTests.Services;
 
@@ -59,4 +61,107 @@ public sealed class OrderEditingTests
     [InlineData(StaffRoles.OrderManager)]
     [InlineData(StaffRoles.CatalogEditor)]
     public void EditingRequiresItsOwnExplicitGrant(string role) => Assert.DoesNotContain(PermissionCatalog.Orders.Edit, PermissionCatalog.DefaultGrants(role));
+
+    [Fact]
+    public void ChangesToTheRecipientKeepOwnershipButInvalidateOldGuestLinks()
+    {
+        var order = new Order { ContactName = "Име", ContactPhone = "0888111222", ContactEmail = "old@example.test",
+            GuestTokenHash = "issued", PartnerN = 9, UserN = 17, CreationChannel = "Phone", Status = OrderStatus.Confirmed };
+        var details = OrderEditingService.FromOrder(order).Details;
+        Assert.True(OrderEditingService.ValidDetails(details));
+        details.ContactName = " Нов получател ";
+        details.Comment = "Етаж 3";
+        details.InvoiceDetails = "Фирма";
+        OrderEditingService.ApplyDetails(order, details, null);
+        Assert.Equal("issued", order.GuestTokenHash);
+        Assert.Equal("Нов получател", order.ContactName);
+        Assert.Equal("Етаж 3", order.Comment);
+        Assert.Equal("Фирма", order.InvoiceDetails);
+        details.Email = "other@example.test";
+        OrderEditingService.ApplyDetails(order, details, null);
+        Assert.Null(order.GuestTokenHash);
+        Assert.Equal("other@example.test", order.ContactEmail, ignoreCase: true);
+        Assert.Equal(17, order.UserN);
+        Assert.Equal(9, order.PartnerN);
+        Assert.Equal("Phone", order.CreationChannel);
+        Assert.Equal(OrderStatus.Confirmed, order.Status);
+    }
+
+    [Fact]
+    public void LegacyMissingContactsArePreservedWithoutAllowingExistingDataToBeErased()
+    {
+        var old = new Order { ContactName = "Buyer" };
+        var details = OrderEditingService.FromOrder(old).Details;
+        Assert.True(OrderEditingService.ValidDetails(details, old));
+        details.ContactName = null;
+        Assert.False(OrderEditingService.ValidDetails(details, old));
+        details.ContactName = "Buyer";
+        old.ContactPhone = "0888111222";
+        Assert.False(OrderEditingService.ValidDetails(details, old));
+    }
+
+    [Fact]
+    public void InvalidRecipientCannotBeSaved()
+    {
+        var details = new OrderEditDetails { ContactName = "Test", Phone = "0888111222" };
+        Assert.True(OrderEditingService.ValidDetails(details));
+        details.Email = "invalid";
+        Assert.False(OrderEditingService.ValidDetails(details));
+        details.Email = null;
+        details.ContactName = "name\nname";
+        Assert.False(OrderEditingService.ValidDetails(details));
+        details.ContactName = "Test";
+        details.Destination.Method = (DeliveryMethod)88;
+        Assert.False(OrderEditingService.ValidDetails(details));
+    }
+
+    [Fact]
+    public void DestinationComparisonsIgnoreHiddenFieldsAndNoticeDeliveryScopeChanges()
+    {
+        var original = new SplitDestination { Method = DeliveryMethod.EcontOffice, OfficeCode = "42", City = "София" };
+        var draft = new SplitDestination { Method = DeliveryMethod.EcontOffice, OfficeCode = "42", City = "София", Address = "old street" };
+        Assert.False(OrderEditingService.DestinationChanged(original, draft));
+        draft.OfficeCode = "13";
+        Assert.True(OrderEditingService.DestinationChanged(original, draft));
+        draft.Method = DeliveryMethod.Pickup;
+        Assert.True(OrderEditingService.DestinationChanged(original, draft));
+        original.Method = DeliveryMethod.Pickup;
+        Assert.False(OrderEditingService.DestinationChanged(original, draft));
+        original.Method = draft.Method = DeliveryMethod.OwnTransport;
+        Assert.True(OrderEditingService.DestinationChanged(original, draft));
+        original.Address = draft.Address;
+        Assert.False(OrderEditingService.DestinationChanged(original, draft));
+        draft.AddressDetails = "Втори вход";
+        Assert.True(OrderEditingService.DestinationChanged(original, draft));
+    }
+
+    [Fact]
+    public void ChangingDeliveryKeepsOriginalTermsAndDropsObsoleteAddressAndOffice()
+    {
+        const string original = """{"Method":2,"Payment":"OnReceipt","TermsPolicyVersion":"2","City":"Varna","Office":{"Code":"5"}}""";
+        var updated = OrderEditingService.UpdateDestination(original, new() { Method = DeliveryMethod.Pickup },
+            new DeliveryQuote(10, 0, DateTimeOffset.UtcNow));
+        using var snapshot = System.Text.Json.JsonDocument.Parse(updated);
+        Assert.Equal("2", snapshot.RootElement.GetProperty("TermsPolicyVersion").GetString());
+        Assert.Equal("OnReceipt", snapshot.RootElement.GetProperty("Payment").GetString());
+        var destination = OrderSplitService.ReadDestination(updated);
+        Assert.Equal(DeliveryMethod.Pickup, destination.Method);
+        Assert.Null(destination.City);
+        Assert.Null(destination.OfficeCode);
+    }
+
+    [Fact]
+    public void HistoryReadsLegacyLineArraysAndNewSnapshotsWithoutLiveOrderData()
+    {
+        var legacy = OrderEditingService.ReadSnapshot("""[{"Quantity":1,"ProductName":"Old product"}]""");
+        Assert.Null(legacy.Details);
+        Assert.Equal("Old product", Assert.Single(legacy.Lines).ProductName);
+        var order = new Order { ContactName = "Клиент", Comment = "Договорка", DeliverySnapshot = """{"Method":1,"City":"София"}""" };
+        var snapshot = OrderEditingService.WriteSnapshot(order, [new OrderItem { Quantity = 2, UnitPrice = 30 }]);
+        order.Comment = "Променена договорка";
+        var saved = OrderEditingService.ReadSnapshot(snapshot);
+        Assert.Equal("Договорка", saved.Details?.Comment);
+        Assert.Equal("София", saved.Details?.Destination.City);
+        Assert.Equal(2, Assert.Single(saved.Lines).Quantity);
+    }
 }

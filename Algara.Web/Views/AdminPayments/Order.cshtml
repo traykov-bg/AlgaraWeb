@@ -1,95 +1,177 @@
 ﻿@model Algara.Web.ViewModels.Admin.PaymentForm
 @using Algara.Data.Models
+@using Algara.Web.Localization
 @using Algara.Web.Services.Payments
 @inject Algara.Web.Services.ClientTimeDisplay ClientTime
 @inject Algara.Identity.Authorization.StaffAccessService StaffAccess
+@inject Microsoft.Extensions.Localization.IStringLocalizer<PaymentMovementText> Text
+@inject TimeProvider Clock
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "Плащания / Payments #" + Model.Order.N;
+    bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    string L(string bg, string english) => en ? english : bg;
+    var order = Model.Order;
+    ViewData["Title"] = L("Плащания", "Payments") + " · № " + order.N;
+    var today = PaymentRules.Today(Clock);
     var canRecordPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Record");
     var canCorrectPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Correct");
+    var cancelled = order.Status == OrderStatus.Cancelled;
+    var balance = (cancelled ? 0m : order.TotalAmount) - Model.Paid;
+    var canAddReceipt = canRecordPayment && !cancelled && balance > 0;
+    var used = order.Payments.Where(p => p.ReversesN.HasValue).GroupBy(p => p.ReversesN!.Value)
+        .ToDictionary(g => g.Key, g => g.Sum(p => Math.Abs(p.Amount)));
+    decimal Limit(OrderPayment p)
+    {
+        var remaining = Math.Abs(p.Amount) - used.GetValueOrDefault(p.N);
+        return Math.Min(remaining, p.Amount > 0 ? Model.Paid : cancelled ? remaining : balance);
+    }
+    var originals = order.Payments.Where(p => canCorrectPayment && Limit(p) > 0)
+        .OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N).ToList();
+    var canCorrect = originals.Any(p => PaymentRules.CanReverse(PaymentEntryKind.Correction, p));
+    var canRefund = originals.Any(p => PaymentRules.CanReverse(PaymentEntryKind.Refund, p));
+    var canPost = canAddReceipt || canCorrect || canRefund;
+    var state = Model.Tracked ? PaymentRules.State(order, Model.Paid, today) : "Legacy";
+    var stateLabel = state switch
+    {
+        "Paid" => L("Изплатена", "Paid"), "Partial" => L("Частично платена", "Partially paid"),
+        "Cancelled" => L("Отказана", "Cancelled"), "RefundDue" => L("За връщане", "Refund due"),
+        "Overdue" => L("Просрочена", "Overdue"), "Overpaid" => L("Надплатена", "Overpaid"),
+        "Legacy" => L("Без платежна история", "Untracked"), _ => L("Неплатена", "Unpaid")
+    };
     const string acceptedDocuments = ".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf";
-    const string documentHelp = "JPEG, PNG, WebP, PDF · до 5 MB / up to 5 MB";
+    var documentHelp = "JPEG, PNG, WebP, PDF · " + L("до 5 MB", "up to 5 MB");
 }
-<h1 class="h3">Плащания / Payments — #@Model.Order.N</h1>
-<a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N">Поръчка / Order</a> · <a asp-action="Index">Справка / Report</a>
-@if(!Model.Order.DepositExempt.HasValue && Model.Order.Status!=OrderStatus.Pending){<div class="alert alert-warning">Стара поръчка: историческите плащания и договорни условия не са въведени автоматично. / Legacy order: previous payments and contractual terms were not inferred.</div>}
-<div class="row g-3 my-3">
-@foreach(var entry in new[]{("Общо / Total",Model.Order.TotalAmount),("Нетно платено / Net paid",Model.Paid),("Остатък / Balance",Model.Order.TotalAmount-Model.Paid),("Капаро / Deposit",Model.RequiredDeposit)}) {
-<div class="col-sm-6 col-xl-3"><div class="card border-success"><div class="card-body"><span>@entry.Item1</span><strong class="d-block fs-4">@entry.Item2.ToString("N2") €</strong></div></div></div>
-}
-</div>
-@if(Model.Order.Status==OrderStatus.Cancelled && Model.Paid>0){<div class="alert alert-warning">Отказана поръчка с получени средства за уреждане / Cancelled order with funds to settle.</div>}
-<p>Получена / Delivered: @(Model.Order.DeliveredOn?.ToString("dd.MM.yyyy")??"—") · Падеж / Due: @(Model.Order.PaymentDueOn?.ToString("dd.MM.yyyy")??"След получаване / On delivery") · Дни отложено плащане / Deferred days: @(Model.Order.DeferredPaymentDays?.ToString()??"При потвърждаване / At confirmation")</p>
-@if(canRecordPayment || canCorrectPayment){
-<div class="card mb-4"><div class="card-header bg-success text-white">Отчитане / Record payment</div><div class="card-body">
-<form method="post" asp-action="Order" asp-route-n="@Model.Order.N" enctype="multipart/form-data" data-payment-form>
-<input asp-for="Version" type="hidden"/><input asp-for="SubmissionId" type="hidden"/>
-<div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
-<div class="row g-3">
-<div class="col-md-4">
-    <label asp-for="Kind">Действие / Action</label>
-    <select asp-for="Kind" class="form-select">
-        @if (canRecordPayment)
-        {
-            <option value="0">Получено плащане / Receipt</option>
-        }
-        @if (canCorrectPayment)
-        {
-            <option value="1">Корекция / Correction</option>
-            <option value="2">Връщане на пари / Refund</option>
-        }
-    </select>
-    <span asp-validation-for="Kind" class="text-danger"></span>
-</div>
-<div class="col-md-4"><label asp-for="Amount">Сума (положителна) / Amount (positive)</label><input asp-for="Amount" inputmode="decimal" class="form-control" required/><span asp-validation-for="Amount" class="text-danger"></span></div>
-<div class="col-md-4"><label asp-for="PaidOn">Дата на плащане / Payment date</label><input asp-for="PaidOn" type="date" class="form-control" required/><span asp-validation-for="PaidOn" class="text-danger"></span></div>
-<div class="col-md-6" data-payment-method><label asp-for="MethodN">Начин / Method</label><select asp-for="MethodN" class="form-select"><option value="">—</option>@foreach(var m in Model.Methods){<option value="@m.N">@m.Name / @m.EnglishName</option>}</select><span asp-validation-for="MethodN" class="text-danger"></span></div>
-<div class="col-md-6"><label asp-for="Location">Място / Location</label><input asp-for="Location" class="form-control" maxlength="200" list="payment-locations" required/><datalist id="payment-locations"><option value="Каса в магазина / Store cash desk"></option><option value="При доставка / On delivery"></option><option value="Банкова сметка / Bank account"></option><option value="Куриер / Courier"></option></datalist><span asp-validation-for="Location" class="text-danger"></span></div>
-<div class="col-12" data-reversal>
-    <label asp-for="ReversesN">Оригинален запис / Original entry</label>
-    <select asp-for="ReversesN" class="form-select">
-        <option value="">—</option>
-        @foreach (var payment in Model.Order.Payments.OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N))
-        {
-            var canCorrect = PaymentRules.CanReverse(PaymentEntryKind.Correction, payment);
-            var canRefund = PaymentRules.CanReverse(PaymentEntryKind.Refund, payment);
-            if (!canCorrect && !canRefund) { continue; }
-            var suffix = payment.Kind == PaymentEntryKind.Refund ? " · Връщане на пари / Refund" : "";
-            <option value="@payment.N" data-can-correct="@(canCorrect ? "true" : "false")" data-can-refund="@(canRefund ? "true" : "false")">#@payment.N — @payment.PaidOn.ToString("dd.MM.yyyy") — @payment.Amount.ToString("N2") € — @payment.MethodName@suffix</option>
-        }
-    </select>
-    <span asp-validation-for="ReversesN" class="text-danger"></span>
-</div>
-<div class="col-12"><label asp-for="Note">Бележка / референция; задължителна причина за обратен запис / Note; reason required for reversal</label><textarea asp-for="Note" class="form-control" maxlength="1000"></textarea><span asp-validation-for="Note" class="text-danger"></span></div>
-<div class="col-md-6">
-    <label asp-for="Document">Документ за плащането (по желание) / Payment document (optional)</label>
-    <input asp-for="Document" type="file" class="form-control" accept="@acceptedDocuments" aria-describedby="new-payment-document-help new-payment-document-error" />
-    <div id="new-payment-document-help" class="form-text">
-        @documentHelp
-        @if (Model.Document != null && !ViewData.ModelState.IsValid)
-        {
-            <span class="d-block">Изберете файла отново, преди да запишете. / Select the file again before saving.</span>
-        }
+<partial name="_WorkDialog" />
+<h1 class="admin-title">@ViewData["Title"]</h1>
+<section class="mn-ledger" data-admin-editor="@ViewData["Title"]">
+    <div class="mn-top">
+        <div>
+            <h3>@order.ContactName</h3>
+            <small>@order.ContactPhone @if (order.PartnerN.HasValue) { <text> · @L("Контрагент", "Partner") № @order.PartnerN</text> }</small>
+        </div>
+        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.N" data-admin-open="wide" class="mn-link">
+            <i class="bi bi-bag"></i> @L("Поръчка", "Order")
+        </a>
     </div>
-    <span asp-validation-for="Document" id="new-payment-document-error" class="text-danger d-block"></span>
-</div>
-</div><button class="btn btn-success mt-3">Запиши / Save</button>
-</form></div></div>
-}
-<p>Получени / Received: @Model.Order.Payments.Where(p=>p.Kind==PaymentEntryKind.Receipt).Sum(p=>p.Amount).ToString("N2") € · Възстановени / Refunded: @(-Model.Order.Payments.Where(p=>p.Kind==PaymentEntryKind.Refund).Sum(p=>p.Amount)) € · Корекции / Corrections: @Model.Order.Payments.Where(p=>p.Kind==PaymentEntryKind.Correction).Sum(p=>p.Amount).ToString("N2") € · Разпределени / Allocated: @Model.Order.Payments.Where(p=>p.Kind==PaymentEntryKind.Allocation).Sum(p=>p.Amount).ToString("N2") €</p>
-<h2 class="h5">История / Ledger</h2>
-<div class="table-responsive">
-    <table class="table table-striped">
-        <thead>
-            <tr>
-                <th scope="col">№ / Действие</th><th scope="col">Дата / Date</th><th scope="col">Сума / Amount</th>
-                <th scope="col">Начин / Място</th><th scope="col">Служител / Staff</th><th scope="col">Бележка / Note</th>
-                <th scope="col">Документ / Document</th>
-            </tr>
-        </thead>
-        <tbody>
-        @foreach (var p in Model.Order.Payments.OrderByDescending(p => p.N))
+    <small>@string.Join(" · ", order.OrderItems.OrderBy(i => i.N).Select(i => $"{i.ProductName} × {i.Quantity}"))</small>
+    <dl class="mn-stats">
+        <div><dt>@L("Общо", "Total")</dt><dd>@order.TotalAmount.ToString("N2") €</dd></div>
+        <div><dt>@L("Нетно платено", "Net paid")</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
+        <div><dt>@(balance < 0 ? L("За връщане", "Refund due") : L("Остатък", "Balance"))</dt><dd>@Math.Abs(balance).ToString("N2") €</dd></div>
+        <div><dt>@L("Капаро", "Deposit")</dt><dd>@((cancelled ? 0m : Model.RequiredDeposit).ToString("N2")) €</dd></div>
+    </dl>
+    <div class="mn-top">
+        <span class="mn-chip mn-@state">@stateLabel</span>
+        @if (cancelled) { <small>@L("Отказана поръчка", "Cancelled order")</small> }
+        else { <small>@L("Падеж", "Due") · @(order.PaymentDueOn?.ToString("dd.MM.yyyy") ?? L("При получаване", "On delivery"))</small> }
+    </div>
+    @if (!order.DepositExempt.HasValue && order.Status != OrderStatus.Pending)
+    {
+        <p class="mn-note">@L("Историческите плащания и договорни условия не са въведени автоматично.", "Previous payments and contractual terms were not inferred.")</p>
+    }
+    @if (!cancelled && Model.RequiredDeposit > Model.Paid)
+    {
+        <small>@L("Остатък до капарото", "Remaining deposit") · @((Model.RequiredDeposit - Model.Paid).ToString("N2")) €</small>
+    }
+    @if (!canPost && !ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+    }
+    @if (canPost)
+    {
+        <details id="payment-entry" class="mn-create" open="@(Context.Request.Query.ContainsKey("entry") || !ViewData.ModelState.IsValid && !Model.AttachmentPaymentN.HasValue)">
+            <summary class="btn btn-primary"><i class="bi bi-plus-lg"></i> @L("Нов запис", "New entry")</summary>
+            <form method="post" asp-action="Order" asp-route-n="@order.N" enctype="multipart/form-data" data-payment-form class="mn-entry">
+                <input asp-for="Version" type="hidden" />
+                <input asp-for="SubmissionId" type="hidden" />
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+                <div>
+                    <label for="ledger-kind">@L("Действие", "Action")</label>
+                    <select asp-for="Kind" id="ledger-kind" class="form-select">
+                        @if (canAddReceipt) { <option value="0">@L("Получено плащане", "Receipt")</option> }
+                        @if (canCorrect) { <option value="1">@L("Корекция", "Correction")</option> }
+                        @if (canRefund) { <option value="2">@L("Връщане на пари", "Refund")</option> }
+                    </select>
+                    <span asp-validation-for="Kind" class="text-danger"></span>
+                </div>
+                <div data-reversal>
+                    <label asp-for="ReversesN">@L("Оригинален запис", "Original entry")</label>
+                    <select asp-for="ReversesN" class="form-select">
+                        <option value="">—</option>
+                        @foreach (var payment in originals)
+                        {
+                            var correct = PaymentRules.CanReverse(PaymentEntryKind.Correction, payment);
+                            var refund = PaymentRules.CanReverse(PaymentEntryKind.Refund, payment);
+                            if (!correct && !refund) { continue; }
+                            <option value="@payment.N" data-can-correct="@(correct ? "true" : "false")" data-can-refund="@(refund ? "true" : "false")"
+                                    data-limit="@Limit(payment).ToString("N2")" data-method="@payment.MethodName">
+                                @Text[PaymentMovementText.KindKey(payment.Kind)] № @payment.N · @payment.PaidOn.ToString("dd.MM.yyyy") · @payment.Amount.ToString("N2") € · @payment.MethodName
+                            </option>
+                        }
+                    </select>
+                    <span asp-validation-for="ReversesN" class="text-danger"></span>
+                </div>
+                <div class="mn-pair">
+                    <div>
+                        <label asp-for="Amount">@L("Сума в евро", "Amount in euros")</label>
+                        <input asp-for="Amount" inputmode="decimal" class="form-control" placeholder="0,00" required />
+                        <span asp-validation-for="Amount" class="text-danger"></span>
+                    </div>
+                    <div>
+                        <label asp-for="PaidOn">@L("Дата на плащане", "Payment date")</label>
+                        <input asp-for="PaidOn" type="date" class="form-control" min="2000-01-01" max="@today.ToString("yyyy-MM-dd")" required />
+                        <span asp-validation-for="PaidOn" class="text-danger"></span>
+                    </div>
+                </div>
+                <small data-payment-limit data-label="@L("До", "Up to")" data-balance="@balance.ToString("N2")" role="status"></small>
+                <div data-payment-method>
+                    <label for="ledger-method">@L("Начин на плащане", "Method")</label>
+                    <select asp-for="MethodN" id="ledger-method" class="form-select">
+                        <option value="">—</option>
+                        @foreach (var method in Model.Methods) { <option value="@method.N">@PaymentMovementText.MethodName(method)</option> }
+                    </select>
+                    <span asp-validation-for="MethodN" class="text-danger"></span>
+                </div>
+                <div>
+                    <label for="ledger-location">@L("Място", "Location")</label>
+                    <input asp-for="Location" id="ledger-location" class="form-control" maxlength="200" list="payment-locations" required />
+                    <datalist id="payment-locations">
+                        <option value="@L("Каса в магазина", "Store cash desk")"></option>
+                        <option value="@L("При доставка", "On delivery")"></option>
+                        <option value="@L("Банкова сметка", "Bank account")"></option>
+                        <option value="@L("Куриер", "Courier")"></option>
+                    </datalist>
+                    <span asp-validation-for="Location" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="Note" data-payment-note data-note="@L("Бележка или референция", "Note or reference")"
+                           data-reason="@L("Причина за обратния запис", "Reason for reversal")">@L("Бележка или причина", "Note or reason")</label>
+                    <textarea asp-for="Note" class="form-control" maxlength="1000"></textarea>
+                    <span asp-validation-for="Note" class="text-danger"></span>
+                </div>
+                <div>
+                    <label asp-for="Document">@L("Документ за плащането (по желание)", "Payment document (optional)")</label>
+                    <input asp-for="Document" type="file" class="form-control" accept="@acceptedDocuments" aria-describedby="new-payment-document-help new-payment-document-error" />
+                    <div id="new-payment-document-help" class="form-text">
+                        @documentHelp
+                        @if (Model.Document != null && !ViewData.ModelState.IsValid)
+                        {
+                            <span class="d-block">@L("Изберете файла отново, преди да запишете.", "Select the file again before saving.")</span>
+                        }
+                    </div>
+                    <span asp-validation-for="Document" id="new-payment-document-error" class="text-danger d-block"></span>
+                </div>
+                <div class="mn-top">
+                    <button class="btn btn-primary" type="submit">@L("Запиши", "Save")</button>
+                    <button class="mn-link" type="button" data-payment-return>@L("Към историята", "Back to history")</button>
+                </div>
+            </form>
+        </details>
+    }
+    <h3>@L("История на плащанията", "Payment history")</h3>
+    @if (order.Payments.Count == 0) { <p class="mn-note">@L("Все още няма записани плащания.", "No payments have been recorded.")</p> }
+    <div>
+        @foreach (var p in order.Payments.OrderByDescending(p => p.N))
         {
             var recorded = await ClientTime.FormatAsync(p.RecordedAtUtc);
             var canAttach = p.Kind switch
@@ -102,59 +184,59 @@
             var uploadId = $"payment-document-{p.N}";
             var helpId = $"{uploadId}-help";
             var errorId = $"{uploadId}-error";
-            <tr id="payment-@p.N">
-                <td>
-                    #@p.N — @p.Kind
-                    @if (p.ReversesN.HasValue) { <span>→ #@p.ReversesN</span> }
-                    @if (p.RelatedOrderN.HasValue) { <a asp-action="Order" asp-route-n="@p.RelatedOrderN">Поръчка / Order #@p.RelatedOrderN</a> }
-                </td>
-                <td>
-                    @p.PaidOn.ToString("dd.MM.yyyy")
-                    <small class="d-block"><time data-client-time data-time-zone="@recorded.Zone" datetime="@DateTime.SpecifyKind(p.RecordedAtUtc, DateTimeKind.Utc).ToString("O")">@recorded.Text</time></small>
-                </td>
-                <td class="@(p.Amount < 0 ? "text-danger" : "text-success")">@p.Amount.ToString("N2") €</td>
-                <td>@p.MethodName<br />@p.Location</td>
-                <td>@p.ActorName</td>
-                <td>@p.Note</td>
-                <td>
-                    @if (Model.Documents.TryGetValue(p.N, out var documentName))
-                    {
-                        <a asp-action="PreviewDocument" asp-route-n="@Model.Order.N" asp-route-paymentN="@p.N" class="text-break"
-                           target="_blank" rel="noopener noreferrer">
-                            <i class="bi bi-paperclip" aria-hidden="true"></i> @documentName
-                            <span class="visually-hidden">(отваря се в нов раздел / opens in a new tab)</span>
-                        </a>
+            <article id="payment-@p.N" class="mn-item">
+                <div><b>@Text[PaymentMovementText.KindKey(p.Kind)] № @p.N</b>
+                    <b class="@(p.Amount < 0 ? "red" : "green")">@(p.Amount > 0 ? "+" : "")@p.Amount.ToString("N2") €</b></div>
+                <small>@p.PaidOn.ToString("dd.MM.yyyy") · @p.ActorName</small>
+                <p>@p.MethodName · @p.Location</p>
+                @if (p.Note != null) { <small>@p.Note</small> }
+                <small>@L("Въведено", "Recorded") · <time data-client-time data-time-zone="@recorded.Zone" datetime="@DateTime.SpecifyKind(p.RecordedAtUtc, DateTimeKind.Utc).ToString("O")">@recorded.Text</time></small>
+                @if (p.ReversesN.HasValue) { <small>@L("Към запис", "Original entry") № @p.ReversesN</small> }
+                @if (p.RelatedOrderN.HasValue)
+                {
+                    <a asp-action="Order" asp-route-n="@p.RelatedOrderN" data-admin-open="drawer" class="mn-link">@L("Поръчка", "Order") № @p.RelatedOrderN →</a>
+                }
+            @if (Model.Documents.TryGetValue(p.N, out var documentName))
+            {
+                <a asp-action="PreviewDocument" asp-route-n="@Model.Order.N" asp-route-paymentN="@p.N" class="text-break"
+                   target="_blank" rel="noopener noreferrer">
+                    <i class="bi bi-paperclip" aria-hidden="true"></i> @documentName
+                    <span class="visually-hidden">@L("(отваря се в нов раздел)", "(opens in a new tab)")</span>
+                </a>
+                @if (showUploadError)
+                {
+                    @Html.ValidationMessage("AttachmentDocument", null, new { @class = "text-danger d-block", tabindex = "-1", id = errorId })
+                }
+            }
+            else if (canAttach)
+            {
+                <details open="@showUploadError">
+                    <summary class="mn-link">@L("Прикачи документ", "Attach document")</summary>
+                    <form asp-action="AttachDocument" asp-route-n="@Model.Order.N" asp-route-paymentN="@p.N" method="post" enctype="multipart/form-data" class="mt-2">
+                        <label for="@uploadId" class="visually-hidden">@L("Документ за плащане", "Payment document") #@p.N</label>
+                        <input id="@uploadId" name="document" type="file" class="form-control form-control-sm" accept="@acceptedDocuments" required
+                               aria-describedby="@(showUploadError ? $"{helpId} {errorId}" : helpId)" aria-invalid="@(showUploadError ? "true" : null)" />
+                        <div id="@helpId" class="form-text">@documentHelp</div>
                         @if (showUploadError)
                         {
                             @Html.ValidationMessage("AttachmentDocument", null, new { @class = "text-danger d-block", tabindex = "-1", id = errorId })
                         }
-                    }
-                    else if (canAttach)
-                    {
-                        <details open="@showUploadError">
-                            <summary class="text-primary small">Прикачи документ / Attach document</summary>
-                            <form asp-action="AttachDocument" asp-route-n="@Model.Order.N" asp-route-paymentN="@p.N" method="post" enctype="multipart/form-data" class="mt-2">
-                                <label for="@uploadId" class="visually-hidden">Документ за плащане / Payment document #@p.N</label>
-                                <input id="@uploadId" name="document" type="file" class="form-control form-control-sm" accept="@acceptedDocuments" required
-                                       aria-describedby="@(showUploadError ? $"{helpId} {errorId}" : helpId)" aria-invalid="@(showUploadError ? "true" : null)" />
-                                <div id="@helpId" class="form-text">@documentHelp</div>
-                                @if (showUploadError)
-                                {
-                                    @Html.ValidationMessage("AttachmentDocument", null, new { @class = "text-danger d-block", tabindex = "-1", id = errorId })
-                                }
-                                <button type="submit" class="btn btn-outline-primary btn-sm mt-2">Прикачи / Attach</button>
-                            </form>
-                        </details>
-                    }
-                    else
-                    {
-                        <span class="text-muted">—</span>
-                    }
-                </td>
-            </tr>
+                        <button type="submit" class="btn btn-outline-primary btn-sm mt-2">@L("Прикачи", "Attach")</button>
+                    </form>
+                </details>
+            }
+            </article>
         }
-        </tbody>
-    </table>
-</div>
-<script src="~/js/client-time.js" asp-append-version="true" defer></script>
-<script src="~/js/payments.js" asp-append-version="true" defer></script>
+    </div>
+    <details class="mn-breakdown">
+        <summary>@L("Разбивка и срокове", "Breakdown and terms")</summary>
+        @foreach (var kind in Enum.GetValues<PaymentEntryKind>())
+        {
+            <div class="mn-top"><span>@Text[PaymentMovementText.TotalKey(kind)]</span>
+                <strong>@order.Payments.Where(p => p.Kind == kind).Sum(p => p.Amount).ToString("N2") €</strong></div>
+        }
+        <div class="mn-top"><span>@L("Получена", "Delivered")</span><strong>@(order.DeliveredOn?.ToString("dd.MM.yyyy") ?? "—")</strong></div>
+        <div class="mn-top"><span>@L("Дни отложено плащане", "Deferred days")</span><strong>@(order.DeferredPaymentDays?.ToString() ?? L("При потвърждаване", "At confirmation"))</strong></div>
+    </details>
+    <a class="mn-link" asp-action="Index" data-admin-back>← @L("Към справката", "Back to report")</a>
+</section>

@@ -8,8 +8,8 @@
     var canActive = Model.N == 0 || await StaffAccess.HasPermissionAsync(User, "Products.Deactivate");
     var canStructure = canPrice && canStock && canActive;
     var data = new {
-        colors = Model.AvailableColors.Select(c => new { c.N, c.Code, c.Name, c.FabricN, c.IsActive, FabricName = c.Fabric?.Name, FabricActive = c.Fabric?.IsActive ?? true }),
-        fabrics = Model.AvailableFabrics.Select(f => new { f.N, f.Name, f.Code, f.ImageUrl, f.IsActive }),
+        colors = Model.AvailableColors.Select(c => new { c.N, c.Code, c.Name, c.FabricN, c.IsActive, c.HexColor, c.ImageUrl, FabricName = c.Fabric?.Name, FabricActive = c.Fabric?.IsActive ?? true }),
+        fabrics = Model.AvailableFabrics.Select(f => new { f.N, f.Name, f.Code, f.ImageUrl, f.HexColor, f.IsActive }),
         variants = Model.Variants,
         surcharges = Model.FabricSurcharges
     };
@@ -57,6 +57,7 @@
         </table>
     </div>
     <p class="text-muted small" data-variants-empty>Няма добавени варианти.</p>
+    <output class="ac-stock-total" data-variant-summary hidden></output>
     <p class="small" role="status" aria-live="polite" data-variant-status></p>
     <noscript><p class="text-danger">Редакцията на варианти изисква JavaScript. Не записвайте формата с изключен JavaScript.</p></noscript>
     <script type="application/json" data-variant-editor-data>@Html.Raw(JsonSerializer.Serialize(data, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>

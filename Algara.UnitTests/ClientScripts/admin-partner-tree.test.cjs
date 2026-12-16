@@ -1,4 +1,4 @@
-const assert = require('node:assert/strict');
+﻿const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -12,7 +12,7 @@ function openTree({ selected = '0', stored = null, unavailableStorage = false } 
     const definition = [['0', null], ['1', '0'], ['2', '1'], ['3', '2'], ['4', '0']];
     const nodes = definition.map(([id, parent]) => {
         const row = {
-            dataset: { group: id, parent: parent ?? '' },
+            dataset: { group: id, groupName: id === '3' ? 'Пловдив' : 'Група ' + id, parent: parent ?? '' },
             hidden: false,
             closest: selector => selector === '[data-group]' ? row : null
         };
@@ -36,9 +36,13 @@ function openTree({ selected = '0', stored = null, unavailableStorage = false } 
         querySelectorAll: () => nodes.map(node => node.row),
         addEventListener: (name, handler) => { events[name] = handler; }
     };
+    const filter = { value: '', addEventListener(name, handler) { events[name] = handler; } };
+    const empty = { hidden: true };
+    const collapse = { addEventListener(name, handler) { events.collapse = handler; } };
+    const controls = { '[data-group-search]': filter, '[data-group-empty]': empty, '[data-group-collapse]': collapse };
     let storage = stored;
     vm.runInNewContext(source, {
-        document: { querySelector: () => tree },
+        document: { querySelector: selector => controls[selector] || tree },
         localStorage: {
             getItem: () => { if (unavailableStorage) throw Error('blocked'); return storage; },
             setItem: (_, value) => { if (unavailableStorage) throw Error('blocked'); storage = value; }
@@ -50,6 +54,8 @@ function openTree({ selected = '0', stored = null, unavailableStorage = false } 
         visible: () => nodes.filter(node => !node.row.hidden).map(node => node.id),
         focused: () => focused,
         stored: () => storage,
+        search(text) { filter.value = text; events.input(); return !empty.hidden; },
+        collapse() { events.collapse(); },
         click(id) { events.click({ target: this.node(id).toggle }); },
         key(id, key, extra = {}, target = 'link') {
             let prevented = false;
@@ -139,4 +145,25 @@ test('normal navigation, modified keys and inline actions retain their default b
 
 test('pages without a partner tree are unaffected', () => {
     assert.doesNotThrow(() => vm.runInNewContext(source, { document: { querySelector: () => null } }));
+});
+
+test('filter finds nested groups with their path and restores the original expansion', () => {
+    const page = openTree({ stored: '[]' });
+    assert.equal(page.search('  ПЛов  '), false);
+    assert.deepEqual(page.visible(), ['0', '1', '2', '3']);
+    page.key('3', 'ArrowLeft');
+    assert.equal(page.focused(), '2');
+    assert.equal(page.search('Варна'), true);
+    assert.deepEqual(page.visible(), []);
+    assert.equal(page.search(''), false);
+    assert.deepEqual(page.visible(), ['0']);
+    assert.equal(page.stored(), '[]');
+});
+
+test('collapsing clears the search and persists only open roots', () => {
+    const page = openTree({ selected: '3' });
+    page.search('Пловдив');
+    page.collapse();
+    assert.deepEqual(page.visible(), ['0', '1', '4']);
+    assert.equal(page.stored(), '["0"]');
 });

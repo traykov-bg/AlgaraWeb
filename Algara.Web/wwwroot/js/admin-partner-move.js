@@ -17,16 +17,17 @@
         badge: row.querySelector('[data-move-target-badge]'), included: row.querySelector('[data-move-group-included]')
     }));
     const groupById = new Map(groups.map(group => [group.n, group]));
-    const partners = queryAll('[data-move-partner-row]').map(row => ({
+    const readPartners = () => queryAll('[data-move-partner-row]').map(row => ({
         n: Number(row.dataset.movePartnerRow), groupN: Number(row.dataset.partnerGroup),
         rowVersion: row.dataset.rowVersion, label: row.dataset.partnerName,
         row, checkbox: row.querySelector('[data-move-partner]'), included: row.querySelector('[data-move-partner-included]')
     }));
-    const partnerById = new Map(partners.map(partner => [partner.n, partner]));
+    let partners = readPartners();
+    let partnerById = new Map(partners.map(partner => [partner.n, partner]));
     const selectedGroups = new Map();
     const selectedPartners = new Map();
     const storageKey = 'algara.partner-move.v1.' + page.dataset.moveKey;
-    const scope = page.dataset.moveScope;
+    let scope = page.dataset.moveScope;
     const limit = 1000;
     let destination = null;
     let storageAvailable = true;
@@ -148,6 +149,16 @@
         saveSelection();
         render();
     }
+
+    // Search replaces only the rows. Capture the new scope and row versions
+    // before allowing another selection across pages.
+    page.addEventListener('client-refresh', function () {
+        if (mode.checked) return;
+        scope = page.dataset.moveScope;
+        partners = readPartners();
+        partnerById = new Map(partners.map(partner => [partner.n, partner]));
+        render();
+    });
 
     mode.addEventListener('change', function () {
         if (!mode.checked) {

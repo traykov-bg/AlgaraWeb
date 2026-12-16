@@ -6,6 +6,15 @@ namespace Algara.Web.ViewModels.Admin
     {
         public Dictionary<OrderStatus, Algara.Web.Services.Payments.OrderStatusPaymentNotice> PaymentNotices { get; set; } = [];
         public bool CanOverridePayment { get; set; }
+        public bool CanChange { get; set; }
+        public bool Tracked { get; set; }
+        public bool CanSchedule { get; set; }
+        public string? OfferTerms { get; set; }
+        public string? OfferDescription { get; set; }
+        public IReadOnlyDictionary<int, string?> Images { get; set; } = new Dictionary<int, string?>();
+        public decimal? Paid { get; set; }
+        public decimal? RequiredDeposit { get; set; }
+        public IReadOnlyList<ScheduleCalendarVisit> Visits { get; set; } = [];
         public IReadOnlyDictionary<string, string> ActorNames { get; set; } = new Dictionary<string, string>();
         public IReadOnlyList<OrderEvent> History { get; set; } = [];
         public Order                   Order           { get; set; } = null!;

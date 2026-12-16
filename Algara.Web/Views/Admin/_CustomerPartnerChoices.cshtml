@@ -1,0 +1,29 @@
+﻿@model Algara.Web.ViewModels.Admin.CustomerDossierViewModel
+@{
+    var customer = Model.Customer;
+    string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+}
+<div data-partner-results aria-live="polite">
+    <div class="client-choices">
+        @foreach (var choice in Model.PartnerChoices)
+        {
+            <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-partnerSearch="@Model.PartnerSearch" asp-route-partnerPage="@Model.PartnerPage" asp-route-selectedPartnerN="@choice.N" asp-fragment="link-confirmation"
+               class="client-choice" aria-current="@(choice.N == Model.SelectedPartner?.N ? "true" : "false")">
+                <span>
+                    <strong>@choice.Name</strong> <span class="client-code">@choice.Code</span>
+                    <small>@Text(choice.City)@(!string.IsNullOrWhiteSpace(choice.CompanyName) ? $" · {choice.CompanyName}" : "")@(!string.IsNullOrWhiteSpace(choice.RegistrationNumber) ? $" · ЕИК {choice.RegistrationNumber}" : "")</small>
+                </span>
+                <span class="client-action">Избери <i class="bi bi-chevron-right" aria-hidden="true"></i></span>
+            </a>
+        }
+        @if (Model.PartnerChoices.Count == 0) { <p class="client-empty">Няма намерени активни контрагенти на тази страница.</p> }
+    </div>
+    @if (Model.PartnerPage > 1 || Model.HasMorePartners)
+    {
+        <nav aria-label="Страници с контрагенти" class="d-flex gap-2 mb-3">
+            @if (Model.PartnerPage > 1) { <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-partnerSearch="@Model.PartnerSearch" asp-route-partnerPage="@(Model.PartnerPage - 1)" class="btn btn-sm btn-outline-secondary">Предишни</a> }
+            <span class="align-self-center small">Страница @Model.PartnerPage</span>
+            @if (Model.HasMorePartners) { <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-partnerSearch="@Model.PartnerSearch" asp-route-partnerPage="@(Model.PartnerPage + 1)" class="btn btn-sm btn-outline-secondary">Следващи</a> }
+        </nav>
+    }
+</div>

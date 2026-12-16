@@ -120,6 +120,7 @@ public sealed class CustomerDossierPermissionTests
 
     [Theory]
     [InlineData(nameof(AdminCustomersController.Dossier), PermissionCatalog.Users.View, PermissionCatalog.Users.ViewDossier)]
+    [InlineData(nameof(AdminCustomersController.PartnerSearch), PermissionCatalog.Users.View, PermissionCatalog.Users.ViewDossier, PermissionCatalog.Users.ManagePartnerLinks, PermissionCatalog.Partners.View)]
     [InlineData(nameof(AdminCustomersController.AddNote), PermissionCatalog.Users.View, PermissionCatalog.Users.ViewDossier, PermissionCatalog.Users.AddNotes)]
     [InlineData(nameof(AdminCustomersController.Link), PermissionCatalog.Users.View, PermissionCatalog.Users.ViewDossier, PermissionCatalog.Users.ManagePartnerLinks, PermissionCatalog.Partners.View)]
     [InlineData(nameof(AdminCustomersController.Unlink), PermissionCatalog.Users.View, PermissionCatalog.Users.ViewDossier, PermissionCatalog.Users.ManagePartnerLinks, PermissionCatalog.Partners.View)]

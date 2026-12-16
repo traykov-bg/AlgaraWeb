@@ -26,7 +26,7 @@ namespace Algara.Data.Repositories
                 .ThenBy(c => c.Name)
                 .ThenBy(c => c.N)
                 .Select(c => new HomeCategory(c.N, c.Name, c.Slug, c.IsFeatured,
-                    c.Products
+                    c.ImageUrl ?? c.Products
                         .Where(p => p.IsActive && !p.IsStaffOnly && !p.IsService)
                         .OrderByDescending(p => p.IsFeatured)
                         .ThenByDescending(p => p.CreatedAt)

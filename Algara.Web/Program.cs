@@ -80,6 +80,7 @@ try
     // Регистрираме UserService
     builder.Services.AddScoped<IUserService, UserService>();
     builder.Services.AddScoped<StaffAccessService>();
+    builder.Services.AddScoped<Algara.Web.Services.AdminWorkload>();
     builder.Services.AddScoped<AccessManagementService>();
     builder.Services.AddScoped<Algara.Web.Services.CustomerDossierService>();
     builder.Services.AddScoped<Algara.Web.Services.ICustomerManagementService, Algara.Web.Services.CustomerManagementService>();

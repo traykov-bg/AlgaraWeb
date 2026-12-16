@@ -1,6 +1,6 @@
 ﻿.order-editor { max-width: 1100px; }
-.order-editor-section { background: #fff; border: 1px solid #ddd6cb; border-radius: .6rem; padding: 1.25rem; margin-bottom: 1.25rem; }
-.order-editor-section h2 { color: #255940; }
+.order-editor-section { background: #fff; border: 1px solid var(--admin-line); border-radius: 16px; padding: 1.25rem; margin-bottom: 1.25rem; }
+.order-editor-section h2 { color: var(--admin-ink); }
 .order-edit-line { background: #faf7f1; border: 1px solid #e4d8c4; border-left: 4px solid #b87d49; border-radius: .4rem; padding: 1rem; margin-bottom: .8rem; }
 .order-edit-service { background: #f0f7f2; border-color: #c5dbc8; border-left-color: #47805b; }
 .order-edit-name { flex: 1; min-width: 180px; }

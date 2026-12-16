@@ -34,35 +34,24 @@
     };
 }
 
-<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
+    <script src="~/js/admin-user-access.js" asp-append-version="true"></script>
+    <script src="~/js/admin-users.js" asp-append-version="true"></script>
+}
+<div class="client-dossier" data-dossier="@customer.N" data-url="@Url.Action("Dossier", new { n = customer.N })"
+     data-name="@customerName" data-locked="@((customer.LockoutUntil > DateTime.Now).ToString().ToLowerInvariant())" data-phone="@customer.PhoneNumber" data-active="@customer.IsActive.ToString().ToLowerInvariant()">
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3 client-heading">
     <a asp-controller="Admin" asp-action="Users" class="btn btn-sm btn-outline-secondary">Към потребителите</a>
     <h2 class="h5 mb-0 flex-grow-1">@customerName <span class="text-muted fw-normal">· акаунт #@customer.N</span></h2>
     <span class="badge @(customer.IsActive ? "bg-success" : "bg-secondary")">@(customer.IsActive ? "Активен" : customer.AccessSuspendedAtUtc.HasValue ? "Достъпът е спрян" : "Неактивен")</span>
     <a asp-action="Dossier" asp-route-n="@customer.N" class="btn btn-sm btn-outline-secondary">Презареди досието</a>
 </div>
+<div data-client-feedback role="status"></div>
 <div asp-validation-summary="All" class="alert alert-danger"></div>
-@if (Model.CanPreviewCustomer || Model.CanAssistCustomer)
-{
-    <section class="card border-0 shadow-sm mb-3" aria-labelledby="assistance-title">
-        <div class="card-header bg-white"><h3 id="assistance-title" class="h6 mb-0">Клиентски изглед и съдействие</h3></div>
-        <form asp-controller="CustomerAssistance" asp-action="Start" asp-route-n="@customer.N" method="post" class="card-body">
-            <input type="hidden" name="ExpectedAccountVersion" value="@Model.AssistanceAccountVersion" />
-            <label for="assistance-reason" class="form-label">Основание или номер на клиентско запитване *</label>
-            <textarea id="assistance-reason" name="Reason" class="form-control" maxlength="2000" rows="2" required></textarea>
-            <p class="form-text">Срок: 30 минути. Прегледът е само за четене. Съдействието позволява имена, телефон и адреси според Вашите права и променя реалните клиентски данни. Началото и действията се записват в историята.</p>
-            <div class="d-flex flex-wrap gap-2">
-                @if (Model.CanPreviewCustomer)
-                {
-                    <button type="submit" name="Mode" value="1" class="btn btn-outline-primary"><i class="bi bi-eye me-1"></i>Преглед като клиента</button>
-                }
-                @if (Model.CanAssistCustomer)
-                {
-                    <button type="submit" name="Mode" value="2" class="btn btn-primary"><i class="bi bi-person-check me-1"></i>Съдействие на клиента</button>
-                }
-            </div>
-        </form>
-    </section>
-}
 @if (!customer.IsActive)
 {
     <div class="alert alert-secondary">
@@ -79,10 +68,8 @@
 }
 
 <div class="row g-3">
-    <div class="col-lg-6">
-        <section class="card border-0 shadow-sm h-100" aria-labelledby="profile-title">
-            <div class="card-header bg-white"><h3 id="profile-title" class="h6 mb-0">Профил и контакти</h3></div>
-            <div class="card-body">
+    <details class="client-overview" data-account-tab="profile" open="@(!Model.CanEditProfile)">
+        <summary>Данни за профила</summary>
                 <dl class="row mb-0">
                     <dt class="col-sm-4">Потребителско име</dt><dd class="col-sm-8 text-break">@customer.UserName</dd>
                     <dt class="col-sm-4">Име</dt><dd class="col-sm-8">@Text(customer.FirstName)</dd>
@@ -102,32 +89,39 @@
                         <dt class="col-sm-4">Блокиране до</dt><dd class="col-sm-8">@customer.LockoutUntil.Value.ToString("dd.MM.yyyy HH:mm")</dd>
                     }
                 </dl>
+    </details>
+    <section data-account-tab="addresses" data-count="@Model.AddressCount" aria-labelledby="addresses-title">
+            <div class="client-title">
+                <h3 id="addresses-title">Адреси за доставка</h3>
+                @if (Model.CanManageAddresses)
+                {
+                    <a asp-action="Dossier" asp-route-n="@customer.N" asp-fragment="address-editor" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Добави адрес</a>
+                }
             </div>
-        </section>
-    </div>
-    <div class="col-lg-6">
-        <section class="card border-0 shadow-sm h-100" aria-labelledby="addresses-title">
-            <div class="card-header bg-white"><h3 id="addresses-title" class="h6 mb-0">Адреси на клиента</h3></div>
-            <div class="card-body">
+            <div class="client-cards">
                 @{
                     var profileAddress = Address(customer.AddressLine1, customer.AddressLine2, customer.PostalCode, customer.City, customer.Country);
                 }
                 @if (!string.IsNullOrEmpty(profileAddress))
                 {
-                    <div class="mb-3"><div class="fw-semibold small text-muted">Адрес в профила</div><div>@profileAddress</div></div>
+                    <div class="client-card"><strong>Адрес в профила</strong><p>@profileAddress</p></div>
                 }
                 @foreach (var address in Model.Addresses)
                 {
-                    <div class="border rounded p-3 mb-2">
-                        <div class="fw-semibold">@address.FirstName @address.LastName @if (address.IsDefault) { <span class="badge bg-light text-dark">Основен</span> }</div>
-                        <div>@Address(address.AddressLine1, address.AddressLine2, address.PostalCode, address.City, address.Country)</div>
-                        <div class="small text-muted text-break">@Address(address.PhoneNumber, address.Email)</div>
+                    <div class="client-card">
+                        <div class="d-flex align-items-center gap-2 justify-content-between">
+                            <strong>@address.City</strong>
+                            @if (address.IsDefault) { <span class="client-status is-active">Основен</span> }
+                        </div>
+                        <p>@Address(address.Country, address.PostalCode, address.AddressLine1, address.AddressLine2)</p>
+                        <small>@address.FirstName @address.LastName · @Address(address.PhoneNumber, address.Email)</small>
                         @if (Model.CanManageAddresses)
                         {
                             var retained = Model.AddressActionForm.AddressN == address.N;
-                            <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-editAddressN="@address.N" asp-fragment="address-editor" class="btn btn-sm btn-outline-primary mt-2">Редактирай адреса</a>
-                            <details class="mt-2">
-                                <summary class="small">Основен адрес / изтриване</summary>
+                            <div class="client-actions">
+                            <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-editAddressN="@address.N" asp-fragment="address-editor" class="client-action"><i class="bi bi-pencil" aria-hidden="true"></i> Редактирай</a>
+                            <details open="@retained">
+                                <summary>@(address.IsDefault ? "Изтрий" : "Направи основен / Изтрий")</summary>
                                 <form asp-action="DeleteAddress" asp-route-n="@customer.N" method="post" class="mt-2">
                                     <input type="hidden" name="AddressActionForm.AddressN" value="@address.N" />
                                     <input type="hidden" name="AddressActionForm.ExpectedAccountVersion" value="@(retained ? Model.AddressActionForm.ExpectedAccountVersion : Model.AddressForm.ExpectedAccountVersion)" />
@@ -143,13 +137,15 @@
                                     </div>
                                 </form>
                             </details>
+                            </div>
                         }
                     </div>
                 }
                 @if (Model.Addresses.Count == 0 && string.IsNullOrEmpty(profileAddress))
                 {
-                    <p class="text-muted mb-0">Няма записани адреси на тази страница.</p>
+                    <p class="client-empty">Все още няма добавени адреси.</p>
                 }
+            </div>
                 @if (Model.AddressPage > 1 || Model.HasMoreAddresses)
                 {
                     <nav aria-label="Страници с адреси" class="d-flex gap-2 mt-3">
@@ -158,36 +154,34 @@
                         @if (Model.HasMoreAddresses) { <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-addressPage="@(Model.AddressPage + 1)" class="btn btn-sm btn-outline-secondary">Следващи</a> }
                     </nav>
                 }
-            </div>
-        </section>
-    </div>
+    </section>
 </div>
 
 <partial name="~/Views/Admin/_CustomerManagement.cshtml" model="Model" />
 
 @if (Model.CanViewPartners)
 {
-    <section class="card border-0 shadow-sm mt-3" aria-labelledby="partner-title">
-        <div class="card-header bg-white"><h3 id="partner-title" class="h6 mb-0">Свързани контрагенти</h3></div>
-        <div class="card-body">
+    <section class="client-memberships" data-account-tab="partners" data-count="@Model.Memberships.Count" aria-labelledby="partner-title">
+        <h3 id="partner-title">Свързани обекти</h3>
+        <div class="client-cards">
             @foreach (var membership in Model.Memberships)
             {
                 var partner = membership.Partner;
-                <div class="border-bottom pb-3 mb-3">
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <strong>@partner.Code · @partner.Name</strong>
-                    <span class="badge @(partner.IsActive ? "bg-success" : "bg-secondary")">@(partner.IsActive ? "Активен" : "Неактивен")</span>
-                    <a asp-controller="Admin" asp-action="PartnerEdit" asp-route-n="@partner.N" class="btn btn-sm btn-outline-secondary" staff-permission="Partners.View,Partners.Edit">Отвори контрагента</a>
-                </div>
-                @if (!string.IsNullOrWhiteSpace(partner.CompanyName))
-                {
-                    <p class="mb-1">@partner.CompanyName <span class="text-muted">· ЕИК/рег. № @Text(partner.RegistrationNumber)</span></p>
-                }
-                <p class="text-muted">@Address(partner.City, partner.Street, partner.Phone, partner.Email)</p>
+                <div class="client-card">
+                    <a data-client-drawer asp-controller="Admin" asp-action="PartnerDetails" asp-route-n="@partner.N" class="client-option" staff-permission="Partners.View">
+                        <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                        <span><strong>@partner.Name</strong><small>@string.Join(" · ", new[] { partner.Code, partner.CompanyName, partner.City }.Where(v => !string.IsNullOrWhiteSpace(v)))</small></span>
+                        <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                    </a>
+                    @if (!partner.IsActive) { <span class="client-status">Неактивен</span> }
+                    <p>@(membership.CanViewSiteOrders ? "Всички поръчки на обекта" : "Само собствени поръчки")@(membership.CanManageSiteOrderAccess ? " · Отговорник" : "")</p>
+                    <div class="client-actions">
                 @if (membership.Kind == PartnerKind.CompanySite)
                 {
                     @if (Model.CanManageSiteMembershipAccess && partner.IsActive && partner.AllowAccountLinks)
                     {
+                        <details>
+                        <summary><i class="bi bi-eye" aria-hidden="true"></i> Видимост на поръчките</summary>
                         <form asp-action="SetSiteAccess" asp-route-n="@customer.N" method="post" class="row g-2 align-items-end mb-3">
                             <input name="SiteAccess.PartnerN" type="hidden" value="@partner.N" />
                             <input name="SiteAccess.ExpectedAccountVersion" type="hidden" value="@Model.UnlinkForm.ExpectedAccountVersion" />
@@ -208,18 +202,13 @@
                             </div>
                             <div class="col-md-auto"><button type="submit" class="btn btn-sm btn-outline-primary">Запази правата</button></div>
                         </form>
-                    }
-                    else
-                    {
-                        <p class="small">@(membership.CanViewSiteOrders ? "Всички поръчки на обекта" : "Само моите поръчки")
-                            @if (membership.CanManageSiteOrderAccess) { <span> · Отговорник</span> }
-                        </p>
+                        </details>
                     }
                 }
                 @if (Model.CanManageLinks)
                 {
-                    <details>
-                        <summary class="text-danger">Прекрати връзката с този контрагент</summary>
+                    <details open="@(Model.UnlinkForm.PartnerN == partner.N)">
+                        <summary>Прекрати връзката</summary>
                         <form asp-action="Unlink" asp-route-n="@customer.N" method="post" class="mt-3">
                             <input name="UnlinkForm.PartnerN" type="hidden" value="@partner.N" />
                             <input name="UnlinkForm.ExpectedAccountVersion" type="hidden" value="@Model.UnlinkForm.ExpectedAccountVersion" />
@@ -231,44 +220,26 @@
                         </form>
                     </details>
                 }
+                    </div>
                 </div>
             }
             @if (Model.Memberships.Count == 0)
             {
-                <p class="text-muted">Този акаунт няма свързан контрагент.</p>
+                <p class="client-empty">Към този профил още няма свързан контрагент.</p>
             }
+        </div>
             @if (Model.CanManageLinks && customer.IsActive)
             {
+                <details class="client-link" open="@(Model.SelectedPartner != null || Model.PartnerPage > 1 || Context.Request.Query.ContainsKey("partnerSearch"))">
+                    <summary class="btn btn-primary btn-sm"><i class="bi bi-plus-lg" aria-hidden="true"></i> Свържи с контрагент</summary>
+                    <div class="client-card client-picker">
                     <p class="small">Изберете точния човек или обект и проверете принадлежността и искането на клиента. Съвпадение на имейл или телефон само по себе си не е достатъчно.</p>
-                    <form asp-action="Dossier" asp-route-n="@customer.N" method="get" class="row g-2 align-items-end mb-3">
-                        <div class="col-md-9"><label for="partner-search" class="form-label">Търси активен контрагент</label><input id="partner-search" name="partnerSearch" value="@Model.PartnerSearch" type="search" maxlength="200" class="form-control" placeholder="Код, име на обект, фирма или ЕИК" /></div>
+                    <form asp-action="Dossier" asp-route-n="@customer.N" method="get" data-partner-search="@Url.Action("PartnerSearch", new { n = customer.N })" class="row g-2 align-items-end mb-3">
+                        <div class="col-md-9"><label for="partner-search" class="form-label">Търси активен контрагент</label><input id="partner-search" name="partnerSearch" value="@Model.PartnerSearch" type="search" maxlength="200" class="form-control" autocomplete="off" placeholder="Име, код или БУЛСТАТ / ЕИК" /></div>
                         <div class="col-md-3"><button class="btn btn-outline-primary" type="submit">Търси</button></div>
                     </form>
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle">
-                            <thead><tr><th>Код / обект</th><th>Фирма / ЕИК</th><th>Населено място</th><th class="text-end">Избор</th></tr></thead>
-                            <tbody>
-                                @foreach (var choice in Model.PartnerChoices)
-                                {
-                                    <tr class="@(choice.N == Model.SelectedPartner?.N ? "table-primary" : "")">
-                                        <td><strong>@choice.Code</strong><div>@choice.Name</div></td>
-                                        <td>@Text(choice.CompanyName)<div class="small text-muted">@choice.RegistrationNumber</div></td>
-                                        <td>@Text(choice.City)</td>
-                                        <td class="text-end"><a asp-action="Dossier" asp-route-n="@customer.N" asp-route-partnerSearch="@Model.PartnerSearch" asp-route-partnerPage="@Model.PartnerPage" asp-route-selectedPartnerN="@choice.N" asp-fragment="link-confirmation" class="btn btn-sm btn-outline-primary">Избери</a></td>
-                                    </tr>
-                                }
-                                @if (Model.PartnerChoices.Count == 0) { <tr><td colspan="4" class="text-muted py-3">Няма намерени активни контрагенти на тази страница.</td></tr> }
-                            </tbody>
-                        </table>
-                    </div>
-                    @if (Model.PartnerPage > 1 || Model.HasMorePartners)
-                    {
-                        <nav aria-label="Страници с контрагенти" class="d-flex gap-2 mb-3">
-                            @if (Model.PartnerPage > 1) { <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-partnerSearch="@Model.PartnerSearch" asp-route-partnerPage="@(Model.PartnerPage - 1)" class="btn btn-sm btn-outline-secondary">Предишни</a> }
-                            <span class="align-self-center small">Страница @Model.PartnerPage</span>
-                            @if (Model.HasMorePartners) { <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-partnerSearch="@Model.PartnerSearch" asp-route-partnerPage="@(Model.PartnerPage + 1)" class="btn btn-sm btn-outline-secondary">Следващи</a> }
-                        </nav>
-                    }
+                    <partial name="~/Views/Admin/_CustomerPartnerChoices.cshtml" model="Model" />
+                    <div data-link-choice>
                     @if (Model.SelectedPartner is { } selected)
                     {
                         <form asp-action="Link" asp-route-n="@customer.N" method="post" id="link-confirmation" class="border rounded p-3 bg-light">
@@ -302,67 +273,30 @@
                             <a asp-action="Dossier" asp-route-n="@customer.N" class="btn btn-outline-secondary">Откажи избора</a>
                         </form>
                     }
+                    </div>
+                    </div>
+                </details>
             }
-        </div>
     </section>
 }
 
-@if (Model.CanSendAccountEmails)
-{
-    <section class="card border-0 shadow-sm mt-3" aria-labelledby="account-email-title">
-        <div class="card-header bg-white"><h3 id="account-email-title" class="h6 mb-0">Имейли за достъп</h3></div>
-        <div class="card-body">
-            <p>Връзката се изпраща до записания имейл <strong>@customer.Email</strong>. Клиентът сам потвърждава имейла или избира новата си парола.</p>
-            @if (customer.IsActive)
-            {
-                <form asp-action="SendReset" asp-route-n="@customer.N" method="post">
-                    <input asp-for="EmailForm.ExpectedAccountVersion" type="hidden" />
-                    <label asp-for="EmailForm.Reason" class="form-label">Основание за изпращане *</label>
-                    <textarea asp-for="EmailForm.Reason" class="form-control" maxlength="2000" rows="2" required></textarea>
-                    <span asp-validation-for="EmailForm.Reason" class="text-danger"></span>
-                    <div class="d-flex flex-wrap gap-2 mt-3">
-                        <button type="submit" class="btn btn-primary">Изпрати връзка за нова парола</button>
-                        @if (!customer.EmailConfirmed)
-                        {
-                            <button type="submit" asp-action="SendConfirmation" asp-route-n="@customer.N" class="btn btn-outline-primary">Изпрати потвърждение на имейл</button>
-                        }
-                    </div>
-                </form>
-            }
-            else { <p class="text-muted mb-0">Имейли за достъп се изпращат само към активни акаунти.</p> }
-            @if (Model.CanViewEmailHistory)
-            {
-                <h4 class="h6 mt-4">Последни 20 действия по имейла</h4>
-                <p class="small text-muted">„Прието от SMTP“ означава приемане от пощенския сървър, а не потвърдена доставка до получателя.</p>
-                @foreach (var item in Model.EmailHistory)
-                {
-                    <article class="border-top pt-2 mt-2">
-                        <strong>@AccountEmailLabels.Action(item.Action)</strong>
-                        <div class="small text-muted">@item.ActorName · @item.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm") UTC · @AccountEmailLabels.Delivery(item.DeliveryState)</div>
-                        @if (!string.IsNullOrWhiteSpace(item.Reason)) { <p class="small mb-0 text-break" style="white-space:pre-wrap">@item.Reason</p> }
-                    </article>
-                }
-                @if (Model.EmailHistory.Count == 0) { <p class="text-muted mb-0">Няма записани действия.</p> }
-            }
-        </div>
-    </section>
-}
+<partial name="~/Views/Admin/_CustomerAccess.cshtml" model="Model" />
 
 @if (Model.CanViewOrders)
 {
-    <section class="card border-0 shadow-sm mt-3" aria-labelledby="orders-title">
-        <div class="card-header bg-white"><h3 id="orders-title" class="h6 mb-0">Поръчки на този акаунт</h3></div>
-        <div class="card-body">
-            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-                <thead><tr><th>Поръчка</th><th>Дата</th><th>Статус</th><th class="text-end">Сума</th></tr></thead>
-                <tbody>
-                    @foreach (var order in Model.Orders)
-                    {
-                        <tr><td><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.N">#@order.N</a></td><td>@order.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td><td>@OrderStatusLabel(order.Status)</td><td class="text-end">@order.TotalAmount.ToString("N2") €</td></tr>
-                    }
-                    @if (Model.Orders.Count == 0) { <tr><td colspan="4" class="text-muted py-3">Няма поръчки на тази страница.</td></tr> }
-                </tbody>
-            </table></div>
+    <section data-account-tab="orders" data-count="@Model.OrderCount" aria-labelledby="orders-title">
+        <div class="client-title"><h3 id="orders-title">Поръчки на клиента</h3></div>
+        <div>
+            @foreach (var order in Model.Orders)
+            {
+                <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.N" class="client-card client-option" data-admin-open="wide">
+                    <i class="bi bi-bag" aria-hidden="true"></i>
+                    <span><strong>Поръчка № @order.N@(string.IsNullOrWhiteSpace(order.FirstProductName) ? "" : $" · {order.FirstProductName}")</strong>
+                    <small>@OrderStatusLabel(order.Status) · @order.CreatedAt.ToString("dd.MM.yyyy HH:mm") · @order.TotalAmount.ToString("N2") €</small></span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            }
+            @if (Model.Orders.Count == 0) { <p class="client-empty">Няма поръчки за показване.</p> }
             @if (Model.OrderPage > 1 || Model.HasMoreOrders)
             {
                 <nav aria-label="Страници с поръчки" class="d-flex gap-2 mt-3">
@@ -375,66 +309,107 @@
     </section>
 }
 
-@if (Model.CanAddNotes)
+@if (Model.CanAddNotes || Model.CanViewHistory)
 {
-    <section class="card border-0 shadow-sm mt-3" aria-labelledby="note-title">
-        <div class="card-header bg-white"><h3 id="note-title" class="h6 mb-0">Добави служебна бележка</h3></div>
-        <form asp-action="AddNote" asp-route-n="@customer.N" method="post" class="card-body">
-            <input asp-for="NoteForm.ExpectedAccountVersion" type="hidden" />
-            <label asp-for="NoteForm.Note" class="form-label">Бележка * (до 4000 знака)</label>
-            <textarea asp-for="NoteForm.Note" class="form-control mb-2" maxlength="4000" rows="3" required></textarea>
-            <p class="form-text">Бележката остава в историята с автор и време. За поправка добавете нова бележка.</p>
-            <button type="submit" class="btn btn-primary">Добави бележка</button>
-        </form>
+    <section data-account-tab="notes" data-count="@(Model.CanViewHistory ? (int?)Model.NoteCount : null)" aria-labelledby="note-title">
+        <div class="client-title"><h3 id="note-title">Вътрешни бележки</h3></div>
+        <div class="client-cards">
+            @if (Model.CanAddNotes)
+            {
+                <form asp-action="AddNote" asp-route-n="@customer.N" method="post">
+                    <input asp-for="NoteForm.ExpectedAccountVersion" type="hidden" />
+                    <label asp-for="NoteForm.Note" class="form-label">Нова бележка</label>
+                    <textarea asp-for="NoteForm.Note" class="form-control mb-2" maxlength="4000" rows="3" placeholder="Видима само за екипа" required></textarea>
+                    <button type="submit" class="btn btn-primary">Добави бележка</button>
+                </form>
+            }
+            @if (Model.CanViewHistory)
+            {
+                <div>
+                    @foreach (var item in Model.Notes)
+                    {
+                        <article class="client-card">
+                            <small>@item.ActorName · @item.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm") UTC</small>
+                            <p class="client-notes">@item.Note</p>
+                        </article>
+                    }
+                    @if (!Model.Notes.Any()) { <p class="client-empty">Няма записани бележки.</p> }
+                    @if (Model.NotePage > 1 || Model.HasMoreNotes)
+                    {
+                        <nav aria-label="Страници с бележки" class="d-flex gap-2 mt-3">
+                            @if (Model.NotePage > 1) { <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-notePage="@(Model.NotePage - 1)" class="btn btn-sm btn-outline-secondary">Предишни</a> }
+                            <span class="align-self-center small">Страница @Model.NotePage</span>
+                            @if (Model.HasMoreNotes) { <a asp-action="Dossier" asp-route-n="@customer.N" asp-route-notePage="@(Model.NotePage + 1)" class="btn btn-sm btn-outline-secondary">Следващи</a> }
+                        </nav>
+                    }
+                </div>
+            }
+        </div>
     </section>
 }
 
 @if (Model.CanViewHistory)
 {
-    <section class="card border-0 shadow-sm mt-3" aria-labelledby="history-title">
-        <div class="card-header bg-white"><h3 id="history-title" class="h6 mb-0">Служебни бележки и история</h3></div>
-        <div class="card-body">
+    <section data-account-tab="history" aria-labelledby="history-title">
+        <div class="client-title"><h3 id="history-title">История на промените</h3></div>
+        <div class="client-log">
             @foreach (var item in Model.History)
             {
-                <article class="border-bottom pb-3 mb-3">
-                    <div class="d-flex flex-wrap gap-2"><strong>@ActionLabel(item.Action)</strong><span class="text-muted small">@item.ActorName · @item.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm") UTC</span></div>
-                    @if (item.Action == "NoteAdded")
-                    {
-                        <p class="mb-0 mt-2 text-break" style="white-space:pre-wrap">@item.Note</p>
-                    }
-                    else if (item.Action is "PartnerLinked" or "PartnerUnlinked")
-                    {
-                        <div class="small mt-2">Преди: @(item.BeforePartner ?? "Без връзка")</div>
-                        <div class="small">След: @(item.AfterPartner ?? "Без връзка")</div>
-                        @if (!string.IsNullOrWhiteSpace(item.VerificationMethod)) { <div class="small">Проверка: @VerificationLabel(item.VerificationMethod)</div> }
-                        <p class="mb-0 mt-2 text-break" style="white-space:pre-wrap">@item.Reason</p>
-                    }
-                    else
-                    {
-                        @if (item.Action == "SiteOrderAccessChanged") { <div class="small mt-2">Обект: @item.AfterPartner</div> }
-                        @if (item.Note?.StartsWith("Сесия за съдействие: ", StringComparison.Ordinal) == true && Guid.TryParse(item.Note[21..], out var assistanceSessionId))
+                <details class="client-log-item" name="client-history-@customer.N">
+                    <summary>
+                        <strong>@ActionLabel(item.Action)</strong>
+                        <span class="client-log-meta">
+                            <span>@item.ActorName</span>
+                            <time datetime="@item.OccurredAtUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture)">@item.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm") UTC</time>
+                        </span>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </summary>
+                    <div class="client-log-content">
+                        @if (item.Action == "NoteAdded")
                         {
-                            <div class="small text-muted mt-2">Сесия за съдействие: @assistanceSessionId</div>
+                            <p class="client-notes">@(string.IsNullOrWhiteSpace(item.Note) ? "Няма записан текст." : item.Note)</p>
                         }
-                        @if (item.Changes.Count > 0)
+                        else if (item.Action is "PartnerLinked" or "PartnerUnlinked")
                         {
-                            <div class="table-responsive mt-2">
-                                <table class="table table-sm small mb-2">
-                                    <thead><tr><th>Поле</th><th>Преди</th><th>След</th></tr></thead>
+                            <div>Преди: @(item.BeforePartner ?? "Без връзка")</div>
+                            <div>След: @(item.AfterPartner ?? "Без връзка")</div>
+                            @if (!string.IsNullOrWhiteSpace(item.VerificationMethod))
+                            {
+                                <div>Проверка: @VerificationLabel(item.VerificationMethod)</div>
+                            }
+                        }
+                        else
+                        {
+                            @if (item.Action == "SiteOrderAccessChanged") { <div>Обект: @item.AfterPartner</div> }
+                            @if (item.Note?.StartsWith("Сесия за съдействие: ", StringComparison.Ordinal) == true && Guid.TryParse(item.Note[21..], out var assistanceSessionId))
+                            {
+                                <div class="text-muted">Сесия за съдействие: @assistanceSessionId</div>
+                            }
+                            else if (item.Action != "SiteOrderAccessChanged" && item.Changes.Count == 0 && string.IsNullOrWhiteSpace(item.Reason))
+                            {
+                                <p class="text-muted">Няма допълнителни данни за това действие.</p>
+                            }
+                            @if (item.Changes.Count > 0)
+                            {
+                                <table class="table table-sm mb-0">
+                                    <thead><tr><th scope="col">Поле</th><th scope="col">Преди</th><th scope="col">След</th></tr></thead>
                                     <tbody>
                                         @foreach (var change in item.Changes)
                                         {
-                                            <tr><th scope="row">@change.Label</th><td class="text-break">@change.Before</td><td class="text-break">@change.After</td></tr>
+                                            <tr><th scope="row">@change.Label</th><td>@change.Before</td><td>@change.After</td></tr>
                                         }
                                     </tbody>
                                 </table>
-                            </div>
+                            }
                         }
-                        <p class="mb-0 mt-2 text-break" style="white-space:pre-wrap">@item.Reason</p>
-                    }
-                </article>
+                        @if (item.Action != "NoteAdded" && !string.IsNullOrWhiteSpace(item.Reason))
+                        {
+                            <p class="client-notes"><strong>Основание</strong>@item.Reason</p>
+                        }
+                    </div>
+                </details>
             }
-            @if (Model.History.Count == 0) { <p class="text-muted mb-0">Няма записи на тази страница.</p> }
+            @if (Model.History.Count == 0) { <p class="client-empty">Няма записани промени в досието.</p> }
             @if (Model.HistoryPage > 1 || Model.HasMoreHistory)
             {
                 <nav aria-label="Страници с история" class="d-flex gap-2">
@@ -446,3 +421,5 @@
         </div>
     </section>
 }
+</div>
+<partial name="_WorkDialog" />

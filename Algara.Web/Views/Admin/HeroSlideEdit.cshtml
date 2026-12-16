@@ -5,20 +5,20 @@
 }
 
 <div class="row justify-content-center">
-    <div class="col-lg-7">
+    <div class="col-12">
         <div class="card border-0 shadow-sm">
             <div class="card-body p-4">
                 @if (!ViewData.ModelState.IsValid && ViewData.ModelState.Values.Any(v => v.Errors.Count > 0))
                 {
                     <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-3"></div>
                 }
-                <form asp-action="HeroSlideEdit" asp-route-n="@Model.N" method="post" staff-permission="Content.View,Content.Edit">
+                <form data-admin-editor asp-action="HeroSlideEdit" asp-route-n="@Model.N" method="post" enctype="multipart/form-data" data-hero-editor staff-permission="Content.View,Content.Edit">
                     @await Html.PartialAsync("_HeroSlideFormFields", Model)
                     <div class="d-flex gap-2 mt-4">
                         <button type="submit" class="btn btn-primary">
                             <i class="bi bi-floppy me-1"></i>Запиши
                         </button>
-                        <a asp-action="HeroSlides" class="btn btn-outline-secondary" staff-permission="Content.View">Откажи</a>
+                        <a data-admin-close asp-action="HeroSlides" class="btn btn-outline-secondary" staff-permission="Content.View">Откажи</a>
                     </div>
                 </form>
             </div>

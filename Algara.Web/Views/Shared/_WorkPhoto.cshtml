@@ -1,0 +1,9 @@
+﻿@model string
+@if (Url.IsLocalUrl(Model))
+{
+    <img class="aw-thumb" src="@Url.Content(Model)" alt="" loading="lazy" />
+}
+else
+{
+    <span class="aw-thumb" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
+}

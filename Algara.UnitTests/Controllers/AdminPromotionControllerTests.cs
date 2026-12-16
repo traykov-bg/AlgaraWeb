@@ -83,7 +83,8 @@ public sealed class AdminPromotionControllerTests
         Assert.Equal(99.49m, saved.PromoPrice);
         Assert.Equal(90.051m, saved.DiscountPercent);
         Assert.Equal("Upholstery included", saved.Note);
-        Assert.Equal(2, fixture.Db.SaveCount);
+        Assert.Equal(1, fixture.Db.SaveCount);
+        Assert.Equal(Assert.Single(fixture.Db.ChangeTracker.Entries<Promotion>()).Entity.N, saved.PromotionN);
     }
 
     [Fact]
@@ -314,6 +315,25 @@ public sealed class AdminPromotionControllerTests
         Assert.IsType<ViewResult>(await fixture.Controller.PromotionCreate(vm));
         Assert.NotEmpty(fixture.Controller.ModelState["ProductRows[0].Included"]!.Errors);
         Assert.NotEmpty(fixture.Controller.ModelState["ProductRows[1].Note"]!.Errors);
+        Assert.Equal(0, fixture.Db.SaveCount);
+    }
+
+    [Fact]
+    public async Task ConflictPreview_UsesInclusiveDatesAndExcludesThePromotionBeingEdited()
+    {
+        var existing = ExistingPromotion(100m, 90m);
+        using var fixture = new Fixture([Product(1, 100m), Product(2, 100m)], existing);
+        var start = existing.EndDate;
+        var end = start.AddDays(1);
+        var result = Assert.IsType<JsonResult>(await fixture.Controller.PromotionConflicts(0, start, end, [1, 2, 1]));
+        var conflict = Assert.Single(Assert.IsType<Dictionary<int, string>>(result.Value));
+        Assert.Equal(1, conflict.Key);
+        Assert.Equal(existing.Name, conflict.Value);
+        var edit = Assert.IsType<JsonResult>(await fixture.Controller.PromotionConflicts(existing.N, start, end, [1]));
+        Assert.Empty(Assert.IsType<Dictionary<int, string>>(edit.Value));
+        var later = Assert.IsType<JsonResult>(await fixture.Controller.PromotionConflicts(0, end, end, [1]));
+        Assert.Empty(Assert.IsType<Dictionary<int, string>>(later.Value));
+        Assert.IsType<BadRequestResult>(await fixture.Controller.PromotionConflicts(0, end, start, [1]));
         Assert.Equal(0, fixture.Db.SaveCount);
     }
 

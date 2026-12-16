@@ -1,21 +1,64 @@
 ﻿@model Algara.Web.ViewModels.Admin.CompanyListModel
 @{ Layout = "_AdminLayout"; ViewData["Title"] = "Фирми"; }
-<div class="d-flex flex-wrap gap-2 mb-3"><a asp-action="CompanyCreate" class="btn btn-primary" staff-permission="Companies.View,Companies.Create"><i class="bi bi-plus-lg"></i> Нова фирма</a><a asp-action="Partners" class="btn btn-outline-secondary" staff-permission="Partners.View">Контрагенти</a></div>
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-7"><label for="company-search" class="visually-hidden">Търсене</label><input id="company-search" name="search" value="@Model.Search" class="form-control" placeholder="Фирма, ЕИК, ДДС номер, имейл или град" /></div>
-    <div class="col-md-3"><label for="company-active" class="visually-hidden">Активност</label><select id="company-active" name="active" class="form-select"><option value="">Всички фирми</option><option value="true" selected="@(Model.Active == true)">Активни</option><option value="false" selected="@(Model.Active == false)">Неактивни</option></select></div>
-    <div class="col-md-2"><button class="btn btn-outline-primary w-100" type="submit">Търси</button></div>
-</form>
-<p class="text-muted">Намерени: @Model.Total</p>
-<div class="card table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Фирма</th><th>Регистрация</th><th>Контакти</th><th>Град</th><th>Действия</th></tr></thead><tbody>
-@foreach (var c in Model.Items)
-{
-    <tr><td><strong>@c.DisplayName</strong>@if (!c.IsActive) { <span class="badge text-bg-secondary ms-2">Неактивна</span> }</td><td>@c.CountryCode · @(c.RegistrationType == "EIK" ? "ЕИК" : c.RegistrationType == "BULSTAT" ? "БУЛСТАТ" : "Чуждестранна")<br />@c.RegistrationNumber</td><td>@c.Phone<br />@c.Email</td><td>@c.Address.City</td><td><div class="d-flex gap-2"><a asp-action="CompanyEdit" asp-route-n="@c.N" class="btn btn-sm btn-outline-primary" staff-permission="Companies.View,Companies.Edit">Редакция</a><a asp-action="Partners" asp-route-all="true" asp-route-companyN="@c.N" class="btn btn-sm btn-outline-secondary" staff-permission="Partners.View">Обекти</a></div></td></tr>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
 }
-@if (Model.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted p-4">Няма фирми за избраните условия.</td></tr> }
-</tbody></table></div>
-<nav class="d-flex align-items-center gap-3 mt-3" aria-label="Страници">
-@if (Model.Page > 1) { <a asp-action="Companies" asp-route-page="@(Model.Page - 1)" asp-route-search="@Model.Search" asp-route-active="@Model.Active" class="btn btn-outline-secondary" staff-permission="Companies.View">Назад</a> }
-<span>@Model.Page / @Model.TotalPages</span>
-@if (Model.Page < Model.TotalPages) { <a asp-action="Companies" asp-route-page="@(Model.Page + 1)" asp-route-search="@Model.Search" asp-route-active="@Model.Active" class="btn btn-outline-secondary" staff-permission="Companies.View">Напред</a> }
-</nav>
+@section Scripts {
+    <script src="~/js/admin-client-search.js" asp-append-version="true"></script>
+    <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
+}
+<div class="client-toolbar">
+    <a data-client-drawer asp-action="CompanyCreate" class="btn btn-primary" staff-permission="Companies.View,Companies.Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нова фирма</a>
+</div>
+<form asp-action="Companies" method="get" class="client-filters" data-client-search>
+    <label class="client-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <span class="visually-hidden">Търси фирма</span>
+        <input id="company-search" type="search" name="search" value="@Model.Search" class="form-control" placeholder="Име, ЕИК, ДДС номер, имейл или град" />
+    </label>
+    <div class="client-switch" role="group" aria-label="Филтри за фирми">
+        <a asp-action="Companies" asp-route-search="@Model.Search" aria-current="@(Model.Active == null ? "true" : "false")">Всички</a>
+        <a asp-action="Companies" asp-route-search="@Model.Search" asp-route-active="true" aria-current="@(Model.Active == true ? "true" : "false")">Активни</a>
+        <a asp-action="Companies" asp-route-search="@Model.Search" asp-route-active="false" aria-current="@(Model.Active == false ? "true" : "false")">Неактивни</a>
+    </div>
+    @if (Model.Active.HasValue) { <input type="hidden" name="active" value="@Model.Active.Value.ToString().ToLowerInvariant()" /> }
+    <noscript><button type="submit" class="btn btn-primary">Търси</button></noscript>
+</form>
+<div data-client-results>
+    <div class="client-companies">
+    @foreach (var c in Model.Items)
+    {
+        var registration = c.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Регистрация" };
+        <article class="client-company">
+            <div class="d-flex align-items-center justify-content-between">
+                <i class="bi bi-shop" aria-hidden="true"></i>
+                <span class="client-status @(c.IsActive ? "is-active" : "")">@(c.IsActive ? "Активна" : "Неактивна")</span>
+            </div>
+            <h2><a data-client-drawer asp-action="CompanyDetails" asp-route-n="@c.N" class="client-open">@c.DisplayName</a></h2>
+            <small>@registration @(c.RegistrationNumber ?? "—")@(!string.IsNullOrEmpty(c.Address.City) ? $" · {c.Address.City}" : "")</small>
+            <div class="client-company-footer">
+                @if (Model.SiteCounts != null)
+                {
+                    var count = Model.SiteCounts.GetValueOrDefault(c.N);
+                    <a asp-action="Partners" asp-route-all="true" asp-route-companyN="@c.N">@count @(count == 1 ? "обект" : "обекта")</a>
+                }
+                else
+                {
+                    <span>Преглед</span>
+                }
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </div>
+        </article>
+    }
+    @if (Model.Items.Count == 0) { <p class="client-empty">Няма фирми за избраните условия. <a asp-action="Companies">Изчисти филтрите</a></p> }
+    </div>
+    <p class="client-result-count" role="status">@Model.Total фирми · страница @Model.Page от @Model.TotalPages</p>
+    @if (Model.TotalPages > 1)
+    {
+        <nav class="d-flex align-items-center gap-3 mt-3" aria-label="Страници">
+        @if (Model.Page > 1) { <a asp-action="Companies" asp-route-page="@(Model.Page - 1)" asp-route-search="@Model.Search" asp-route-active="@Model.Active" class="btn btn-outline-secondary" staff-permission="Companies.View">Назад</a> }
+        <span>@Model.Page / @Model.TotalPages</span>
+        @if (Model.Page < Model.TotalPages) { <a asp-action="Companies" asp-route-page="@(Model.Page + 1)" asp-route-search="@Model.Search" asp-route-active="@Model.Active" class="btn btn-outline-secondary" staff-permission="Companies.View">Напред</a> }
+        </nav>
+    }
+</div>

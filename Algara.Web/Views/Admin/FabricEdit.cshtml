@@ -5,37 +5,64 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = Model.N.HasValue ? "Редакция на дамаска" : "Нова дамаска";
 }
-<div class="card border-0 shadow-sm" style="max-width:60rem">
+<partial name="_AdminCatalogAssets" />
+<div class="ac-panel ac-form p-0">
     <div class="card-body p-4">
-        <form asp-action="@(Model.N.HasValue ? "FabricEdit" : "FabricCreate")" asp-route-n="@Model.N" method="post" enctype="multipart/form-data">
+        <form data-admin-editor asp-action="@(Model.N.HasValue ? "FabricEdit" : "FabricCreate")" asp-route-n="@Model.N" method="post" enctype="multipart/form-data">
             <input type="hidden" asp-for="N" />
             <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
             <div class="row g-3">
-                <div class="col-md-4">
-                    <label asp-for="Code" class="form-label">Код (незадължителен)</label>
-                    <input asp-for="Code" class="form-control" maxlength="200" />
-                    <span asp-validation-for="Code" class="text-danger small"></span>
-                    <div class="form-text">Ако е празен, се използва името без интервали. Кирилицата е разрешена. Кодът трябва да е уникален.</div>
-                </div>
-                <div class="col-md-8">
+                <div class="col-12">
                     <label asp-for="Name" class="form-label">Име на български</label>
                     <input asp-for="Name" class="form-control" maxlength="200" required />
                     <span asp-validation-for="Name" class="text-danger small"></span>
                 </div>
+                <div class="col-sm-6">
+                    <label asp-for="Code" class="form-label">Код</label>
+                    <input asp-for="Code" placeholder="По желание" class="form-control" maxlength="200" />
+                    <span asp-validation-for="Code" class="text-danger small"></span>
+                    <div class="form-text">Празно поле използва името без интервали.</div>
+                </div>
+                <div class="col-sm-6">
+                    <label asp-for="Texture" class="form-label">Текстура</label>
+                    <input asp-for="Texture" class="form-control" maxlength="200" placeholder="Например букле, велур, едра тъкан" />
+                    <span asp-validation-for="Texture" class="text-danger small"></span>
+                </div>
                 <div class="col-12">
-                    <label asp-for="ImageFile" class="form-label">Снимка на дамаската</label>
-                    <input asp-for="ImageFile" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" />
-                    <span asp-validation-for="ImageFile" class="text-danger small"></span>
-                    <div class="form-text">JPEG, PNG или WebP до 5 MB. Снимката се записва с „Запиши“. Нова снимка заменя текущата.</div>
-                    @if (!string.IsNullOrEmpty(Model.ImageUrl))
-                    {
-                        <img src="@Model.ImageUrl" alt="Текуща снимка на дамаската" width="144" height="144" class="rounded border mt-2" style="object-fit:cover" />
-                    }
+                    <div class="ac-photo" data-photo-editor>
+                        <img alt="Преглед на снимката" src="@(Model.RemoveImage ? null : Model.ImageUrl)" data-current="@Model.ImageUrl" hidden="@(Model.RemoveImage || string.IsNullOrEmpty(Model.ImageUrl))" />
+                        <div>
+                            <label asp-for="ImageFile" class="form-label">Снимка на дамаската</label>
+                            <input asp-for="ImageFile" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" />
+                            <span asp-validation-for="ImageFile" class="text-danger small"></span>
+                            <div class="form-text">JPEG, PNG или WebP до 5 MB. Нова снимка заменя текущата при запис.</div>
+                            <button type="button" class="btn btn-link btn-sm p-0" data-photo-clear hidden>Откажи избора</button>
+                            @if (!string.IsNullOrEmpty(Model.ImageUrl))
+                            {
+                                <label class="form-check mt-2"><input asp-for="RemoveImage" class="form-check-input" /> Премахни текущата снимка</label>
+                            }
+                        </div>
+                    </div>
                 </div>
                 <div class="col-12">
                     <label asp-for="Description" class="form-label">Описание на български</label>
                     <textarea asp-for="Description" class="form-control" rows="3" maxlength="4000"></textarea>
                     <span asp-validation-for="Description" class="text-danger small"></span>
+                </div>
+                <div class="col-12">
+                    <div class="ac-tone" data-tone>
+                        <span class="ac-patch ac-weave" aria-hidden="true"></span>
+                        <div>
+                            <label asp-for="HexColor" class="form-label">Тон без снимка</label>
+                            <div class="ac-split">
+                                <input asp-for="HexColor" type="color" value="@(Model.HexColor ?? "#A48871")" class="form-control form-control-color"
+                                       title="Изберете тон на дамаската" aria-describedby="fabric-tone-help" />
+                                <output for="HexColor"></output>
+                            </div>
+                            <span asp-validation-for="HexColor" class="text-danger small"></span>
+                        </div>
+                    </div>
+                    <div class="form-text" id="fabric-tone-help">Тонът се показва, когато дамаската няма снимка. Цветовете на отделните мостри се запазват.</div>
                 </div>
                 <div class="col-12">
                     <details class="border rounded p-3">
@@ -60,7 +87,7 @@
             </div>
             <div class="d-flex flex-wrap gap-2 mt-4">
                 <button type="submit" class="btn btn-primary">Запиши</button>
-                <a asp-action="Fabrics" class="btn btn-outline-secondary" staff-permission="Options.View">Откажи</a>
+                <a data-admin-close asp-action="Fabrics" class="btn btn-outline-secondary" staff-permission="Options.View">Откажи</a>
                 @if (Model.N.HasValue)
                 {
                     <a asp-action="Colors" asp-route-fabricN="@Model.N" class="btn btn-outline-primary" staff-permission="Options.View">Цветове на дамаската</a>

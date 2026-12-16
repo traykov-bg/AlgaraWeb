@@ -2,6 +2,18 @@
 
 namespace Algara.Web.ViewModels.Admin
 {
+    public sealed class AdminCategoryRow
+    {
+        public int N { get; set; }
+        public required string Name { get; set; }
+        public string? ImageUrl { get; set; }
+        public string? Description { get; set; }
+        public bool IsActive { get; set; }
+        public bool IsFeatured { get; set; }
+        public int ProductCount { get; set; }
+        public List<string> SubCategories { get; set; } = [];
+    }
+
     public class AdminCategoryFormViewModel
     {
         public int N { get; set; }
@@ -11,12 +23,16 @@ namespace Algara.Web.ViewModels.Admin
         [Display(Name = "Наименование")]
         public string Name { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Slug-ът е задължителен")]
         [MaxLength(200)]
         [RegularExpression(@"^[a-z0-9]+(-[a-z0-9]+)*$",
             ErrorMessage = "Slug-ът трябва да съдържа само малки букви, цифри и тирета")]
         [Display(Name = "URL Slug")]
-        public string Slug { get; set; } = string.Empty;
+        public string? Slug { get; set; }
+
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+        public string? ImageUrl { get; set; }
+        public IFormFile? ImageFile { get; set; }
+        public bool RemoveImage { get; set; }
 
         [Display(Name = "Описание")]
         public string? Description { get; set; }
@@ -27,15 +43,14 @@ namespace Algara.Web.ViewModels.Admin
         [Display(Name = "Активна")]
         public bool IsActive { get; set; } = true;
 
-        // Под-категориите — попълват се само при редактиране
         public List<AdminSubCategoryViewModel> SubCategories { get; set; } = new();
     }
 
     public class AdminSubCategoryViewModel
     {
         public int N { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public string Slug { get; set; } = string.Empty;
-        public bool IsActive { get; set; } = true;
+        public string? Name { get; set; }
+        public string? Slug { get; set; }
+        public bool Remove { get; set; }
     }
 }

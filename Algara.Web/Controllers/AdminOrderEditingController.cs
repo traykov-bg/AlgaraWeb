@@ -42,6 +42,17 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
         var order = await ReadAsync(n);
         if (order == null) return NotFound();
         form.Order = order;
+        // A line-only form from the previous editor must retain the saved recipient and destination.
+        if (!ModelState.Keys.Any(key => key.StartsWith("Details.", StringComparison.OrdinalIgnoreCase)))
+            form.Details = OrderEditDetails.FromOrder(order);
+        else if (!ModelState.ContainsKey("Details.Destination.Method"))
+            ModelState.AddModelError("Details.Destination.Method", text["DeliveryUnavailable"]);
+        if (DeliveryQuoteService.Provider(form.Details.Destination.Method).HasValue &&
+            !OrderEditingService.TryAmount(form.DeliveryAmount, true, out _))
+        {
+            form.DeliveryAmount = "0.00";
+            ModelState.Remove(nameof(form.DeliveryAmount));
+        }
         if (form.Lines.Count > 50) return BadRequest();
         if (command is "preview" or "submit")
         {
@@ -85,21 +96,24 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
         if (!await db.Orders.AnyAsync(o => o.N == n && (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed), HttpContext.RequestAborted)) return NotFound();
         q = q?.Trim();
         if (q == null || q.Length < 2 || q.Length > 100 || q.Any(char.IsControl)) return Json(Array.Empty<object>());
-        var ids = await db.Products.AsNoTracking().Where(p => p.IsActive && !p.IsService && (p.Name.Contains(q) || p.Sku.Contains(q)))
+        var ids = await db.Products.AsNoTracking().Where(p => p.IsActive && !p.IsService && (p.Name.Contains(q) || p.Sku.Contains(q) || p.Variants.Any(v => v.Sku.Contains(q))))
             .OrderBy(p => p.Name).Take(20).Select(p => p.N).ToListAsync(HttpContext.RequestAborted);
+        var stock = await OrderStock.LoadAsync(db, ids, n, clock.GetUtcNow().UtcDateTime, HttpContext.RequestAborted);
         var rows = new List<object>();
         var repo = new ProductRepository(db);
         foreach (var id in ids)
         {
             var product = (await repo.GetByNAsync(id))!;
-            var variants = product.OptionKind == ProductOptionKind.None ? new int?[] { null } : product.GetSelectableVariants().Take(30).Select(v => (int?)v.N).ToArray();
+            var variants = product.OptionKind == ProductOptionKind.None ? new int?[] { null } : product.GetSelectableVariants()
+                .OrderByDescending(v => v.Sku.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(30).Select(v => (int?)v.N).ToArray();
             foreach (var variant in variants)
             {
                 var selected = InquiryOfferBuilder.Selection(product, variant, 1, clock.GetLocalNow().DateTime);
                 if (selected == null || !AgreedOffer.Money(selected.UnitPrice)) continue;
                 rows.Add(new { productN = selected.ProductN, variantN = selected.VariantN, name = selected.Name,
                     variantLabel = string.Join(" / ", new[] { selected.VariantName, selected.Sku }.Where(s => !string.IsNullOrWhiteSpace(s))),
-                    unitPrice = OrderEditingService.MoneyText(selected.UnitPrice), individualManufacture = selected.IndividualManufacture });
+                    unitPrice = OrderEditingService.MoneyText(selected.UnitPrice), individualManufacture = selected.IndividualManufacture,
+                    available = stock.Available(product, variant), allowsBackorder = product.IsUpholstered });
                 if (rows.Count >= 50) return Json(rows);
             }
         }
@@ -116,8 +130,8 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
             .ToDictionaryAsync(u => u.Id, u => (u.FirstName + " " + u.LastName).Trim(), HttpContext.RequestAborted);
         return View(new OrderEditHistory(n, revisions.Select(r => new OrderEditRevisionView(r,
             names.TryGetValue(r.ActorId, out var name) && name.Length > 0 ? name : r.ActorId,
-            System.Text.Json.JsonSerializer.Deserialize<List<OrderItem>>(r.BeforeJson) ?? [],
-            System.Text.Json.JsonSerializer.Deserialize<List<OrderItem>>(r.AfterJson) ?? [])).ToList()));
+            OrderEditingService.ReadSnapshot(r.BeforeJson),
+            OrderEditingService.ReadSnapshot(r.AfterJson))).ToList()));
     }
 
     private Task<Order?> ReadAsync(int n) => db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == n, HttpContext.RequestAborted);
@@ -128,16 +142,26 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
         var access = new StaffAccessService(identity);
         form.CanViewPayments = await access.HasPermissionAsync(User, PermissionCatalog.Payments.View, HttpContext.RequestAborted);
         if (form.CanViewPayments) form.Paid = await db.OrderPayments.Where(p => p.OrderN == form.Order.N).SumAsync(p => (decimal?)p.Amount, HttpContext.RequestAborted) ?? 0;
-        var destination = OrderSplitService.ReadDestination(form.Order.DeliverySnapshot);
+        form.EnabledCouriers = await identity.CourierConfigurations.AsNoTracking().Where(c => c.Enabled).Select(c => c.Id).ToListAsync(HttpContext.RequestAborted);
+        var destination = form.Details.Destination;
         form.CourierDelivery = DeliveryQuoteService.Provider(destination.Method).HasValue;
         form.Pickup = destination.Method == DeliveryMethod.Pickup;
         var originals = form.Order.OrderItems.ToDictionary(i => i.N);
-        foreach (var row in form.Lines.Where(r => r.ItemN.HasValue))
+        var ids = form.Lines.Where(l=>!l.IsService).Select(l=>l.ProductN).Distinct().ToArray();
+        var stock = await OrderStock.LoadAsync(db, ids, form.Order.N, clock.GetUtcNow().UtcDateTime, HttpContext.RequestAborted);
+        var products = await db.Products.AsNoTracking().Include(p => p.Variants).Where(p => ids.Contains(p.N))
+            .ToDictionaryAsync(p => p.N, HttpContext.RequestAborted);
+        foreach (var row in form.Lines.Where(r => !r.IsService))
         {
-            if (!originals.TryGetValue(row.ItemN!.Value, out var old)) continue;
+            var product = products.GetValueOrDefault(row.ProductN);
+            var old = originals.GetValueOrDefault(row.ItemN ?? 0);
+            row.Available = stock.Available(product, row.VariantN);
+            row.AllowsBackorder = product?.IsUpholstered == true || old?.RequiresManufacturing == true;
+            row.ManufactureRequired = old?.IndividualManufacture ?? product?.IsStaffOnly == true;
+            row.IndividualManufacture |= row.ManufactureRequired;
+            if (old == null) continue;
             row.VariantLabel = string.Join(" / ", new[] { old.VariantName, old.Sku }.Where(s => !string.IsNullOrWhiteSpace(s)));
-            row.IndividualManufacture = old.IndividualManufacture;
-            if (!row.IsService) row.Name = old.ProductName ?? "";
+            row.Name = old.ProductName ?? "";
         }
     }
 }

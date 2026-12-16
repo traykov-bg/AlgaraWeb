@@ -17,6 +17,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Algara.Web.Controllers;
 
 [Authorize(Policy = RequirePermissionAttribute.StaffPolicy)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("admin/users/{n:int}/dossier")]
 public sealed class AdminCustomersController(
     IdentityDbContext identityDb, ShopDbContext shopDb,
@@ -27,10 +28,29 @@ public sealed class AdminCustomersController(
     [RequirePermission("Users.View", "Users.ViewDossier")]
     public async Task<IActionResult> Dossier([FromRoute] int n, string? partnerSearch = null,
         int partnerPage = 1, int? selectedPartnerN = null, int historyPage = 1, int orderPage = 1, int addressPage = 1,
-        int? editAddressN = null)
+        int? editAddressN = null, int notePage = 1)
     {
-        var vm = await LoadAsync(n, partnerSearch, partnerPage, selectedPartnerN, historyPage, orderPage, addressPage, editAddressN);
+        var vm = await LoadAsync(n, partnerSearch, partnerPage, selectedPartnerN, historyPage, orderPage, addressPage, editAddressN,
+            notePage: notePage);
         return vm == null ? NotFound() : View("~/Views/Admin/CustomerDossier.cshtml", vm);
+    }
+
+    [HttpGet("partners/search")]
+    [RequirePermission("Users.View", "Users.ViewDossier", "Users.ManagePartnerLinks", "Partners.View")]
+    public async Task<IActionResult> PartnerSearch([FromRoute] int n, string? partnerSearch, int partnerPage = 1)
+    {
+        var ct = HttpContext.RequestAborted;
+        if (!await identityDb.Users.AnyAsync(u => u.N == n && u.IsActive, ct)) return NotFound();
+        var links = await shopDb.ActivePartnerLinks().Where(link => link.UserN == n)
+            .Select(link => new { link.PartnerN, link.Partner.Kind }).ToListAsync(ct);
+        var vm = new CustomerDossierViewModel
+        {
+            Customer = new CustomerProfileViewModel { N = n },
+            PartnerSearch = partnerSearch?.Trim(),
+            PartnerPage = Math.Clamp(partnerPage, 1, 100000)
+        };
+        await LoadPartnerChoicesAsync(vm, links.Select(l => l.PartnerN).ToArray(), links.Any(l => l.Kind == PartnerKind.Person));
+        return PartialView("~/Views/Admin/_CustomerPartnerChoices.cshtml", vm);
     }
 
     [HttpPost("notes"), ValidateAntiForgeryToken]
@@ -282,7 +302,7 @@ public sealed class AdminCustomersController(
 
     private async Task<CustomerDossierViewModel?> LoadAsync(int n, string? partnerSearch = null,
         int partnerPage = 1, int? selectedPartnerN = null, int historyPage = 1, int orderPage = 1, int addressPage = 1,
-        int? editAddressN = null, int? focusAddressN = null)
+        int? editAddressN = null, int? focusAddressN = null, int notePage = 1)
     {
         var ct = HttpContext.RequestAborted;
         // The version source is server-only; credentials and session tokens are never selected.
@@ -321,6 +341,7 @@ public sealed class AdminCustomersController(
             CanSendAccountEmails = await staffAccess.HasPermissionAsync(User, "Users.SendAccountEmails"),
             AddressPage = Math.Clamp(addressPage, 1, 100000),
             HistoryPage = Math.Clamp(historyPage, 1, 100000),
+            NotePage = Math.Clamp(notePage, 1, 100000),
             OrderPage = Math.Clamp(orderPage, 1, 100000),
             PartnerPage = Math.Clamp(partnerPage, 1, 100000),
             PartnerSearch = partnerSearch?.Trim()
@@ -426,6 +447,7 @@ public sealed class AdminCustomersController(
                 };
             }
             var orderedBook = book.OrderByDescending(a => a.IsDefault).ThenByDescending(a => a.N).ToList();
+            vm.AddressCount = book.Count;
             if (focusAddressN.HasValue)
             {
                 var index = orderedBook.FindIndex(a => a.N == focusAddressN.Value);
@@ -433,8 +455,13 @@ public sealed class AdminCustomersController(
             }
             addresses = orderedBook.Skip((vm.AddressPage - 1) * 10).Take(11).ToList();
         }
-        else addresses = await identityDb.UsersAddresses.AsNoTracking().Where(a => a.UserN == n)
-            .OrderByDescending(a => a.IsDefault).ThenByDescending(a => a.N).Skip((vm.AddressPage - 1) * 10).Take(11).ToListAsync(ct);
+        else
+        {
+            var book = identityDb.UsersAddresses.AsNoTracking().Where(a => a.UserN == n);
+            addresses = await book.OrderByDescending(a => a.IsDefault).ThenByDescending(a => a.N)
+                .Skip((vm.AddressPage - 1) * 10).Take(11).ToListAsync(ct);
+            vm.AddressCount = vm.AddressPage == 1 && addresses.Count <= 10 ? addresses.Count : await book.CountAsync(ct);
+        }
         vm.Addresses = addresses.Take(10).Select(a => new CustomerAddressViewModel
         {
             N = a.N, FirstName = a.FirstName, LastName = a.LastName, PhoneNumber = a.PhoneNumber, Email = a.Email,
@@ -445,12 +472,17 @@ public sealed class AdminCustomersController(
 
         if (vm.CanViewOrders)
         {
-            var orders = await shopDb.Orders.AsNoTracking().Where(o => o.UserN == n)
-                .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N)
+            var ownOrders = shopDb.Orders.AsNoTracking().Where(o => o.UserN == n);
+            var orders = await ownOrders.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N)
                 .Skip((vm.OrderPage - 1) * 10).Take(11).Select(o => new CustomerOrderViewModel
-                { N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt }).ToListAsync(ct);
+                {
+                    N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt,
+                    FirstProductName = o.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N)
+                        .Select(i => i.ProductName).FirstOrDefault()
+                }).ToListAsync(ct);
             vm.Orders = orders.Take(10).ToList();
             vm.HasMoreOrders = orders.Count > 10;
+            vm.OrderCount = vm.OrderPage == 1 && !vm.HasMoreOrders ? orders.Count : await ownOrders.CountAsync(ct);
         }
 
         if (vm.CanViewPartners)
@@ -471,23 +503,7 @@ public sealed class AdminCustomersController(
 
             if (vm.CanManageLinks && vm.Customer.IsActive)
             {
-                var hasPersonalLink = links.Any(link => link.Kind == PartnerKind.Person);
-                var query = shopDb.Partners.AsNoTracking().Where(p => p.IsActive && !partnerIds.Contains(p.N) &&
-                    (p.Kind == PartnerKind.CompanySite || (p.Kind == PartnerKind.Person && !hasPersonalLink)));
-                if (!string.IsNullOrWhiteSpace(vm.PartnerSearch))
-                {
-                    var search = vm.PartnerSearch[..Math.Min(vm.PartnerSearch.Length, 200)];
-                    vm.PartnerSearch = search;
-                    var key = PartnerCatalogRules.Key(search)!;
-                    var identifier = PartnerCatalogRules.Identifier(search)!;
-                    query = query.Where(p => p.Code.Contains(search) || p.NormalizedSiteName.Contains(key) ||
-                        (p.Company != null && (p.Company.Name.Contains(search) ||
-                            (p.Company.NormalizedRegistrationNumber != null && p.Company.NormalizedRegistrationNumber.Contains(identifier)))));
-                }
-                var choices = await query.OrderBy(p => EF.Functions.Collate(p.SiteName, "Cyrillic_General_CI_AS")).ThenBy(p => p.N)
-                    .Skip((vm.PartnerPage - 1) * 10).Take(11).Select(PartnerProjection).ToListAsync(ct);
-                vm.PartnerChoices = choices.Take(10).ToList();
-                vm.HasMorePartners = choices.Count > 10;
+                var query = await LoadPartnerChoicesAsync(vm, partnerIds, links.Any(l => l.Kind == PartnerKind.Person));
                 if (selectedPartnerN.HasValue)
                 {
                     vm.SelectedPartner = await query
@@ -511,6 +527,15 @@ public sealed class AdminCustomersController(
         {
             // History families keep their own visibility gates; never expose raw audit snapshots.
             var query = shopDb.CustomerDossierEvents.AsNoTracking().Where(e => e.UserN == n);
+            // Reading notes requires history access even for staff allowed to add them.
+            var notes = query.Where(e => e.Action == "NoteAdded");
+            vm.Notes = await notes.OrderByDescending(e => e.N).Skip((vm.NotePage - 1) * 10).Take(10)
+                .Select(e => new CustomerHistoryViewModel
+                {
+                    N = e.N, ActorName = e.ActorName, OccurredAtUtc = e.OccurredAtUtc, Note = e.Note
+                }).ToListAsync(ct);
+            vm.NoteCount = vm.NotePage == 1 && vm.Notes.Count < 10 ? vm.Notes.Count : await notes.CountAsync(ct);
+            vm.HasMoreNotes = vm.NotePage * 10 < vm.NoteCount;
             if (!vm.CanViewPartners) query = query.Where(e => e.Action != "PartnerLinked" && e.Action != "PartnerUnlinked" && e.Action != "SiteOrderAccessChanged");
             if (!vm.CanViewSessions) query = query.Where(e => e.Action != "SessionRevoked" && e.Action != "AllSessionsRevoked");
             var events = await query.OrderByDescending(e => e.N).Skip((vm.HistoryPage - 1) * 20).Take(21)
@@ -527,6 +552,32 @@ public sealed class AdminCustomersController(
             }).ToList();
         }
         return vm;
+    }
+
+    private async Task<IQueryable<Partner>> LoadPartnerChoicesAsync(CustomerDossierViewModel vm, int[] partnerIds, bool hasPersonalLink)
+    {
+        const int pageSize = 4;
+        var query = shopDb.Partners.AsNoTracking().Where(p => p.IsActive && !partnerIds.Contains(p.N) &&
+            (p.Kind == PartnerKind.CompanySite || (p.Kind == PartnerKind.Person && !hasPersonalLink)));
+        var search = vm.PartnerSearch;
+        string? code = null;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            search = vm.PartnerSearch = search[..Math.Min(search.Length, 200)];
+            var key = PartnerCatalogRules.Key(search)!;
+            var identifier = PartnerCatalogRules.SearchIdentifier(search)!;
+            code = PartnerCatalogRules.SearchCode(search)!;
+            query = query.Where(p => p.Code.Contains(code) || p.NormalizedSiteName.Contains(key) ||
+                (p.Company != null && (p.Company.Name.Contains(search) ||
+                    (p.Company.NormalizedRegistrationNumber != null && p.Company.NormalizedRegistrationNumber.Contains(identifier)))));
+        }
+        var choices = await query.OrderByDescending(p => p.Code == code)
+            .ThenBy(p => EF.Functions.Collate(p.SiteName, "Cyrillic_General_CI_AS")).ThenBy(p => p.N)
+            .Skip((vm.PartnerPage - 1) * pageSize).Take(pageSize + 1).Select(PartnerProjection)
+            .ToListAsync(HttpContext.RequestAborted);
+        vm.PartnerChoices = choices.Take(pageSize).ToList();
+        vm.HasMorePartners = choices.Count > pageSize;
+        return query;
     }
 
     private static readonly Expression<Func<Partner, CustomerPartnerViewModel>> PartnerProjection = p => new CustomerPartnerViewModel

@@ -35,7 +35,15 @@ public sealed class CustomerAssistanceController(ICustomerAssistanceService assi
         var result = await assistance.StartAsync(User, n, form.Mode, form.ExpectedAccountVersion,
             form.Reason, HttpContext.RequestAborted);
         if (result.Success && result.SessionId.HasValue)
-            return RedirectToAction(nameof(Profile), new { sessionId = result.SessionId.Value });
+        {
+            var route = new { sessionId = result.SessionId.Value };
+            if (Request.Headers["X-Algara-Editor"] == "user-access")
+            {
+                Response.Headers.Location = Url.Action(nameof(Profile), route);
+                return NoContent();
+            }
+            return RedirectToAction(nameof(Profile), route);
+        }
         Response.StatusCode = StatusCodes.Status400BadRequest;
         return View("StartError", new CustomerAssistanceStartErrorViewModel
         {

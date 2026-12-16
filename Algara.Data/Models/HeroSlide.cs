@@ -29,4 +29,19 @@ public class HeroSlide
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+    // The full order includes hidden slides. Legacy positions may be tied, so swapping
+    // DisplayOrder alone would leave the N tie-breaker in charge of the order.
+    public static bool TryMove(List<HeroSlide> ordered, int n, int direction, int neighborN)
+    {
+        if (direction is not (-1 or 1)) return false;
+        var index = ordered.FindIndex(s => s.N == n);
+        var target = index + direction;
+        if (index < 0 || target < 0 || target >= ordered.Count || ordered[target].N != neighborN)
+            return false;
+
+        (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
+        for (var i = 0; i < ordered.Count; i++) ordered[i].DisplayOrder = i + 1;
+        return true;
+    }
 }

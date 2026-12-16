@@ -49,3 +49,50 @@
 }
 
 .inquiry-workspace [hidden] { display: none !important; }
+
+/* The staff editor shares the inquiry width with the processing controls. */
+.aw-draft .offer-editor {--offer-ink:var(--admin-ink);--offer-accent:var(--admin-accent)}
+.aw-draft .offer-section,.aw-draft .offer-summary {padding:14px;margin-bottom:12px}
+.aw-draft .offer-section-title {flex-wrap:wrap;margin-bottom:12px}
+.aw-draft .offer-section-title h3 {font-size:1rem;font-weight:600}
+.aw-draft .offer-line {padding:12px}
+/* Keep labels, fields and their errors on separate tracks. A wrapped message must
+   not move the adjacent fields or the remove button out of alignment. */
+.aw-draft :is(.offer-service,.offer-line-prices) {align-items:start}
+.aw-draft .offer-service>button {margin-top:1.7rem}
+.aw-draft [data-field-error] {overflow-wrap:anywhere;line-height:1.35}
+@supports (grid-template-rows:subgrid) {
+    .aw-draft :is(.offer-service,.offer-line-prices) {row-gap:0}
+    .aw-draft :is(.offer-service,.offer-line-prices)>div:not(.offer-catalog-price) {
+        display:grid;grid-template-rows:subgrid;grid-row:span 3;align-items:start
+    }
+    .aw-draft :is(.offer-service,.offer-line-prices) label {align-self:end}
+    .aw-draft .offer-service>button {grid-column:4;grid-row:2;align-self:start;margin-top:0}
+    .aw-draft .offer-catalog-price {grid-row:span 2}
+}
+.aw-draft .offer-search-bar input,.aw-draft .offer-service>div {min-width:0}
+.aw-draft .offer-search-results:empty,.aw-draft .offer-search-status:empty,
+.aw-draft [data-editor-status]:empty {display:none}
+.aw-draft .offer-search-results {max-height:min(16rem,35dvh)}
+.aw-draft .offer-summary strong {overflow-wrap:anywhere;white-space:normal;text-align:right}
+.aw-draft .offer-summary .offer-grand-total {font-size:1rem}
+@container offer (max-width:620px) {
+    .offer-service {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+    .offer-service>div:first-child {grid-column:1/-1}
+    .aw-draft .offer-service>button {grid-column:auto;grid-row:auto;justify-self:end;margin-top:8px}
+    .aw-draft .offer-service>div:not(:first-child) {margin-top:8px}
+}
+@container offer (max-width:485px) {
+    .aw-draft .offer-section,.aw-draft .offer-summary,.aw-draft .offer-line {padding:10px}
+    .offer-line-prices {grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
+    .offer-catalog-price {grid-column:1/-1;margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+    .offer-line-heading {gap:6px;flex-wrap:wrap}
+    .offer-search-bar {flex-wrap:wrap}
+    .offer-search-bar .btn {width:100%}
+}
+@container offer (max-width:330px) {
+    .offer-service {grid-template-columns:minmax(0,1fr)}
+    .aw-draft .offer-service>button {justify-self:stretch}
+    .offer-search-result,.offer-summary>div {flex-wrap:wrap;gap:4px}
+    .offer-search-result>span {flex-basis:100%}
+}

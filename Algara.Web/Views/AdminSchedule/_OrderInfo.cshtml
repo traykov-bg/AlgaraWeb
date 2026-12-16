@@ -1,9 +1,11 @@
 ﻿@model ScheduleOrderInfo
 <section class="schedule-context mb-3">
-    <div class="d-flex flex-wrap gap-2 align-items-baseline">
-        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" class="fw-semibold">@T["OrderFormat", Model.Order.N]</a>
-        <span>@Model.Order.ContactName</span>
-        @if (!string.IsNullOrEmpty(Model.Order.ContactPhone)) { <span>@Model.Order.ContactPhone</span> }
+    <div class="schedule-customer">
+        <partial name="_WorkPhoto" model="Model.ImageUrl" />
+        <span>
+            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" data-admin-open="wide" class="fw-semibold">@T["OrderFormat", Model.Order.N] · @Model.Order.ContactName</a>
+            <small>@string.Join(" · ", new[] { Model.Order.ContactPhone, Model.ProductName }.Where(v => !string.IsNullOrWhiteSpace(v)))</small>
+        </span>
     </div>
     @if (!string.IsNullOrWhiteSpace(Model.Address)) { <p class="mb-0 mt-1"><i class="bi bi-geo-alt" aria-hidden="true"></i> @Model.Address</p> }
     @if (Model.Order.Status == OrderStatus.Confirmed && !Model.Ready)

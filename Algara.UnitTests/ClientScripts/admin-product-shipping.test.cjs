@@ -33,7 +33,7 @@ class Element {
 const element = (attribute, value = '', children = []) => new Element({ [attribute]: value }, children);
 function parcel() {
     return element('data-parcel-row', '', [
-        element('data-parcel-title'), element('data-parcel-remove'), element('data-parcel-catalog-note'),
+        element('data-parcel-title'), element('data-parcel-remove'), element('data-parcel-catalog-note'), element('data-parcel-copy'),
         ...['WeightKg', 'WidthCm', 'HeightCm', 'DepthCm'].flatMap(field => [
             element('data-parcel-label', field), element('data-parcel-error', field), element('data-parcel-invariant', field),
             new Element({ 'data-parcel-field': field, ...(field !== 'WeightKg' ? { 'data-parcel-dimension': '' } : {}) })
@@ -47,7 +47,7 @@ function setup(count = 0, useCatalog = false, maximum = 50) {
     const reuse = element('data-shipping-use-catalog'); reuse.checked = useCatalog;
     const add = element('data-parcel-add');
     const editor = new Element({ 'data-product-shipping': '', 'data-max-parcels': String(maximum) },
-        [list, template, reuse, add, element('data-parcel-empty'), element('data-parcel-status')]);
+        [list, template, reuse, add, element('data-parcel-empty'), element('data-parcel-status'), element('data-shipping-courier')]);
     vm.runInNewContext(source, { document: { querySelectorAll: () => [editor] } });
     return {
         editor, list, reuse, add,
@@ -57,6 +57,25 @@ function setup(count = 0, useCatalog = false, maximum = 50) {
         remove: index => list.handlers.click({ target: list.children[index].querySelector('[data-parcel-remove]') })
     };
 }
+
+test('courier creates only the first parcel and copying requires all three catalog dimensions', () => {
+    const ui = setup();
+    const courier = ui.editor.querySelector('[data-shipping-courier]');
+    courier.checked = true;
+    courier.handlers.change();
+    courier.handlers.change();
+    assert.equal(ui.rows().length, 1);
+    const copy = ui.rows()[0].querySelector('[data-parcel-copy]');
+    const dimensions = () => ui.rows()[0].querySelectorAll('[data-parcel-dimension]').map(x => x.value);
+    copy.form = { elements: { WidthCm: { value: '40' }, HeightCm: { value: '12.5' }, DepthCm: { value: '' } } };
+    ui.list.handlers.click({ target: copy });
+    assert.deepEqual(dimensions(), ['', '', '']);
+    copy.form.elements.DepthCm.value = '10';
+    ui.list.handlers.click({ target: copy });
+    assert.deepEqual(dimensions(), ['40', '12.5', '10']);
+    ui.toggle(true);
+    assert.equal(copy.hidden, true);
+});
 
 test('empty legacy editor invents no parcel and add creates fields without submitting', () => {
     const ui = setup();

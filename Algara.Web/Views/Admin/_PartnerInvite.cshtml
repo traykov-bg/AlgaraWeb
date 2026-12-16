@@ -1,0 +1,7 @@
+﻿@model Algara.Web.ViewModels.Admin.PartnerForm
+@if (Model.CanManageInvitations)
+{
+    <a data-client-drawer data-invite asp-controller="AdminPartnerInvitations" asp-action="Index" asp-route-n="@Model.N" class="btn btn-sm btn-outline-primary">
+        <i class="bi bi-person-plus me-1" aria-hidden="true"></i>Покана за клиентски акаунт
+    </a>
+}

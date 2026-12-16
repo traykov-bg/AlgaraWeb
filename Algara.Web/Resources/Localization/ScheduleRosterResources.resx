@@ -31,4 +31,5 @@
   <data name="Denied" xml:space="preserve"><value>Нямате право да променяте екипите и участниците.</value></data>
   <data name="Stale" xml:space="preserve"><value>Данните са променени. Презаредете формуляра и проверете промените.</value></data>
   <data name="Busy" xml:space="preserve"><value>Графикът се обновява. Опитайте отново.</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>Без постоянен екип</value></data>
 </root>

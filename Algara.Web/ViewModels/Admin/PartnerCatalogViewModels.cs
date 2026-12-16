@@ -94,9 +94,13 @@ public sealed class PartnerListModel
     public int Total { get; set; }
 }
 
+public sealed record PartnerDetailsModel(Partner Partner, PartnerForm Accounts);
+public sealed record CompanyDetailsModel(Company Company, IReadOnlyList<Partner> Sites, int SiteCount);
+
 public sealed class CompanyListModel
 {
     public List<Company> Items { get; set; } = [];
+    public Dictionary<int, int>? SiteCounts { get; set; }
     public string? Search { get; set; }
     public bool? Active { get; set; }
     public int Page { get; set; }

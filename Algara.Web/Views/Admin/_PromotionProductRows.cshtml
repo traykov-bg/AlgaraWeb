@@ -16,7 +16,7 @@
             <input type="hidden" name="ProductRows[@i].RefreshOriginalPrice"
                    value="@row.RefreshOriginalPrice.ToString().ToLowerInvariant()"
                    class="row-refresh-original" />
-            <input type="checkbox" class="form-check-input row-include" aria-label="Избери за масова промяна: @row.ProductName" />
+            <input type="checkbox" class="form-check-input row-include" checked aria-label="Избери за масова промяна: @row.ProductName" />
             <input type="hidden" name="ProductRows[@i].Included" value="@row.Included.ToString().ToLowerInvariant()" />
         </td>
 
@@ -24,7 +24,7 @@
             <div class="d-flex align-items-start gap-2">
                 @if (!string.IsNullOrEmpty(row.ImageUrl))
                 {
-                    <img src="@row.ImageUrl" width="32" height="32"
+                    <img src="@row.ImageUrl" width="32" height="32" alt=""
                          style="object-fit:cover; border-radius:4px; flex-shrink:0;" />
                 }
                 else
@@ -39,13 +39,7 @@
                         <div class="text-danger small">Продуктът е недостъпен. Премахнете го, за да запишете промоцията.</div>
                     }
                     @Html.ValidationMessage($"ProductRows[{i}].Included", null, new { @class = "text-danger small" })
-                    @if (!string.IsNullOrEmpty(row.OverlappingPromotionName))
-                    {
-                        <div class="small text-warning text-truncate" title="Участва в промоция „@row.OverlappingPromotionName“">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                            В промоция „<span class="fw-semibold">@row.OverlappingPromotionName</span>“
-                        </div>
-                    }
+                    <div class="small text-danger" data-row-overlap>@if (!string.IsNullOrEmpty(row.OverlappingPromotionName)) { <span>Участва в „@row.OverlappingPromotionName“ през избрания период.</span> }</div>
                     <input type="text" maxlength="500"
                            name="ProductRows[@i].Note"
                            value="@Raw(i, "Note", row.Note ?? string.Empty)"

@@ -20,8 +20,8 @@
 
         /// <summary>
         /// Връща етикет за отстъпката в списъка с промоции:
-        /// - еднаква отстъпка на всички редове → една стойност ("-15%", "-20 €")
-        /// - различни → диапазон ("-15% – -40%", "-20 € – -100 €")
+        /// - еднаква отстъпка на всички редове → една стойност ("15 %", "20 €")
+        /// - различни → диапазон ("15–40 %", "20–100 €")
         /// - без редове → празен стринг
         /// </summary>
         public string GetDiscountRangeLabel()
@@ -34,16 +34,16 @@
                 var min = ProductPromotions.Min(pp => pp.DiscountPercent);
                 var max = ProductPromotions.Max(pp => pp.DiscountPercent);
                 return min == max
-                    ? "-" + FormatPercent(min) + "%"
-                    : "-" + FormatPercent(min) + "% – -" + FormatPercent(max) + "%";
+                    ? FormatPercent(min) + " %"
+                    : FormatPercent(min) + "–" + FormatPercent(max) + " %";
             }
             else
             {
                 var min = ProductPromotions.Min(pp => pp.DiscountAmount);
                 var max = ProductPromotions.Max(pp => pp.DiscountAmount);
                 return min == max
-                    ? "-" + FormatMoney(min) + " €"
-                    : "-" + FormatMoney(min) + " € – -" + FormatMoney(max) + " €";
+                    ? FormatMoney(min) + " €"
+                    : FormatMoney(min) + "–" + FormatMoney(max) + " €";
             }
         }
 
@@ -53,6 +53,6 @@
                 : v.ToString("G29").TrimEnd('0').TrimEnd('.');
 
         private static string FormatMoney(decimal v)
-            => v == Math.Floor(v) ? ((int)v).ToString() : v.ToString("0.00");
+            => v == Math.Floor(v) ? v.ToString("0") : v.ToString("0.00");
     }
 }

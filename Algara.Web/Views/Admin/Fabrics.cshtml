@@ -3,46 +3,52 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = "Дамаски";
 }
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-    <p class="text-muted mb-0">Общи колекции дамаски. Надценките и наличностите се задават в съответния продукт.</p>
-    <a asp-action="FabricCreate" class="btn btn-primary" staff-permission="Options.View,Options.Create"><i class="bi bi-plus-lg me-1"></i>Нова дамаска</a>
+<partial name="_AdminCatalogAssets" />
+<partial name="_AdminEditorDialog" />
+<div class="ac-actions">
+    <a class="btn btn-primary" data-admin-open="drawer" asp-action="FabricCreate" staff-permission="Options.View,Options.Create"><i class="bi bi-plus-lg"></i> Нова дамаска</a>
 </div>
-<form method="get" asp-action="Fabrics" class="d-flex flex-wrap gap-2 mb-4" role="search" staff-permission="Options.View">
-    <label for="fabric-search" class="visually-hidden">Търсене на дамаска</label>
-    <input id="fabric-search" name="search" value="@Model.Search" class="form-control" style="max-width:26rem" placeholder="Име или код на дамаска" />
-    <button class="btn btn-outline-primary" type="submit">Търси</button>
-    <a asp-action="Fabrics" class="btn btn-outline-secondary" staff-permission="Options.View">Всички</a>
+<form asp-action="Fabrics" method="get" class="ac-tools" role="search" data-ac-filter>
+    <input type="search" value="@Model.Search" name="search" class="form-control" placeholder="Име, код, текстура или тон" aria-label="Търсене по име, код, текстура или HEX тон" />
+    <select name="active" class="form-select" aria-label="Статус">
+        <option value="">Всички статуси</option>
+        <option value="true" selected="@(Model.Active == true)">Активни</option>
+        <option value="false" selected="@(Model.Active == false)">Неактивни</option>
+    </select>
+    <button class="btn btn-outline-primary" type="submit">Филтрирай</button>
+    <a asp-action="Fabrics" class="btn btn-outline-secondary" aria-label="Изчисти филтрите"><i class="bi bi-arrow-counterclockwise"></i></a>
 </form>
-<div class="card border-0 shadow-sm">
-    <div class="card-body table-responsive">
-        <table class="table align-middle mb-0">
-            <thead><tr><th>Снимка</th><th>Код</th><th>Дамаска</th><th>Цветове</th><th>Статус</th><th><span class="visually-hidden">Действия</span></th></tr></thead>
-            <tbody>
-                @foreach (var fabric in Model.Fabrics)
-                {
-                    <tr>
-                        <td>
-                            @if (!string.IsNullOrEmpty(fabric.ImageUrl))
-                            {
-                                <img src="@fabric.ImageUrl" alt="Дамаска: @fabric.Name" width="64" height="64" class="rounded border" style="object-fit:cover" loading="lazy" />
-                            }
-                            else
-                            {
-                                <span class="text-muted">—</span>
-                            }
-                        </td>
-                        <td><code>@fabric.Code</code></td>
-                        <td><a asp-action="FabricEdit" asp-route-n="@fabric.N" class="fw-semibold" staff-permission="Options.View,Options.Edit">@fabric.Name</a></td>
-                        <td><a asp-action="Colors" asp-route-fabricN="@fabric.N" staff-permission="Options.View">@fabric.Colors.Count цвята</a></td>
-                        <td><span class="badge @(fabric.IsActive ? "text-bg-success" : "text-bg-secondary")">@(fabric.IsActive ? "Активна" : "Неактивна")</span></td>
-                        <td class="text-end"><a asp-action="ColorCreate" asp-route-fabricN="@fabric.N" class="btn btn-sm btn-outline-primary" staff-permission="Options.View,Options.Create">Добави цвят</a></td>
-                    </tr>
-                }
-                @if (Model.Fabrics.Count == 0)
-                {
-                    <tr><td colspan="6" class="text-center text-muted py-4">Няма намерени дамаски.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
+<div data-ac-results>
+<div role="status" class="ac-summary">Резултати · @Model.Fabrics.Count от @(ViewData["CatalogTotal"] ?? Model.Fabrics.Count)</div>
+@if (Model.Fabrics.Count == 0) { <p class="ac-panel ac-empty">Няма съвпадения. <a asp-action="Fabrics">Покажи всички</a></p> }
+<div class="ac-grid ac-fabrics">
+    @foreach (var fabric in Model.Fabrics)
+    {
+        <article class="ac-panel ac-card ac-fabric">
+            <div class="ac-textile @(fabric.ImageUrl == null ? "ac-weave" : "")" style="background-color:@(fabric.HexColor ?? "#E6DFD8")">
+                @if (fabric.ImageUrl != null) { <img src="@fabric.ImageUrl" alt="" loading="lazy" /> }
+                <span>@fabric.Code</span>
+            </div>
+            <div class="ac-info">
+                <div class="ac-split">
+                    <h2>@fabric.Name</h2>
+                    <span class="ac-badge @(fabric.IsActive ? "" : "off")">@(fabric.IsActive ? "Активна" : "Неактивна")</span>
+                    <a class="ac-icon stretched-link" data-admin-open="drawer" data-admin-title="@fabric.Name" asp-action="FabricEdit" asp-route-n="@fabric.N" aria-label="Редактирай @fabric.Name" staff-permission="Options.View,Options.Edit"><i class="bi bi-pencil"></i></a>
+                </div>
+                <p>@if (fabric.Texture != null) { <strong>@fabric.Texture</strong><br /> }@(fabric.Description ?? "Няма описание.")</p>
+                <footer>
+                    <a asp-action="Colors" asp-route-fabricN="@fabric.N" class="ac-samples" aria-label="Цветове на @fabric.Name">
+                        @foreach (var color in fabric.Colors.OrderBy(c => c.Name).Take(4))
+                        {
+                            @if (color.ImageUrl != null) { <img src="@color.ImageUrl" alt="@color.Name" loading="lazy" /> }
+                            else { <span style="background-color:@color.HexColor"></span> }
+                        }
+                        <b>@fabric.Colors.Count @(fabric.Colors.Count == 1 ? "цвят" : "цвята")</b>
+                    </a>
+                    <a data-admin-open="drawer" asp-action="ColorCreate" asp-route-fabricN="@fabric.N" class="ac-icon" aria-label="Добави цвят към @fabric.Name" staff-permission="Options.View,Options.Create"><i class="bi bi-plus-lg"></i></a>
+                </footer>
+            </div>
+        </article>
+    }
+</div>
 </div>

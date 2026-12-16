@@ -1,134 +1,196 @@
 ﻿@model Algara.Web.ViewModels.Admin.OrderEditForm
-@using Algara.Data.Models
 @using Algara.Web.Localization
+@using Algara.Web.Services.Checkout
 @inject Microsoft.Extensions.Localization.IStringLocalizer<OrderEditingResources> E
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = E["Title", Model.Order.N];
+    ViewData["EnabledCouriers"] = Model.EnabledCouriers;
+    var channel = Model.Order.CreationChannel switch { "Phone" => "PhoneChannel", "InStore" => "StoreChannel", _ => "OnlineChannel" };
+    var preview = Model.PreviewTotal.HasValue && Model.PreviewToken != null;
 }
-@section Styles { <link rel="stylesheet" href="~/css/order-editing.css" asp-append-version="true" /> }
-<div class="order-editor">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <h1 class="h4 mb-0">@E["Title", Model.Order.N]</h1>
-        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" class="btn btn-outline-secondary">@E["Back"]</a>
+@section Styles { <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" /> }
+<div class="aw-heading"><h1>@ViewData["Title"]</h1></div>
+<div class="oe" data-admin-editor>
+    <div class="oe-notice">
+        <span>@E["Intro"]</span>
+        <a asp-action="History" asp-route-n="@Model.Order.N" data-admin-open="wide">@E["History"]</a>
     </div>
-    <p><a asp-action="History" asp-route-n="@Model.Order.N">@E["History"]</a></p>
-    <p>@E["Intro"]</p>
-    <form method="post" asp-action="Index" asp-route-n="@Model.Order.N" data-order-editor
+    <form method="post" asp-action="Index" asp-route-n="@Model.Order.N" data-order-editor class="oe-form"
           data-search-url="@Url.Action("Products", new { n = Model.Order.N })"
           data-add-label="@E["Add"]" data-remove-label="@E["Remove"]" data-quantity-label="@E["Quantity"]"
           data-price-label="@E["UnitPrice"]" data-name-label="@E["ServiceName"]" data-comment-label="@E["Specification"]"
-          data-search-error="@E["SearchError"]" data-no-results="@E["NoResults"]" data-preview-stale="@E["PreviewStale"]"
-          data-line-limit="@E["LineLimit"]" data-custom-label="@E["CustomManufacture"]">
+          data-search-error="@E["SearchError"]" data-no-results="@E["NoResults"]"
+          data-line-limit="@E["LineLimit"]" data-custom-label="@E["Manufacture"]" data-stock-label="@E["Available"]"
+          data-stock-unknown="@E["AvailabilityUnknown"]">
         <input asp-for="Version" type="hidden" />
         <input asp-for="PreviewToken" type="hidden" />
         <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert" tabindex="-1"></div>
-        <section class="order-editor-section">
-            <h2 class="h5">@E["GoodsAndServices"]</h2>
-            <div class="order-editor-search mb-3">
-                <label for="order-product-search" class="form-label">@E["SearchProducts"]</label>
-                <input id="order-product-search" type="search" class="form-control" autocomplete="off" data-product-search maxlength="100" aria-controls="order-product-results" />
-                <div id="order-product-results" data-product-results class="order-editor-results" hidden></div>
-                <p class="small text-danger" data-search-error role="status"></p>
-                <noscript><p>@E["SearchRequiresJavascript"]</p></noscript>
+        <div class="oe-fields">
+            <div>
+                <label asp-for="Details.ContactName">@E["Recipient"]</label>
+                <input asp-for="Details.ContactName" required="@(!string.IsNullOrWhiteSpace(Model.Order.ContactName))" class="form-control" maxlength="121" />
+                <span asp-validation-for="Details.ContactName" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Details.Phone">@C["Phone"]</label>
+                <input asp-for="Details.Phone" type="tel" required="@(!string.IsNullOrWhiteSpace(Model.Order.ContactPhone))" class="form-control" maxlength="20" />
+                <span asp-validation-for="Details.Phone" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Details.Email">@C["Email"]</label>
+                <input asp-for="Details.Email" type="email" class="form-control" maxlength="256" data-recipient-email data-original="@Model.Order.ContactEmail" />
+                <span asp-validation-for="Details.Email" class="text-danger"></span>
+                @if (Model.Order.GuestTokenHash != null)
+                {
+                    <p class="oe-hint" data-guest-warning hidden="@(string.Equals(Model.Order.ContactEmail, Model.Details.Email, StringComparison.OrdinalIgnoreCase))">@E["GuestWarning"]</p>
+                }
+            </div>
+            <div>
+                <label for="order-channel">@E["Channel"]</label>
+                <input id="order-channel" class="form-control" value="@E[channel]" disabled />
+            </div>
+        </div>
+        <section class="oe-builder">
+            <h2>@E["GoodsAndServices"]</h2>
+            <div class="oe-picker">
+                <div class="order-editor-search">
+                    <label class="visually-hidden" for="order-product-search">@E["SearchProducts"]</label>
+                    <input id="order-product-search" type="search" class="form-control" placeholder="@E["SearchProducts"]" autocomplete="off"
+                           data-product-search maxlength="100" aria-controls="order-product-results" aria-expanded="false" />
+                    <div id="order-product-results" data-product-results class="oe-results" hidden></div>
+                    <p class="small text-danger mb-0" data-search-error role="status"></p>
+                    <noscript><p>@E["SearchRequiresJavascript"]</p></noscript>
+                </div>
+                @foreach (var role in new[] { ServiceProductRoles.Assembly, ServiceProductRoles.Additional })
+                {
+                    var configured = Model.Services.TryGetValue(role, out var product);
+                    <button type="submit" name="command" value="@(role == ServiceProductRoles.Assembly ? "assembly" : "additional")" formnovalidate
+                            data-admin-refresh data-add-service data-service-role="@role" data-product-n="@product?.N" data-product-name="@product?.Name"
+                            data-price="@(product == null ? "" : OrderEditingService.MoneyText(product.Price))"
+                            class="btn btn-outline-secondary" disabled="@(!configured)"><i class="bi bi-plus-lg" aria-hidden="true"></i> @E[role == ServiceProductRoles.Assembly ? "AddAssembly" : "AddService"]</button>
+                }
             </div>
             <div data-lines>
-            @for (var i = 0; i < Model.Lines.Count; i++)
-            {
-                var row = Model.Lines[i];
-                <article class="order-edit-line @(row.IsService ? "order-edit-service" : "")" data-line data-service="@(row.IsService ? "true" : "false")">
-                    <input asp-for="Lines[i].ItemN" type="hidden" data-field="ItemN" />
-                    <input asp-for="Lines[i].ProductN" type="hidden" data-field="ProductN" />
-                    <input asp-for="Lines[i].VariantN" type="hidden" data-field="VariantN" />
-                    <input asp-for="Lines[i].IsService" type="hidden" data-field="IsService" />
-                    <input asp-for="Lines[i].ServiceRole" type="hidden" data-field="ServiceRole" />
-                    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+                @for (var i = 0; i < Model.Lines.Count; i++)
+                {
+                    var row = Model.Lines[i];
+                    <article class="order-edit-line" data-line data-service="@(row.IsService ? "true" : "false")">
+                        <input asp-for="Lines[i].ItemN" type="hidden" data-field="ItemN" />
+                        <input asp-for="Lines[i].ProductN" type="hidden" data-field="ProductN" />
+                        <input asp-for="Lines[i].VariantN" type="hidden" data-field="VariantN" />
+                        <input asp-for="Lines[i].IsService" type="hidden" data-field="IsService" />
+                        <input asp-for="Lines[i].ServiceRole" type="hidden" data-field="ServiceRole" />
                         <div class="order-edit-name">
-                        @if (row.IsService)
-                        {
-                            <label asp-for="Lines[i].Name" class="form-label">@E["ServiceName"]</label>
-                            <input asp-for="Lines[i].Name" data-field="Name" maxlength="100" class="form-control" />
-                        }
-                        else
-                        {
-                            <strong>@row.Name</strong><div class="small text-muted">@row.VariantLabel</div>
-                            <input asp-for="Lines[i].Name" type="hidden" data-field="Name" />
-                        }
-                        <span asp-validation-for="Lines[i].Name" class="text-danger" data-error="Name"></span>
-                        @if (row.IndividualManufacture) { <p class="small mb-0">@E["CustomManufacture"]</p> }
+                            @if (row.IsService)
+                            {
+                                <label asp-for="Lines[i].Name">@E["ServiceName"]</label>
+                                <input asp-for="Lines[i].Name" data-field="Name" required maxlength="100" class="form-control" />
+                            }
+                            else
+                            {
+                                <strong>@row.Name</strong>
+                                <div class="oe-hint">@row.VariantLabel</div>
+                                <input asp-for="Lines[i].Name" type="hidden" data-field="Name" />
+                            }
+                            <span asp-validation-for="Lines[i].Name" class="text-danger" data-error="Name"></span>
+                            @if (!row.IsService)
+                            {
+                                <label class="oe-check oe-manufacture" for="Lines_@(i)__IndividualManufacture">
+                                    <input type="checkbox" name="Lines[@i].IndividualManufacture" id="Lines_@(i)__IndividualManufacture"
+                                           class="form-check-input" value="true" checked="@row.IndividualManufacture" disabled="@row.ManufactureRequired"
+                                           data-field="IndividualManufacture" data-manufacture />
+                                    @E["Manufacture"]
+                                </label>
+                                <div class="oe-hint" data-line-stock data-available="@row.Available" data-backorder="@(row.AllowsBackorder ? "true" : "false")"></div>
+                            }
                         </div>
-                        <button type="submit" name="command" value="remove:@i" data-remove class="btn btn-sm btn-outline-danger" formnovalidate>@E["Remove"]</button>
-                    </div>
-                    <div class="order-edit-fields">
-                        <div><label asp-for="Lines[i].Quantity" class="form-label">@E["Quantity"]</label>
-                            <input asp-for="Lines[i].Quantity" data-field="Quantity" type="number" min="1" max="@(row.IsService ? 1 : 99)" readonly="@row.IsService" class="form-control" />
+                        <div>
+                            <label asp-for="Lines[i].Quantity">@E["Quantity"]</label>
+                            <input asp-for="Lines[i].Quantity" data-field="Quantity" type="number" required min="1" max="@(row.IsService ? 1 : 99)" readonly="@row.IsService" class="form-control" />
                             <span asp-validation-for="Lines[i].Quantity" class="text-danger" data-error="Quantity"></span>
                         </div>
-                        <div><label asp-for="Lines[i].UnitPrice" class="form-label">@E["UnitPrice"] (€)</label>
-                            <input asp-for="Lines[i].UnitPrice" data-field="UnitPrice" inputmode="decimal" maxlength="30" class="form-control" />
+                        <div>
+                            <label asp-for="Lines[i].UnitPrice">@E["UnitPrice"] (€)</label>
+                            <input asp-for="Lines[i].UnitPrice" data-field="UnitPrice" inputmode="decimal" required maxlength="30" class="form-control" />
                             <span asp-validation-for="Lines[i].UnitPrice" class="text-danger" data-error="UnitPrice"></span>
                         </div>
-                        <div class="order-edit-line-total"><span>@E["LineTotal"]</span><strong data-line-total></strong></div>
-                    </div>
-                    @if (!row.IsService)
-                    {
-                        <label asp-for="Lines[i].Comment" class="form-label">@E["Specification"]</label>
-                        <textarea asp-for="Lines[i].Comment" data-field="Comment" maxlength="6000" rows="2" class="form-control"></textarea>
-                        <span asp-validation-for="Lines[i].Comment" class="text-danger" data-error="Comment"></span>
-                    }
-                    else { <input asp-for="Lines[i].Comment" type="hidden" data-field="Comment" /> }
-                </article>
-            }
+                        <strong data-line-total class="oe-price"></strong>
+                        <button type="submit" name="command" value="remove:@i" data-admin-refresh data-remove class="oe-remove" formnovalidate
+                                aria-label="@E["Remove"] @row.Name" title="@E["Remove"]">×</button>
+                        @if (!row.IsService)
+                        {
+                            <div class="oe-wide">
+                                <label asp-for="Lines[i].Comment">@E["Specification"]</label>
+                                <textarea asp-for="Lines[i].Comment" data-field="Comment" required="@row.IndividualManufacture" maxlength="6000" rows="1" class="form-control"></textarea>
+                                <span asp-validation-for="Lines[i].Comment" class="text-danger" data-error="Comment"></span>
+                            </div>
+                        }
+                        else { <input asp-for="Lines[i].Comment" type="hidden" data-field="Comment" /> }
+                    </article>
+                }
             </div>
             <span asp-validation-for="Lines" class="text-danger d-block" data-lines-error></span>
-            <div class="d-flex flex-wrap gap-2 mt-3">
-            @foreach (var role in new[] { ServiceProductRoles.Assembly, ServiceProductRoles.Additional })
-            {
-                var configured = Model.Services.TryGetValue(role, out var product);
-                <button type="submit" name="command" value="@(role == ServiceProductRoles.Assembly ? "assembly" : "additional")" formnovalidate
-                        data-add-service data-service-role="@role" data-product-n="@product?.N" data-product-name="@product?.Name"
-                        data-price="@(product == null ? "" : Algara.Web.Services.Checkout.OrderEditingService.MoneyText(product.Price))"
-                        class="btn btn-outline-success" disabled="@(!configured)">@E[role == ServiceProductRoles.Assembly ? "AddAssembly" : "AddService"]</button>
-            }
+            <p class="oe-hint">@E["PricesHelp"]</p>
+            <div class="oe-total"><b>@E["ItemsSubtotal"]</b><strong data-items-total aria-live="polite">—</strong></div>
+        </section>
+        <partial name="_Destination" for="Details.Destination" />
+        <div class="oe-fields">
+            <div>
+                <label asp-for="DeliveryAmount">@E["DeliveryPrice"] (€)</label>
+                <input asp-for="DeliveryAmount" inputmode="decimal" maxlength="30" readonly="@(Model.CourierDelivery || Model.Pickup)" class="form-control" />
+                <span asp-validation-for="DeliveryAmount" class="text-danger"></span>
+                <p class="oe-hint">@E["DeliveryHelp"]</p>
             </div>
-            <p class="small text-muted mt-2">@E["PricesHelp"]</p>
-        </section>
-        <section class="order-editor-section order-editor-delivery">
-            <h2 class="h5">@E["Delivery"]</h2>
-            <p class="small">@E[Model.CourierDelivery ? "CourierHelp" : "DeliveryHelp"]</p>
-            <label asp-for="DeliveryAmount" class="form-label">@E["DeliveryPrice"] (€)</label>
-            <input asp-for="DeliveryAmount" inputmode="decimal" maxlength="30" readonly="@(Model.CourierDelivery || Model.Pickup)" class="form-control order-edit-price" />
-            <span asp-validation-for="DeliveryAmount" class="text-danger"></span>
-        </section>
-        <section class="order-editor-section">
-            <label asp-for="Reason" class="form-label fw-bold">@E["Reason"]</label>
-            <textarea asp-for="Reason" rows="3" maxlength="1000" class="form-control"></textarea>
-            <span asp-validation-for="Reason" class="text-danger"></span>
-            <div class="order-editor-total my-3">@E["DraftTotal"] <strong data-draft-total>—</strong></div>
-            <button type="submit" name="command" value="preview" class="btn btn-outline-primary">@E["Preview"]</button>
-            <p class="text-warning mt-2" data-preview-stale hidden>@E["PreviewStale"]</p>
+            <div>
+                <label asp-for="Details.InvoiceDetails">@C["InvoiceDetails"]</label>
+                <textarea asp-for="Details.InvoiceDetails" maxlength="1000" rows="2" class="form-control"></textarea>
+                <span asp-validation-for="Details.InvoiceDetails" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Details.Comment">@E["DeliveryComment"]</label>
+                <textarea asp-for="Details.Comment" maxlength="2000" rows="2" class="form-control"></textarea>
+                <span asp-validation-for="Details.Comment" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Reason">@E["Reason"]</label>
+                <textarea asp-for="Reason" required rows="2" maxlength="1000" class="form-control"></textarea>
+                <span asp-validation-for="Reason" class="text-danger"></span>
+            </div>
+        </div>
+        <div class="oe-total"><b>@E["DraftTotal"]</b><strong data-draft-total>—</strong></div>
+        <p class="oe-notice" data-preview-stale hidden>@E["PreviewStale"]</p>
+        @if (Model.PreviewTotal.HasValue && Model.PreviewToken != null)
+        {
+            <div class="oe-builder" data-preview tabindex="-1">
+                <dl class="aw-labels">
+                    <div><dt>@E["CurrentTotal"]</dt><dd>@Model.Order.TotalAmount.ToString("N2") €</dd></div>
+                    <div><dt>@E["NewTotal"]</dt><dd>@Model.PreviewTotal.Value.ToString("N2") €</dd></div>
+                </dl>
+                @if (Model.CanViewPayments && Model.DepositShortfall > 0)
+                { <div class="alert alert-warning">@E["DepositShortfall", Model.DepositShortfall.ToString("N2")]</div> }
+                @if (Model.CanViewPayments && Model.Paid > Model.PreviewTotal.Value)
+                { <div class="alert alert-info">@E["Overpaid", (Model.Paid - Model.PreviewTotal.Value).ToString("N2")]</div> }
+            </div>
+        }
+        <div class="oe-agreement">
+            <label class="oe-check"><input asp-for="CustomerAgreed" disabled="@(!preview)" class="form-check-input" /> @E["Agreement"]</label>
+            <p class="oe-hint" data-agreement-help hidden="@preview">@E["AgreementHelp"]</p>
+        </div>
+        <span asp-validation-for="CustomerAgreed" class="text-danger"></span>
+        <div class="aw-actions">
+            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" data-admin-close class="btn btn-outline-secondary">@E["Back"]</a>
+            <button type="submit" name="command" value="preview" data-admin-refresh class="btn @(Model.PreviewToken == null ? "btn-primary" : "btn-outline-primary")">@E["Preview"]</button>
             @if (Model.PreviewTotal.HasValue && Model.PreviewToken != null)
             {
-                <div class="order-editor-preview mt-3" data-preview>
-                    <p>@E["CurrentTotal"] <strong>@Model.Order.TotalAmount.ToString("N2") €</strong></p>
-                    <p class="h5">@E["NewTotal"] <strong>@Model.PreviewTotal.Value.ToString("N2") €</strong></p>
-                    @if (Model.CanViewPayments && Model.DepositShortfall > 0)
-                    { <div class="alert alert-warning">@E["DepositShortfall", Model.DepositShortfall.ToString("N2")]</div> }
-                    @if (Model.CanViewPayments && Model.Paid > Model.PreviewTotal.Value)
-                    { <div class="alert alert-info">@E["Overpaid", (Model.Paid - Model.PreviewTotal.Value).ToString("N2")]</div> }
-                    <div class="form-check my-3">
-                        <input asp-for="CustomerAgreed" class="form-check-input" />
-                        <label asp-for="CustomerAgreed" class="form-check-label">@E["Agreement"]</label>
-                    </div>
-                    <span asp-validation-for="CustomerAgreed" class="text-danger d-block"></span>
-                    <button type="submit" name="command" value="submit" class="btn btn-primary" data-submit>@E["Save"]</button>
-                </div>
+                <button type="submit" name="command" value="submit" class="btn btn-primary" data-submit>@E["Save"]</button>
             }
-            else { <span asp-validation-for="CustomerAgreed" class="text-danger d-block"></span> }
-        </section>
+        </div>
     </form>
 </div>
 @section Scripts {
     <script src="~/js/order-editing.js" asp-append-version="true"></script>
+    <script src="~/js/admin-order-editor.js" asp-append-version="true"></script>
     <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
 }

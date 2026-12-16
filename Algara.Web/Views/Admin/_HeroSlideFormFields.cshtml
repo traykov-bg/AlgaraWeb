@@ -6,37 +6,39 @@
     var heroCategories = ViewBag.HeroSlideCategories as IEnumerable<Algara.Data.Models.Category>;
 }
 
-<!-- ── URL на изображение ── -->
-<div class="mb-3">
-    <label asp-for="ImageUrl" class="form-label fw-semibold"></label>
-    <div class="input-group">
-        <input asp-for="ImageUrl" class="form-control" placeholder="https://... или качете файл"
-               id="heroSlideImageUrl" oninput="updateHeroPreview(this.value)" />
-        <label class="btn btn-outline-secondary mb-0" for="heroSlideFileInput" title="Качи от компютъра">
-            <i class="bi bi-upload"></i>
-        </label>
-        <input type="file" id="heroSlideFileInput" class="d-none"
-               accept="image/jpeg,image/png,image/gif,image/webp"
-               onchange="uploadHeroImage(this)" />
+<partial name="_AdminCatalogAssets" />
+<input type="hidden" asp-for="N" />
+<div class="ac-slide-config">
+<div>
+    <div class="ac-photo mb-3">
+        <div>
+            <label asp-for="ImageFile" class="form-label fw-semibold">Снимка за слайда</label>
+            <input asp-for="ImageFile" type="file" class="form-control" accept="image/jpeg,image/png,image/webp" />
+            <span asp-validation-for="ImageFile" class="text-danger small"></span>
+            <div class="form-text">JPEG, PNG или WebP до 5 MB. Файлът се качва при запис.</div>
+            <button type="button" class="btn btn-link p-0" data-hero-clear hidden>Откажи избора</button>
+        </div>
     </div>
+    <details class="mb-3" data-hero-images="@Url.Action("HeroCatalogImages")">
+        <summary>Или снимка от каталога</summary>
+        <input type="search" class="form-control my-2" aria-label="Търсене на продукт" placeholder="Име или код на продукт" maxlength="200" data-hero-query />
+        <div class="ac-image-options" data-hero-results aria-live="polite"></div>
+    </details>
+    <label asp-for="ImageUrl" class="form-label">Адрес на снимката</label>
+    <input asp-for="ImageUrl" class="form-control" placeholder="https://... или /images/..." maxlength="2048" />
     <span asp-validation-for="ImageUrl" class="text-danger small"></span>
-    <div id="heroUploadStatus" class="small mt-1 d-none"></div>
-    <div id="heroImgPreview" class="mt-2" style="@(string.IsNullOrWhiteSpace(Model.ImageUrl) ? "display:none" : "")">
-        <img id="heroImgPreviewImg" src="@Model.ImageUrl" alt="preview"
-             class="rounded" style="height:80px;object-fit:cover;" />
-    </div>
 </div>
-
+<div>
 <!-- ── Eyebrow ── -->
 <div class="mb-3">
-    <label asp-for="EyebrowText" class="form-label fw-semibold"></label>
-    <input asp-for="EyebrowText" class="form-control" placeholder="напр. Пролетна колекция 2026" />
+    <label asp-for="EyebrowText" class="form-label fw-semibold">Надзаглавие</label>
+    <input asp-for="EyebrowText" maxlength="200" class="form-control" placeholder="напр. Пролетна колекция 2026" />
 </div>
 
 <!-- ── Заглавие ── -->
 <div class="mb-3">
     <label asp-for="Title" class="form-label fw-semibold"></label>
-    <textarea asp-for="Title" rows="2" class="form-control" aria-describedby="heroTitleHint"></textarea>
+    <textarea asp-for="Title" maxlength="300" required rows="2" class="form-control" aria-describedby="heroTitleHint"></textarea>
     <div id="heroTitleHint" class="form-text">За акцент започнете втората част на заглавието на нов ред.</div>
     <span asp-validation-for="Title" class="text-danger small"></span>
 </div>
@@ -44,12 +46,13 @@
 <!-- ── Подзаглавие ── -->
 <div class="mb-3">
     <label asp-for="Subtitle" class="form-label fw-semibold"></label>
-    <textarea asp-for="Subtitle" class="form-control" rows="2"></textarea>
+    <textarea asp-for="Subtitle" maxlength="500" class="form-control" rows="2"></textarea>
 </div>
 
+</div>
 <div class="mb-3">
-    <label asp-for="ButtonText" class="form-label fw-semibold"></label>
-    <input asp-for="ButtonText" class="form-control" aria-describedby="heroButtonHint" />
+    <label asp-for="ButtonText" class="form-label fw-semibold">Бутон върху снимката</label>
+    <input asp-for="ButtonText" class="form-control" required maxlength="100" aria-describedby="heroButtonHint" />
     <div id="heroButtonHint" class="form-text">Този бутон се показва върху снимката и води към адреса по-долу. Бутонът под заглавието винаги отваря каталога.</div>
     <span asp-validation-for="ButtonText" class="text-danger small"></span>
 </div>
@@ -58,7 +61,7 @@
 <div class="mb-3">
     <label asp-for="ButtonUrl" class="form-label fw-semibold"></label>
     <div class="input-group">
-        <input asp-for="ButtonUrl" class="form-control" id="heroButtonUrl"
+        <input asp-for="ButtonUrl" class="form-control" required maxlength="2048"
                placeholder="/Product или /kategorii/meka-mebel" />
         <button type="button" class="btn btn-outline-secondary dropdown-toggle dropdown-toggle-split"
                 data-bs-toggle="dropdown" aria-expanded="false" title="Избери от списък">
@@ -72,7 +75,7 @@
                 {
                     <li>
                         <a class="dropdown-item d-flex justify-content-between" href="#"
-                           onclick="setHeroUrl('/kategorii/@cat.Slug'); return false;">
+                           data-hero-route="/kategorii/@cat.Slug">
                             <span>@cat.Name</span>
                             <small class="text-muted ms-2">/kategorii/@cat.Slug</small>
                         </a>
@@ -83,25 +86,25 @@
             <li><h6 class="dropdown-header"><i class="bi bi-file-earmark-text me-1"></i>Страници</h6></li>
             <li>
                 <a class="dropdown-item d-flex justify-content-between" href="#"
-                   onclick="setHeroUrl('/Product'); return false;">
+                   data-hero-route="/Product">
                     <span>Каталог</span><small class="text-muted ms-2">/Product</small>
                 </a>
             </li>
             <li>
                 <a class="dropdown-item d-flex justify-content-between" href="#"
-                   onclick="setHeroUrl('/'); return false;">
+                   data-hero-route="/">
                     <span>Начало</span><small class="text-muted ms-2">/</small>
                 </a>
             </li>
             <li>
                 <a class="dropdown-item d-flex justify-content-between" href="#"
-                   onclick="setHeroUrl('/Home/About'); return false;">
+                   data-hero-route="/Home/About">
                     <span>За нас</span><small class="text-muted ms-2">/Home/About</small>
                 </a>
             </li>
             <li>
                 <a class="dropdown-item d-flex justify-content-between" href="#"
-                   onclick="setHeroUrl('/Home/Contact'); return false;">
+                   data-hero-route="/Home/Contact">
                     <span>Контакти</span><small class="text-muted ms-2">/Home/Contact</small>
                 </a>
             </li>
@@ -111,6 +114,7 @@
     <small class="text-muted">Изберете от списъка или въведете URL ръчно.</small>
 </div>
 
+</div>
 <!-- ── Активен ── -->
 <div class="form-check mb-3">
     @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
@@ -118,55 +122,22 @@
     <label class="form-check-label" asp-for="IsActive">Активен (видим на началната страница)</label>
 </div>
 
-<script>
-    function updateHeroPreview(url) {
-        var preview = document.getElementById('heroImgPreview');
-        var img = document.getElementById('heroImgPreviewImg');
-        if (url && url.trim()) {
-            img.src = url.trim();
-            preview.style.display = '';
-        } else {
-            preview.style.display = 'none';
-        }
-    }
-
-    function setHeroUrl(url) {
-        document.getElementById('heroButtonUrl').value = url;
-    }
-
-    async function uploadHeroImage(input) {
-        if (!input.files || !input.files[0]) return;
-
-        var statusEl = document.getElementById('heroUploadStatus');
-        statusEl.textContent = 'Качване…';
-        statusEl.className = 'small mt-1 text-muted';
-
-        var formData = new FormData();
-        formData.append('file', input.files[0]);
-
-        try {
-            var token = document.querySelector('input[name="__RequestVerificationToken"]').value;
-            var resp = await fetch('/admin/hero-slides/upload-image', {
-                method: 'POST',
-                headers: { 'RequestVerificationToken': token },
-                body: formData
-            });
-            var data = await resp.json();
-
-            if (resp.ok) {
-                document.getElementById('heroSlideImageUrl').value = data.url;
-                updateHeroPreview(data.url);
-                statusEl.textContent = 'Качено успешно!';
-                statusEl.className = 'small mt-1 text-success';
-            } else {
-                statusEl.textContent = data.error || 'Грешка при качване.';
-                statusEl.className = 'small mt-1 text-danger';
-            }
-        } catch {
-            statusEl.textContent = 'Грешка при качване.';
-            statusEl.className = 'small mt-1 text-danger';
-        }
-
-        input.value = '';
-    }
-</script>
+<div class="ac-split mb-3">
+    <h2 class="h5 mb-0">Преглед</h2>
+    <div class="ac-tabs mb-0" role="group" aria-label="Размер на прегледа">
+        <button type="button" data-hero-size="desktop" aria-pressed="true">Компютър</button>
+        <button type="button" data-hero-size="mobile" aria-pressed="false">Телефон</button>
+    </div>
+</div>
+<section class="ac-hero" data-hero-preview aria-label="Преглед на слайда">
+    <div>
+        <small data-hero-text="EyebrowText"></small>
+        <h3><span data-hero-heading></span> <em data-hero-accent></em></h3>
+        <p data-hero-text="Subtitle"></p>
+        <a class="btn btn-primary" asp-controller="Product" asp-action="Index" target="_blank" rel="noopener">Разгледай каталога →</a>
+    </div>
+    <div>
+        <img alt="" hidden />
+        <a data-hero-text="ButtonText" target="_blank" rel="noopener noreferrer" class="btn btn-light"></a>
+    </div>
+</section>

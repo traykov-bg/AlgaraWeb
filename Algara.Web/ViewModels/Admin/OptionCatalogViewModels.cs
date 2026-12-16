@@ -8,12 +8,14 @@ namespace Algara.Web.ViewModels.Admin;
 
 public sealed class FabricCatalogViewModel
 {
+    public bool? Active { get; set; }
     public string Search { get; set; } = string.Empty;
     public List<Fabric> Fabrics { get; set; } = [];
 }
 
 public sealed class ColorCatalogViewModel
 {
+    public bool? Active { get; set; }
     public string Search { get; set; } = string.Empty;
     // Null means every collection; zero means standalone colors.
     public int? FabricN { get; set; }
@@ -42,6 +44,13 @@ public sealed class FabricFormViewModel
     public string? EnglishDescription { get; set; }
 
     public IFormFile? ImageFile { get; set; }
+    public bool RemoveImage { get; set; }
+
+    [StringLength(200, ErrorMessage = "Текстурата трябва да е до 200 знака.")]
+    public string? Texture { get; set; }
+
+    [RegularExpression("^#[0-9a-fA-F]{6}$", ErrorMessage = "Изберете тон от палитрата.")]
+    public string? HexColor { get; set; }
 
     [BindNever, ValidateNever]
     public string? ImageUrl { get; set; }
@@ -70,6 +79,7 @@ public sealed class ColorFormViewModel
 
     public bool IsActive { get; set; } = true;
     public IFormFile? SwatchFile { get; set; }
+    public bool RemoveImage { get; set; }
 
     [BindNever, ValidateNever]
     public string? ImageUrl { get; set; }

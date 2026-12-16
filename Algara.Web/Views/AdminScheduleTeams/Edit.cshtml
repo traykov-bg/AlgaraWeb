@@ -7,12 +7,13 @@
     var memberErrors = ViewData.ModelState[nameof(Model.MemberNs)]?.Errors.Count > 0;
     ViewData["Title"] = Model.IsTeam ? T[editing ? "EditTeam" : "AddTeam"] : T[editing ? "EditPerson" : "AddPerson"];
 }
+@section Styles { <link rel="stylesheet" href="~/css/schedule.css" asp-append-version="true" /> }
 <div class="algara-settings-page">
     <header class="algara-settings-toolbar">
-        <h1 class="h4 mb-0">@ViewData["Title"]</h1>
+        <h1 class="admin-title mb-0">@ViewData["Title"]</h1>
         <a class="btn btn-outline-secondary btn-sm" asp-action="Index">@T["Roster"]</a>
     </header>
-    <form method="post" asp-route="@saveRoute" asp-route-n='@ViewContext.RouteData.Values["n"]' asp-antiforgery="true">
+    <form method="post" asp-route="@saveRoute" asp-route-n='@ViewContext.RouteData.Values["n"]' asp-antiforgery="true" data-admin-editor="@ViewData["Title"]" class="schedule-roster-form">
         <input asp-for="Version" type="hidden" />
         <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
         <div class="algara-settings-section p-3">
@@ -32,6 +33,7 @@
                     @if (Model.People.Count == 0)
                     {
                         <p class="small text-muted mb-0">@T["EmptyChoice"]</p>
+                        <a asp-route="SchedulePersonNew" class="btn btn-outline-primary btn-sm mt-2" data-admin-open="medium">＋ @T["AddPerson"]</a>
                     }
                     @foreach (var person in Model.People)
                     {
@@ -46,9 +48,12 @@
             }
         </div>
         <div class="algara-settings-actions">
-            <button class="btn btn-success btn-sm px-4" type="submit">@T["Save"]</button>
-            <a class="btn btn-outline-secondary btn-sm" asp-action="Index">@T["Cancel"]</a>
+            <button class="btn btn-primary px-4" type="submit" data-admin-refresh>@T["Save"]</button>
+            <a class="btn btn-outline-secondary" asp-action="Index" data-admin-close>@T["Cancel"]</a>
         </div>
     </form>
 </div>
-<script src="~/js/admin-form-errors.js" asp-append-version="true" defer></script>
+@section Scripts {
+    <partial name="_AdminEditorDialog" />
+    <script src="~/js/admin-form-errors.js" asp-append-version="true" defer></script>
+}

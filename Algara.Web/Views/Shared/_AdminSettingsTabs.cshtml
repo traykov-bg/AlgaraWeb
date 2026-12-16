@@ -1,0 +1,18 @@
+﻿@model string
+@{
+    var tabs = new[] {
+        ("AdminPaymentSettings", "Плащания", "card"),
+        ("AdminDeliverySettings", "Доставка и куриери", "truck"),
+        ("AdminServiceProducts", "Служебни регистри", "package"),
+        ("AdminEmailSettings", "Имейл", "mail")
+    };
+}
+<h1 class="admin-title">Настройки</h1>
+<nav class="admin-settings-tabs" aria-label="Настройки">
+    @foreach (var (target, title, icon) in tabs)
+    {
+        <a asp-controller="@target" asp-action="Index" aria-current="@(target == Model ? "page" : null)">
+            <partial name="_AdminIcon" model="icon" /> @title
+        </a>
+    }
+</nav>

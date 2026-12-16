@@ -4,55 +4,94 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = T["Title"];
 }
-<div class="algara-settings-page">
-    <header class="algara-settings-toolbar">
-        <div>
-            <h1 class="h4 mb-1">@T["Title"]</h1>
-            <p class="text-muted mb-0">@T["Intro"]</p>
+@if (TempData["ServiceProductsSaved"] is true)
+{
+    var message = T["Saved"].Value;
+    <partial name="_AdminSaveNotice" model="message" />
+}
+<form method="post" asp-action="Index" class="cfg" data-service-assignments="@T["DuplicateService"]">
+    <input asp-for="DeliveryVersion" type="hidden" />
+    <input asp-for="AssemblyVersion" type="hidden" />
+    <input asp-for="AdditionalVersion" type="hidden" />
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+    <section class="cfg-panel" aria-labelledby="service-register-title">
+        <header class="cfg-head">
+            <div>
+                <h2 id="service-register-title">@T["Assignments"]</h2>
+                <p>@T["AssignmentHelp"]</p>
+            </div>
+            <a staff-permission="Products.View" asp-controller="Admin" asp-action="Products" class="btn btn-outline-secondary"><i aria-hidden="true" class="bi bi-box-seam me-2"></i>@T["Products"]</a>
+        </header>
+        <div class="cfg-grid">
+            <div>
+                <label asp-for="DeliveryProductN">@T["Delivery"]</label>
+                <select asp-for="DeliveryProductN" asp-items="Model.Products" class="form-select" aria-describedby="delivery-register-help"><option value="">@T["Unassigned"]</option></select>
+                <span asp-validation-for="DeliveryProductN" class="text-danger"></span>
+                <small id="delivery-register-help">@T["DeliveryHelp"]</small>
+            </div>
+            <div>
+                <label asp-for="AssemblyProductN">@T["Assembly"]</label>
+                <select asp-for="AssemblyProductN" asp-items="Model.Products" class="form-select" aria-describedby="assembly-register-help"><option value="">@T["Unassigned"]</option></select>
+                <span asp-validation-for="AssemblyProductN" class="text-danger"></span>
+                <small id="assembly-register-help">@T["AssemblyHelp"]</small>
+            </div>
+            <div>
+                <label asp-for="AdditionalProductN">@T["Additional"]</label>
+                <select asp-for="AdditionalProductN" asp-items="Model.Products" class="form-select" aria-describedby="additional-register-help"><option value="">@T["Unassigned"]</option></select>
+                <span asp-validation-for="AdditionalProductN" class="text-danger"></span>
+                <small id="additional-register-help">@T["AdditionalHelp"]</small>
+            </div>
         </div>
-        <a staff-permission="Products.View" asp-controller="Admin" asp-action="Products" class="btn btn-sm btn-outline-secondary">@T["Products"]</a>
-    </header>
-    @if (TempData["ServiceProductsSaved"] is true)
-    {
-        var message = T["Saved"].Value;
-        <partial name="_AdminSaveNotice" model="message" />
-    }
-    <form method="post" asp-action="Index">
-        <input asp-for="DeliveryVersion" type="hidden" />
-        <input asp-for="AssemblyVersion" type="hidden" />
-        <input asp-for="AdditionalVersion" type="hidden" />
-        <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
-        <section class="algara-settings-section" aria-labelledby="service-register-title">
-            <div class="algara-settings-section-header">
-                <h2 id="service-register-title" class="h6 mb-1">@T["Assignments"]</h2>
-                <p class="small text-muted mb-0">@T["AssignmentHelp"]</p>
+        <div class="cfg-note"><i aria-hidden="true" class="bi bi-info-circle"></i>@T["EmptyHelp"]</div>
+        <footer class="cfg-foot">
+            <button type="submit" class="btn btn-primary">@T["Save"]</button>
+            <a staff-permission="Products.Create" asp-controller="Admin" asp-action="ProductCreate" asp-route-service="true" class="btn btn-outline-secondary">@T["CreateService"]</a>
+        </footer>
+    </section>
+</form>
+@if (Model.Retail != null)
+{
+    <form method="post" asp-action="RetailPartner" class="cfg mt-3" id="retail-partner" data-retail-partner
+          data-search-url="@Url.Action("RetailPartnerSearch")" data-empty="@T["RetailEmpty"]" data-error="@T["RetailError"]" data-count="@T["RetailCount"]">
+        <input asp-for="Retail.Version" type="hidden" />
+        <section class="cfg-panel" aria-labelledby="retail-title">
+            <header class="cfg-head">
+                <div>
+                    <h2 id="retail-title">@T["RetailTitle"]</h2>
+                    <p>@T["RetailHelp"]</p>
+                </div>
+                <a asp-controller="Admin" asp-action="Partners" class="btn btn-outline-secondary">
+                    <i aria-hidden="true" class="bi bi-people me-2"></i>@T["RetailPartners"]
+                </a>
+            </header>
+            <div class="cfg-grid">
+                <div>
+                    <label asp-for="Retail.Code">@T["RetailSearch"]</label>
+                    <input asp-for="Retail.Code" class="form-control" type="search" required maxlength="100" autocomplete="off"
+                           data-retail-code aria-controls="retail-results" aria-describedby="retail-hint retail-error" />
+                    <span asp-validation-for="Retail.Code" id="retail-error" class="text-danger"></span>
+                    <p data-retail-status role="status"></p>
+                    <div class="list-group mt-2" id="retail-results" hidden></div>
+                    <small id="retail-hint">@T["RetailHint"]</small>
+                </div>
+                <div>
+                    <strong>@T["RetailCurrent"]</strong>
+                    @if (Model.Retail.CurrentCode != null)
+                    {
+                        <p>@Model.Retail.CurrentCode · @Model.Retail.CurrentName</p>
+                        @if (Model.Retail.ByName) { <small>@T["RetailDefault"]</small> }
+                    }
+                    else
+                    {
+                        <p>@T["RetailMissing"]</p>
+                    }
+                </div>
             </div>
-            <div class="algara-settings-fields">
-                <div class="algara-settings-field">
-                    <label asp-for="DeliveryProductN" class="form-label">@T["Delivery"]</label>
-                    <select asp-for="DeliveryProductN" asp-items="Model.Products" class="form-select form-select-sm" aria-describedby="delivery-register-help"><option value="">@T["Unassigned"]</option></select>
-                    <span asp-validation-for="DeliveryProductN" class="text-danger small d-block"></span>
-                    <p id="delivery-register-help" class="form-text mb-0">@T["DeliveryHelp"]</p>
-                </div>
-                <div class="algara-settings-field">
-                    <label asp-for="AssemblyProductN" class="form-label">@T["Assembly"]</label>
-                    <select asp-for="AssemblyProductN" asp-items="Model.Products" class="form-select form-select-sm" aria-describedby="assembly-register-help"><option value="">@T["Unassigned"]</option></select>
-                    <span asp-validation-for="AssemblyProductN" class="text-danger small d-block"></span>
-                    <p id="assembly-register-help" class="form-text mb-0">@T["AssemblyHelp"]</p>
-                </div>
-                <div class="algara-settings-field">
-                    <label asp-for="AdditionalProductN" class="form-label">@T["Additional"]</label>
-                    <select asp-for="AdditionalProductN" asp-items="Model.Products" class="form-select form-select-sm" aria-describedby="additional-register-help"><option value="">@T["Unassigned"]</option></select>
-                    <span asp-validation-for="AdditionalProductN" class="text-danger small d-block"></span>
-                    <p id="additional-register-help" class="form-text mb-0">@T["AdditionalHelp"]</p>
-                </div>
-            </div>
+            <footer class="cfg-foot">
+                <button type="submit" class="btn btn-primary">@T["Save"]</button>
+            </footer>
         </section>
-        <p class="small text-muted mb-0">@T["EmptyHelp"]</p>
-        <div class="algara-settings-actions">
-            <button type="submit" class="btn btn-success btn-sm px-4">@T["Save"]</button>
-            <a staff-permission="Products.Create" asp-controller="Admin" asp-action="ProductCreate" asp-route-service="true" class="btn btn-sm btn-outline-secondary">@T["CreateService"]</a>
-        </div>
     </form>
-</div>
+    <script src="~/js/admin-retail-partner.js" asp-append-version="true" defer></script>
+}
 <script src="~/js/admin-form-errors.js" asp-append-version="true" defer></script>

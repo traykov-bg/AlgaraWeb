@@ -12,6 +12,11 @@ public sealed class PaymentMovementFilter
     public PaymentEntryKind? Kind { get; set; }
     public int? OrderN { get; set; }
 
+    public void ApplyInitialPeriod(DateOnly today, bool datesSubmitted)
+    {
+        if (!datesSubmitted && From == null && To == null) From = today.AddMonths(-1);
+    }
+
     public Dictionary<string, string> RouteValues()
     {
         var values = new Dictionary<string, string>();
@@ -42,7 +47,9 @@ public sealed class PaymentMovementTotals(IReadOnlyList<PaymentMovementSubtotal>
 
 public sealed class PaymentMovementReport
 {
+    public int PageSize { get; init; } = ReportPager.DefaultSize;
     public required PaymentMovementFilter Filter { get; init; }
+    public IReadOnlyDictionary<int, string?> Customers { get; init; } = new Dictionary<int, string?>();
     public required IReadOnlyList<PaymentMethod> Methods { get; init; }
     public IReadOnlyList<PaymentMovementRow> Rows { get; init; } = [];
     public PaymentMovementTotals Totals { get; init; } = new([]);

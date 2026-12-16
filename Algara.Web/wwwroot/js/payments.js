@@ -1,11 +1,14 @@
 ﻿(() => {
     'use strict';
-    const form = document.querySelector('[data-payment-form]');
-    if (form) {
+    function bindPayment(root) {
+        const form = root.querySelector('[data-payment-form]');
+        if (!form) return;
         const kind = form.querySelector('[name="Kind"]');
         const method = form.querySelector('[name="MethodN"]');
         const original = form.querySelector('[name="ReversesN"]');
         const [placeholder, ...options] = original.options;
+        const limit = form.querySelector('[data-payment-limit]');
+        const note = form.querySelector('[data-payment-note]');
         const sync = () => {
             const correction = kind.value === '1';
             const reversal = correction || kind.value === '2';
@@ -16,18 +19,35 @@
             original.disabled = !reversal;
             original.required = reversal;
             form.querySelector('[name="Note"]').required = reversal;
+            if (note) note.textContent = reversal ? note.dataset.reason : note.dataset.note;
             if (reversal) {
                 const selected = original.value;
                 const eligible = options.filter(option => (correction ? option.dataset.canCorrect : option.dataset.canRefund) === 'true');
                 original.replaceChildren(placeholder, ...eligible);
                 original.value = eligible.some(option => option.value === selected) ? selected : '';
             }
+            if (limit) {
+                const entry = original.selectedOptions[0];
+                const value = reversal ? entry?.dataset.limit : limit.dataset.balance;
+                limit.textContent = value ? `${limit.dataset.label} ${value} €` : '';
+                if (correction && entry?.dataset.method) limit.textContent += ' · ' + entry.dataset.method;
+            }
         };
         kind.addEventListener('change', sync);
+        original.addEventListener('change', sync);
+        const panel = form.closest('details');
+        if (panel && location.hash === '#payment-entry') panel.open = true;
+        form.querySelector('[data-payment-return]')?.addEventListener('click', () => {
+            panel.open = false;
+            panel.querySelector('summary').focus();
+        });
         sync();
     }
-    const statusForm = document.querySelector('[data-order-status-form]');
-    if (statusForm) {
+    bindPayment(document);
+    document.addEventListener?.('admin:editor', event => bindPayment(event.detail.root));
+    function bindStatus(root) {
+        const statusForm = root.querySelector('[data-order-status-form]');
+        if (!statusForm) return;
         const status = statusForm.querySelector('[name="status"]');
         const notices = Array.from(statusForm.querySelectorAll('[data-status-payment-notice]'));
         const exception = statusForm.querySelector('[data-payment-exception]');
@@ -35,8 +55,38 @@
         const label = statusForm.querySelector('[data-payment-exception-label]');
         const paymentError = statusForm.querySelector('[data-payment-error-status]');
         const delivery = statusForm.querySelector('[data-delivery-date]');
+        const waybill = statusForm.querySelector('[data-waybill]');
+        const number = waybill?.querySelector('input');
+        const hint = statusForm.querySelector('[data-waybill-hint]');
+        const save = statusForm.querySelector('[data-status-save]');
+        const plan = statusForm.querySelector('[data-status-plan]');
         const syncStatus = () => {
+            const tracking = status.value === '1' || status.value === '2';
+            const same = statusForm.dataset?.currentStatus === status.value;
             const active = notices.find(notice => notice.dataset.statusPaymentNotice === status.value);
+            const incomplete = statusForm.dataset?.waiting === 'true' && !same && ['2', '3'].includes(status.value);
+            const block = incomplete || (!!active && !reason);
+            if (waybill) {
+                waybill.hidden = !tracking;
+                number.disabled = !tracking;
+            }
+            if (hint) {
+                hint.textContent = same && tracking
+                    ? 'Може да запишете само номера. Статусът ще остане „' + status.selectedOptions[0].textContent + '“.'
+                    : same ? 'Изберете „Потвърдена“, за да добавите и товарителница.'
+                    : status.value === '1' ? 'Може да въведете номер сега или след потвърждаването.' : '';
+                hint.hidden = !hint.textContent;
+            }
+            if (save) {
+                const changed = tracking && number?.value.trim() && number.value.trim() !== number.dataset.original;
+                save.disabled = block || (same && !changed);
+                save.textContent = same && tracking ? 'Запиши товарителницата' :
+                    ['Запиши промените', 'Потвърди поръчката', 'Отбележи изпращане', 'Отбележи доставка', 'Откажи поръчката'][status.value];
+            }
+            if (plan) {
+                plan.hidden = status.value !== '1' || same;
+                plan.disabled = plan.hidden || block;
+            }
             const hasError = paymentError.dataset.paymentErrorStatus === status.value &&
                 !!paymentError.querySelector('.field-validation-error');
             notices.forEach(notice => { notice.hidden = notice !== active || hasError; });
@@ -44,14 +94,19 @@
             paymentError.hidden = !hasError;
             if (reason) {
                 reason.disabled = !active;
+                reason.required = !!active;
                 if (active) label.textContent = active.dataset.reasonLabel;
             }
             delivery.hidden = status.value !== '3';
             delivery.querySelector('input').disabled = delivery.hidden;
+            delivery.querySelector('input').required = !delivery.hidden;
         };
+        number?.addEventListener('input', syncStatus);
         status.addEventListener('change', syncStatus);
         syncStatus();
     }
+    bindStatus(document);
+    document.addEventListener?.('admin:editor', event => bindStatus(event.detail.root));
     const error = Array.from(document.querySelectorAll('.input-validation-error, .validation-summary-errors, .field-validation-error[tabindex]'))
         .find(element => !element.closest('[hidden]') && !element.disabled);
     if (error) error.focus();

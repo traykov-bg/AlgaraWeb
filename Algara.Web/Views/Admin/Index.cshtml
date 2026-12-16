@@ -1,94 +1,106 @@
-﻿@model Algara.Web.ViewModels.Admin.AdminDashboardViewModel
+﻿@using Algara.Web.ViewModels.Admin
+@model AdminDashboardViewModel
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "Табло";
+    ViewData["Title"] = "Работно табло";
+    var counts = Model.Counts;
+    var tiles = new List<(string Art, string Title, int Count, string Caption, string? Link)>();
+    if (counts.Pending is int pending)
+    {
+        tiles.Add(("orders", "Поръчки", pending, "За потвърждение", Url.Action("Orders", new { status = "Pending" })));
+        tiles.Add(("confirmed", "Потвърдени", counts.Confirmed ?? 0, "За изпращане", Url.Action("Orders", new { status = "Confirmed" })));
+    }
+    if (counts.Inquiries is int inquiries)
+        tiles.Add(("inquiries", "Запитвания", inquiries, "Чакат отговор", Url.Action("Index", "Inquiries", new { status = "New" })));
+    if (counts.Visits is int visits)
+        tiles.Add(("schedule", "Посещения", visits, "За днес", Url.Action("Index", "AdminSchedule")));
 }
+@section Styles { <link rel="stylesheet" href="~/css/admin-dashboard.css" asp-append-version="true" /> }
 
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-4 col-xl-2" staff-permission="Products.View">
-        <div class="card text-center border-0 shadow-sm h-100">
-            <div class="card-body">
-                <div class="fs-2 text-primary mb-1"><i class="bi bi-box-seam"></i></div>
-                <div class="fs-3 fw-bold">@Model.TotalActiveProducts</div>
-                <div class="text-muted small">Активни продукти</div>
-            </div>
-            <div class="card-footer bg-transparent border-0 pb-3">
-                <a asp-controller="Admin" asp-action="Products" class="btn btn-sm btn-outline-primary w-100" staff-permission="Products.View">Управление</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-xl-2" staff-permission="Categories.View">
-        <div class="card text-center border-0 shadow-sm h-100">
-            <div class="card-body">
-                <div class="fs-2 text-info mb-1"><i class="bi bi-tags"></i></div>
-                <div class="fs-3 fw-bold">@Model.TotalCategories</div>
-                <div class="text-muted small">Категории</div>
-            </div>
-            <div class="card-footer bg-transparent border-0 pb-3">
-                <a asp-controller="Admin" asp-action="Categories" class="btn btn-sm btn-outline-info w-100" staff-permission="Categories.View">Управление</a>
+<div class="desk-heading">
+    <h1 class="admin-title">Работно табло</h1>
+    @if (Model.CreateOrder || Model.CreateInquiry || Model.CreateProduct)
+    {
+        <div class="dropdown">
+            <button type="button" class="btn btn-primary" data-bs-toggle="dropdown" aria-expanded="false">
+                <partial name="_AdminIcon" model="@("plus")" /> Създай <partial name="_AdminIcon" model="@("down")" />
+            </button>
+            <div class="dropdown-menu dropdown-menu-end">
+                @if (Model.CreateOrder) { <a class="dropdown-item" asp-action="OrderCreate">Служебна поръчка</a> }
+                @if (Model.CreateInquiry) { <a class="dropdown-item" asp-controller="Inquiries" asp-action="StaffNew">Служебно запитване</a> }
+                @if (Model.CreateProduct) { <a class="dropdown-item" asp-action="ProductCreate">Продукт</a> }
             </div>
         </div>
-    </div>
-    <div class="col-6 col-md-4 col-xl-2" staff-permission="Orders.View">
-        <div class="card text-center border-0 shadow-sm h-100">
-            <div class="card-body">
-                <div class="fs-2 text-secondary mb-1"><i class="bi bi-bag-check"></i></div>
-                <div class="fs-3 fw-bold">@Model.TotalOrders</div>
-                <div class="text-muted small">Общо поръчки</div>
-            </div>
-            <div class="card-footer bg-transparent border-0 pb-3">
-                <a asp-controller="Admin" asp-action="Orders" class="btn btn-sm btn-outline-secondary w-100" staff-permission="Orders.View">Управление</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-xl-2" staff-permission="Orders.View">
-        <div class="card text-center border-0 shadow-sm h-100">
-            <div class="card-body">
-                <div class="fs-2 text-warning mb-1"><i class="bi bi-hourglass-split"></i></div>
-                <div class="fs-3 fw-bold">@Model.OrdersPending</div>
-                <div class="text-muted small">Чакащи поръчки</div>
-            </div>
-            <div class="card-footer bg-transparent border-0 pb-3">
-                <a asp-controller="Admin" asp-action="Orders" asp-route-status="0" class="btn btn-sm btn-outline-warning w-100" staff-permission="Orders.View">Виж</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-xl-2" staff-permission="Orders.View">
-        <div class="card text-center border-0 shadow-sm h-100">
-            <div class="card-body">
-                <div class="fs-2 text-success mb-1"><i class="bi bi-check-circle"></i></div>
-                <div class="fs-3 fw-bold">@Model.OrdersDelivered</div>
-                <div class="text-muted small">Доставени</div>
-            </div>
-            <div class="card-footer bg-transparent border-0 pb-3">
-                <a asp-controller="Admin" asp-action="Orders" asp-route-status="3" class="btn btn-sm btn-outline-success w-100" staff-permission="Orders.View">Виж</a>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-md-4 col-xl-2" staff-permission="Users.View">
-        <div class="card text-center border-0 shadow-sm h-100">
-            <div class="card-body">
-                <div class="fs-2 text-dark mb-1"><i class="bi bi-people"></i></div>
-                <div class="fs-3 fw-bold">@Model.TotalUsers</div>
-                <div class="text-muted small">Потребители</div>
-            </div>
-            <div class="card-footer bg-transparent border-0 pb-3">
-                <a asp-controller="Admin" asp-action="Users" class="btn btn-sm btn-outline-dark w-100" staff-permission="Users.View">Управление</a>
-            </div>
-        </div>
-    </div>
+    }
 </div>
-
-<!-- Бърз статус на поръчките -->
-<div class="card border-0 shadow-sm" staff-permission="Orders.View">
-    <div class="card-header bg-white fw-semibold">Поръчки по статус</div>
-    <div class="card-body">
-        <div class="row g-3 text-center">
-            <div class="col"><span class="badge bg-warning text-dark fs-6">@Model.OrdersPending</span><br><small>Чакащи</small></div>
-            <div class="col"><span class="badge bg-primary fs-6">@Model.OrdersConfirmed</span><br><small>Потвърдени</small></div>
-            <div class="col"><span class="badge bg-info text-dark fs-6">@Model.OrdersShipped</span><br><small>Изпратени</small></div>
-            <div class="col"><span class="badge bg-success fs-6">@Model.OrdersDelivered</span><br><small>Доставени</small></div>
-            <div class="col"><span class="badge bg-secondary fs-6">@Model.OrdersCancelled</span><br><small>Отказани</small></div>
-        </div>
+@if (tiles.Count + Model.Directory.Count > 0)
+{
+    <div class="desk-tiles" style="--tiles:@(tiles.Count + Model.Directory.Count)">
+        @foreach (var tile in tiles)
+        {
+            <a class="desk-tile" href="@tile.Link">
+                <span>@tile.Title</span><strong>@tile.Count</strong><small>@tile.Caption</small>
+                <img src="~/images/admin/@(tile.Art).svg" asp-append-version="true" alt="" />
+                <partial name="_AdminIcon" model="@("upRight")" />
+            </a>
+        }
+        @foreach (var tile in Model.Directory)
+        {
+            <a class="desk-tile" asp-action="@tile.Action">
+                <span>@tile.Title</span><strong>@tile.Count</strong><small>@tile.Caption</small>
+                <span class="desk-symbol"><partial name="_AdminIcon" model="@tile.Icon" /></span>
+                <partial name="_AdminIcon" model="@("upRight")" />
+            </a>
+        }
     </div>
-</div>
+}
+@if (counts.Pending.HasValue && counts.Open == 0)
+{
+    <div class="desk-clear">
+        <partial name="_AdminIcon" model="@("check")" /> Няма чакащи задачи за днес.
+        <a asp-action="Orders">Всички поръчки <partial name="_AdminIcon" model="@("arrow")" /></a>
+    </div>
+}
+@if (counts.HasWorkSections)
+{
+    <div class="desk-work @(counts.Visits.HasValue ? "with-calendar" : "")">
+        <partial name="_DashboardQueue" model="Model" />
+        @if (counts.Visits.HasValue)
+        {
+            <partial name="_DashboardCalendar" model="Model" />
+        }
+    </div>
+}
+else if (Model.Products.Count > 0)
+{
+    <section class="desk-panel">
+        <h2 class="desk-head">Продукти</h2>
+        @foreach (var p in Model.Products)
+        {
+            var photo = p.Images.FirstOrDefault()?.ImageUrl ?? p.ImageUrl;
+            <a class="desk-row" asp-action="Products" asp-route-search="@p.Name">
+                <span class="desk-customer">
+                    @if (Url.IsLocalUrl(photo)) { <img src="@Url.Content(photo)" alt="" /> }
+                    <b>@p.Name</b>
+                </span>
+                <span>№ @p.N</span>
+                <strong>@p.Price.ToString("N2") €</strong><partial name="_AdminIcon" model="@("next")" />
+            </a>
+        }
+        <a class="desk-foot" asp-action="Products">Всички продукти <partial name="_AdminIcon" model="@("arrow")" /></a>
+    </section>
+}
+else if (Model.Directory.Count == 0)
+{
+    <section class="desk-panel">
+        <h2 class="desk-head">Бърз достъп</h2>
+        <a class="desk-foot" asp-controller="AdminAccess" asp-action="Index" staff-permission="Access.ManagePermissions">Роли и права</a>
+        <a class="desk-foot" asp-controller="AdminAccess" asp-action="History" staff-permission="Access.ViewHistory">История на достъпа</a>
+        <a class="desk-foot" asp-controller="AdminPaymentSettings" asp-action="Index" staff-permission="Settings.Manage">Настройки</a>
+        <a class="desk-foot" asp-controller="Account" asp-action="Profile">Моят профил</a>
+    </section>
+}
+<partial name="_WorkDialog" />
+@section Scripts {
+    <script src="~/js/admin-dashboard.js" asp-append-version="true"></script>
+}

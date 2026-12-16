@@ -1,10 +1,12 @@
-﻿using System.Data;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Data;
 using System.Globalization;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Unicode;
 using Algara.Data.Data;
 using Algara.Data.Models;
@@ -12,6 +14,7 @@ using Algara.Data.Repositories;
 using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Services.Cart;
+using Algara.Web.Services.Email;
 using Algara.Web.Services.Inquiries;
 using Algara.Web.Services.Payments;
 using Algara.Web.Services.Shipping;
@@ -39,6 +42,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
 
     public static OrderEditForm FromOrder(Order order) => new()
     {
+        Details = OrderEditDetails.FromOrder(order),
         Order = order, Version = Convert.ToBase64String(order.RowVersion), DeliveryAmount = MoneyText(order.DeliveryAmount),
         Lines = order.OrderItems.Where(i => !OrderServiceLines.IsDelivery(i)).OrderBy(i => i.IsService).ThenBy(i => i.N)
             .Select(i => new OrderEditLine { ItemN = i.N, ProductN = i.ProductN, VariantN = i.VariantN, Quantity = i.Quantity,
@@ -67,7 +71,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         List<OrderEditError> errors = [];
         IReadOnlyList<OrderEditError> Fail(string key, string field = "") { form.PreviewToken = null; return [new(field, key)]; }
         if (form.Lines == null || form.Lines.Count is < 1 or > 50) return Fail("LineLimit", nameof(form.Lines));
-        if (string.IsNullOrWhiteSpace(form.Reason) || form.Reason.Length > 1000 || form.Reason.Any(char.IsControl))
+        if (string.IsNullOrWhiteSpace(form.Reason) || form.Reason.Length > 1000 || form.Reason.Any(c => char.IsControl(c) && c is not ('\r' or '\n')))
             return Fail("ReasonRequired", nameof(form.Reason));
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await db.Database.ExecuteSqlRawAsync("""
@@ -88,6 +92,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         form.Order = order;
         if (!CanEdit(order)) return Fail("NotEditable");
         if (!string.IsNullOrEmpty(order.WaybillNumber)) return Fail("WaybillExists");
+        if (!ValidDetails(form.Details, order)) return Fail("InvalidContact");
         var now = clock.GetUtcNow().UtcDateTime;
         var paid = await db.OrderPayments.Where(p => p.OrderN == n).SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
         if (order.Status == OrderStatus.Pending && order.ExpiresAtUtc <= now && paid <= 0m) return Fail("Expired");
@@ -131,6 +136,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             }
             if (!products.TryGetValue(input.ProductN, out var product)) products[input.ProductN] = product = await repo.GetByNAsync(input.ProductN);
             var selected = InquiryOfferBuilder.Selection(product, input.VariantN, input.Quantity, clock.GetLocalNow().DateTime);
+            if (selected == null && input.IndividualManufacture && old?.IndividualManufacture != true)
+            { errors.Add(new(Field(nameof(input.Name)), "UnavailableProduct")); continue; }
             // Existing agreements survive catalog deactivation. Adding units still requires a currently selectable product.
             if (selected == null && old != null && input.Quantity <= old.Quantity && product?.IsService == false &&
                 (!old.VariantN.HasValue || product.Variants.Any(v => v.N == old.VariantN && v.ProductN == old.ProductN)))
@@ -140,7 +147,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             if (product?.IsService != false || selected == null)
             { errors.Add(new(Field(nameof(input.Name)), "UnavailableProduct")); continue; }
             var variant = input.VariantN.HasValue ? product.Variants.Single(v => v.N == input.VariantN) : null;
-            var custom = old?.IndividualManufacture ?? selected.IndividualManufacture;
+            // A saved build keeps its independent readiness and may never turn into warehouse stock.
+            var custom = input.IndividualManufacture || (old?.IndividualManufacture ?? selected.IndividualManufacture);
             var comment = input.Comment?.Trim();
             if (custom && string.IsNullOrWhiteSpace(comment)) errors.Add(new(Field(nameof(input.Comment)), "SpecificationRequired"));
             input.Name = old?.ProductName ?? selected.Name ?? product.Name;
@@ -158,12 +166,30 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         var cart = new CartSnapshot { Lines = candidates.Where(c => !c.Target.IsService).Select(c => new CartLine
         { Entry = new(c.Target.ProductN, c.Target.VariantN, c.Target.Quantity), Product = c.Product, Variant = c.Variant,
             UnitPrice = c.Target.UnitPrice, IndividualManufacture = c.Target.IndividualManufacture }).ToList() };
-        var destination = OrderSplitService.ReadDestination(order.DeliverySnapshot);
-        if (!TryAmount(form.DeliveryAmount, true, out var deliveryAmount)) return Fail("InvalidAmount", nameof(form.DeliveryAmount));
-        if (destination.Method == DeliveryMethod.Pickup && deliveryAmount != 0) return Fail("PickupZero", nameof(form.DeliveryAmount));
-        DeliveryQuote? quote = null;
-        if (DeliveryQuoteService.Provider(destination.Method).HasValue)
+        var destination = form.Details.Destination;
+        var changed = DestinationChanged(OrderSplitService.ReadDestination(order.DeliverySnapshot), destination);
+        if (changed && destination.Method == DeliveryMethod.OwnTransport &&
+            (string.IsNullOrWhiteSpace(destination.Address) || destination.Address.Any(char.IsControl)))
+            return Fail("AddressRequired", "Details.Destination.Address");
+        decimal deliveryAmount = 0;
+        if (!changed && DeliveryQuoteService.Provider(destination.Method) == null && !TryAmount(form.DeliveryAmount, true, out deliveryAmount))
+            return Fail("InvalidAmount", nameof(form.DeliveryAmount));
+        if (destination.Method == DeliveryMethod.Pickup)
         {
+            if (!changed && deliveryAmount != 0) return Fail("PickupZero", nameof(form.DeliveryAmount));
+            deliveryAmount = 0;
+            form.DeliveryAmount = MoneyText(0);
+        }
+        DeliveryQuote? quote = null;
+        if (changed || DeliveryQuoteService.Provider(destination.Method).HasValue)
+        {
+            if (DeliveryQuoteService.IsOffice(destination.Method) && string.IsNullOrWhiteSpace(destination.OfficeCode))
+            {
+                var offices = await delivery.OfficesAsync(cart, destination.Method, destination.City, ct);
+                if (!offices.Success) return Fail("DeliveryUnavailable", "Details.Destination.OfficeCode");
+                destination.Offices = offices.Offices;
+                return Fail("ChooseOffice", "Details.Destination.OfficeCode");
+            }
             var quoted = await delivery.CalculateAsync(cart, destination.Method, destination.City, destination.PostalCode, destination.Address, destination.OfficeCode, ct);
             if (quoted.Quote == null) return Fail("DeliveryUnavailable", nameof(form.DeliveryAmount));
             quote = quoted.Quote;
@@ -172,10 +198,12 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             form.DeliveryAmount = MoneyText(deliveryAmount);
         }
         else if (destination.Method != DeliveryMethod.Pickup && destination.Method != DeliveryMethod.OwnTransport) return Fail("DeliveryUnavailable");
-        // The existing own-transport agreement and destination remain valid when the assortment changes.
+        // Keep the agreed own-transport price until the destination changes.
+        var deliverySnapshot = quote == null ? order.DeliverySnapshot : UpdateDestination(order.DeliverySnapshot, destination, quote);
+        if (deliverySnapshot?.Length > 4000) return Fail("DeliveryUnavailable", nameof(form.DeliveryAmount));
         var oldDelivery = order.OrderItems.SingleOrDefault(OrderServiceLines.IsDelivery);
         OrderItem? deliveryLine = null;
-        if (destination.Method != DeliveryMethod.Pickup || oldDelivery != null)
+        if (destination.Method != DeliveryMethod.Pickup || (!changed && oldDelivery != null))
         {
             if (oldDelivery != null)
             {
@@ -190,7 +218,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         var targets = candidates.Select(c => c.Target).ToList();
         if (deliveryLine != null) targets.Add(deliveryLine);
         var preview = new Order { TotalAmount = total, DepositPercent = order.DepositPercent, DepositExempt = order.DepositExempt,
-            DeliverySnapshot = order.DeliverySnapshot, OrderItems = targets };
+            DeliverySnapshot = deliverySnapshot, OrderItems = targets };
         preview.DepositRequired = PaymentRules.RequiresDeposit(preview);
         form.PreviewTotal = total;
         form.Paid = paid;
@@ -206,7 +234,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         catch (Exception ex) when (ex is CryptographicException or JsonException) { }
         if (ticket?.Fingerprint != fingerprint || ticket.Expires <= clock.GetUtcNow()) return Fail("PreviewRequired", nameof(form.CustomerAgreed));
         if (!form.CustomerAgreed) return [new(nameof(form.CustomerAgreed), "AgreementRequired")];
-        var before = Snapshot(order.OrderItems);
+        var before = WriteSnapshot(order, order.OrderItems);
         var beforeTotal = order.TotalAmount;
         var oldDeposit = PaymentRules.Deposit(order, order.DepositExempt == true);
         var targetIds = targets.Where(t => t.N > 0).Select(t => t.N).ToHashSet();
@@ -222,6 +250,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
                 existing.ExecutionComment = target.ExecutionComment; existing.ReservedQuantity = target.ReservedQuantity;
                 existing.DeductedQuantity = target.DeductedQuantity; existing.ReadyQuantity = target.ReadyQuantity;
                 existing.RequiresManufacturing = target.RequiresManufacturing;
+                existing.IndividualManufacture = target.IndividualManufacture;
             }
         }
         foreach (var change in stockChanges)
@@ -237,11 +266,11 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         if (order.Status == OrderStatus.Confirmed && PaymentRules.Deposit(preview, preview.DepositExempt == true) > oldDeposit)
             order.DepositRecheckRequired = true;
         order.UpdatedAt = now;
-        if (quote != null) order.DeliverySnapshot = OrderSplitService.DestinationSnapshot(destination, quote);
+        ApplyDetails(order, form.Details, deliverySnapshot);
         if (order.Status == OrderStatus.Confirmed)
-            await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, form.Reason.Trim(), ct);
+            await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, form.Reason.Trim(), ct, changed);
         db.Set<OrderRevision>().Add(new OrderRevision { Order = order, BeforeTotal = beforeTotal, AfterTotal = total,
-            BeforeJson = JsonSerializer.Serialize(before, JsonOptions), AfterJson = JsonSerializer.Serialize(Snapshot(targets), JsonOptions),
+            BeforeJson = before, AfterJson = WriteSnapshot(order, targets),
             Reason = form.Reason.Trim(), ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, AgreedAtUtc = now });
         db.Set<OrderEvent>().Add(new OrderEvent { Order = order, Action = "OrderEdited", Status = order.Status,
             ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, OccurredAtUtc = now,
@@ -293,6 +322,62 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         return result;
     }
 
+    public static bool ValidDetails(OrderEditDetails details, Order? original = null) =>
+        Validator.TryValidateObject(details, new ValidationContext(details), null, true) &&
+        Validator.TryValidateObject(details.Destination, new ValidationContext(details.Destination), null, true) &&
+        Enum.IsDefined(details.Destination.Method) &&
+        (!string.IsNullOrWhiteSpace(details.ContactName) || original != null && string.IsNullOrWhiteSpace(original.ContactName)) &&
+        (!string.IsNullOrWhiteSpace(details.Phone) || original != null && string.IsNullOrWhiteSpace(original.ContactPhone)) &&
+        details.ContactName?.Any(char.IsControl) != true && details.Phone?.Any(char.IsControl) != true &&
+        (string.IsNullOrWhiteSpace(details.Email) || AccountEmailRules.NormalizeEmail(details.Email) != null);
+
+    public static void ApplyDetails(Order order, OrderEditDetails details, string? deliverySnapshot)
+    {
+        var email = AccountEmailRules.NormalizeEmail(details.Email);
+        // A private link sent to the old mailbox must not expose the new recipient's details.
+        if (!string.Equals(email, order.ContactEmail, StringComparison.OrdinalIgnoreCase)) order.GuestTokenHash = null;
+        order.ContactName = details.ContactName?.Trim();
+        order.ContactPhone = details.Phone?.Trim();
+        order.ContactEmail = email;
+        order.InvoiceDetails = details.InvoiceDetails?.Trim();
+        order.Comment = details.Comment?.Trim();
+        order.DeliverySnapshot = deliverySnapshot;
+    }
+
+    public static bool DestinationChanged(SplitDestination original, SplitDestination selected)
+    {
+        if (original.Method != selected.Method) return true;
+        if (selected.Method == DeliveryMethod.Pickup) return false;
+        static string Value(string? field) => field?.Trim() ?? "";
+        if (Value(original.City) != Value(selected.City)) return true;
+        if (DeliveryQuoteService.IsOffice(selected.Method)) return Value(original.OfficeCode) != Value(selected.OfficeCode);
+        return Value(original.PostalCode) != Value(selected.PostalCode) || Value(original.Address) != Value(selected.Address)
+            || Value(original.AddressDetails) != Value(selected.AddressDetails);
+    }
+
+    public static string UpdateDestination(string? original, SplitDestination destination, DeliveryQuote quote)
+    {
+        // Keep checkout terms and payment metadata as recorded at purchase.
+        var stored = OrderSnapshotJson.Read(original);
+        var current = stored.ValueKind == JsonValueKind.Object ? JsonNode.Parse(stored.GetRawText())!.AsObject() : new JsonObject();
+        var next = JsonNode.Parse(OrderSplitService.DestinationSnapshot(destination, quote))!.AsObject();
+        foreach (var field in next)
+            if (field.Key is not ("TermsPolicyVersion" or "Currency" or "Payment")) current[field.Key] = field.Value?.DeepClone();
+        return DeliverySnapshotJson.Serialize(current);
+    }
+
+    public static string WriteSnapshot(Order order, IEnumerable<OrderItem> items) =>
+        JsonSerializer.Serialize(new { Lines = Snapshot(items), Details = OrderEditDetails.FromOrder(order) }, JsonOptions);
+
+    public static OrderEditSnapshot ReadSnapshot(string json)
+    {
+        // Older revisions contain just the line array.
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.ValueKind == JsonValueKind.Array
+            ? new OrderEditSnapshot(doc.RootElement.Deserialize<List<OrderItem>>() ?? [], null)
+            : doc.RootElement.Deserialize<OrderEditSnapshot>()!;
+    }
+
     private static object[] Snapshot(IEnumerable<OrderItem> items) => items.Select(i => (object)new
     {
         i.N, i.ProductN, i.VariantN, i.ProductName, i.VariantName, i.Sku, i.Quantity, i.UnitPrice, i.IsService, i.ServiceRole,
@@ -302,7 +387,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
     private static string Fingerprint(int n, OrderEditForm form, ClaimsPrincipal actor, IEnumerable<OrderItem> targets, DeliveryQuote? quote) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
         {
-            n, form.Version, Reason = form.Reason.Trim(), Actor = actor.FindFirstValue(ClaimTypes.NameIdentifier),
+            n, form.Version, form.Details, Reason = form.Reason.Trim(), Actor = actor.FindFirstValue(ClaimTypes.NameIdentifier),
             Session = actor.FindFirstValue("SessionId"), Stamp = actor.FindFirstValue("SecurityStamp"), Lines = Snapshot(targets),
             quote?.Office, quote?.IsTest, quote?.DistanceKm, quote?.ResolvedAddress
         }))));

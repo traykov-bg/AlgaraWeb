@@ -96,6 +96,10 @@ namespace Algara.Web.ShopMigrations
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -370,6 +374,10 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("HexColor")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
+
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("nvarchar(2048)");
@@ -382,6 +390,10 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Texture")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.HasKey("N");
 
                     b.HasIndex("Code")
@@ -390,6 +402,8 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("Fabrics", null, t =>
                         {
                             t.HasCheckConstraint("CK_Fabrics_Code", "DATALENGTH([Code]) BETWEEN 2 AND 400 AND LEN(LTRIM(RTRIM([Code]))) > 0");
+
+                            t.HasCheckConstraint("CK_Fabrics_HexColor", "[HexColor] IS NULL OR (DATALENGTH([HexColor]) = 14 AND LEFT([HexColor], 1) = N'#' AND SUBSTRING([HexColor], 2, 6) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9A-Fa-f]%')");
                         });
                 });
 
@@ -1862,6 +1876,36 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("Promotions", (string)null);
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.RetailPartnerRegister", b =>
+                {
+                    b.Property<int>("N")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PartnerN")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("PartnerN");
+
+                    b.ToTable("RetailPartnerRegisters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RetailPartnerRegisters_Singleton", "[N] = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            N = 1
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.SchedulePerson", b =>
                 {
                     b.Property<int>("N")
@@ -2681,6 +2725,16 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Image");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.RetailPartnerRegister", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Partner", "Partner")
+                        .WithMany()
+                        .HasForeignKey("PartnerN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Partner");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.ScheduleTeamMember", b =>

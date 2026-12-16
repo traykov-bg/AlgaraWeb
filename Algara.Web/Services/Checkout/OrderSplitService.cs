@@ -190,9 +190,13 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
  public static SplitDestination ReadDestination(string? snapshot)
  {
   if(snapshot==null)return new();
-  using var doc=JsonDocument.Parse(snapshot);var root=doc.RootElement;
-  string? Text(string key)=>root.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.String?value.GetString():null;
-  return new(){Method=(DeliveryMethod)root.GetProperty("Method").GetInt32(),City=Text("City"),PostalCode=Text("PostalCode"),Address=Text("Address"),AddressDetails=Text("AddressDetails"),
-   OfficeCode=root.TryGetProperty("Office",out var office)&&office.ValueKind==JsonValueKind.Object?office.GetProperty("Code").GetString():null};
+  var root=OrderSnapshotJson.Read(snapshot);
+  // An unrecognized historical value must prompt for a choice instead of silently selecting pickup.
+  return new()
+  {
+   Method=root.Method() ?? (DeliveryMethod)(-1),
+   City=root.Text("City"), PostalCode=root.Text("PostalCode"), Address=root.Text("Address"),
+   AddressDetails=root.Text("AddressDetails"), OfficeCode=root.Field("Office").Text("Code")
+  };
  }
 }

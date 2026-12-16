@@ -1,0 +1,45 @@
+﻿.aw-photo {display:flex;align-items:center;gap:16px}
+.aw-photo .aw-thumb {width:105px;height:115px}
+.aw-photo h2 {margin:4px 0 8px;font-size:20px}
+.aw-photo p {margin:0;line-height:1.55}
+.aw-draft>summary,.aw-offer>summary {font-weight:600;color:var(--admin-accent)}
+.aw-offer {margin:0 0 12px;border-top:1px solid var(--admin-line);padding:12px 0}
+[data-offer-form] {container:inquiry / inline-size}
+[data-offer-form] [hidden] {display:none!important}
+[data-offer-form] [aria-invalid=true] {border-color:var(--bs-danger,#b34032)}
+[data-offer-form] [data-field-error] {font-size:.875rem;margin-top:3px}
+[data-offer-form] :is(input,textarea,select,.aw-offer-error) {scroll-margin-block:14px}
+[data-offer-form] [data-note-home] {margin-bottom:14px}
+[data-offer-form] [data-agreement-home] {margin-top:16px;padding-top:16px;border-top:1px solid var(--admin-line)}
+[data-offer-form] [data-offer-agreement] .form-check {margin:0;line-height:1.45}
+[data-offer-form] [data-offer-agreement] label {cursor:pointer}
+[data-offer-form] [data-show-reason] {text-align:left;text-wrap:pretty}
+.aw-offer-error {margin:10px 0}
+.aw-offer-error .alert {margin:0}
+.aw-offer-error .btn-link {
+    display:block;padding:.6rem .8rem;width:100%;border-radius:8px;
+    background:#fff1ec;color:#9f3828;text-align:left;line-height:1.4;font-size:.9rem;
+    white-space:normal;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px
+}
+.aw-offers {container:offer / inline-size}
+.aw-offers>.aw-actions:not(:empty),.aw-draft[open]+.aw-offer {margin-top:1rem}
+.aw-draft[open]~.aw-no-offer {display:none}
+.aw-offer-decision:not(:empty) {display:grid;gap:12px;padding:14px 0;margin:12px 0;border-block:1px solid var(--admin-line)}
+.aw-draft>summary {margin-bottom:.75rem}
+@container inquiry (min-width:830px) {
+    [data-offer-form] .aw-columns {grid-template-columns:minmax(0,1.8fr) minmax(295px,1fr)}
+}
+@container inquiry (max-width:829px) {
+    [data-offer-form] .aw-columns {grid-template-columns:minmax(0,1fr);gap:14px}
+    [data-offer-form] .aw-stack {display:contents}
+    [data-offer-form] .aw-inquiry-history {order:1}
+}
+@container offer (max-width:430px) {
+    .aw-draft>.aw-actions .btn {width:100%}
+    .aw-draft>.aw-actions {gap:8px}
+    .aw-offer .table {font-size:.82rem}
+}
+@media(max-width:520px) {
+    .aw-photo {align-items:start;gap:10px}
+    .aw-photo .aw-thumb {width:64px;height:70px}
+}

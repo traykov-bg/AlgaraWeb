@@ -60,25 +60,10 @@
         if (mode === 'percent') bulkInput.max = '99.999';
         else bulkInput.removeAttribute('max');
         document.querySelectorAll('#promoTable tbody tr').forEach(function (tr) {
-            var pctIn = tr.querySelector('.row-percent');
-            var promoIn = tr.querySelector('.row-promo');
-            var amtIn = tr.querySelector('.row-amount');
-
-            if (mode === 'percent') {
-                pctIn.readOnly   = false;
-                promoIn.readOnly = true;
-                amtIn.readOnly   = true;
-                pctIn.classList.remove('promo-readonly');
-                promoIn.classList.add('promo-readonly');
-                amtIn.classList.add('promo-readonly');
-            } else {
-                pctIn.readOnly   = true;
-                promoIn.readOnly = false;
-                amtIn.readOnly   = false;
-                pctIn.classList.add('promo-readonly');
-                promoIn.classList.remove('promo-readonly');
-                amtIn.classList.remove('promo-readonly');
-            }
+            // The chosen mode sets the bulk unit and label. Each product can override its final price.
+            tr.querySelector('.row-percent').readOnly = false;
+            tr.querySelector('.row-promo').readOnly = false;
+            tr.querySelector('.row-amount').readOnly = false;
         });
     }
 
@@ -138,7 +123,10 @@
     }
 
     // ── Event wiring ─────────────────────────────────────────
-    document.addEventListener('DOMContentLoaded', function () {
+    document.addEventListener('DOMContentLoaded', initPromotion);
+    document.addEventListener('admin:editor', initPromotion);
+    function initPromotion() {
+        if (!document.getElementById('productSearch')) return;
         document.getElementById('productSearch').addEventListener('input', window.algaraPromoFilter);
 
         window.algaraPromoRowsChanged = function () {
@@ -176,5 +164,5 @@
 
         applyModeToUi();
         updateCount();
-    });
+    }
 }());

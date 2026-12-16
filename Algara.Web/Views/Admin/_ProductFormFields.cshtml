@@ -2,31 +2,88 @@
 @{ var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Products.Deactivate"); }
 @model Algara.Web.ViewModels.Admin.AdminProductFormViewModel
 
+<partial name="_AdminCatalogAssets" />
+<nav class="ac-tabs" data-product-tabs aria-label="Раздели на продукта" hidden>
+    <button type="button" aria-controls="ac-base">Основни данни</button>
+    <button type="button" aria-controls="ac-gallery">Снимки</button>
+    <button type="button" aria-controls="ac-variants">Варианти и наличности</button>
+    <button type="button" aria-controls="ac-delivery">Транспорт</button>
+</nav>
+<div id="ac-base" data-product-tab>
 <input type="hidden" asp-for="RowVersion" />
-<div class="border rounded p-3 mb-4">
-    <div class="form-check">
-        @if (Model.N != 0) { <input type="hidden" name="IsService" value="@Model.IsService.ToString().ToLowerInvariant()" /> }
+<div class="mb-3">
+    @if (Model.N != 0)
+    {
+        <small class="text-muted">@(Model.IsService ? "Услуга" : "Продукт") · № @Model.N</small>
+        <input type="hidden" name="IsService" value="@Model.IsService.ToString().ToLowerInvariant()" />
+    }
+    <div class="form-check" hidden="@(Model.N != 0)">
         <input asp-for="IsService" class="form-check-input" disabled="@(Model.N != 0)" data-product-kind />
-        <label asp-for="IsService" class="form-check-label fw-semibold"></label>
+        <label asp-for="IsService" class="form-check-label fw-semibold">Услуга · само за администрацията</label>
+        <p class="form-text mb-0">След запис видът не може да се променя. Услугите нямат складова наличност.</p>
     </div>
-    <p class="form-text mb-0">Видът се избира при създаване и остава постоянен. Услугите са достъпни само в администрацията и нямат складова наличност.</p>
     <span asp-validation-for="IsService" class="text-danger small d-block"></span>
 </div>
 
-<div class="mb-4">
-    <label asp-for="Sku" class="form-label fw-semibold"></label>
-    <input asp-for="Sku" class="form-control" maxlength="64" placeholder="Автоматично при запис" />
-    <div class="form-text">Уникален код с латински букви, цифри, тире или долна черта. При нов продукт празното поле генерира код; при редакция запазва сегашния.</div>
-    <span asp-validation-for="Sku" class="text-danger small"></span>
-</div>
-
-<h2 class="h6 fw-semibold">Български — основно съдържание</h2>
 <div class="mb-3">
-    <label asp-for="Name" class="form-label fw-semibold"></label>
-    <input asp-for="Name" class="form-control" />
+    <label asp-for="Name" class="form-label fw-semibold">Име на български</label>
+    <input asp-for="Name" class="form-control" required />
     <span asp-validation-for="Name" class="text-danger small"></span>
 </div>
 
+<div class="row g-3 mb-3">
+    <div class="col-sm-6">
+        <label asp-for="Sku" class="form-label fw-semibold">Артикулен код</label>
+        <input asp-for="Sku" class="form-control" maxlength="64" placeholder="Автоматично при запис" title="Латински букви, цифри, тире или долна черта" />
+        <span asp-validation-for="Sku" class="text-danger small"></span>
+    </div>
+    <div class="col-sm-6">
+        <label asp-for="Price" class="form-label fw-semibold">Базова цена</label>
+        <div class="input-group">
+            <input readonly="@(!await StaffAccess.HasPermissionAsync(User, "Products.ChangePrice"))" asp-for="Price" class="form-control" type="number" step="0.01" min="0" required data-product-price />
+            <span class="input-group-text">€</span>
+        </div>
+        <span asp-validation-for="Price" class="text-danger small"></span>
+    </div>
+    <div class="col-12">
+        <label for="productCategorySelect" class="form-label fw-semibold">Категория</label>
+        <select asp-for="CategoryN" id="productCategorySelect" data-subcategories-url="@Url.Action("GetSubCategories", "Admin", new { n = 0 })"
+                asp-items="@(new SelectList(Model.Categories, "N", "Name", Model.CategoryN))"
+                class="form-select">
+            <option value="">— Без категория —</option>
+        </select>
+        <span asp-validation-for="CategoryN" class="text-danger small"></span>
+    </div>
+</div>
+
+@* Подкатегории *@
+<div class="mb-3" id="subcategorySection">
+    <label class="form-label fw-semibold">Подкатегории</label>
+    <span asp-validation-for="SelectedSubCategoryNs" class="text-danger small d-block"></span>
+    <div id="subcategoryCheckboxes" class="ac-subchoices">
+        @if (Model.AvailableSubCategories.Any())
+        {
+            @foreach (var sub in Model.AvailableSubCategories)
+            {
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox"
+                           name="SelectedSubCategoryNs" value="@sub.N"
+                           id="sub_@sub.N"
+                           @(Model.SelectedSubCategoryNs.Contains(sub.N) ? "checked" : "") />
+                    <label class="form-check-label" for="sub_@sub.N">@sub.Name</label>
+                </div>
+            }
+        }
+        else if (Model.CategoryN.HasValue)
+        {
+            <p class="text-muted small mb-0">Няма подкатегории за тази категория.</p>
+        }
+        else
+        {
+            <p class="text-muted small mb-0">Изберете категория за да видите подкатегориите.</p>
+        }
+    </div>
+</div>
 <div class="mb-3">
     <label asp-for="Description" class="form-label fw-semibold"></label>
     <textarea asp-for="Description" class="form-control" rows="3"></textarea>
@@ -39,8 +96,29 @@
     <span asp-validation-for="Materials" class="text-danger small"></span>
 </fieldset>
 
-<details class="border rounded p-3 mb-4" open="@(Model.EnglishName != null || Model.EnglishDescription != null || Model.EnglishMaterials != null)">
-    <summary class="fw-semibold">English — превод</summary>
+<fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
+<div class="row g-2 mb-3">
+    <div class="col-4">
+        <label asp-for="WidthCm" class="form-label"></label>
+        <input asp-for="WidthCm" class="form-control" type="number" min="0.01" max="100000" step="0.01" />
+        <span asp-validation-for="WidthCm" class="text-danger small"></span>
+    </div>
+    <div class="col-4">
+        <label asp-for="HeightCm" class="form-label"></label>
+        <input asp-for="HeightCm" class="form-control" type="number" min="0.01" max="100000" step="0.01" />
+        <span asp-validation-for="HeightCm" class="text-danger small"></span>
+    </div>
+    <div class="col-4">
+        <label asp-for="DepthCm" class="form-label"></label>
+        <input asp-for="DepthCm" class="form-control" type="number" min="0.01" max="100000" step="0.01" />
+        <span asp-validation-for="DepthCm" class="text-danger small"></span>
+    </div>
+</div>
+
+</fieldset>
+
+<details class="border rounded p-3 mb-4">
+    <summary class="fw-semibold">Превод на английски</summary>
     <p class="text-muted small mt-2">Всяко празно поле използва съответния български текст.</p>
     <div class="mb-3">
         <label asp-for="EnglishName" class="form-label"></label>
@@ -58,82 +136,30 @@
     </fieldset>
 </details>
 
-<fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
-<div class="row g-3 mb-4">
-    <div class="col-sm-4">
-        <label asp-for="WidthCm" class="form-label"></label>
-        <input asp-for="WidthCm" class="form-control" type="number" min="0.01" max="100000" step="0.01" />
-        <span asp-validation-for="WidthCm" class="text-danger small"></span>
+<div class="ac-flags">
+    <fieldset class="ac-flags" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
+    <div class="form-check">
+        <input class="form-check-input" asp-for="IsCustomizable" />
+        <label class="form-check-label" asp-for="IsCustomizable">Възможност за индивидуална поръчка</label>
     </div>
-    <div class="col-sm-4">
-        <label asp-for="HeightCm" class="form-label"></label>
-        <input asp-for="HeightCm" class="form-control" type="number" min="0.01" max="100000" step="0.01" />
-        <span asp-validation-for="HeightCm" class="text-danger small"></span>
+    <div class="form-check">
+        <input class="form-check-input" asp-for="IsFeatured" />
+        <label class="form-check-label" asp-for="IsFeatured">Препоръчан на начална страница</label>
     </div>
-    <div class="col-sm-4">
-        <label asp-for="DepthCm" class="form-label"></label>
-        <input asp-for="DepthCm" class="form-control" type="number" min="0.01" max="100000" step="0.01" />
-        <span asp-validation-for="DepthCm" class="text-danger small"></span>
+    </fieldset>
+    <div class="form-check">
+        @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
+<input disabled="@(!canChangeActive)" class="form-check-input" asp-for="IsActive" />
+        <label class="form-check-label" asp-for="IsActive">Активен</label>
+        <span asp-validation-for="IsActive" class="text-danger small d-block"></span>
     </div>
-    <div class="form-text mt-2">Размерите и материалите са незадължителни. Попълнените стойности се показват в продуктовата страница.</div>
+    <fieldset class="form-check" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
+        @if (!canChangeActive) { <input type="hidden" name="IsStaffOnly" value="@Model.IsStaffOnly.ToString().ToLowerInvariant()" /> }
+        <input disabled="@(!canChangeActive)" class="form-check-input" asp-for="IsStaffOnly" /><label class="form-check-label" asp-for="IsStaffOnly">Само за служебни оферти (скрит от каталога)</label>
+    </fieldset>
 </div>
-
-@await Html.PartialAsync("_ProductShipping", Model)
-</fieldset>
-
-<div class="row g-3 mb-3">
-    <div class="col-sm-6">
-        <label asp-for="Price" class="form-label fw-semibold"></label>
-        <div class="input-group">
-            <input readonly="@(!await StaffAccess.HasPermissionAsync(User, "Products.ChangePrice"))" asp-for="Price" class="form-control" type="number" step="0.01" min="0" data-product-price />
-            <span class="input-group-text">€</span>
-        </div>
-        <span asp-validation-for="Price" class="text-danger small"></span>
-    </div>
-    <div class="col-sm-6">
-        <label asp-for="CategoryN" class="form-label fw-semibold"></label>
-        <select asp-for="CategoryN" id="productCategorySelect" data-subcategories-url="@Url.Action("GetSubCategories", "Admin", new { n = 0 })"
-                asp-items="@(new SelectList(Model.Categories, "N", "Name", Model.CategoryN))"
-                class="form-select">
-            <option value="">— Без категория —</option>
-        </select>
-        <span asp-validation-for="CategoryN" class="text-danger small"></span>
-    </div>
 </div>
-
-@* Под-категории *@
-<div class="mb-3" id="subcategorySection">
-    <label class="form-label fw-semibold">Под-категории</label>
-    <span asp-validation-for="SelectedSubCategoryNs" class="text-danger small d-block"></span>
-    <div id="subcategoryCheckboxes" class="border rounded p-3 bg-light" style="min-height:50px;">
-        @if (Model.AvailableSubCategories.Any())
-        {
-            @foreach (var sub in Model.AvailableSubCategories)
-            {
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox"
-                           name="SelectedSubCategoryNs" value="@sub.N"
-                           id="sub_@sub.N"
-                           @(Model.SelectedSubCategoryNs.Contains(sub.N) ? "checked" : "") />
-                    <label class="form-check-label" for="sub_@sub.N">@sub.Name</label>
-                </div>
-            }
-        }
-        else if (Model.CategoryN.HasValue)
-        {
-            <p class="text-muted small mb-0">Няма под-категории за тази категория.</p>
-        }
-        else
-        {
-            <p class="text-muted small mb-0">Изберете категория за да видите под-категориите.</p>
-        }
-    </div>
-</div>
-
-<fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
-@await Html.PartialAsync("_ProductVariants", Model)
-</fieldset>
-
+<div id="ac-gallery" data-product-tab>
 <div data-product-goods hidden="@Model.IsService">
 <section class="algara-image-editor border rounded p-3 mb-4" aria-labelledby="galleryHeading"
          data-product-gallery data-product-n="@Model.N" data-draft-id="@Model.GalleryDraftId"
@@ -179,25 +205,14 @@
     <noscript><p class="text-danger small mt-2">За качване, изтриване и подреждане на снимки е необходим JavaScript.</p></noscript>
 </section>
 </div>
-<div class="d-flex flex-wrap gap-4 mt-2">
-    <fieldset class="@(Model.IsService ? "d-none" : "d-flex") flex-wrap gap-4" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
-    <div class="form-check">
-        <input class="form-check-input" asp-for="IsCustomizable" />
-        <label class="form-check-label" asp-for="IsCustomizable">Възможност за индивидуална поръчка</label>
-    </div>
-    <div class="form-check">
-        <input class="form-check-input" asp-for="IsFeatured" />
-        <label class="form-check-label" asp-for="IsFeatured">Препоръчан на начална страница</label>
-    </div>
-    </fieldset>
-    <div class="form-check">
-        @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
-<input disabled="@(!canChangeActive)" class="form-check-input" asp-for="IsActive" />
-        <label class="form-check-label" asp-for="IsActive">Активен</label>
-        <span asp-validation-for="IsActive" class="text-danger small d-block"></span>
-    </div>
-    <fieldset class="form-check" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
-        @if (!canChangeActive) { <input type="hidden" name="IsStaffOnly" value="@Model.IsStaffOnly.ToString().ToLowerInvariant()" /> }
-        <input disabled="@(!canChangeActive)" class="form-check-input" asp-for="IsStaffOnly" /><label class="form-check-label" asp-for="IsStaffOnly">Само за служебни оферти (скрит от каталога)</label>
-    </fieldset>
+</div>
+<div id="ac-variants" data-product-tab>
+<fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
+@await Html.PartialAsync("_ProductVariants", Model)
+</fieldset>
+</div>
+<div id="ac-delivery" data-product-tab>
+<fieldset data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
+@await Html.PartialAsync("_ProductShipping", Model)
+</fieldset>
 </div>

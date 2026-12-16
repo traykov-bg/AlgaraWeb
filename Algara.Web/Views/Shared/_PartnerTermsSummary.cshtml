@@ -1,0 +1,3 @@
+﻿@model Algara.Data.Models.Partner
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ClientSettingsResources> T
+<small data-terms-summary>@T[Model.DepositExempt ? "NoDeposit" : "DefaultDeposit"] · @(Model.DeferredPaymentDays > 0 ? T["Deferred", Model.DeferredPaymentDays] : T["OnReceipt"])</small>

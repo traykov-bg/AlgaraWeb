@@ -5,10 +5,11 @@
     ViewData["Title"] = "Покани за клиентски акаунти";
     string Verification(string? method) => method switch { "in_person" => "Лична проверка", "known_contact" => "Проверка чрез познат контакт", "documented_request" => "Документирано искане", _ => "—" };
 }
+<div data-client-page="Покана за клиентски акаунт" data-invitations>
 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-    <a asp-controller="Admin" asp-action="Partners" class="btn btn-sm btn-outline-secondary">Към контрагентите</a>
+    <a data-cancel-client asp-controller="Admin" asp-action="Partners" class="btn btn-sm btn-outline-secondary">Към контрагентите</a>
     <h1 class="h5 mb-0 flex-grow-1">Покани · @Model.PartnerCode · @Model.PartnerName</h1>
-    <a asp-action="Index" asp-route-n="@Model.PartnerN" class="btn btn-sm btn-outline-secondary">Презареди</a>
+    <a data-client-drawer asp-action="Index" asp-route-n="@Model.PartnerN" class="btn btn-sm btn-outline-secondary">Презареди</a>
 </div>
 <div asp-validation-summary="All" class="alert alert-danger"></div>
 @if (Model.PartnerActive)
@@ -67,9 +68,9 @@ else { <div class="alert alert-secondary">Контрагентът е неакт
         @if (Model.Page > 1 || Model.HasMore)
         {
             <nav aria-label="Страници с покани" class="d-flex gap-2">
-                @if (Model.Page > 1) { <a asp-action="Index" asp-route-n="@Model.PartnerN" asp-route-page="@(Model.Page - 1)" class="btn btn-sm btn-outline-secondary">Предишни</a> }
+                @if (Model.Page > 1) { <a data-client-drawer asp-action="Index" asp-route-n="@Model.PartnerN" asp-route-page="@(Model.Page - 1)" class="btn btn-sm btn-outline-secondary">Предишни</a> }
                 <span class="align-self-center small">Страница @Model.Page</span>
-                @if (Model.HasMore) { <a asp-action="Index" asp-route-n="@Model.PartnerN" asp-route-page="@(Model.Page + 1)" class="btn btn-sm btn-outline-secondary">Следващи</a> }
+                @if (Model.HasMore) { <a data-client-drawer asp-action="Index" asp-route-n="@Model.PartnerN" asp-route-page="@(Model.Page + 1)" class="btn btn-sm btn-outline-secondary">Следващи</a> }
             </nav>
         }
     </div>
@@ -91,3 +92,4 @@ else { <div class="alert alert-secondary">Контрагентът е неакт
         </div>
     </section>
 }
+</div>

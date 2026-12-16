@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../../Algara.Web/wwwroot/js/staff-order.js'), 'utf8');
 const ok = items => ({ ok: true, json: async () => items });
 
-function fixture({ admin = false, review = false, error = false, services = false } = {}) {
+function fixture({ admin = false, review = false, error = false, services = false, partner = false, guest = false } = {}) {
     function element(tagName = 'DIV', props = {}) {
         return {
             tagName, handlers: {}, dataset: {}, selectors: {}, children: [], value: '', hidden: false,
@@ -89,6 +89,13 @@ function fixture({ admin = false, review = false, error = false, services = fals
         return { input, results, panel, toggle };
     }
     const products = search('products', 'ProductSearch'), partners = search('partners', 'PartnerSearch');
+    if (admin) {
+        form.selectors['[data-partner-picker]'] = [partners.panel];
+        partners.panel.hidden = partner;
+        partners.input.dataset.pickPartner = 'Choose a result';
+        if (partner) form.selectors['[data-change-partner]'] = [partners.toggle];
+        if (guest) fields.CustomerUserN.dataset.keepContacts = 'true';
+    }
     const amounts = [element(), element(), element()];
     const quantities = ['1', '3'].map((value, i) => element('INPUT', { value, defaultValue: value, name: 'Lines[' + i + '].Quantity' }));
     const recalculate = element('BUTTON');
@@ -103,13 +110,16 @@ function fixture({ admin = false, review = false, error = false, services = fals
     const editor = element(), subtotal = element(), serviceRows = [];
     const addService = element('BUTTON', { dataset: { offerAction: 'add-service' } });
     addService.closest = () => addService;
+    const addAssembly = element('BUTTON', { dataset: { offerAction: 'add-assembly', serviceRole: 'Stoka.Montaj', productName: 'Монтаж', price: '25.40' } });
+    addAssembly.closest = () => addAssembly;
     if (services) {
         function serviceRow(value) {
             const name = element('INPUT', { dataset: { field: 'Name' } });
             const amount = element('INPUT', { value, dataset: { field: 'Amount' } });
             const button = element('BUTTON', { dataset: { offerAction: 'remove-service' } });
-            const row = element('DIV', { name, amount, button, selectors: {
-                '[data-field]': [name, amount], '[data-field="Amount"]': [amount], '[data-field="Name"]': [name],
+            const role = element('SELECT', { dataset: { field: 'ServiceRole' } });
+            const row = element('DIV', { name, amount, button, role, selectors: {
+                '[data-field]': [name, amount, role], '[data-field="Amount"]': [amount], '[data-field="Name"]': [name], '[data-field="ServiceRole"]': [role],
                 '[data-offer-action="remove-service"]': [button]
             } });
             button.closest = selector => selector === '[data-offer-service]' ? row : button;
@@ -120,6 +130,7 @@ function fixture({ admin = false, review = false, error = false, services = fals
         const list = element('DIV', { children: serviceRows, selectors: { '[data-offer-service]': serviceRows } });
         editor.selectors['[data-offer-services]'] = [list];
         editor.selectors['[data-offer-action="add-service"]'] = [addService];
+        if (admin) editor.selectors['[data-offer-action="add-assembly"]'] = [addAssembly];
         editor.selectors['[data-service-template]'] = [{ content: { firstElementChild: { cloneNode: () => serviceRow('0') } } }];
         form.selectors['[data-staff-service-editor]'] = [editor];
         form.selectors['[data-service-subtotal]'] = [subtotal];
@@ -141,8 +152,23 @@ function fixture({ admin = false, review = false, error = false, services = fals
         fetch(url, options) { calls.push({ url, options }); return network.reply(); }
     });
     return { form, fields, agreement, window, document, language, notice, refresh, submitted, office, address,
-        products, partners, quantities, amounts, recalculate, editor, serviceRows, addService, subtotal, calls, network, tick };
+        products, partners, quantities, amounts, recalculate, editor, serviceRows, addService, addAssembly, subtotal, calls, network, tick };
 }
+
+test('staff orders add separate configured assembly services and invalidate the signed preview', async () => {
+    const { editor, addAssembly, serviceRows, fields } = fixture({ admin: true, services: true });
+    await editor.fire('click', { target: addAssembly });
+    await editor.fire('click', { target: addAssembly });
+    assert.equal(serviceRows.length, 5);
+    for (const [index, row] of serviceRows.entries()) {
+        if (index < 3) continue;
+        assert.equal(row.role.value, 'Stoka.Montaj');
+        assert.equal(row.role.name, 'Services[' + index + '].ServiceRole');
+        assert.equal(row.name.value, 'Монтаж');
+        assert.equal(row.amount.value, '25.40');
+    }
+    assert.equal(fields.PreviewToken.value, '');
+});
 
 test('admin retains automatic catalogue lookup, scroll restoration and office/address switching', async () => {
     const { network, calls, tick, products, form, window, fields, office, address, agreement } = fixture({ admin: true });
@@ -341,4 +367,74 @@ test('changing storefront language refreshes the draft without saving and report
     assert.deepEqual(submitted, [refresh]);
     assert.equal(form.children[0].role, 'alert');
     assert.equal(form.children[0].textContent, 'Language unavailable');
+});
+
+test('admin partner picker keeps the selected partner and signed preview on cancellation', async () => {
+    const { partners: { toggle, input, panel, results }, fields, agreement, network, tick, document } = fixture({ admin: true, partner: true });
+    assert.equal(panel.hidden, true);
+    assert.equal(input.validityMessage, '');
+    assert.equal(toggle.textContent, 'Смени');
+    await toggle.fire('click');
+    assert.equal(panel.hidden, false);
+    assert.equal(document.activeElement, input);
+    assert.equal(toggle['aria-expanded'], 'true');
+    assert.equal(input.validityMessage, 'Choose a result');
+    input.value = 'ABCD';
+    await input.fire('input');
+    network.reply = () => ok([{ command: 'partner:45', label: 'ABCD · Partner' }]);
+    await tick();
+    const [option] = results.children;
+    assert.equal(option.name, 'command');
+    assert.equal(option.value, 'partner:45');
+    assert.equal(option.dataset.adminRefresh, '');
+    assert.equal(option.formNoValidate, true);
+    await toggle.fire('click');
+    assert.equal(input.validityMessage, '');
+    assert.equal(input.value, '');
+    assert.equal(results.childElementCount, 0);
+    assert.equal(panel.hidden, true);
+    assert.equal(toggle['aria-expanded'], 'false');
+    assert.equal(document.activeElement, toggle);
+    assert.equal(fields.PreviewToken.value, 'verified');
+    assert.equal(agreement.checked, true);
+});
+
+test('Escape cancels a pending partner lookup and ignores the stale response', async () => {
+    const { partners: { toggle, input, panel, results }, network, tick, calls } = fixture({ admin: true, partner: true });
+    await tick();
+    await toggle.fire('click');
+    let resolve;
+    network.reply = () => new Promise(done => { resolve = done; });
+    input.value = 'ABC';
+    await input.fire('input');
+    const pending = tick();
+    assert.equal(await input.fire('keydown', { key: 'Escape' }), true);
+    assert.equal(calls.at(-1).options.signal.aborted, true);
+    resolve(ok([{ command: 'partner:1', label: 'Old' }]));
+    await pending;
+    assert.equal(panel.hidden, true);
+    assert.equal(results.childElementCount, 0);
+    assert.equal(input.validityMessage, '');
+});
+
+test('admin starts with a visible partner search and requires a result when no partner is selected', async () => {
+    const { partners: { input, panel }, tick, calls } = fixture({ admin: true });
+    assert.equal(panel.hidden, false);
+    assert.equal(input.validityMessage, 'Choose a result');
+    input.value = 'AB';
+    await input.fire('input');
+    await tick();
+    assert.equal(calls.some(c => c.url.searchParams.get('kind') === 'partners'), false);
+});
+
+test('selecting an account for a guest inquiry retains all contact details and invalidates the signed preview', async () => {
+    const { fields, agreement } = fixture({ admin: true, partner: true, guest: true });
+    const details = [fields.ContactName, fields.Phone, fields.Email];
+    const original = ['Guest', '089123', 'guest@example.test'];
+    details.forEach((field, index) => field.value = original[index]);
+    fields.CustomerUserN.selectedOptions = [{ value: '7', dataset: { contact: 'Other', phone: '0888', email: 'account@example.test' } }];
+    await fields.CustomerUserN.fire('change');
+    assert.deepEqual(details.map(f => f.value), original);
+    assert.equal(fields.PreviewToken.value, '');
+    assert.equal(agreement.checked, false);
 });

@@ -1,4 +1,5 @@
-﻿using System.Reflection;
+﻿using System.ComponentModel.DataAnnotations;
+using System.Reflection;
 using Algara.Data.Models;
 using Algara.Data.Repositories;
 using Algara.Identity.Data;
@@ -39,14 +40,53 @@ public sealed class AdminOptionCatalogTests
     public async Task NewFabricIgnoresPostedIdentityAndSavesNormalizedData()
     {
         using var fixture = new Fixture();
-        var form = new FabricFormViewModel { N = 123, Code = " velvet-01 ", Name = " Velvet ", EnglishName = " " };
+        var form = new FabricFormViewModel { N = 123, Code = " velvet-01 ", Name = " Velvet ", EnglishName = " ", HexColor = "#a48871" };
         Assert.IsType<RedirectToActionResult>(await fixture.Controller.FabricCreate(form));
         var fabric = Assert.Single(fixture.Db.ChangeTracker.Entries<Fabric>()).Entity;
         Assert.Null(form.N);
         Assert.Equal("velvet-01", fabric.Code);
         Assert.Equal("Velvet", fabric.Name);
+        Assert.Equal("#A48871", fabric.HexColor);
         Assert.Null(fabric.EnglishName);
         Assert.Equal(1, fixture.Saves);
+    }
+
+    [Fact]
+    public async Task FabricEditRetainsToneAcrossPhotoRemoval()
+    {
+        var fabric = new Fabric
+        {
+            N = 1, Code = "Velvet", Name = "Velvet", ImageUrl = "/uploads/products/old.png", HexColor = "#A48871"
+        };
+        using var fixture = new Fixture([fabric]);
+        var view = Assert.IsType<ViewResult>(await fixture.Controller.FabricEdit(1));
+        var form = Assert.IsType<FabricFormViewModel>(view.Model);
+        Assert.Equal("#A48871", form.HexColor);
+
+        form.HexColor = "#c0aa99";
+        Assert.IsType<RedirectToActionResult>(await fixture.Controller.FabricEdit(1, form));
+        Assert.Equal("#C0AA99", fabric.HexColor);
+        Assert.Equal("/uploads/products/old.png", fabric.ImageUrl);
+
+        form.RemoveImage = true;
+        Assert.IsType<RedirectToActionResult>(await fixture.Controller.FabricEdit(1, form));
+        Assert.Null(fabric.ImageUrl);
+        Assert.Equal("#C0AA99", fabric.HexColor);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("#aBC019", true)]
+    [InlineData("#F00", false)]
+    [InlineData("123456", false)]
+    [InlineData("#AABBCCDD", false)]
+    [InlineData("#EEEEEG", false)]
+    [InlineData("#EEEEEE\n", false)]
+    public void FabricToneIsOptionalAndAcceptsOnlySixHexDigits(string? tone, bool valid)
+    {
+        var form = new FabricFormViewModel { HexColor = tone };
+        var context = new ValidationContext(form) { MemberName = nameof(form.HexColor) };
+        Assert.Equal(valid, Validator.TryValidateProperty(form.HexColor, context, null));
     }
 
     [Fact]

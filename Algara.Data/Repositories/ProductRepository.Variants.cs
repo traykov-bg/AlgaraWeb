@@ -1,31 +1,20 @@
 ﻿using Algara.Data.Models;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Algara.Data.Repositories;
 
 public partial class ProductRepository
 {
-    private async Task<IDbContextTransaction?> BeginCatalogWriteAsync()
+    private async Task CheckSubCategoryAssignmentsAsync(Product product)
     {
-        var transaction = _context.Database.CurrentTransaction == null
-            ? await _context.Database.BeginTransactionAsync() : null;
-        try
-        {
-            // One lock covers both SKU namespaces, including concurrent manual edits.
-            await _context.Database.ExecuteSqlRawAsync("""
-                DECLARE @result int;
-                EXEC @result = sys.sp_getapplock @Resource=N'Algara:ProductCodes',
-                    @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
-                IF @result < 0 THROW 51001, 'Could not acquire product code lock.', 1;
-                """);
-            return transaction;
-        }
-        catch
-        {
-            if (transaction != null) await transaction.DisposeAsync();
-            throw;
-        }
+        if (product.ProductSubCategories.Count == 0) return;
+        // An administrator can remove a subcategory after form validation but before the product lock.
+        // Retaining a legacy inactive association is allowed. Only new assignments must still be active.
+        var ids = product.ProductSubCategories.Select(sc => sc.SubCategoryN).Distinct().ToList();
+        var available = await _context.SubCategories.CountAsync(sc => ids.Contains(sc.N) && sc.CategoryN == product.CategoryN &&
+            (sc.IsActive || sc.ProductSubCategories.Any(pc => pc.ProductN == product.N)));
+        if (available != ids.Count)
+            throw new DbUpdateConcurrencyException("A selected subcategory changed during the product edit.");
     }
 
     private async Task PrepareVariantCodesAsync(Product product)

@@ -1,7 +1,12 @@
 ﻿(function (root, factory) {
     const api = factory();
     if (typeof module === 'object' && module.exports) module.exports = api;
-    if (root.document) root.document.querySelectorAll('[data-order-editor]').forEach(api.attach);
+    if (root.document) {
+        root.AlgaraOrderAmounts = { cents: api.cents, total: api.total, split: api.split };
+        const init = (scope, signal) => scope.querySelectorAll('[data-order-editor]').forEach(form => api.attach(form, signal));
+        init(root.document);
+        root.document.addEventListener('admin:editor', e => init(e.detail.root, e.detail.signal));
+    }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
     function cents(raw) {
@@ -16,13 +21,41 @@
         if (amount == null) return null;
         for (const row of lines) {
             const price = cents(row.price), quantity = Number(row.quantity);
-            if (price == null || !Number.isInteger(quantity) || quantity < 1 || quantity > 99 || row.service && quantity !== 1) return null;
+            if (price == null || (!row.service && !price) || !Number.isInteger(quantity) || quantity < 1 || quantity > 99 || row.service && quantity !== 1) return null;
             amount += price * quantity;
             if (!Number.isSafeInteger(amount)) return null;
         }
         return amount;
     }
-    function attach(form) {
+    // Both subtotals exclude delivery until the two independent quotes are available.
+    function split(goods, services, payment) {
+        let separated = 0, remaining = 0, moved = 0, retained = 0;
+        for (const row of goods) {
+            const price = cents(row.price), units = Number(row.units);
+            if (price == null || String(row.units).trim() === '' || !Number.isInteger(units) ||
+                units < 0 || units > row.ready || units > row.ordered) return { error: 'quantity' };
+            separated += price * units;
+            remaining += price * (row.ordered - units);
+            moved += units;
+            retained += row.ordered - units;
+        }
+        if (!moved || !retained) return { error: 'empty' };
+        for (const row of services) {
+            const amount = cents(row.amount), price = cents(row.price);
+            if (price == null || amount == null || amount > price) return { error: 'service' };
+            separated += amount;
+            remaining += price - amount;
+        }
+        const result = { separated, remaining };
+        if (payment) {
+            const paid = cents(payment.paid), amount = cents(payment.amount);
+            if (paid == null || amount == null || amount > paid) return { error: 'payment' };
+            result.separatedPaid = amount;
+            result.remainingPaid = paid - amount;
+        }
+        return result;
+    }
+    function attach(form, signal) {
         const doc = form.ownerDocument, rows = form.querySelector('[data-lines]');
         if (!rows) return;
         const data = form.dataset, search = form.querySelector('[data-product-search]'), results = form.querySelector('[data-product-results]');
@@ -30,6 +63,7 @@
         const previewToken = form.querySelector('[name="PreviewToken"]');
         const currency = new Intl.NumberFormat(doc.documentElement.lang || 'bg', { style: 'currency', currency: 'EUR' });
         let timer, request, sequence = 0;
+        signal?.addEventListener('abort', () => { clearTimeout(timer); request?.abort(); });
         function fields(row) { return Object.fromEntries(Array.from(row.querySelectorAll('[data-field]')).map(el => [el.dataset.field, el])); }
         function reindex() {
             rows.querySelectorAll('[data-line]').forEach((row, index) => {
@@ -51,6 +85,8 @@
                 const sum = total([value], '0');
                 row.querySelector('[data-line-total]').textContent = sum == null ? '—' : currency.format(sum / 100);
             });
+            const items = total(values, '0');
+            form.querySelector('[data-items-total]').textContent = items == null ? '—' : currency.format(items / 100);
             const amount = total(values, form.querySelector('[name="DeliveryAmount"]').value);
             draftTotal.textContent = amount == null ? '—' : currency.format(amount / 100);
         }
@@ -95,28 +131,40 @@
             input('VariantN', rowData.variantN, 'hidden', '', row);
             input('IsService', rowData.isService ? 'true' : 'false', 'hidden', '', row);
             input('ServiceRole', rowData.serviceRole || '', 'hidden', '', row);
-            const header = element('div', null, 'd-flex flex-wrap justify-content-between gap-2 align-items-start');
             const nameHost = element('div', null, 'order-edit-name');
             if (rowData.isService) input('Name', rowData.name, 'text', data.nameLabel, nameHost).maxLength = 100;
             else {
                 nameHost.append(element('strong', rowData.name), element('div', rowData.variantLabel || '', 'small text-muted'));
                 input('Name', rowData.name, 'hidden', '', nameHost);
-                if (rowData.individualManufacture) nameHost.append(element('p', data.customLabel, 'small mb-0'));
+                const custom = element('input', null, 'form-check-input');
+                custom.type = 'checkbox'; custom.value = 'true'; custom.dataset.field = 'IndividualManufacture';
+                custom.id = 'new_IndividualManufacture'; custom.dataset.manufacture = '';
+                custom.checked = custom.disabled = !!rowData.individualManufacture;
+                const label = element('label', null, 'oe-check oe-manufacture');
+                label.htmlFor = custom.id; label.append(custom, data.customLabel);
+                const stock = element('div', null, 'oe-hint');
+                stock.dataset.lineStock = ''; stock.dataset.available = rowData.available ?? '';
+                stock.dataset.backorder = String(!!rowData.allowsBackorder);
+                nameHost.append(label, stock);
             }
-            const remove = element('button', data.removeLabel, 'btn btn-sm btn-outline-danger');
+            const remove = element('button', '×', 'oe-remove');
+            remove.title = data.removeLabel;
+            remove.setAttribute('aria-label', data.removeLabel + ' ' + rowData.name);
             remove.type = 'submit'; remove.name = 'command'; remove.dataset.remove = ''; remove.formNoValidate = true;
-            header.append(nameHost, remove); row.append(header);
-            const fieldHost = element('div', null, 'order-edit-fields'), quantityHost = element('div'), priceHost = element('div');
+            const quantityHost = element('div'), priceHost = element('div');
             const quantity = input('Quantity', '1', 'number', data.quantityLabel, quantityHost);
             quantity.min = '1'; quantity.max = rowData.isService ? '1' : '99'; quantity.readOnly = !!rowData.isService;
             const price = input('UnitPrice', rowData.unitPrice, 'text', data.priceLabel + ' (€)', priceHost);
             price.inputMode = 'decimal'; price.maxLength = 30;
-            const lineTotal = element('strong'); lineTotal.dataset.lineTotal = '';
-            const totalHost = element('div', null, 'order-edit-line-total'); totalHost.append(lineTotal);
-            fieldHost.append(quantityHost, priceHost, totalHost); row.append(fieldHost);
+            price.required = quantity.required = true;
+            const lineTotal = element('strong', null, 'oe-price'); lineTotal.dataset.lineTotal = '';
+            row.append(nameHost, quantityHost, priceHost, lineTotal, remove);
             if (rowData.isService) input('Comment', '', 'hidden', '', row);
             else {
-                const comment = input('Comment', '', 'textarea', data.commentLabel, row); comment.maxLength = 6000; comment.rows = 2;
+                const note = element('div', null, 'oe-wide');
+                const comment = input('Comment', '', 'textarea', data.commentLabel, note);
+                comment.maxLength = 6000; comment.rows = 1; comment.required = !!rowData.individualManufacture;
+                row.append(note);
             }
             rows.append(row); reindex(); invalidate();
             (rowData.isService ? fields(row).Name : fields(row).Quantity).focus();
@@ -135,10 +183,14 @@
                     name: service.dataset.productName, unitPrice: service.dataset.price });
             }
         });
+        function showResults(show) {
+            results.hidden = !show;
+            search.setAttribute('aria-expanded', String(show));
+        }
         async function find() {
             const query = search.value.trim(), token = ++sequence;
             if (request) request.abort();
-            results.replaceChildren(); results.hidden = true; searchError.textContent = '';
+            results.replaceChildren(); showResults(false); searchError.textContent = '';
             if (query.length < 2) return;
             request = new AbortController();
             try {
@@ -149,19 +201,42 @@
                 if (token !== sequence || query !== search.value.trim()) return;
                 if (!items.length) results.append(element('p', data.noResults, 'small m-2'));
                 items.forEach(item => {
-                    const button = element('button', item.name + ' — ' + item.variantLabel + ' — ' + currency.format(Number(item.unitPrice)), '');
-                    button.type = 'button'; button.addEventListener('click', () => { add(item); results.hidden = true; }); results.append(button);
+                    const row = element('div', null, 'oe-result');
+                    const button = element('button', data.addLabel, 'btn btn-sm btn-outline-primary');
+                    const details = element('div', [item.name, item.variantLabel, currency.format(Number(item.unitPrice))].filter(Boolean).join(' — '));
+                    const available = item.individualManufacture ? data.customLabel : data.stockLabel + ': ' + (item.available ?? data.stockUnknown);
+                    details.append(element('div', available, 'small text-muted'));
+                    button.type = 'button';
+                    button.addEventListener('click', () => { add(item); showResults(false); });
+                    row.addEventListener('click', event => { if (!button.contains(event.target)) button.click(); });
+                    row.append(button, details); results.append(row);
                 });
-                results.hidden = false;
+                showResults(doc.activeElement === search);
             } catch (error) {
                 if (error.name !== 'AbortError' && token === sequence) searchError.textContent = data.searchError;
             }
         }
         if (search) {
-            search.addEventListener('input', () => { clearTimeout(timer); ++sequence; if (request) request.abort(); timer = setTimeout(find, 300); });
-            search.addEventListener('focus', () => { if (results.childElementCount) results.hidden = false; });
-            search.addEventListener('keydown', event => { if (event.key === 'Escape') results.hidden = true; });
-            doc.addEventListener('click', event => { if (!event.target.closest('.order-editor-search')) results.hidden = true; });
+            search.addEventListener('input', () => {
+                clearTimeout(timer); ++sequence; request?.abort();
+                results.replaceChildren(); showResults(false); searchError.textContent = '';
+                timer = setTimeout(find, 300);
+            });
+            search.addEventListener('focus', () => { if (results.childElementCount) showResults(true); });
+            search.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && !results.hidden) { event.preventDefault(); showResults(false); }
+                if (event.key === 'ArrowDown' && !results.hidden) { event.preventDefault(); results.querySelector('button')?.focus(); }
+            });
+            results.addEventListener('keydown', event => {
+                if (event.key === 'Escape') { event.preventDefault(); search.focus(); showResults(false); }
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    const buttons = Array.from(results.querySelectorAll('button'));
+                    const index = buttons.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+                    buttons[(index + buttons.length) % buttons.length]?.focus();
+                }
+            });
+            doc.addEventListener('click', event => { if (!event.target.closest('.order-editor-search')) showResults(false); }, { signal });
         }
         reindex(); refresh();
         const firstError = Array.from(form.querySelectorAll('.field-validation-error')).find(el => el.textContent.trim());
@@ -173,5 +248,5 @@
         }
 
     }
-    return { cents, total, attach };
+    return { cents, total, split, attach };
 });

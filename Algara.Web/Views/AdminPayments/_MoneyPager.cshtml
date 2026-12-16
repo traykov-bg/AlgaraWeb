@@ -1,0 +1,55 @@
+﻿@model Algara.Web.ViewModels.Admin.ReportPager
+@using Algara.Web.ViewModels.Admin
+@{
+    bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    bool bottom = ViewData["Bottom"] is true;
+    var start = Math.Max(1, Math.Min(Model.Pages - 2, Model.Page - 1));
+    var end = Math.Min(Model.Pages, start + 2);
+    string noun = Model.Action == "Movements"
+        ? (en ? "movements" : Model.Count == 1 ? "движение" : "движения")
+        : (en ? "orders" : Model.Count == 1 ? "поръчка" : "поръчки");
+}
+<div class="mn-pager @(bottom ? "mn-end" : "")">
+    @if (bottom)
+    {
+        <small>@(en ? "Page" : "Страница") @Model.Page @(en ? "of" : "от") @Model.Pages</small>
+    }
+    else
+    {
+        <h2 tabindex="-1" data-money-range>
+            @if (Model.Pages > 1) { <text>@Model.First–@Model.Last @(en ? "of" : "от") </text> }
+            @Model.Count @noun
+        </h2>
+        <label>
+            @(en ? "Rows per page" : "Редове на страница")
+            <select name="pageSize" form="mn-filters" data-money-size>
+                @foreach (var size in ReportPager.Sizes)
+                {
+                    <option value="@size" selected="@(Model.PageSize == size)">@size</option>
+                }
+            </select>
+        </label>
+    }
+    @if (Model.Pages > 1)
+    {
+        <nav aria-label="@(en ? "Pages" : "Страници")">
+            @if (Model.Page > 1)
+            {
+                <a asp-action="@Model.Action" asp-all-route-data="@Model.Filters" asp-route-pageSize="@Model.PageSize"
+                   asp-route-page="@(Model.Page - 1)" aria-label="@(en ? "Previous" : "Предишна страница")"><i class="bi bi-chevron-left"></i></a>
+            }
+            else { <span aria-disabled="true"><i class="bi bi-chevron-left"></i></span> }
+            @for (int number = start; number <= end; number++)
+            {
+                <a asp-action="@Model.Action" asp-all-route-data="@Model.Filters" asp-route-pageSize="@Model.PageSize"
+                   asp-route-page="@number" aria-current="@(number == Model.Page ? "page" : null)">@number</a>
+            }
+            @if (Model.Page < Model.Pages)
+            {
+                <a asp-action="@Model.Action" asp-all-route-data="@Model.Filters" asp-route-pageSize="@Model.PageSize"
+                   asp-route-page="@(Model.Page + 1)" aria-label="@(en ? "Next" : "Следваща страница")"><i class="bi bi-chevron-right"></i></a>
+            }
+            else { <span aria-disabled="true"><i class="bi bi-chevron-right"></i></span> }
+        </nav>
+    }
+</div>

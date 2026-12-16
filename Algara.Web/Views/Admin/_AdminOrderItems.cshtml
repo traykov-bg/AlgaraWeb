@@ -1,0 +1,62 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminOrderDetailViewModel
+@using Algara.Web.Services.Checkout
+@{
+    var order = Model.Order;
+    var forwardOnly = order.Status == OrderStatus.Shipped || !string.IsNullOrEmpty(order.WaybillNumber);
+}
+@foreach (var item in order.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N))
+{
+    var name = item.ProductName ?? item.Product?.Name ?? $"Продукт № {item.ProductN}";
+    var code = string.IsNullOrWhiteSpace(item.Sku) ? item.ProductN.ToString() : item.Sku;
+    <div class="aw-good">
+        @if (item.IsService)
+        {
+            <span class="aw-thumb" aria-hidden="true"><i class="bi bi-gear"></i></span>
+        }
+        else
+        {
+            <partial name="_WorkPhoto" model="@(Model.Images.GetValueOrDefault(item.ProductN) ?? string.Empty)" />
+        }
+        <div>
+            <b>@name</b>
+            @if (!string.IsNullOrWhiteSpace(item.VariantName)) { <small>@item.VariantName</small> }
+            <small>@(item.IsService ? "Услуга" : $"Код {code}") · @item.Quantity × @item.UnitPrice.ToString("N2") €</small>
+            @if (!string.IsNullOrWhiteSpace(item.ExecutionComment)) { <small style="white-space:pre-line">@item.ExecutionComment</small> }
+            @if (item.CatalogUnitPrice.HasValue) { <small>Каталожна цена при договаряне · @item.CatalogUnitPrice.Value.ToString("N2") €</small> }
+            @if (!item.IsService && item.IndividualManufacture)
+            {
+                <small>Индивидуална изработка · Готови @item.ReadyQuantity от @item.Quantity</small>
+            }
+            else if (!item.IsService)
+            {
+                var state = order.Status switch
+                {
+                    OrderStatus.Pending => $"Резервирани · {item.ReservedQuantity} от {item.Quantity}",
+                    OrderStatus.Cancelled => "Освободени резервации",
+                    OrderStatus.Shipped => $"Изпратени · {item.Quantity} бр.",
+                    OrderStatus.Delivered => $"Доставени · {item.Quantity} бр.",
+                    _ => $"Приспаднати · {item.DeductedQuantity} от {item.Quantity}"
+                };
+                <small>@state @if (item.RequiresManufacturing) { <text>· За изработка при поръчване</text> }</small>
+            }
+        </div>
+        <strong>@((item.UnitPrice * item.Quantity).ToString("N2")) €</strong>
+        @if (!item.IsService && item.IndividualManufacture && OrderLifecycleService.CanMarkReady(order, item, item.Quantity))
+        {
+            <details staff-permission="Orders.View,Orders.ChangeStatus">
+                <summary>Запиши готовност</summary>
+                <form asp-action="OrderReady" asp-route-n="@order.N" method="post">
+                    <input type="hidden" name="version" value="@(ViewData["PostedOrderVersion"] as string ?? Convert.ToBase64String(order.RowVersion))" />
+                    <input type="hidden" name="itemN" value="@item.N" />
+                    <label>Готови бройки
+                        <input name="quantity" type="number" min="@(forwardOnly ? item.ReadyQuantity + 1 : 0)" max="@item.Quantity"
+                               value="@(forwardOnly ? item.ReadyQuantity + 1 : item.ReadyQuantity)" class="form-control form-control-sm" required />
+                    </label>
+                    <label>Бележка <input name="note" class="form-control form-control-sm" maxlength="1000" required /></label>
+                    <button class="btn btn-sm btn-outline-primary">Запиши готовността</button>
+                </form>
+            </details>
+        }
+    </div>
+}
+<div class="aw-total"><b>Общо</b><strong>@order.TotalAmount.ToString("N2") €</strong></div>

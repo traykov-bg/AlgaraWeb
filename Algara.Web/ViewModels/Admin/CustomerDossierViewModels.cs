@@ -9,15 +9,21 @@ public sealed class CustomerDossierViewModel
     public CustomerProfileViewModel Customer { get; set; } = new();
     public List<CustomerAddressViewModel> Addresses { get; set; } = [];
     public int AddressPage { get; set; } = 1;
+    public int AddressCount { get; set; }
     public bool HasMoreAddresses { get; set; }
     public List<CustomerMembershipViewModel> Memberships { get; set; } = [];
     public bool CanManageSiteMembershipAccess { get; set; }
     public List<CustomerOrderViewModel> Orders { get; set; } = [];
     public int OrderPage { get; set; } = 1;
+    public int OrderCount { get; set; }
     public bool HasMoreOrders { get; set; }
     public List<CustomerHistoryViewModel> History { get; set; } = [];
     public int HistoryPage { get; set; } = 1;
     public bool HasMoreHistory { get; set; }
+    public List<CustomerHistoryViewModel> Notes { get; set; } = [];
+    public int NotePage { get; set; } = 1;
+    public int NoteCount { get; set; }
+    public bool HasMoreNotes { get; set; }
     public bool CanViewOrders { get; set; }
     public bool CanViewPartners { get; set; }
     public bool CanViewHistory { get; set; }
@@ -120,6 +126,7 @@ public sealed class CustomerPartnerViewModel
 public sealed class CustomerOrderViewModel
 {
     public int N { get; set; }
+    public string? FirstProductName { get; set; }
     public OrderStatus Status { get; set; }
     public decimal TotalAmount { get; set; }
     public DateTime CreatedAt { get; set; }

@@ -10,6 +10,7 @@ namespace Algara.Web.ViewModels.Admin
         public string Email { get; set; } = string.Empty;
         public string? PhoneNumber { get; set; }
         public bool IsActive { get; set; }
+        public bool IsLocked { get; set; }
         // Used exclusively by the existing Admin-only role-management forms.
         public string? SecurityStamp { get; set; }
     }
@@ -25,6 +26,7 @@ namespace Algara.Web.ViewModels.Admin
         public IEnumerable<AdminUserRowViewModel> Rows { get; set; } = [];
         public string? Search { get; set; }
         public bool? Active { get; set; }
+        public bool? Staff { get; set; }
         public int Page { get; set; } = 1;
         public int TotalPages { get; set; } = 1;
         public int Total { get; set; }

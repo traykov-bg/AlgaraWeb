@@ -2,7 +2,12 @@
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
-  <data name="Title" xml:space="preserve"><value>Additional customer settings</value></data>
+  <data name="Title" xml:space="preserve"><value>Payment terms</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="DefaultDeposit" xml:space="preserve"><value>Standard deposit</value></data>
+  <data name="NoDeposit" xml:space="preserve"><value>No deposit</value></data>
+  <data name="OnReceipt" xml:space="preserve"><value>On receipt</value></data>
+  <data name="Deferred" xml:space="preserve"><value>Deferred payment within {0} days</value></data>
   <data name="Payments" xml:space="preserve"><value>Payments</value></data>
   <data name="PaymentsHelp" xml:space="preserve"><value>Deposit and payment terms for this partner.</value></data>
   <data name="EffectiveHelp" xml:space="preserve"><value>Changes apply at the next order confirmation. Confirmed orders retain their existing terms.</value></data>

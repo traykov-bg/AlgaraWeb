@@ -107,4 +107,19 @@
   <data name="ScheduleStateInvalid" xml:space="preserve"><value>The current visit status does not allow this change.</value></data>
   <data name="ScheduleFutureCompletion" xml:space="preserve"><value>A future visit cannot be marked as completed.</value></data>
   <data name="Inactive" xml:space="preserve"><value>(inactive)</value></data>
+  <data name="CalendarDay" xml:space="preserve"><value>Day</value></data>
+  <data name="CalendarWeek" xml:space="preserve"><value>Week</value></data>
+  <data name="CalendarMonth" xml:space="preserve"><value>Month</value></data>
+  <data name="CalendarToday" xml:space="preserve"><value>Today</value></data>
+  <data name="CalendarPrevious" xml:space="preserve"><value>Previous</value></data>
+  <data name="CalendarNext" xml:space="preserve"><value>Next</value></data>
+  <data name="DayAgenda" xml:space="preserve"><value>Visits</value></data>
+  <data name="WaitingQueue" xml:space="preserve"><value>Awaiting scheduling</value></data>
+  <data name="ActionableQueue" xml:space="preserve"><value>To visit</value></data>
+  <data name="PendingQueue" xml:space="preserve"><value>Pending</value></data>
+  <data name="PendingPlanHint" xml:space="preserve"><value>Open an order, select Confirmed, then Confirm and schedule.</value></data>
+  <data name="VisitPlanHint" xml:space="preserve"><value>Schedule own transport or assembly for the selected date.</value></data>
+  <data name="QueueReview" xml:space="preserve"><value>Review</value></data>
+  <data name="CancelledVisits" xml:space="preserve"><value>Cancelled visits</value></data>
+  <data name="Discard" xml:space="preserve"><value>Cancel</value></data>
 </root>

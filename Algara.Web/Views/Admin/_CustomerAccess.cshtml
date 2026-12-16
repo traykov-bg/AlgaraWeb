@@ -1,0 +1,182 @@
+﻿@model Algara.Web.ViewModels.Admin.CustomerDossierViewModel
+@{
+    var customer = Model.Customer;
+    var locked = customer.LockoutUntil > DateTime.Now;
+    var unlock = Model.CanUnlock && (customer.LockoutUntil.HasValue || customer.FailedLoginAttempts > 0);
+    var restore = Model.CanRestoreAccess;
+    var accessTitle = restore ? "Възстанови достъпа" : "Спри достъпа";
+    var assist = Model.CanPreviewCustomer || Model.CanAssistCustomer;
+    var shortcuts = Model.CanViewSessions || Model.CanSendAccountEmails || assist || Model.CanResetPassword;
+    var failed = !ViewData.ModelState.IsValid ? ViewContext.RouteData.Values["action"] as string : null;
+}
+@if (Model.CanUnlock || Model.CanSuspendAccess || restore || shortcuts)
+{
+    <section class="ca-overview" data-account-tab="access" data-email="@customer.Email">
+        <div class="ca-account">
+            <div class="ca-signin">
+                <div class="ca-tools">
+                    <h3>Вход в акаунта</h3>
+                    <div class="ca-actions">
+                        @if (unlock)
+                        {
+                            <details data-access-item="unlock" open="@(failed == "Unlock")">
+                                <summary class="ca-link" data-title="Отключване на опитите за вход" data-icon="bi-unlock">Отключи</summary>
+                                <div data-access-body>
+                                    <form asp-action="Unlock" asp-route-n="@customer.N" method="post">
+                                        <input asp-for="UnlockForm.ExpectedAccountVersion" type="hidden" />
+                                        <p>Премахва блокирането и изчиства брояча на неуспешните опити. Спреният служебно достъп се възстановява отделно.</p>
+                                        <label asp-for="UnlockForm.Reason" class="form-label">Основание за отключване *</label>
+                                        <textarea asp-for="UnlockForm.Reason" class="form-control" rows="2" maxlength="2000" required></textarea>
+                                        <div class="ca-actions">
+                                            <button type="button" class="btn btn-outline-secondary" hidden data-step-cancel>Отказ</button>
+                                            <button type="submit" class="btn btn-primary">Отключи</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </details>
+                        }
+                        @if (Model.CanSuspendAccess || restore)
+                        {
+                            <details data-access-item="@(restore ? "restore" : "suspend")" open="@(failed == (restore ? "RestoreAccess" : "SuspendAccess"))">
+                                <summary class="ca-link @(restore ? "" : "ca-danger")" data-title="@(restore ? "Възстановяване на достъпа" : "Спиране на достъпа")" data-icon="@(restore ? "bi-unlock" : "bi-lock")">@accessTitle</summary>
+                                <div data-access-body>
+                                    <form asp-action="@(restore ? "RestoreAccess" : "SuspendAccess")" asp-route-n="@customer.N" method="post">
+                                        <input asp-for="AccessForm.ExpectedAccountVersion" type="hidden" />
+                                        <p>@(restore ? "Възстановява спрения служебно достъп. Клиентът ще трябва да влезе отново." : "Спира новите влизания и прекратява всички сесии. Профилът, адресите и историята се запазват.")</p>
+                                        <label asp-for="AccessForm.Reason" class="form-label">Основание *</label>
+                                        <textarea asp-for="AccessForm.Reason" class="form-control" rows="2" maxlength="2000" required></textarea>
+                                        <div class="ca-actions">
+                                            <button type="button" class="btn btn-outline-secondary" hidden data-step-cancel>Отказ</button>
+                                            <button type="submit" class="btn @(restore ? "btn-success" : "btn-danger")">@accessTitle</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </details>
+                        }
+                    </div>
+                </div>
+                <div class="ca-check @(customer.EmailConfirmed ? "" : "ca-problem")">
+                    <i class="bi @(customer.EmailConfirmed ? "bi-check-circle" : "bi-exclamation-circle")" aria-hidden="true"></i>
+                    @(customer.EmailConfirmed ? "Имейлът е потвърден" : customer.RequireEmailConfirmation ? "Изчаква се потвърждение на имейла за вход" : "Имейлът не е потвърден")
+                </div>
+                @if (!customer.IsActive)
+                {
+                    <div class="ca-check ca-problem"><i class="bi bi-lock" aria-hidden="true"></i>@(customer.AccessSuspendedAtUtc.HasValue ? "Достъпът е спрян служебно" : "Неактивен акаунт")</div>
+                }
+                @if (locked || customer.FailedLoginAttempts > 0)
+                {
+                    <div class="ca-check ca-problem"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                        @(locked ? $"Входът е блокиран до {customer.LockoutUntil:dd.MM.yyyy HH:mm} · " : "")Неуспешни опити за вход · @customer.FailedLoginAttempts
+                    </div>
+                }
+                else if (customer.IsActive)
+                {
+                    <div class="ca-check"><i class="bi bi-check-circle" aria-hidden="true"></i>Няма блокиране при вход</div>
+                }
+            </div>
+        </div>
+        @if (shortcuts)
+        {
+            <div class="ca-shortcuts">
+                @if (Model.CanViewSessions)
+                {
+                    var count = Model.Sessions.Count(s => s.IsActive);
+                    <details data-access-item="sessions" open="@(failed is "RevokeSession" or "RevokeAllSessions")">
+                        <summary class="ca-jump">
+                            <i class="bi bi-display ca-symbol" aria-hidden="true"></i>
+                            <span class="ca-description"><strong>Сесии на акаунта</strong>
+                                @if (Model.Sessions.Count == 0) { <small>Няма записани сесии</small> }
+                                else { <small>@count @(count == 1 ? "непрекратена" : "непрекратени") от @Model.Sessions.Count@(Model.Sessions.Count >= 200 ? "+" : "")</small> }
+                            </span>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </summary>
+                        <div data-access-body><partial name="~/Views/Admin/_CustomerSessions.cshtml" model="Model" /></div>
+                    </details>
+                }
+                @if (Model.CanSendAccountEmails)
+                {
+                    var hint = !customer.IsActive ? (Model.CanViewEmailHistory ? "История на изпращанията" : "Акаунтът е неактивен")
+                        : !customer.EmailConfirmed ? "Потвърждение на имейл или нова парола"
+                        : Model.CanViewEmailHistory ? "Връзка за нова парола и история" : "Връзка за нова парола";
+                    <details data-access-item="emails" open="@(failed is "SendReset" or "SendConfirmation")">
+                        <summary class="ca-jump">
+                            <i class="bi bi-envelope ca-symbol" aria-hidden="true"></i>
+                            <span class="ca-description"><strong>Имейли за достъп</strong><small>@hint</small></span>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </summary>
+                        <div data-access-body><partial name="~/Views/Admin/_CustomerEmails.cshtml" model="Model" /></div>
+                    </details>
+                }
+                @if (assist)
+                {
+                    <details data-access-item="assist">
+                        <summary class="ca-jump">
+                            <i class="bi bi-person-check ca-symbol" aria-hidden="true"></i>
+                            <span class="ca-description"><strong>Клиентски изглед и съдействие</strong>
+                                <small>@(Model.CanAssistCustomer && Model.CanPreviewCustomer ? "Преглед или съдействие" : Model.CanPreviewCustomer ? "Само преглед" : "Съдействие") до 30 минути</small>
+                            </span>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </summary>
+                        <div data-access-body>
+                            <form asp-controller="CustomerAssistance" asp-action="Start" asp-route-n="@customer.N" method="post">
+                                <input type="hidden" name="ExpectedAccountVersion" value="@Model.AssistanceAccountVersion" />
+                                <label for="assistance-mode" class="form-label">Режим за 30 минути</label>
+                                <select class="form-select" name="Mode" id="assistance-mode" required>
+                                    @if (Model.CanPreviewCustomer) { <option value="1">Преглед като клиента</option> }
+                                    @if (Model.CanAssistCustomer) { <option value="2">Съдействие на клиента</option> }
+                                </select>
+                                <div class="ca-note my-3">
+                                    @if (Model.CanPreviewCustomer) { <span data-mode="1">Прегледът е само за четене.</span> }
+                                    @if (Model.CanAssistCustomer) { <span data-mode="2">Съдействието позволява промяна на реалните имена, телефон и адреси според правата Ви.</span> }
+                                    Началото и действията се записват в историята.
+                                </div>
+                                <label for="assistance-reason" class="form-label">Основание или номер на клиентско запитване *</label>
+                                <textarea id="assistance-reason" name="Reason" class="form-control" maxlength="2000" rows="2" required></textarea>
+                                <div class="ca-actions">
+                                    <button type="button" class="btn btn-outline-secondary" hidden data-step-cancel>Отказ</button>
+                                    <button type="submit" class="btn btn-primary">Продължи</button>
+                                </div>
+                            </form>
+                        </div>
+                    </details>
+                }
+                @if (Model.CanResetPassword)
+                {
+                    <details data-access-item="password" open="@(failed == "ResetPassword")">
+                        <summary class="ca-jump">
+                            <i class="bi bi-key ca-symbol" aria-hidden="true"></i>
+                            <span class="ca-description"><strong>Нова парола без имейл</strong><small>Задаване от служител с основание</small></span>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </summary>
+                        <div data-access-body>
+                            <form asp-action="ResetPassword" asp-route-n="@customer.N" method="post" autocomplete="off">
+                                <input asp-for="PasswordForm.ExpectedAccountVersion" type="hidden" />
+                                <p>Старите сесии и връзки за достъп ще бъдат прекратени. Не се изпраща имейл. Спирането на достъпа, блокирането след грешни опити и изискването за потвърден имейл се запазват.</p>
+                                <div class="row g-3">
+                                    <div class="col-12"><label for="PasswordForm_ActorPassword" class="form-label">Вашата текуща парола *</label><input id="PasswordForm_ActorPassword" name="PasswordForm.ActorPassword" type="password" class="form-control" maxlength="1024" autocomplete="current-password" required /></div>
+                                    <div class="col-md-6"><label for="PasswordForm_NewPassword" class="form-label">Нова парола за този акаунт *</label><input id="PasswordForm_NewPassword" name="PasswordForm.NewPassword" type="password" class="form-control" minlength="6" maxlength="1024" autocomplete="new-password" required /></div>
+                                    <div class="col-md-6"><label for="PasswordForm_ConfirmPassword" class="form-label">Повторете новата парола *</label><input id="PasswordForm_ConfirmPassword" name="PasswordForm.ConfirmPassword" type="password" class="form-control" minlength="6" maxlength="1024" autocomplete="new-password" required /></div>
+                                    <div class="col-12"><label asp-for="PasswordForm.Reason" class="form-label">Основание *</label><textarea asp-for="PasswordForm.Reason" class="form-control" maxlength="2000" rows="2" required></textarea><div class="form-text">Опишете основанието, без да записвате пароли.</div></div>
+                                </div>
+                                <div class="ca-actions">
+                                    <button type="button" class="btn btn-outline-secondary" hidden data-step-cancel>Отказ</button>
+                                    <button type="submit" class="btn btn-danger">Задай новата парола</button>
+                                </div>
+                            </form>
+                        </div>
+                    </details>
+                }
+            </div>
+        }
+        <dialog class="ca-dialog" aria-labelledby="access-heading" aria-describedby="access-account">
+            <div class="ca-head">
+                <i class="bi ca-symbol" aria-hidden="true"></i>
+                <div class="ca-description"><h2 id="access-heading"></h2><small id="access-account"></small></div>
+                <button type="button" class="ca-icon" data-access-close aria-label="Затвори"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+            <div class="ca-body">
+                <div class="ca-feedback" role="status"></div>
+            </div>
+        </dialog>
+    </section>
+}

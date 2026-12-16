@@ -23,19 +23,37 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
     EmailDeliveryReadiness readiness, EmailOutboxFactory outbox, TimeProvider clock, IHostEnvironment? environment = null)
 {
     public static string Owner(ClaimsPrincipal actor) => "staff-order:" + CheckoutService.Owner(actor) + ":" + actor.FindFirstValue("SessionId") + ":" + actor.FindFirstValue("SecurityStamp");
-    public static StaffOrderForm CopyForm(Order order,string submissionToken) => new()
+    public static StaffOrderForm CopyForm(Order order,string submissionToken)
     {
-        CopiedFromOrderN=order.N,SubmissionToken=submissionToken,
-        PartnerN=order.PartnerN??0,CustomerUserN=order.UserN,
-        ContactName=order.ContactName??"",Phone=order.ContactPhone??"",Email=order.ContactEmail,
-        Channel=order.CreationChannel=="InStore"?"InStore":"Phone",
-        Reason=$"Копие на поръчка #{order.N}",Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
-        Destination=OrderSplitService.ReadDestination(order.DeliverySnapshot),
-        Services=order.OrderItems.Where(i=>i.IsService && i.ServiceRole!=ServiceProductRoles.Delivery).OrderBy(i=>i.N)
-            .Select(i=>new AgreedService(i.ProductName??"",i.UnitPrice*i.Quantity,i.ServiceRole??ServiceProductRoles.Additional)).ToList(),
-        Lines=order.OrderItems.Where(i=>!i.IsService).OrderBy(i=>i.N).GroupBy(i=>new {i.ProductN,i.VariantN})
-            .Select(g=>new CartEntry(g.Key.ProductN,g.Key.VariantN,g.Sum(i=>i.Quantity))).ToList()
-    };
+        var groups = order.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N)
+            .GroupBy(i => new { i.ProductN, i.VariantN, i.IndividualManufacture, Specification = i.IndividualManufacture ? i.ExecutionComment : null })
+            .ToList();
+        return new()
+        {
+            CopiedFromOrderN=order.N,SubmissionToken=submissionToken,
+            PartnerN=order.PartnerN??0,CustomerUserN=order.UserN,
+            ContactName=order.ContactName??"",Phone=order.ContactPhone??"",Email=order.ContactEmail,
+            Channel=order.CreationChannel=="InStore"?"InStore":"Phone",
+            Reason=$"Копие на поръчка № {order.N}",Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
+            Destination=OrderSplitService.ReadDestination(order.DeliverySnapshot),
+            Services=order.OrderItems.Where(i=>i.IsService && i.ServiceRole!=ServiceProductRoles.Delivery).OrderBy(i=>i.N)
+                .Select(i=>new AgreedService(i.ProductName??"",i.UnitPrice*i.Quantity,i.ServiceRole??ServiceProductRoles.Additional)).ToList(),
+            Lines=groups.Select(g=>new CartEntry(g.Key.ProductN,g.Key.VariantN,g.Sum(i=>i.Quantity))).ToList(),
+            Specifications=groups.Select(g=>new StaffOrderSpecification { IndividualManufacture=g.Key.IndividualManufacture,
+                Comment=string.Join(Environment.NewLine, g.Select(i=>i.ExecutionComment).Where(s=>!string.IsNullOrWhiteSpace(s)).Distinct()) }).ToList()
+        };
+    }
+
+    public static bool ValidLines(StaffOrderForm form)
+    {
+        if (form.Lines.Count is < 1 or > CartService.MaxLines ||
+            form.Lines.Any(l => l.ProductN <= 0 || l.VariantN is <= 0 || l.Quantity is < 1 or > CartService.MaxQuantity)) return false;
+        if (form.Specifications.Count == 0) return form.InquiryN.HasValue || AccountCartStore.ValidIdentities(form.Lines);
+        if (form.InquiryN.HasValue || form.Storefront || form.Specifications.Count != form.Lines.Count ||
+            form.Specifications.Any(s => s.Comment?.Length > 6000 || s.IndividualManufacture && string.IsNullOrWhiteSpace(s.Comment))) return false;
+        // Distinct specifications may share a variant. Only the standard rows consume stock.
+        return AccountCartStore.ValidIdentities(form.Lines.Where((_, i) => !form.Specifications[i].IndividualManufacture).ToList());
+    }
     public static bool Valid(StaffOrderForm form)
     {
         if (string.IsNullOrWhiteSpace(form.Email)) form.Email=null;
@@ -43,11 +61,9 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         Validator.TryValidateObject(form.Destination, new ValidationContext(form.Destination), null, true) &&
         form.Channel is "Phone" or "InStore" && Enum.IsDefined(form.Destination.Method) &&
         !string.IsNullOrWhiteSpace(form.ContactName) && !string.IsNullOrWhiteSpace(form.Phone) && !string.IsNullOrWhiteSpace(form.Reason) &&
-        !form.ContactName.Any(char.IsControl) && !form.Phone.Any(char.IsControl) && !form.Reason.Any(char.IsControl) &&
+        !form.ContactName.Any(char.IsControl) && !form.Phone.Any(char.IsControl) && !form.Reason.Any(c => char.IsControl(c) && c is not ('\r' or '\n')) &&
         (string.IsNullOrWhiteSpace(form.Email) || AccountEmailRules.NormalizeEmail(form.Email) != null) &&
-        form.Lines.Count is > 0 and <= CartService.MaxLines && (form.InquiryN.HasValue ? form.Lines.All(l=>l.ProductN>0 && (l.VariantN==null||l.VariantN>0)) : AccountCartStore.ValidIdentities(form.Lines)) &&
-        form.Lines.All(l => l.Quantity is > 0 and <= CartService.MaxQuantity) && AgreedOffer.ValidServices(form.Services) &&
-        (form.InquiryN.HasValue || form.Lines.Select(l => (l.ProductN,l.VariantN)).Distinct().Count() == form.Lines.Count);
+        ValidLines(form) && AgreedOffer.ValidServices(form.Services);
     }
 
     public async Task<CartSnapshot> ReadCartAsync(IReadOnlyList<CartEntry> entries)
@@ -67,7 +83,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             PostalCode=destination.PostalCode,Address=destination.Address,OfficeCode=destination.OfficeCode },quote);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
             priced, Services=form.InquiryN.HasValue?form.AgreedServices:form.Services, form.InquiryN,form.InquiryOfferN,form.InquiryVersion,quote.ServicesAmount,form.Storefront,form.CopiedFromOrderN,form.Channel,form.PartnerN,form.CustomerUserN,form.ContactName,form.Email,form.Phone,form.Reason,
-            form.Comment,form.InvoiceDetails,destination.AddressDetails,partnerSnapshot,linkVersion
+            form.Comment,form.InvoiceDetails,form.Specifications,destination.AddressDetails,partnerSnapshot,linkVersion
         }))));
     }
     public async Task<int?> RunAsync(StaffOrderForm form, ClaimsPrincipal actor, bool submit, CancellationToken ct)
@@ -121,15 +137,27 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             return Fail("Индивидуална изработка се договаря с нова оферта; не се копира като стандартна поръчка.");
         if(form.CopiedFromOrderN.HasValue&&!await db.Orders.AnyAsync(o=>o.N==form.CopiedFromOrderN,ct))
             return Fail("Първоначалната поръчка не е намерена. Отворете нова служебна поръчка.");
+        string? linkVersion = null;
+        if (inquiry?.CustomerId is { } customerId)
+        {
+            // Recheck the author and current sites inside the order transaction, even after a signed preview.
+            var customer = await InquiryOrderCustomer.LoadAsync(db, identity, customerId, actor, ct);
+            form.InquiryCustomer = customer;
+            if (customer.Validate(form.CustomerUserN, form.PartnerN) is { } problem) return Fail(problem);
+            var selected = customer.Partners.Single(p => p.N == form.PartnerN);
+            if (selected.LinkVersion != null) linkVersion = Convert.ToBase64String(selected.LinkVersion);
+        }
         var partner=await db.Partners.AsNoTracking().Include(p=>p.Company).SingleOrDefaultAsync(p=>p.N==form.PartnerN&&p.IsActive,ct);
         if(partner==null) return Fail("Изберете активен контрагент.");
-        var linkedIds=await db.ActivePartnerLinks().Where(l=>l.PartnerN==partner.N).Select(l=>l.UserN).ToListAsync(ct);
-        var activeIds=await identity.Users.Where(u=>linkedIds.Contains(u.N)&&u.IsActive).Select(u=>u.N).ToListAsync(ct);
-        if(activeIds.Count==1 && !form.CustomerUserN.HasValue) form.CustomerUserN=activeIds[0];
-        if(activeIds.Count>0 && (!form.CustomerUserN.HasValue || !activeIds.Contains(form.CustomerUserN.Value)))
-            return Fail("Изберете активен акаунт на контрагента. Поръчка без акаунт не е разрешена за този контрагент.");
-        string? linkVersion=null;
-        if(form.CustomerUserN.HasValue)
+        if (inquiry?.CustomerId == null)
+        {
+            var linkedIds=await db.ActivePartnerLinks().Where(l=>l.PartnerN==partner.N).Select(l=>l.UserN).ToListAsync(ct);
+            var activeIds=await identity.Users.Where(u=>linkedIds.Contains(u.N)&&u.IsActive).Select(u=>u.N).ToListAsync(ct);
+            form.DefaultSingleCustomer(activeIds);
+            if(activeIds.Count>0 && (!form.CustomerUserN.HasValue || !activeIds.Contains(form.CustomerUserN.Value)))
+                return Fail("Изберете активен акаунт на контрагента. Поръчка без акаунт не е разрешена за този контрагент.");
+        }
+        if(inquiry?.CustomerId == null && form.CustomerUserN.HasValue)
         {
             if(!await access.HasPermissionAsync(actor,PermissionCatalog.Users.View,ct) || !await access.HasPermissionAsync(actor,PermissionCatalog.Users.ViewDossier,ct)) return Fail("Нямате право за избор на клиентски акаунт.");
             var target=await identity.Users.AsNoTracking().SingleOrDefaultAsync(u=>u.N==form.CustomerUserN&&u.IsActive,ct);
@@ -173,7 +201,14 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         if(result.Quote.IsTest && !OrderSplitService.AllowsSandbox(environment?.EnvironmentName)) return Fail("Тестова куриерска цена е разрешена само в среда Development.");
         var fingerprint=Fingerprint(form,form.Cart,result.Quote,partnerSnapshot,linkVersion);
         if(!submit) { form.PreviewToken=tokens.Quote(ticket,fingerprint);return null; }
-        if(!form.CustomerAgreed || !tokens.Matches(form.PreviewToken,ticket,fingerprint)) return Fail("Изчислете отново и потвърдете съгласуваните с клиента данни и крайна сума.");
+        if (!tokens.Matches(form.PreviewToken, ticket, fingerprint))
+            return Fail("Изчислете отново и потвърдете съгласуваните с клиента данни и крайна сума.");
+        if (!form.CustomerAgreed)
+        {
+            // The quote still matches. Let the employee confirm it without losing the signed preview.
+            form.Error = StaffOrderForm.AgreementRequired;
+            return null;
+        }
         var email=AccountEmailRules.NormalizeEmail(form.Email);
         var site=email==null?null:await readiness.GetPublicSiteUrlAsync(ct);
         if(email!=null&&site==null) return Fail("Настройте изпращането на имейли преди запис на поръчка с имейл.");
@@ -197,12 +232,14 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         {
             var line=pair.line;
             var agreed=acceptedOffer==null?null:form.AgreedLines[pair.index];
+            var specification = form.Specifications.ElementAtOrDefault(pair.index);
             var stock=(line.Variant==null?line.Product!.StockQuantity:line.Variant.StockQuantity)??0;
             var reserved=await new StockReservationReader(db,clock).ReservedAsync(line.Entry.ProductN,line.Entry.VariantN);
-            var quantity=agreed?.IndividualManufacture==true?0:Math.Min(line.Entry.Quantity,Math.Max(0,stock-reserved-order.OrderItems.Where(i=>i.ProductN==line.Entry.ProductN&&i.VariantN==line.Entry.VariantN).Sum(i=>i.ReservedQuantity)));
+            var quantity=line.IndividualManufacture?0:Math.Min(line.Entry.Quantity,Math.Max(0,stock-reserved-order.OrderItems.Where(i=>i.ProductN==line.Entry.ProductN&&i.VariantN==line.Entry.VariantN).Sum(i=>i.ReservedQuantity)));
             order.OrderItems.Add(new OrderItem { ProductN=line.Entry.ProductN,VariantN=line.Entry.VariantN,Quantity=line.Entry.Quantity,
                 UnitPrice=line.UnitPrice!.Value,ProductName=agreed?.Name??line.Name,VariantName=agreed?.VariantName??line.VariantName,Sku=agreed?.Sku??line.Sku,
-                CatalogUnitPrice=agreed?.CatalogUnitPrice,ExecutionComment=agreed?.Comment,IndividualManufacture=agreed?.IndividualManufacture??false,
+                CatalogUnitPrice=agreed?.CatalogUnitPrice ?? (line.IndividualManufacture ? line.UnitPrice : null),
+                ExecutionComment=agreed?.Comment ?? specification?.Comment?.Trim(),IndividualManufacture=line.IndividualManufacture,
                 ReservedQuantity=quantity,RequiresManufacturing=quantity<line.Entry.Quantity });
         }
         foreach(var serviceRow in serviceRows) order.OrderItems.Add(serviceRow);

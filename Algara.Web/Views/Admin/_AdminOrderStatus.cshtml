@@ -1,0 +1,63 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminOrderDetailViewModel
+@using Algara.Data.Models
+@using Algara.Web.Services.Checkout
+@{
+    var selectedStatus = ViewData["PostedOrderStatus"] as OrderStatus? ?? Model.Order.Status;
+    var waitingForManufacture = OrderLifecycleService.WaitingForManufacture(Model.Order);
+    var planDate = ViewData["PlanDate"] as DateOnly?;
+    var today = ViewData["OrderToday"] as DateOnly?;
+    var paymentError = ViewData.ModelState["paymentException"]?.Errors.Count > 0;
+}
+<form class="aw-status" asp-action="OrderUpdateStatus" asp-route-n="@Model.Order.N" method="post" data-order-status-form data-current-status="@((int)Model.Order.Status)" data-waiting="@(waitingForManufacture ? "true" : "false")">
+    <input type="hidden" name="version" value="@(ViewData["PostedOrderVersion"] as string ?? Convert.ToBase64String(Model.Order.RowVersion))" />
+    <label for="orderStatus" class="form-label">Статус на поръчката</label>
+    <select id="orderStatus" name="status" class="form-select mb-2">
+        @foreach (var s in Model.AllStatuses)
+        {
+            if (s == selectedStatus)
+            {
+                <option value="@((int)s)" selected="selected">@Algara.Web.Services.AdminOrderRead.Status(s)</option>
+            }
+            else
+            {
+                <option value="@((int)s)">@Algara.Web.Services.AdminOrderRead.Status(s)</option>
+            }
+        }
+    </select>
+    @Html.ValidationMessage("status",null,new { @class="text-danger", tabindex="-1" })
+    <div class="mb-2" data-delivery-date>
+        <label for="deliveredOn">Дата на действително получаване (при Доставена)</label>
+        <input id="deliveredOn" type="date" name="deliveredOn" min="@Model.Order.CreatedAt.ToString("yyyy-MM-dd")" max="@today?.ToString("yyyy-MM-dd")" value="@(ViewData["PostedDeliveredOn"] ?? today?.ToString("yyyy-MM-dd"))" class="form-control @(ViewData.ModelState["deliveredOn"]?.Errors.Count>0?"input-validation-error":"")" />
+        @Html.ValidationMessage("deliveredOn",null,new { @class="text-danger" })
+    </div>
+    @foreach (var notice in Model.PaymentNotices)
+    {
+        <p class="aw-warn mb-2" data-status-payment-notice="@((int)notice.Key)" data-reason-label="@notice.Value.ReasonLabel" hidden="@(paymentError && notice.Key == selectedStatus)">@notice.Value.Message</p>
+    }
+    <div class="mb-2" data-payment-exception>
+        @if (Model.CanOverridePayment && Model.PaymentNotices.Count > 0)
+        {
+            <label for="paymentException" data-payment-exception-label>@Model.PaymentNotices.Values.First().ReasonLabel</label>
+            <textarea id="paymentException" name="paymentException" maxlength="1000" aria-describedby="paymentExceptionError" class="form-control @(paymentError?"input-validation-error":"")">@ViewData["PostedPaymentException"]</textarea>
+        }
+        <div id="paymentExceptionError" data-payment-error-status="@((int)selectedStatus)">
+            @Html.ValidationMessage("paymentException",null,new { @class="text-danger", tabindex="-1" })
+        </div>
+    </div>
+    @if (waitingForManufacture)
+    {
+        <p class="small text-muted">Изпращането и доставката са достъпни, когато всички изделия са готови. След запис на товарителница може само да увеличавате броя готови изделия.</p>
+    }
+    <div data-waybill>
+        <label for="waybill" class="form-label">Номер на товарителница</label>
+        <input id="waybill" name="waybill" placeholder="По избор" value="@(ViewData["PostedWaybill"] as string ?? Model.Order.WaybillNumber)" data-original="@Model.Order.WaybillNumber" autocomplete="off" maxlength="100" class="form-control mb-2" />
+    </div>
+    @Html.ValidationMessage("waybill", null, new { @class = "text-danger", tabindex = "-1" })
+    <p class="small text-muted" data-waybill-hint>Може да въведете товарителница при потвърждение или по-късно.</p>
+    <button type="submit" data-status-save class="btn btn-primary w-100">Запиши промените</button>
+    @if (planDate.HasValue)
+    {
+        <input type="hidden" name="planDate" value="@planDate.Value.ToString("yyyy-MM-dd")" />
+        <button type="submit" name="plan" value="true" data-status-plan class="btn btn-outline-primary w-100">Потвърди и планирай</button>
+    }
+</form>

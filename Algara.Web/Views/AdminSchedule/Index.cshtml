@@ -3,85 +3,163 @@
     ViewData["Title"] = T["Title"];
     string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     var byDay = Model.Visits.ToLookup(v => v.Date);
+    var culture = CultureInfo.CurrentUICulture;
+    var selected = Model.Selected;
+    var date = Iso(selected);
+    var title = Model.Mode switch
+    {
+        "day" => selected.ToString("dddd, dd MMMM yyyy", culture),
+        "month" => selected.ToString("MMMM yyyy", culture),
+        _ => $"{Model.Week.ToString("dd MMMM", culture)} – {Model.End.AddDays(-1).ToString("dd MMMM yyyy", culture)}"
+    };
+    var agenda = byDay[selected].ToList();
+    string? Calendar(DateOnly day, string? mode = null) =>
+        Url.Action("Index", new { date = Iso(day), mode = mode ?? Model.Mode, pending = Model.Pending, q = Model.Search, page = Model.Page });
 }
-@section Styles { <link rel="stylesheet" href="~/css/schedule.css" asp-append-version="true" /> }
-<header class="schedule-heading mb-3">
-    <h1 class="h3 mb-0">@T["Title"]</h1>
-    <a asp-controller="AdminScheduleTeams" asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-people me-1" aria-hidden="true"></i>@T["Teams"]</a>
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+}
+<header class="op-header">
+    <h1 class="admin-title">@T["Title"]</h1>
+    <div class="schedule-heading">
+        <a href="#backlog" class="btn btn-outline-secondary schedule-shortcut" staff-permission="Scheduling.Manage"><i class="bi bi-calendar-plus" aria-hidden="true"></i> @T["Backlog"]</a>
+        <a asp-controller="AdminScheduleTeams" asp-action="Index" class="btn btn-outline-secondary" data-admin-open="medium"><i class="bi bi-people me-1" aria-hidden="true"></i>@T["Teams"]</a>
+    </div>
 </header>
-<section class="schedule-panel" aria-labelledby="calendar-title">
-    <div class="schedule-heading mb-3">
-        <h2 class="h5 mb-0" id="calendar-title">@Model.Week.ToString("dd.MM.yyyy") – @Model.Week.AddDays(6).ToString("dd.MM.yyyy")</h2>
-        <nav class="d-flex flex-wrap gap-2 align-items-center" aria-label="@T["WeekNavigation"]">
-            <div class="btn-group">
-                <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-date="@Iso(Model.Week.AddDays(-7))" asp-route-q="@Model.Search" aria-label="@T["PreviousWeek"]"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
-                <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-q="@Model.Search">@T["ThisWeek"]</a>
-                <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-date="@Iso(Model.Week.AddDays(7))" asp-route-q="@Model.Search" aria-label="@T["NextWeek"]"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+<div class="schedule-board">
+    <section class="schedule-panel" aria-labelledby="calendar-title">
+        <nav class="schedule-heading schedule-controls" aria-label="@T["ChooseDay"]">
+            <div class="schedule-switch">
+                @foreach (var (key, label) in new[] { ("day", "CalendarDay"), ("week", "CalendarWeek"), ("month", "CalendarMonth") })
+                {
+                    <a href="@Calendar(selected, key)" aria-current="@(Model.Mode == key ? "page" : null)">@T[label]</a>
+                }
             </div>
-            <form asp-action="Index" method="get" class="d-flex gap-1">
+            <form asp-action="Index" method="get" class="schedule-jump">
+                <input type="hidden" name="mode" value="@Model.Mode" />
                 <input type="hidden" name="q" value="@Model.Search" />
+                <input type="hidden" name="pending" value="@Model.Pending.ToString().ToLowerInvariant()" />
+                <input type="hidden" name="page" value="@Model.Page" />
+                <a class="btn btn-sm btn-outline-secondary" href="@Calendar(Model.Today)">@T["CalendarToday"]</a>
                 <label for="calendar-date" class="visually-hidden">@T["ChooseDay"]</label>
-                <input type="date" id="calendar-date" name="date" value="@Iso(Model.Week)" class="form-control form-control-sm" required />
-                <button class="btn btn-sm btn-outline-primary">@T["Show"]</button>
+                <input type="date" id="calendar-date" name="date" value="@date" class="form-control" min="0002-01-01" max="9998-12-31" required />
+                <noscript><button class="btn btn-sm btn-outline-primary">@T["Show"]</button></noscript>
             </form>
         </nav>
-    </div>
-    <div class="schedule-week">
-        @for (var i = 0; i < 7; i++)
+        <div class="schedule-period">
+            <a class="admin-tool" href="@(Model.Move(-1).Year >= 2 ? Calendar(Model.Move(-1)) : null)" aria-label="@T["CalendarPrevious"]"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+            <h2 id="calendar-title">@title</h2>
+            <a class="admin-tool" href="@(Model.Move(1).Year <= 9998 ? Calendar(Model.Move(1)) : null)" aria-label="@T["CalendarNext"]"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+        </div>
+        @if (Model.Mode != "day")
         {
-            var day = Model.Week.AddDays(i);
-            <section class="schedule-day @(day == Model.Today ? "schedule-today" : "")">
-                <h3><time datetime="@Iso(day)">@day.ToString("ddd dd.MM", CultureInfo.CurrentUICulture)</time></h3>
-                @if (!byDay[day].Any()) { <span class="schedule-empty" aria-label="@T["NoVisits"]">—</span> }
-                @foreach (var visit in byDay[day])
+            <div class="schedule-grid @(Model.Mode == "month" ? "schedule-month" : "")">
+                @for (int i = 0; i < 7; i++)
                 {
-                    <a class="schedule-slot schedule-@visit.Status.ToString().ToLowerInvariant()" asp-action="Order" asp-route-orderN="@visit.OrderN" asp-fragment="visit-@visit.N">
-                        <strong>@(visit.From.HasValue ? $"{visit.From:HH:mm}–{visit.To:HH:mm}" : T["DayOnly"].Value)</strong>
-                        <span>@T[ScheduleLabels.Work(visit.Delivery, visit.Assembly)]</span>
-                        <span>#@visit.OrderN @visit.Client</span>
-                        @if (visit.Team != null) { <span>@visit.Team</span> }
-                        <small>@T[visit.Status.ToString()]</small>
+                    <span>@Model.Week.AddDays(i).ToString("ddd", culture)</span>
+                }
+                @for (var day = Model.Week; day < Model.End; day = day.AddDays(1))
+                {
+                    var daily = byDay[day];
+                    <a href="@(day.Year is >= 2 and <= 9998 ? Calendar(day) : null)" class="schedule-cell @(day == Model.Today ? "is-today" : "") @(Model.Mode == "month" && day.Month != selected.Month ? "is-other" : "")"
+                      aria-current="@(day == selected ? "date" : null)" aria-label="@day.ToString("dddd, dd MMMM yyyy", culture) · @T["DayAgenda"] @daily.Count()">
+                        <time datetime="@Iso(day)">@day.Day</time>
+                        <span class="schedule-dots" aria-hidden="true">
+                            @foreach (var visit in daily.Take(3))
+                            {
+                                <i class="schedule-marker schedule-@ScheduleLabels.Work(visit.Delivery, visit.Assembly)"></i>
+                            }
+                        </span>
                     </a>
                 }
-            </section>
+            </div>
         }
-    </div>
-</section>
-<section class="schedule-panel mt-3" aria-labelledby="backlog-title" id="backlog">
-    <div class="schedule-heading mb-3">
-        <h2 class="h5 mb-0" id="backlog-title">@T["Backlog"]</h2>
-        <form asp-action="Index" asp-fragment="backlog" method="get" class="d-flex gap-2">
-            <input type="hidden" name="date" value="@Iso(Model.Week)" />
-            <label class="visually-hidden" for="backlog-search">@T["SearchLabel"]</label>
-            <input id="backlog-search" name="q" type="search" maxlength="100" value="@Model.Search" class="form-control form-control-sm" placeholder="@T["SearchLabel"]" />
-            <button class="btn btn-sm btn-outline-primary">@T["Find"]</button>
-        </form>
-    </div>
-    @if (Model.Backlog.Count == 0) { <p class="text-muted mb-0">@T["NoBacklog"]</p> }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-                <thead><tr><th>@T["OrderNumber"]</th><th>@T["Contact"]</th><th>@T["ToPlan"]</th><th></th></tr></thead>
-                <tbody>
-                @foreach (var row in Model.Backlog)
-                {
-                    <tr>
-                        <td><a asp-action="Order" asp-route-orderN="@row.OrderN">#@row.OrderN</a></td>
-                        <td>@row.Client <small class="d-block text-muted">@row.Phone</small></td>
-                        <td>@T[ScheduleLabels.Work(row.Delivery, row.Assembly)]</td>
-                        <td class="text-end"><a asp-route="ScheduleNew" asp-route-orderN="@row.OrderN" staff-permission="Scheduling.Manage" class="btn btn-sm btn-outline-primary">@T["Plan"]</a></td>
-                    </tr>
-                }
-                </tbody>
-            </table>
+        <div class="schedule-heading">
+            <h3>@selected.ToString("dddd, dd MMMM", culture)</h3>
+            <span class="schedule-count" aria-label="@T["DayAgenda"]">@agenda.Count</span>
         </div>
-    }
-    @if (Model.HasMore || Model.Page > 1)
-    {
-        <nav class="d-flex gap-3 mt-3" aria-label="@T["Backlog"]">
-            @if (Model.Page > 1) { <a asp-action="Index" asp-route-date="@Iso(Model.Week)" asp-route-q="@Model.Search" asp-route-page="@(Model.Page - 1)" asp-fragment="backlog">@T["PreviousPage"]</a> }
-            @if (Model.HasMore) { <a asp-action="Index" asp-route-date="@Iso(Model.Week)" asp-route-q="@Model.Search" asp-route-page="@(Model.Page + 1)" asp-fragment="backlog">@T["NextPage"]</a> }
+        @if (agenda.Count == 0) { <p class="schedule-empty">@T["NoVisits"]</p> }
+        @foreach (var visit in agenda)
+        {
+            var work = ScheduleLabels.Work(visit.Delivery, visit.Assembly);
+            var city = Model.VisitCities.GetValueOrDefault(visit.OrderN);
+            <a class="schedule-slot" data-admin-open="medium" asp-action="Order" asp-route-orderN="@visit.OrderN" asp-route-selectedVisit="@visit.N" asp-fragment="visit-@visit.N">
+                <span class="schedule-time">@(visit.From?.ToString("HH:mm") ?? T["DayOnly"].Value)<small>@visit.To?.ToString("HH:mm")</small></span>
+                <i class="schedule-marker schedule-@work" aria-hidden="true"></i>
+                <span><strong>@T[work]</strong><small>№ @visit.OrderN · @visit.Client@(!string.IsNullOrEmpty(city) ? $" · {city}" : "")</small><small>@(visit.Team ?? T["Unassigned"].Value)</small></span>
+                <span class="schedule-badge schedule-@visit.Status.ToString().ToLowerInvariant()">@T[visit.Status.ToString()]</span>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </a>
+        }
+        @if (Model.Cancelled.Count > 0)
+        {
+            <details class="schedule-history">
+                <summary>@T["CancelledVisits"] · @Model.Cancelled.Count</summary>
+                @foreach (var visit in Model.Cancelled)
+                {
+                    <a class="d-block mt-2" data-admin-open="medium" asp-action="Order" asp-route-orderN="@visit.OrderN" asp-route-selectedVisit="@visit.N" asp-fragment="visit-@visit.N">
+                        № @visit.OrderN · @visit.Client · @T[ScheduleLabels.Work(visit.Delivery, visit.Assembly)]
+                    </a>
+                }
+            </details>
+        }
+    </section>
+    <section class="schedule-panel" aria-labelledby="backlog-title" id="backlog">
+        <h2 id="backlog-title">@T["WaitingQueue"]</h2>
+        <nav class="schedule-tabs" aria-label="@T["Backlog"]">
+            <a asp-action="Index" asp-route-date="@date" asp-route-mode="@Model.Mode" asp-fragment="backlog"
+                aria-current="@(!Model.Pending ? "page" : null)">@T["ActionableQueue"] · @Model.ToPlanCount</a>
+            <a asp-action="Index" asp-route-date="@date" asp-route-mode="@Model.Mode" asp-route-pending="true" asp-fragment="backlog"
+                aria-current="@(Model.Pending ? "page" : null)">@T["PendingQueue"] · @Model.PendingCount</a>
         </nav>
-    }
-</section>
+        <p class="text-muted small my-3" staff-permission="Scheduling.Manage">@T[Model.Pending ? "PendingPlanHint" : "VisitPlanHint"]</p>
+        <form asp-action="Index" asp-fragment="backlog" method="get" class="schedule-search">
+            <input type="hidden" name="date" value="@date" />
+            <input type="hidden" name="mode" value="@Model.Mode" />
+            <input type="hidden" name="pending" value="@Model.Pending.ToString().ToLowerInvariant()" />
+            <label class="visually-hidden" for="backlog-search">@T["SearchLabel"]</label>
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input id="backlog-search" name="q" type="search" maxlength="100" value="@Model.Search" class="form-control" placeholder="@T["SearchLabel"]" />
+            <noscript><button class="btn btn-sm btn-outline-primary">@T["Find"]</button></noscript>
+        </form>
+        <div data-schedule-results aria-live="polite">
+        @if (Model.Backlog.Count == 0) { <p class="schedule-empty">@T["NoBacklog"]</p> }
+        @foreach (var row in Model.Backlog)
+        {
+            var work = ScheduleLabels.Work(row.Delivery, row.Assembly);
+            <div class="schedule-queue">
+                <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN" asp-route-planDate="@date" data-admin-open="wide">
+                    <partial name="_WorkPhoto" model="@(row.ImageUrl ?? string.Empty)" />
+                    <span><strong>№ @row.OrderN · @row.Client</strong>
+                        <small>@string.Join(" · ", new[] { row.ProductName, row.City, row.Phone }.Where(v => !string.IsNullOrWhiteSpace(v)))</small>
+                    </span>
+                </a>
+                <div>
+                    <span><i class="schedule-marker schedule-@work" aria-hidden="true"></i> @T[work]</span>
+                    @if (Model.Pending)
+                    {
+                        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN" asp-route-planDate="@date" data-admin-open="wide" class="btn btn-sm btn-outline-secondary">@T["QueueReview"] <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                    }
+                    else
+                    {
+                        <a asp-route="ScheduleNew" asp-route-orderN="@row.OrderN" asp-route-date="@date" data-admin-open="medium" staff-permission="Scheduling.Manage" class="btn btn-sm btn-outline-secondary"><i class="bi bi-plus-lg" aria-hidden="true"></i> @T["Plan"]</a>
+                    }
+                </div>
+            </div>
+        }
+        @if (Model.HasMore || Model.Page > 1)
+        {
+            <nav class="d-flex gap-3 mt-3" aria-label="@T["Backlog"]">
+                @if (Model.Page > 1) { <a asp-action="Index" asp-route-date="@date" asp-route-mode="@Model.Mode" asp-route-pending="@Model.Pending" asp-route-q="@Model.Search" asp-route-page="@(Model.Page - 1)" asp-fragment="backlog">@T["PreviousPage"]</a> }
+                @if (Model.HasMore) { <a asp-action="Index" asp-route-date="@date" asp-route-mode="@Model.Mode" asp-route-pending="@Model.Pending" asp-route-q="@Model.Search" asp-route-page="@(Model.Page + 1)" asp-fragment="backlog">@T["NextPage"]</a> }
+            </nav>
+        }
+        </div>
+    </section>
+</div>
+
+
+@section Scripts {
+    <script src="~/js/schedule-board.js" asp-append-version="true" defer></script>
+}
+<partial name="_WorkDialog" />

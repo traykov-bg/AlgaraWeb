@@ -15,8 +15,8 @@ public class PromotionTests
     }
 
     [Theory]
-    [InlineData("en-US", "-12.5%")]
-    [InlineData("bg-BG", "-12,5%")]
+    [InlineData("en-US", "12.5 %")]
+    [InlineData("bg-BG", "12,5 %")]
     public void EqualPercentages_ShowOnePercentageEvenWhenMoneyDiscountsDiffer(
         string cultureName, string expectedLabel)
     {
@@ -35,8 +35,8 @@ public class PromotionTests
     }
 
     [Theory]
-    [InlineData("en-US", "-5.125% – -30%")]
-    [InlineData("bg-BG", "-5,125% – -30%")]
+    [InlineData("en-US", "5.125–30 %")]
+    [InlineData("bg-BG", "5,125–30 %")]
     public void DifferentPercentages_ShowSmallestAndLargestRegardlessOfRowOrder(
         string cultureName, string expectedLabel)
     {
@@ -56,8 +56,8 @@ public class PromotionTests
     }
 
     [Theory]
-    [InlineData("en-US", "-20.50 €")]
-    [InlineData("bg-BG", "-20,50 €")]
+    [InlineData("en-US", "20.50 €")]
+    [InlineData("bg-BG", "20,50 €")]
     public void EqualAmounts_ShowOneAmountEvenWhenPercentageDiscountsDiffer(
         string cultureName, string expectedLabel)
     {
@@ -76,8 +76,8 @@ public class PromotionTests
     }
 
     [Theory]
-    [InlineData("en-US", "-20.50 € – -100 €")]
-    [InlineData("bg-BG", "-20,50 € – -100 €")]
+    [InlineData("en-US", "20.50–100 €")]
+    [InlineData("bg-BG", "20,50–100 €")]
     public void DifferentAmounts_ShowRangeFromRecordedPriceDifferences(
         string cultureName, string expectedLabel)
     {

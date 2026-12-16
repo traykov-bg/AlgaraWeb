@@ -5,6 +5,9 @@ using Algara.Identity.Data;
 using Algara.Identity.Authorization;
 using Algara.Web.Helpers;
 using Algara.Web.Services.Payments;
+using Algara.Web.Services;
+using Algara.Web.Services.Scheduling;
+using Algara.Web.Services.Shipping;
 using Algara.Web.ViewModels.Admin;
 using Algara.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -59,45 +62,44 @@ namespace Algara.Web.Controllers
         }
 
         // ═══════════════════════════════════════════════════════════
-        //  DASHBOARD
-        // ═══════════════════════════════════════════════════════════
-
-        [HttpGet("")]
-        [HttpGet("index")]
-        [RequirePermission("Dashboard.View")]
-        public async Task<IActionResult> Index()
-        {
-            var products = await CanAsync("Products.View");
-            var categories = await CanAsync("Categories.View");
-            var users = await CanAsync("Users.View");
-            var orders = await CanAsync("Orders.View");
-            var vm = new AdminDashboardViewModel
-            {
-                TotalActiveProducts = products ? await _shopDb.Products.CountAsync(p => p.IsActive) : 0,
-                TotalCategories     = categories ? await _shopDb.Categories.CountAsync(c => c.IsActive) : 0,
-                TotalUsers          = users ? await _identityDb.Users.CountAsync() : 0,
-                OrdersPending       = orders ? await _orderRepo.GetCountByStatusAsync(OrderStatus.Pending) : 0,
-                OrdersConfirmed     = orders ? await _orderRepo.GetCountByStatusAsync(OrderStatus.Confirmed) : 0,
-                OrdersShipped       = orders ? await _orderRepo.GetCountByStatusAsync(OrderStatus.Shipped) : 0,
-                OrdersDelivered     = orders ? await _orderRepo.GetCountByStatusAsync(OrderStatus.Delivered) : 0,
-                OrdersCancelled     = orders ? await _orderRepo.GetCountByStatusAsync(OrderStatus.Cancelled) : 0,
-            };
-            return View(vm);
-        }
-
-        // ═══════════════════════════════════════════════════════════
         //  PRODUCTS
         // ═══════════════════════════════════════════════════════════
 
         [HttpGet("products")]
         [RequirePermission("Products.View")]
-        public async Task<IActionResult> Products(int page = 1, string sort = "name_asc", string cats = "")
+        public async Task<IActionResult> Products(int page = 1, string sort = "name_asc", string cats = "",
+            string? search = null, string? status = null, string? priceFrom = null, string? priceTo = null)
         {
             const int pageSize = 20;
 
-            var allCategories = await _shopDb.Categories.OrderBy(c => c.Name).ToListAsync();
+            var allCategories = await _shopDb.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+            IQueryable<Product> query = _shopDb.Products.AsNoTracking();
+            search = search?.Trim();
+            if (!string.IsNullOrEmpty(search))
+                query = query.Where(p => p.Name.Contains(search) || p.Sku.Contains(search) ||
+                    p.Variants.Any(v => v.Sku.Contains(search)) || (p.Category != null && p.Category.Name.Contains(search)) ||
+                    (p.Description != null && p.Description.Contains(search)) || (p.Materials != null && p.Materials.Contains(search)) ||
+                    p.Translations.Any(t => t.Name != null && t.Name.Contains(search)) ||
+                    p.ProductSubCategories.Any(sc => sc.SubCategory.IsActive && sc.SubCategory.Name.Contains(search)));
+            query = status switch
+            {
+                "active" => query.Where(p => p.IsActive && !p.IsStaffOnly),
+                "inactive" => query.Where(p => !p.IsActive),
+                "featured" => query.Where(p => p.IsFeatured),
+                "service" => query.Where(p => p.IsService),
+                "staff" => query.Where(p => p.IsStaffOnly),
+                _ => query
+            };
 
-            IQueryable<Product> baseQuery = _shopDb.Products.Include(p => p.Category);
+            if (!AdminProductListViewModel.TryPriceRange(priceFrom, priceTo, out var from, out var to))
+            {
+                ModelState.AddModelError(string.Empty, "Въведете неотрицателни цени с до два десетични знака. Началната цена не може да надвишава крайната.");
+                query = query.Where(p => false);
+            }
+            if (from.HasValue) query = query.Where(p => p.Price >= from.Value);
+            if (to.HasValue) query = query.Where(p => p.Price <= to.Value);
+            sort = string.IsNullOrWhiteSpace(sort) ? "name_asc" : sort;
+            cats ??= "";
 
             // Apply category filter
             if (!string.IsNullOrWhiteSpace(cats))
@@ -113,16 +115,31 @@ namespace Algara.Web.Controllers
                     var  realIds  = catIds.Where(n => n > 0).ToHashSet();
 
                     if (hasNull && realIds.Count > 0)
-                        baseQuery = baseQuery.Where(p => p.CategoryN == null || realIds.Contains(p.CategoryN!.Value));
+                        query = query.Where(p => p.CategoryN == null || realIds.Contains(p.CategoryN!.Value));
                     else if (hasNull)
-                        baseQuery = baseQuery.Where(p => p.CategoryN == null);
+                        query = query.Where(p => p.CategoryN == null);
                     else
-                        baseQuery = baseQuery.Where(p => p.CategoryN != null && realIds.Contains(p.CategoryN!.Value));
+                        query = query.Where(p => p.CategoryN != null && realIds.Contains(p.CategoryN!.Value));
                 }
             }
 
+            var baseQuery = query.Select(p => new AdminProductRow
+            {
+                N = p.N, Sku = p.Sku, Name = p.Name, Price = p.Price,
+                CategoryName = p.Category == null ? null : p.Category.Name,
+                SubCategories = p.ProductSubCategories.Where(s => s.SubCategory.IsActive)
+                    .OrderBy(s => s.SubCategory.Name).Select(s => s.SubCategory.Name).ToList(),
+                IsActive = p.IsActive, IsStaffOnly = p.IsStaffOnly, IsService = p.IsService, IsFeatured = p.IsFeatured,
+                ImageUrl = p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Select(i => i.ImageUrl).FirstOrDefault() ?? p.ImageUrl,
+                VariantCount = p.Variants.Count(v => v.IsActive),
+                Units = p.IsService ? null : p.OptionKind == ProductOptionKind.None ? p.StockQuantity :
+                    p.Variants.Any(v => v.IsActive && !v.StockQuantity.HasValue) ? null :
+                    p.Variants.Where(v => v.IsActive).Sum(v => (long?)v.StockQuantity) ?? 0L
+            });
+            if (status == "zero") baseQuery = baseQuery.Where(p => p.Units == 0);
+
             // Apply multi-column sort
-            IOrderedQueryable<Product>? ordered = null;
+            IOrderedQueryable<AdminProductRow>? ordered = null;
             foreach (var part in sort.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()))
             {
                 var segments = part.Split('_');
@@ -136,8 +153,12 @@ namespace Algara.Web.Controllers
                         ("n",        false) => baseQuery.OrderByDescending(p => p.N),
                         ("name",     true)  => baseQuery.OrderBy(p => p.Name),
                         ("name",     false) => baseQuery.OrderByDescending(p => p.Name),
-                        ("category", true)  => baseQuery.OrderBy(p => p.Category!.Name),
-                        ("category", false) => baseQuery.OrderByDescending(p => p.Category!.Name),
+                        ("category", true)  => baseQuery.OrderBy(p => p.CategoryName),
+                        ("category", false) => baseQuery.OrderByDescending(p => p.CategoryName),
+                        ("sku",      true)  => baseQuery.OrderBy(p => p.Sku),
+                        ("sku",      false) => baseQuery.OrderByDescending(p => p.Sku),
+                        ("units",    true)  => baseQuery.OrderBy(p => p.Units ?? long.MaxValue),
+                        ("units",    false) => baseQuery.OrderByDescending(p => p.Units),
                         ("price",    true)  => baseQuery.OrderBy(p => p.Price),
                         ("price",    false) => baseQuery.OrderByDescending(p => p.Price),
                         ("featured", true)  => baseQuery.OrderBy(p => p.IsFeatured),
@@ -153,8 +174,12 @@ namespace Algara.Web.Controllers
                         ("n",        false) => ordered.ThenByDescending(p => p.N),
                         ("name",     true)  => ordered.ThenBy(p => p.Name),
                         ("name",     false) => ordered.ThenByDescending(p => p.Name),
-                        ("category", true)  => ordered.ThenBy(p => p.Category!.Name),
-                        ("category", false) => ordered.ThenByDescending(p => p.Category!.Name),
+                        ("category", true)  => ordered.ThenBy(p => p.CategoryName),
+                        ("category", false) => ordered.ThenByDescending(p => p.CategoryName),
+                        ("sku",      true)  => ordered.ThenBy(p => p.Sku),
+                        ("sku",      false) => ordered.ThenByDescending(p => p.Sku),
+                        ("units",    true)  => ordered.ThenBy(p => p.Units ?? long.MaxValue),
+                        ("units",    false) => ordered.ThenByDescending(p => p.Units),
                         ("price",    true)  => ordered.ThenBy(p => p.Price),
                         ("price",    false) => ordered.ThenByDescending(p => p.Price),
                         ("featured", true)  => ordered.ThenBy(p => p.IsFeatured),
@@ -168,13 +193,23 @@ namespace Algara.Web.Controllers
             ordered ??= baseQuery.OrderBy(p => p.Name);
 
             var total = await baseQuery.CountAsync();
-            var items = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            ViewData["CatalogTotal"] = string.IsNullOrEmpty(search) && string.IsNullOrEmpty(status) &&
+                string.IsNullOrWhiteSpace(cats) && string.IsNullOrWhiteSpace(priceFrom) && string.IsNullOrWhiteSpace(priceTo)
+                ? total : await _shopDb.Products.CountAsync();
+            var pages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+            page = Math.Clamp(page, 1, pages);
+            var items = await ordered.ThenBy(p => p.N).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
             var vm = new AdminProductListViewModel
             {
                 Products       = items,
                 CurrentPage    = page,
-                TotalPages     = (int)Math.Ceiling(total / (double)pageSize),
+                TotalPages     = pages,
+                TotalCount     = total,
+                Search         = search,
+                Status         = status,
+                PriceFrom      = priceFrom,
+                PriceTo        = priceTo,
                 PageSize       = pageSize,
                 Sort           = sort,
                 CategoryFilter = cats,
@@ -186,7 +221,7 @@ namespace Algara.Web.Controllers
         [HttpPost("products/toggle/{n}")]
         [ValidateAntiForgeryToken]
         [RequirePermission("Products.View", "Products.Deactivate")]
-        public async Task<IActionResult> ProductToggle(int n)
+        public async Task<IActionResult> ProductToggle(int n, string? returnUrl = null)
         {
             await using var write = await GalleryWriteLock.AcquireAsync(n, HttpContext.RequestAborted);
             var product = await _shopDb.Products.FirstOrDefaultAsync(p => p.N == n);
@@ -205,7 +240,7 @@ namespace Algara.Web.Controllers
             TempData["Success"] = product.IsActive
                 ? $"\"{product.Name}\" е активиран."
                 : $"\"{product.Name}\" е деактивиран.";
-            return RedirectToAction(nameof(Products));
+            return Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Products));
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -214,12 +249,30 @@ namespace Algara.Web.Controllers
 
         [HttpGet("categories")]
         [RequirePermission("Categories.View")]
-        public async Task<IActionResult> Categories()
+        public async Task<IActionResult> Categories(string? search = null, string? status = null)
         {
-            var categories = await _shopDb.Categories
-                .Include(c => c.Products)
-                .OrderBy(c => c.Name)
-                .ToListAsync();
+            search = search?.Trim();
+            var query = _shopDb.Categories.AsNoTracking();
+            if (!string.IsNullOrEmpty(search))
+                query = query.Where(c => c.Name.Contains(search) || c.Slug.Contains(search) ||
+                    (c.Description != null && c.Description.Contains(search)) ||
+                    c.SubCategories.Any(sc => sc.IsActive && sc.Name.Contains(search)));
+            if (status == "featured") query = query.Where(c => c.IsFeatured);
+            if (status is "active" or "inactive") query = query.Where(c => c.IsActive == (status == "active"));
+            var categories = await query.OrderBy(c => c.Name).Select(c => new AdminCategoryRow
+            {
+                N = c.N, Name = c.Name, Description = c.Description, IsFeatured = c.IsFeatured, IsActive = c.IsActive,
+                ProductCount = c.Products.Count,
+                SubCategories = c.SubCategories.Where(sc => sc.IsActive).OrderBy(sc => sc.Name).Select(sc => sc.Name).ToList(),
+                ImageUrl = c.ImageUrl ?? c.Products.Where(p => p.IsActive && !p.IsStaffOnly && !p.IsService)
+                    .OrderByDescending(p => p.IsFeatured).ThenByDescending(p => p.CreatedAt).ThenByDescending(p => p.N)
+                    .Select(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Select(i => i.ImageUrl).FirstOrDefault() ?? p.ImageUrl)
+                    .FirstOrDefault(url => !string.IsNullOrWhiteSpace(url))
+            }).ToListAsync();
+            ViewData["Search"] = search;
+            ViewData["Status"] = status;
+            ViewData["CatalogTotal"] = string.IsNullOrEmpty(search) && string.IsNullOrEmpty(status)
+                ? categories.Count : await _shopDb.Categories.CountAsync();
             return View(categories);
         }
 
@@ -231,28 +284,9 @@ namespace Algara.Web.Controllers
         [HttpPost("categories/create")]
         [ValidateAntiForgeryToken]
         [RequirePermission("Categories.View", "Categories.Create")]
-        public async Task<IActionResult> CategoryCreate(AdminCategoryFormViewModel vm)
-        {
-            if (!vm.IsActive && !await CanAsync("Categories.Deactivate")) return Forbid();
-            // Ако slug-ът е празен, го генерираме от Name
-            if (string.IsNullOrWhiteSpace(vm.Slug))
-                vm.Slug = SlugHelper.Generate(vm.Name);
-
-            if (!ModelState.IsValid) return View(vm);
-
-            var category = new Category
-            {
-                Name        = vm.Name,
-                Slug        = vm.Slug,
-                Description = vm.Description,
-                IsFeatured  = vm.IsFeatured,
-                IsActive    = vm.IsActive,
-            };
-            await _categoryRepo.AddAsync(category);
-
-            TempData["Success"] = $"Категорията \"{category.Name}\" е добавена успешно.";
-            return RedirectToAction(nameof(Categories));
-        }
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public Task<IActionResult> CategoryCreate(AdminCategoryFormViewModel vm)
+            => SaveCategoryAsync(vm, create: true);
 
         [HttpGet("categories/edit/{n}")]
         [RequirePermission("Categories.View", "Categories.Edit")]
@@ -269,6 +303,7 @@ namespace Algara.Web.Controllers
                 Name          = category.Name,
                 Slug          = category.Slug,
                 Description   = category.Description,
+                ImageUrl      = category.ImageUrl,
                 IsFeatured    = category.IsFeatured,
                 IsActive      = category.IsActive,
                 SubCategories = category.SubCategories
@@ -281,37 +316,9 @@ namespace Algara.Web.Controllers
         [HttpPost("categories/edit/{n}")]
         [ValidateAntiForgeryToken]
         [RequirePermission("Categories.View", "Categories.Edit")]
-        public async Task<IActionResult> CategoryEdit(AdminCategoryFormViewModel vm)
-        {
-            // Ако slug-ът е празен, го генерираме от Name
-            if (string.IsNullOrWhiteSpace(vm.Slug))
-                vm.Slug = SlugHelper.Generate(vm.Name);
-
-            if (!ModelState.IsValid)
-            {
-                // Зареди под-категориите отново при грешка
-                vm.SubCategories = await _shopDb.SubCategories
-                    .Where(sc => sc.CategoryN == vm.N && sc.IsActive)
-                    .Select(sc => new AdminSubCategoryViewModel { N = sc.N, Name = sc.Name, Slug = sc.Slug })
-                    .ToListAsync();
-                return View(vm);
-            }
-
-            var category = await _shopDb.Categories.FindAsync(vm.N);
-            if (category == null) return NotFound();
-            if (vm.IsActive != category.IsActive && !await CanAsync("Categories.Deactivate")) return Forbid();
-
-            category.Name        = vm.Name;
-            category.Slug        = vm.Slug;
-            category.Description = vm.Description;
-            category.IsFeatured  = vm.IsFeatured;
-            category.IsActive    = vm.IsActive;
-
-            await _categoryRepo.UpdateAsync(category);
-
-            TempData["Success"] = $"Категорията \"{category.Name}\" е обновена успешно.";
-            return RedirectToAction(nameof(Categories));
-        }
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public Task<IActionResult> CategoryEdit([FromRoute] int n, AdminCategoryFormViewModel vm)
+            => n == vm.N ? SaveCategoryAsync(vm, create: false) : Task.FromResult<IActionResult>(BadRequest());
 
         [HttpPost("categories/{n}/subcategories/add")]
         [ValidateAntiForgeryToken]
@@ -324,10 +331,17 @@ namespace Algara.Web.Controllers
                 return RedirectToAction(nameof(CategoryEdit), new { n });
             }
 
+            await using var tx = await _shopDb.BeginCatalogWriteAsync(HttpContext.RequestAborted);
             var category = await _shopDb.Categories.FindAsync(n);
             if (category == null) return NotFound();
 
             var slug = SlugHelper.Generate(name);
+            if (name.Trim().Length > 200 || slug.Length is 0 or > 200 ||
+                await _shopDb.SubCategories.AnyAsync(sc => sc.CategoryN == n && sc.IsActive && sc.Slug == slug))
+            {
+                TempData["Error"] = "Въведете уникално име на подкатегория с адрес до 200 знака.";
+                return RedirectToAction(nameof(CategoryEdit), new { n });
+            }
             _shopDb.SubCategories.Add(new SubCategory
             {
                 CategoryN = n,
@@ -336,6 +350,7 @@ namespace Algara.Web.Controllers
                 IsActive  = true,
             });
             await _shopDb.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync(HttpContext.RequestAborted);
 
             TempData["Success"] = $"Под-категорията \"{name.Trim()}\" е добавена.";
             return RedirectToAction(nameof(CategoryEdit), new { n });
@@ -346,12 +361,19 @@ namespace Algara.Web.Controllers
         [RequirePermission("Categories.View", "Categories.Delete")]
         public async Task<IActionResult> SubCategoryDelete(int sn)
         {
+            await using var tx = await _shopDb.BeginCatalogWriteAsync(HttpContext.RequestAborted);
             var sub = await _shopDb.SubCategories.FindAsync(sn);
             if (sub == null) return NotFound();
 
             int categoryN = sub.CategoryN;
+            if (await _shopDb.ProductSubCategories.AnyAsync(pc => pc.SubCategoryN == sn))
+            {
+                TempData["Error"] = "Преди да премахнете използвана подкатегория, преместете продуктите ѝ.";
+                return RedirectToAction(nameof(CategoryEdit), new { n = categoryN });
+            }
             sub.IsActive = false;
             await _shopDb.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync(HttpContext.RequestAborted);
 
             TempData["Success"] = $"Под-категорията \"{sub.Name}\" е премахната.";
             return RedirectToAction(nameof(CategoryEdit), new { n = categoryN });
@@ -376,11 +398,13 @@ namespace Algara.Web.Controllers
         [RequirePermission("Categories.View", "Categories.Deactivate")]
         public async Task<IActionResult> CategoryToggle(int n)
         {
+            await using var tx = await _shopDb.BeginCatalogWriteAsync(HttpContext.RequestAborted);
             var category = await _shopDb.Categories.FindAsync(n);
             if (category == null) return NotFound();
 
             category.IsActive = !category.IsActive;
             await _shopDb.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync(HttpContext.RequestAborted);
 
             TempData["Success"] = category.IsActive
                 ? $"\"{category.Name}\" е активирана."
@@ -408,30 +432,9 @@ namespace Algara.Web.Controllers
         [HttpPost("hero-slides/create")]
         [ValidateAntiForgeryToken]
         [RequirePermission("Content.View", "Content.Create")]
-        public async Task<IActionResult> HeroSlideCreate(AdminHeroSlideFormViewModel vm)
-        {
-            if (!vm.IsActive && !await CanAsync("Content.Deactivate")) return Forbid();
-            if (!ModelState.IsValid)
-            {
-                ViewBag.HeroSlideCategories = await _categoryRepo.GetAllAsync();
-                return View(vm);
-            }
-
-            var slide = new HeroSlide
-            {
-                ImageUrl     = vm.ImageUrl,
-                EyebrowText  = vm.EyebrowText,
-                Title        = vm.Title,
-                Subtitle     = vm.Subtitle,
-                ButtonText   = vm.ButtonText,
-                ButtonUrl    = vm.ButtonUrl,
-                IsActive     = vm.IsActive,
-            };
-            await _heroSlideRepo.AddAsync(slide);
-
-            TempData["Success"] = $"Слайдът \"{slide.Title}\" е добавен успешно.";
-            return RedirectToAction(nameof(HeroSlides));
-        }
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public Task<IActionResult> HeroSlideCreate(AdminHeroSlideFormViewModel vm)
+            => SaveHeroAsync(vm, null);
 
         [HttpGet("hero-slides/edit/{n}")]
         [RequirePermission("Content.View", "Content.Edit")]
@@ -459,30 +462,12 @@ namespace Algara.Web.Controllers
         [HttpPost("hero-slides/edit/{n}")]
         [ValidateAntiForgeryToken]
         [RequirePermission("Content.View", "Content.Edit")]
-        public async Task<IActionResult> HeroSlideEdit(AdminHeroSlideFormViewModel vm)
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> HeroSlideEdit([FromRoute] int n, AdminHeroSlideFormViewModel vm)
         {
-            if (!ModelState.IsValid)
-            {
-                ViewBag.HeroSlideCategories = await _categoryRepo.GetAllAsync();
-                return View(vm);
-            }
-
-            var slide = await _heroSlideRepo.GetByNAsync(vm.N);
-            if (slide == null) return NotFound();
-            if (vm.IsActive != slide.IsActive && !await CanAsync("Content.Deactivate")) return Forbid();
-
-            slide.ImageUrl     = vm.ImageUrl;
-            slide.EyebrowText  = vm.EyebrowText;
-            slide.Title        = vm.Title;
-            slide.Subtitle     = vm.Subtitle;
-            slide.ButtonText   = vm.ButtonText;
-            slide.ButtonUrl    = vm.ButtonUrl;
-            slide.IsActive     = vm.IsActive;
-
-            await _heroSlideRepo.UpdateAsync(slide);
-
-            TempData["Success"] = $"Слайдът \"{slide.Title}\" е обновен успешно.";
-            return RedirectToAction(nameof(HeroSlides));
+            if (n != vm.N) return BadRequest();
+            var slide = await _heroSlideRepo.GetByNAsync(n);
+            return slide == null ? NotFound() : await SaveHeroAsync(vm, slide);
         }
 
         [HttpPost("hero-slides/toggle/{n}")]
@@ -498,37 +483,22 @@ namespace Algara.Web.Controllers
         [HttpPost("hero-slides/upload-image")]
         [ValidateAntiForgeryToken]
         [RequirePermission("Content.View")]
+        [RequestSizeLimit(6 * 1024 * 1024)]
         public async Task<IActionResult> HeroSlideUploadImage(IFormFile file)
         {
             if (!await CanAsync("Content.Create") && !await CanAsync("Content.Edit")) return Forbid();
-            if (file == null || file.Length == 0)
-                return BadRequest(new { error = "Не е избран файл." });
-
-            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-            var allowed = new[] { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
-            if (!allowed.Contains(ext))
-                return BadRequest(new { error = "Позволени формати: JPG, PNG, GIF, WEBP." });
-
-            if (file.Length > 5 * 1024 * 1024)
-                return BadRequest(new { error = "Файлът е твърде голям (max 5 MB)." });
-
-            var dir = Path.Combine(_env.WebRootPath, "images", "uploads");
-            Directory.CreateDirectory(dir);
-
-            // If the file was already uploaded (e.g. user selected it from the uploads folder),
-            // reuse the existing file instead of creating a duplicate with a new GUID.
-            var originalName = Path.GetFileName(file.FileName);
-            var existingPath = Path.Combine(dir, originalName);
-            if (System.IO.File.Exists(existingPath))
-                return Ok(new { url = $"/images/uploads/{originalName}" });
-
-            var fileName = $"{Guid.NewGuid()}{ext}";
-            var filePath = Path.Combine(dir, fileName);
-
-            using var stream = new FileStream(filePath, FileMode.Create);
-            await file.CopyToAsync(stream);
-
-            return Ok(new { url = $"/images/uploads/{fileName}" });
+            if (file == null || file.Length == 0) return BadRequest(new { error = "Не е избран файл." });
+            try
+            {
+                var storage = new Algara.Web.Services.ProductImageStorage(_env);
+                var prepared = await storage.PrepareAsync([file], HttpContext.RequestAborted);
+                var urls = await storage.SaveAsync(prepared, HttpContext.RequestAborted);
+                return Ok(new { url = urls.Single() });
+            }
+            catch (Algara.Web.Services.ProductImageValidationException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -536,50 +506,99 @@ namespace Algara.Web.Controllers
         // ═══════════════════════════════════════════════════════════
 
         [HttpGet("orders")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [RequirePermission("Orders.View")]
-        public async Task<IActionResult> Orders(OrderStatus? status = null, string? search = null)
+        public async Task<IActionResult> Orders(OrderStatus? status = null, string? search = null,
+            int page = 1, int pageSize = ReportPager.DefaultSize, DeliveryMethod? delivery = null)
         {
-            var allOrders = await _orderRepo.GetAllAsync();
-            var orders    = status.HasValue
-                ? allOrders.Where(o => o.Status == status)
-                : allOrders;
-
-            search=search?.Trim();
-            if(!string.IsNullOrEmpty(search)) orders=orders.Where(o=>o.N.ToString()==search.TrimStart('#') ||
-                (o.ContactName?.Contains(search,StringComparison.OrdinalIgnoreCase)??false) ||
-                (o.ContactPhone?.Contains(search,StringComparison.OrdinalIgnoreCase)??false));
+            var ct = HttpContext.RequestAborted;
+            var query = _shopDb.Orders.AsNoTracking();
+            if (delivery.HasValue)
+            {
+                var matching = AdminOrderRead.WithMethod(_shopDb, delivery.Value);
+                query = query.Where(o => matching.Contains(o.N));
+            }
+            search = search?.Trim();
+            if (!string.IsNullOrEmpty(search))
+            {
+                if (search.Length > 200) search = search[..200];
+                int.TryParse(search.TrimStart('#', '№', ' '), out var number);
+                var inCity = AdminOrderRead.InCity(_shopDb, search);
+                query = query.Where(o => o.N == number || inCity.Contains(o.N) || (o.ContactName != null && o.ContactName.Contains(search)) ||
+                    (o.ContactPhone != null && o.ContactPhone.Contains(search)) ||
+                    (o.ContactEmail != null && o.ContactEmail.Contains(search)) ||
+                    (o.WaybillNumber != null && o.WaybillNumber.Contains(search)));
+            }
+            var counts = await query.GroupBy(o => o.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Status, g => g.Count, ct);
+            if (status.HasValue) query = query.Where(o => o.Status == status);
+            var count = status.HasValue ? counts.GetValueOrDefault(status.Value) : counts.Values.Sum();
+            pageSize = ReportPager.Normalize(pageSize);
+            var pages = ReportPager.PageCount(count, pageSize);
+            page = Math.Clamp(page, 1, pages);
+            var orders = await query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N)
+                .Skip((page - 1) * pageSize).Take(pageSize).Include(o => o.OrderItems).ToListAsync(ct);
             var userNs  = orders.Select(o => o.UserN).Distinct().ToList();
-            var userMap = await _identityDb.Users
+            var userMap = await _identityDb.Users.AsNoTracking()
                 .Where(u => userNs.Contains(u.N))
-                .ToDictionaryAsync(u => u.N);
+                .Select(u => new { u.N, u.DisplayName, u.UserName, u.Email }).ToDictionaryAsync(u => u.N, ct);
 
+            var previews = await AdminOrderRead.PreviewsAsync(_shopDb, orders, ct);
+            var ids = orders.Select(o => o.N).ToArray();
+            Dictionary<int, decimal>? paid = null;
+            if (ids.Length > 0 && await CanAsync("Payments.View"))
+                paid = await _shopDb.OrderPayments.AsNoTracking().Where(p => ids.Contains(p.OrderN))
+                    .GroupBy(p => p.OrderN).Select(g => new { N = g.Key, Total = g.Sum(p => p.Amount) })
+                    .ToDictionaryAsync(p => p.N, p => p.Total, ct);
             var rows = orders.Select(o => new AdminOrderRowViewModel
             {
                 Order           = o,
+                Preview         = previews[o.N],
+                Paid            = paid?.GetValueOrDefault(o.N),
+                Tracked         = o.DepositPercent.HasValue || paid?.ContainsKey(o.N) == true,
                 UserDisplayName = o.ContactName ?? (userMap.TryGetValue(o.UserN ?? 0, out var u) ? (u.DisplayName ?? u.UserName) : $"#{o.UserN}"),
                 UserEmail       = o.ContactEmail ?? (userMap.TryGetValue(o.UserN ?? 0, out var u2) ? u2.Email : string.Empty),
             });
 
-            return View(new AdminOrderListViewModel { Rows = rows, StatusFilter = status, Search = search });
+            return View(new AdminOrderListViewModel
+            {
+                Rows = rows, StatusFilter = status, Search = search, Counts = counts, Delivery = delivery,
+                Page = page, Pages = pages, PageSize = pageSize, Count = count
+            });
         }
 
         [HttpGet("orders/{n}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [RequirePermission("Orders.View")]
-        public async Task<IActionResult> OrderDetail(int n, [FromServices] Algara.Data.Data.ShopDbContext shop)
+        public async Task<IActionResult> OrderDetail(int n, [FromServices] Algara.Data.Data.ShopDbContext shop,
+            [FromQuery] DateOnly? planDate = null)
         {
             var order = await _orderRepo.GetByNAsync(n);
             if (order == null) return NotFound();
+            var today = PaymentRules.Today(HttpContext.RequestServices.GetRequiredService<TimeProvider>());
+            ViewData["OrderToday"] = today;
+            if (await CanPlanPendingAsync(order))
+                ViewData["PlanDate"] = planDate is { Year: >= 2 and <= 9998 } ? planDate : today;
 
             var user = await _identityDb.Users.FirstOrDefaultAsync(u => u.N == order.UserN);
 
             var vm = new AdminOrderDetailViewModel
             {
                 Order           = order,
+                Images = await AdminOrderRead.ImagesAsync(shop, order.OrderItems.Where(i => !i.IsService).Select(i => i.ProductN), HttpContext.RequestAborted),
                 History = await shop.Set<OrderEvent>().AsNoTracking().Where(e => e.OrderN == n).OrderByDescending(e => e.OccurredAtUtc).ThenByDescending(e => e.N).ToListAsync(),
                 AllStatuses = Enum.GetValues<OrderStatus>().Where(s => s == order.Status || Algara.Web.Services.Checkout.OrderLifecycleService.Allows(order.Status, s)),
                 UserDisplayName = order.ContactName ?? (user != null ? (user.DisplayName ?? user.UserName) : $"#{order.UserN}"),
                 UserEmail       = order.ContactEmail ?? user?.Email ?? string.Empty,
             };
+            if (order.InquiryOfferN.HasValue && order.InquiryN.HasValue)
+            {
+                var offer = await shop.Set<InquiryOffer>().AsNoTracking()
+                    .Where(x => x.N == order.InquiryOfferN && x.InquiryN == order.InquiryN)
+                    .Select(x => new { x.Terms, x.Description }).SingleOrDefaultAsync(HttpContext.RequestAborted);
+                vm.OfferTerms = offer?.Terms;
+                vm.OfferDescription = offer?.Description;
+            }
             var actorIds = vm.History.Select(e => e.ActorId).Append(order.CreatedByStaffId ?? "").Distinct().ToArray();
             var actors = await _identityDb.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id))
                 .Select(u => new { u.Id, u.FirstName, u.LastName, u.DisplayName }).ToListAsync();
@@ -587,21 +606,43 @@ namespace Algara.Web.Controllers
                 !string.IsNullOrWhiteSpace((u.FirstName + " " + u.LastName).Trim())
                     ? (u.FirstName + " " + u.LastName).Trim()
                     : u.DisplayName ?? "Потребител без име");
-            if (await CanAsync("Orders.ChangeStatus"))
+            if (await CanAsync("Scheduling.View"))
             {
-                vm.CanOverridePayment = await CanAsync("Payments.Override");
-                foreach (var target in new[] { OrderStatus.Confirmed, OrderStatus.Shipped, OrderStatus.Delivered })
+                vm.Visits = await shop.ScheduleVisits.AsNoTracking().Where(v => v.OrderN == n && v.Status != VisitStatus.Cancelled)
+                    .OrderBy(v => v.Date).ThenBy(v => v.ArrivalFrom)
+                    .Select(v => new ScheduleCalendarVisit(v.N, n, order.ContactName, v.Date, v.ArrivalFrom, v.ArrivalTo,
+                        v.TeamName, v.Delivery, v.Assembly, v.Status)).ToListAsync(HttpContext.RequestAborted);
+                vm.CanSchedule = (VisitRules.NeedsDelivery(order) && VisitRules.AllowedStatus(order, true) && !vm.Visits.Any(v => v.Delivery))
+                    || (VisitRules.NeedsAssembly(order) && VisitRules.AllowedStatus(order, false) && !vm.Visits.Any(v => v.Assembly));
+            }
+            var canChange = await CanAsync("Orders.ChangeStatus") && vm.AllStatuses.Any(s => s != order.Status);
+            vm.CanChange = canChange;
+            var canViewPayments = await CanAsync("Payments.View");
+            if (canChange || canViewPayments)
+            {
+                var (preview, paid, exempt, days) = await OrderPaymentPreviewAsync(order);
+                if (canViewPayments)
                 {
-                    var notice = await StatusPaymentNoticeAsync(order, target, vm.CanOverridePayment);
-                    if (notice != null) vm.PaymentNotices[target] = notice;
+                    vm.Paid = paid;
+                    vm.Tracked = order.DepositPercent.HasValue || paid != 0m ||
+                        await shop.OrderPayments.AnyAsync(p => p.OrderN == n, HttpContext.RequestAborted);
+                    vm.RequiredDeposit = PaymentRules.Deposit(preview, exempt);
+                }
+                vm.CanOverridePayment = canChange && await CanAsync("Payments.Override");
+                if (canChange)
+                {
+                    foreach (var target in new[] { OrderStatus.Confirmed, OrderStatus.Shipped, OrderStatus.Delivered })
+                    {
+                        var notice = OrderStatusPaymentNotice.Create(preview, target, paid, exempt, days, vm.CanOverridePayment);
+                        if (notice != null) vm.PaymentNotices[target] = notice;
+                    }
                 }
             }
             return View(vm);
         }
 
-        private async Task<OrderStatusPaymentNotice?> StatusPaymentNoticeAsync(Order order, OrderStatus target, bool canOverride)
+        private async Task<(Order Preview, decimal Paid, bool Exempt, int Days)> OrderPaymentPreviewAsync(Order order)
         {
-            if (!Algara.Web.Services.Checkout.OrderLifecycleService.Allows(order.Status, target)) return null;
             var ct = HttpContext.RequestAborted;
             var partner = await PaymentRules.PartnerAsync(_shopDb, order, ct);
             // Calculate missing legacy terms on a detached preview; viewing an order must not freeze them.
@@ -613,24 +654,39 @@ namespace Algara.Web.Controllers
             };
             if (preview.DepositPercent == null) await PaymentRules.InitializeAsync(_shopDb, preview, ct);
             var paid = await _shopDb.OrderPayments.Where(p => p.OrderN == order.N).SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
-            var exempt = target == OrderStatus.Confirmed ? partner?.DepositExempt ?? false : order.DepositExempt ?? partner?.DepositExempt ?? false;
-            var days = target == OrderStatus.Confirmed ? partner?.DeferredPaymentDays ?? 0 : order.DeferredPaymentDays ?? partner?.DeferredPaymentDays ?? 0;
-            return OrderStatusPaymentNotice.Create(preview, target, paid, exempt, days, canOverride);
+            var exempt = order.Status == OrderStatus.Pending ? partner?.DepositExempt ?? false : order.DepositExempt ?? partner?.DepositExempt ?? false;
+            var days = order.Status == OrderStatus.Pending ? partner?.DeferredPaymentDays ?? 0 : order.DeferredPaymentDays ?? partner?.DeferredPaymentDays ?? 0;
+            return (preview, paid, exempt, days);
         }
+
+        private async Task<bool> CanPlanPendingAsync(Order order) =>
+            order.Status == OrderStatus.Pending &&
+            (Algara.Web.Services.Scheduling.VisitRules.NeedsDelivery(order) ||
+             Algara.Web.Services.Scheduling.VisitRules.NeedsAssembly(order)) &&
+            await CanAsync("Scheduling.View") && await CanAsync("Scheduling.Manage");
 
         [HttpPost("orders/{n}/status")]
         [ValidateAntiForgeryToken]
         [RequirePermission("Orders.View", "Orders.ChangeStatus")]
-        public async Task<IActionResult> OrderUpdateStatus(int n, OrderStatus status, string? version, string? waybill, string? paymentException, DateOnly? deliveredOn, [FromServices] Algara.Web.Services.Checkout.OrderLifecycleService lifecycle)
+        public async Task<IActionResult> OrderUpdateStatus(int n, OrderStatus status, string? version, string? waybill, string? paymentException, DateOnly? deliveredOn, [FromServices] Algara.Web.Services.Checkout.OrderLifecycleService lifecycle,
+            DateOnly? planDate = null, bool plan = false)
         {
             var current=await _shopDb.Orders.AsNoTracking().Include(o=>o.OrderItems).SingleOrDefaultAsync(o=>o.N==n);
             if(current==null)return NotFound();
+            if (plan && (status != OrderStatus.Confirmed || planDate is not { Year: >= 2 and <= 9998 }
+                || !await CanPlanPendingAsync(current)))
+                ModelState.AddModelError("status", "За планиране изберете „Потвърдена“ за чакаща поръчка с доставка или монтаж.");
+            if (status != current.Status && status is OrderStatus.Shipped or OrderStatus.Delivered &&
+                Algara.Web.Services.Checkout.OrderLifecycleService.WaitingForManufacture(current))
+                ModelState.AddModelError("status", "Първо отбележете готовността на всички индивидуални изделия.");
             var today=Algara.Web.Services.Payments.PaymentRules.Today(HttpContext.RequestServices.GetRequiredService<TimeProvider>());
             if(status==OrderStatus.Delivered && (!deliveredOn.HasValue || deliveredOn>today || deliveredOn<DateOnly.FromDateTime(current.CreatedAt)))
                 ModelState.AddModelError("deliveredOn","Посочете действителна дата между създаването на поръчката и днес.");
-            if(status is OrderStatus.Confirmed or OrderStatus.Shipped or OrderStatus.Delivered) {
+            if (status is OrderStatus.Confirmed or OrderStatus.Shipped or OrderStatus.Delivered &&
+                Algara.Web.Services.Checkout.OrderLifecycleService.Allows(current.Status, status)) {
                 var canOverride = await CanAsync("Payments.Override");
-                var notice = await StatusPaymentNoticeAsync(current, status, canOverride);
+                var (preview, paid, exempt, days) = await OrderPaymentPreviewAsync(current);
+                var notice = OrderStatusPaymentNotice.Create(preview, status, paid, exempt, days, canOverride);
                 if (notice != null && (!canOverride || string.IsNullOrWhiteSpace(paymentException) || paymentException.Length > 1000))
                     ModelState.AddModelError("paymentException", notice.Message + (paymentException?.Length > 1000 ? " Въведената причина е по-дълга от 1000 знака." : ""));
             }
@@ -642,12 +698,15 @@ namespace Algara.Web.Controllers
                 ViewData["PostedDeliveredOn"]=deliveredOn?.ToString("yyyy-MM-dd");
                 ViewData["PostedOrderVersion"]=version;
                 ViewData["PostedOrderStatus"]=status;
+                ViewData["PostedWaybill"]=waybill;
                 _shopDb.ChangeTracker.Clear();
-                var result=await OrderDetail(n,_shopDb);
+                var result=await OrderDetail(n,_shopDb,planDate);
                 if(result is ViewResult view) view.ViewName="OrderDetail";
                 return result;
             }
-            TempData["Success"] = "Статусът на поръчката е обновен.";
+            TempData["Success"] = current.Status == status ? "Товарителницата е записана." : "Статусът на поръчката е обновен.";
+            if (plan)
+                return RedirectToRoute("ScheduleNew", new { orderN = n, date = planDate?.ToString("yyyy-MM-dd") });
             return RedirectToAction(nameof(OrderDetail), new { n });
         }
 
@@ -656,13 +715,19 @@ namespace Algara.Web.Controllers
         // ═══════════════════════════════════════════════════════════
 
         [HttpGet("users")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [RequirePermission("Users.View")]
-        public async Task<IActionResult> Users(string? search = null, bool? active = null, int page = 1)
+        public async Task<IActionResult> Users(string? search = null, bool? active = null, int page = 1, bool? staff = null)
         {
             search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
             if (search?.Length > 200) search = search[..200];
             var query = _identityDb.Users.AsNoTracking();
             if (active.HasValue) query = query.Where(u => u.IsActive == active.Value);
+            if (staff.HasValue)
+            {
+                var memberships = _identityDb.StaffMemberships();
+                query = query.Where(u => memberships.Any(m => m.UserN == u.N) == staff.Value);
+            }
             if (search != null)
             {
                 var numericId = int.TryParse(search, out var parsedId) ? parsedId : -1;
@@ -682,6 +747,7 @@ namespace Algara.Web.Controllers
                 {
                     N = u.N, UserName = u.UserName, DisplayName = u.DisplayName, Email = u.Email,
                     PhoneNumber = u.PhoneNumber, IsActive = u.IsActive,
+                    IsLocked = u.LockoutUntil > DateTime.Now,
                     SecurityStamp = canAssignRoles ? u.SecurityStamp : null
                 }).ToListAsync(ct);
             var userNumbers = users.Select(u => u.N).ToArray();
@@ -690,14 +756,14 @@ namespace Algara.Web.Controllers
             var roles = roleRows.ToLookup(r => r.UserN, r => r.Name);
             ViewBag.AllRoles = canAssignRoles
                 ? (await _identityDb.Roles.AsNoTracking().Select(r => r.Name).ToListAsync(ct))
-                    .Where(name => name == "User" || StaffRoles.IsStaff(name))
+                    .Where(StaffRoles.IsStaff)
                     .Select(name => new SelectListItem(AdminAccessFormViewModel.RoleLabel(name), name))
                     .OrderBy(item => item.Text).ToList()
                 : new List<SelectListItem>();
             return View(new AdminUserListViewModel
             {
                 Rows = users.Select(u => new AdminUserRowViewModel { User = u, Roles = roles[u.N].OrderBy(r => r).ToList() }).ToList(),
-                Search = search, Active = active, Page = page, TotalPages = totalPages, Total = total
+                Search = search, Active = active, Staff = staff, Page = page, TotalPages = totalPages, Total = total
             });
         }
 
@@ -710,6 +776,7 @@ namespace Algara.Web.Controllers
             TempData[result.Succeeded ? "Success" : "Error"] = result.Succeeded
                 ? (result.Changed ? "Ролята е добавена. Потребителят трябва да влезе отново." : "Потребителят вече има тази роля.")
                 : result.Error;
+            if (Request.Headers["X-Algara-Editor"] == "user-access") return NoContent();
             return RedirectToAction(nameof(Users));
         }
 
@@ -722,6 +789,7 @@ namespace Algara.Web.Controllers
             TempData[result.Succeeded ? "Success" : "Error"] = result.Succeeded
                 ? (result.Changed ? "Ролята е отнета. Предишните сесии на потребителя вече са невалидни." : "Потребителят няма тази роля.")
                 : result.Error;
+            if (Request.Headers["X-Algara-Editor"] == "user-access") return NoContent();
             return RedirectToAction(nameof(Users));
         }
 
@@ -761,6 +829,7 @@ namespace Algara.Web.Controllers
         public async Task<IActionResult> PromotionCreate(AdminPromotionFormViewModel vm)
         {
             if (!vm.IsActive && !await CanAsync("Promotions.Deactivate")) return Forbid();
+            await using var tx = await _shopDb.BeginCatalogWriteAsync(HttpContext.RequestAborted);
             await PreparePromotionPricesAsync(vm, new Dictionary<int, ProductPromotion>());
             await ValidatePromotionAsync(vm, excludePromotionN: null);
 
@@ -782,22 +851,20 @@ namespace Algara.Web.Controllers
                 UserCreated = currentUserN,
                 CreatedAt   = DateTime.Now,
             };
-            _shopDb.Promotions.Add(promotion);
-            await _shopDb.SaveChangesAsync();
-
             foreach (var row in vm.ProductRows.Where(r => r.Included))
             {
-                _shopDb.ProductPromotions.Add(new ProductPromotion
+                promotion.ProductPromotions.Add(new ProductPromotion
                 {
                     ProductN        = row.ProductN,
-                    PromotionN      = promotion.N,
                     OriginalPrice   = row.OriginalPrice,
                     PromoPrice      = row.PromoPrice,
                     DiscountPercent = row.DiscountPercent,
                     Note            = string.IsNullOrWhiteSpace(row.Note) ? null : row.Note.Trim(),
                 });
             }
+            _shopDb.Promotions.Add(promotion);
             await _shopDb.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync(HttpContext.RequestAborted);
 
             TempData["Success"] = $"Промоцията \"{promotion.Name}\" е създадена успешно.";
             return RedirectToAction(nameof(Promotions));
@@ -831,6 +898,7 @@ namespace Algara.Web.Controllers
         [RequirePermission("Promotions.View", "Promotions.Edit")]
         public async Task<IActionResult> PromotionEdit(AdminPromotionFormViewModel vm)
         {
+            await using var tx = await _shopDb.BeginCatalogWriteAsync(HttpContext.RequestAborted);
             var promotion = await _shopDb.Promotions
                 .Include(pr => pr.ProductPromotions)
                 .FirstOrDefaultAsync(pr => pr.N == vm.N);
@@ -886,6 +954,7 @@ namespace Algara.Web.Controllers
             }
 
             await _shopDb.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync(HttpContext.RequestAborted);
 
             TempData["Success"] = $"Промоцията \"{promotion.Name}\" е обновена успешно.";
             return RedirectToAction(nameof(Promotions));
@@ -896,11 +965,23 @@ namespace Algara.Web.Controllers
         [RequirePermission("Promotions.View", "Promotions.Deactivate")]
         public async Task<IActionResult> PromotionToggle(int n)
         {
+            await using var tx = await _shopDb.BeginCatalogWriteAsync(HttpContext.RequestAborted);
             var promotion = await _shopDb.Promotions.FindAsync(n);
             if (promotion == null) return NotFound();
 
+            if (!promotion.IsActive)
+            {
+                var ids = await _shopDb.ProductPromotions.Where(pp => pp.PromotionN == n).Select(pp => pp.ProductN).ToListAsync();
+                var conflicts = await GetOverlappingPromotionsAsync(ids, promotion.StartDate, promotion.EndDate, n);
+                if (conflicts.Count > 0)
+                {
+                    TempData["Error"] = $"Има включен продукт в активна промоция „{conflicts[0].PromotionName}“ през този период.";
+                    return RedirectToAction(nameof(Promotions));
+                }
+            }
             promotion.IsActive = !promotion.IsActive;
             await _shopDb.SaveChangesAsync();
+            if (tx != null) await tx.CommitAsync(HttpContext.RequestAborted);
 
             TempData["Success"] = promotion.IsActive
                 ? $"\"{promotion.Name}\" е активирана."
@@ -913,7 +994,9 @@ namespace Algara.Web.Controllers
         [RequirePermission("Promotions.View", "Promotions.Delete")]
         public async Task<IActionResult> PromotionDelete(int n)
         {
+            await using var tx = await _shopDb.BeginCatalogWriteAsync(HttpContext.RequestAborted);
             await _promotionRepo.DeleteAsync(n);
+            if (tx != null) await tx.CommitAsync(HttpContext.RequestAborted);
             TempData["Success"] = "Промоцията е изтрита.";
             return RedirectToAction(nameof(Promotions));
         }

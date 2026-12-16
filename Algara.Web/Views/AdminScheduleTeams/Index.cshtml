@@ -4,64 +4,53 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = T["Roster"];
 }
+@section Styles { <link rel="stylesheet" href="~/css/schedule.css" asp-append-version="true" /> }
 <div class="algara-settings-page">
     <header class="algara-settings-toolbar">
-        <h1 class="h4 mb-0">@T["Roster"]</h1>
-        <a href="@Url.Content("~/admin/schedule")" class="btn btn-outline-secondary btn-sm">@T["Calendar"]</a>
+        <h1 class="admin-title mb-0">@T["Roster"]</h1>
+        <a asp-controller="AdminSchedule" asp-action="Index" staff-permission="Orders.View" class="btn btn-outline-secondary btn-sm">@T["Calendar"]</a>
     </header>
     @if (TempData["ScheduleRosterSaved"] is true)
     {
         var message = T["Saved"].Value;
         <partial name="_AdminSaveNotice" model="message" />
     }
-    <section class="algara-settings-section p-3 mb-3">
-        <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
-            <h2 class="h5 mb-0">@T["Teams"]</h2>
-            <a staff-permission="Scheduling.Manage" asp-route="ScheduleTeamNew" class="btn btn-success btn-sm">@T["AddTeam"]</a>
-        </div>
-        @if (Model.Teams.Count == 0)
-        {
-            <p class="text-muted">@T["NoTeams"]</p>
-        }
-        else
-        {
-            <div class="table-responsive">
-                <table class="table table-sm mb-0">
-                    <thead><tr><th>@T["Team"]</th><th>@T["Members"]</th><th staff-permission="Scheduling.Manage"><span class="visually-hidden">@T["Edit"]</span></th></tr></thead>
-                    <tbody>
-                    @foreach (var team in Model.Teams)
-                    {
-                        <tr>
-                            <th scope="row">@team.Name @if (!team.IsActive) { <small class="text-muted">(@T["Inactive"])</small> }</th>
-                            <td>@(team.Members.Count == 0 ? "—" : string.Join(", ", team.Members.Select(m => m.IsActive ? m.Name : $"{m.Name} ({T["Inactive"]})")))</td>
-                            <td staff-permission="Scheduling.Manage" class="text-end"><a asp-route="ScheduleTeamEdit" asp-route-n="@team.N">@T["Edit"]</a></td>
-                        </tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </section>
-    <section class="algara-settings-section p-3">
-        <div class="d-flex align-items-center justify-content-between gap-3 mb-3">
-            <h2 class="h5 mb-0">@T["People"]</h2>
-            <a staff-permission="Scheduling.Manage" asp-route="SchedulePersonNew" class="btn btn-outline-success btn-sm">@T["AddPerson"]</a>
-        </div>
-        @if (Model.People.Count == 0)
-        {
-            <p class="text-muted">@T["NoPeople"]</p>
-        }
-        else
-        {
-            <ul class="list-unstyled mb-0">
-                @foreach (var person in Model.People)
-                {
-                    <li class="d-flex align-items-center justify-content-between gap-3 py-2 border-top">
-                        <span>@person.Name @if (!person.IsActive) { <small class="text-muted">(@T["Inactive"])</small> }</span>
-                        <a staff-permission="Scheduling.Manage" asp-route="SchedulePersonEdit" asp-route-n="@person.N">@T["Edit"]</a>
-                    </li>
-                }
-            </ul>
-        }
-    </section>
+    @{
+        var teamsByMember = Model.Teams.Where(t => t.IsActive)
+            .SelectMany(t => t.Members.Select(m => (PersonN: m.N, Team: t.Name)))
+            .ToLookup(m => m.PersonN, m => m.Team);
+    }
+    <div class="schedule-roster" data-admin-editor="@T["Roster"]">
+        <section>
+            <h2>@T["Teams"]</h2>
+            @if (Model.Teams.Count == 0) { <p class="text-muted">@T["NoTeams"]</p> }
+            @foreach (var team in Model.Teams)
+            {
+                <article>
+                    <div>
+                        <strong>@team.Name</strong> @if (!team.IsActive) { <span>· @T["Inactive"]</span> }
+                        <small>@(team.Members.Count == 0 ? "—" : string.Join(", ", team.Members.Select(m => m.IsActive ? m.Name : $"{m.Name} ({T["Inactive"]})")))</small>
+                    </div>
+                    <a staff-permission="Scheduling.Manage" asp-route="ScheduleTeamEdit" asp-route-n="@team.N" data-admin-open="medium" aria-label="@T["Edit"] · @team.Name"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                </article>
+            }
+            <a staff-permission="Scheduling.Manage" asp-route="ScheduleTeamNew" class="btn btn-outline-secondary btn-sm mt-2" data-admin-open="medium"><i class="bi bi-plus-lg" aria-hidden="true"></i> @T["AddTeam"]</a>
+        </section>
+        <section>
+            <h2>@T["People"]</h2>
+            @if (Model.People.Count == 0) { <p class="text-muted">@T["NoPeople"]</p> }
+            @foreach (var person in Model.People)
+            {
+                <article>
+                    <div>
+                        <strong>@person.Name</strong> @if (!person.IsActive) { <span>· @T["Inactive"]</span> }
+                        <small>@(teamsByMember.Contains(person.N) ? string.Join(" · ", teamsByMember[person.N]) : T["Unassigned"].Value)</small>
+                    </div>
+                    <a staff-permission="Scheduling.Manage" asp-route="SchedulePersonEdit" asp-route-n="@person.N" data-admin-open="medium" aria-label="@T["Edit"] · @person.Name"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                </article>
+            }
+            <a staff-permission="Scheduling.Manage" asp-route="SchedulePersonNew" class="btn btn-outline-secondary btn-sm mt-2" data-admin-open="medium"><i class="bi bi-plus-lg" aria-hidden="true"></i> @T["AddPerson"]</a>
+        </section>
+    </div>
 </div>
+@section Scripts { <partial name="_AdminEditorDialog" /> }

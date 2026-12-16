@@ -40,7 +40,7 @@
 
     // The server already applied the staff permission checks to these links.
     const options = Array.from(nav.querySelectorAll('a[href]'), anchor => ({
-        title: anchor.textContent.trim(),
+        title: anchor.querySelector?.('span')?.textContent.trim() || anchor.textContent.trim(),
         group: anchor.closest('details')?.querySelector('summary').textContent.trim() || '',
         href: anchor.href,
         query: anchor.dataset.query

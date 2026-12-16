@@ -1,13 +1,32 @@
 ﻿@model Algara.Data.Models.Order
-@{ Layout="_Layout";ViewData["Title"]="Служебна поръчка #"+Model.N; }
-<section class="container py-4">
-<h1 class="h3">Служебна поръчка #@Model.N е записана</h1>
-<p>Получател: @Model.ContactName · @Model.ContactPhone</p>
-<p>Поръчката очаква потвърждение.</p>
-<table class="table"><thead><tr><th>Артикул</th><th>Количество</th><th>Цена</th></tr></thead><tbody>
-@foreach(var item in Model.OrderItems.OrderBy(i=>i.IsService).ThenBy(i=>i.N)){<tr><td>@item.ProductName @item.VariantName</td><td>@item.Quantity</td><td>@item.UnitPrice.ToString("N2") €</td></tr>}
-</tbody></table>
-<partial name="_OrderDelivery" model="Model" />
-<p>Общо: @Model.TotalAmount.ToString("N2") €</p>
-<a asp-controller="Order" asp-action="Index">Обратно към количката</a>
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = $"Служебна поръчка № {Model.N}";
+}
+@section Styles { <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" /> }
+<section class="oe container py-4">
+    <h1 class="h3">Служебна поръчка № @Model.N е записана</h1>
+    <p class="oe-notice">
+        <span>@Model.ContactName · @Model.ContactPhone</span>
+        @if (Model.Status == OrderStatus.Pending) { <strong>Очаква потвърждение</strong> }
+    </p>
+    <div class="oe-builder">
+        <h2>Артикули и услуги</h2>
+        @foreach (var item in Model.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N))
+        {
+            <div class="oe-pair">
+                <div>
+                    <strong>@item.ProductName</strong> @item.VariantName
+                    <div class="oe-hint">@item.Quantity × @item.UnitPrice.ToString("N2") €</div>
+                </div>
+                <b>@((item.Quantity * item.UnitPrice).ToString("N2")) €</b>
+            </div>
+        }
+        <div class="oe-total"><b>Общо</b><strong>@Model.TotalAmount.ToString("N2") €</strong></div>
+    </div>
+    <partial name="_OrderDelivery" model="Model" />
+    <div class="d-flex flex-wrap gap-3 mt-3 align-items-center">
+        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.N" class="btn btn-primary">Към поръчката</a>
+        <a asp-controller="Order" asp-action="Index">Обратно към количката</a>
+    </div>
 </section>

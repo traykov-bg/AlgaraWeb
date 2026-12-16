@@ -117,12 +117,12 @@ test('switching modes preserves final prices and configures appropriate decimal 
     const ui = form('percent', [{ original: 99.49, promo: 87.15, percent: 12.403 }]);
     const fields = ui.rows[0].fields;
     assert.equal(fields.percent.readOnly, false);
-    assert.equal(fields.promo.readOnly, true);
-    assert.equal(fields.amount.readOnly, true);
+    assert.equal(fields.promo.readOnly, false);
+    assert.equal(fields.amount.readOnly, false);
     assert.equal(ui.ids.bulkValue.step, '0.001');
     assert.equal(ui.ids.bulkValue.max, '99.999');
     ui.switchMode('amount');
-    assert.equal(fields.percent.readOnly, true);
+    assert.equal(fields.percent.readOnly, false);
     assert.equal(fields.promo.readOnly, false);
     assert.equal(fields.amount.readOnly, false);
     assert.equal(ui.ids.bulkValue.step, '0.01');
@@ -196,7 +196,7 @@ test('new catalog rows receive pricing handlers in the current mode without rese
     ui.rowsChanged();
     assert.equal(ui.rows[0].fields.promo.value, '74.25');
     assert.equal(added.fields.promo.readOnly, false);
-    assert.equal(added.fields.percent.readOnly, true);
+    assert.equal(added.fields.percent.readOnly, false);
     ui.input(1, 'amount', '25.50');
     assert.equal(added.fields.promo.value, '174.50');
     assert.equal(ui.ids.selectedCount.textContent, '2 избрани');
@@ -216,4 +216,14 @@ test('removing and restoring a draft row keeps its raw values and applies the cu
     assert.equal(removed.fields.promo.value, '70.15');
     assert.equal(removed.classList.contains('d-none'), true);
     assert.equal(ui.ids.selectedCount.textContent, '2 избрани');
+});
+
+test('individual final price can override a bulk percentage without changing the other rows', () => {
+    const ui = form('percent', [{ original: 100, included: true }, { original: 100, included: true }]);
+    ui.ids.bulkValue.value = '10';
+    ui.ids.bulkApply.trigger('click');
+    ui.input(0, 'promo', '85.00');
+    assert.equal(ui.rows[0].fields.percent.value, '15');
+    assert.equal(ui.rows[0].fields.amount.value, '15.00');
+    assert.equal(ui.rows[1].fields.promo.value, '90.00');
 });

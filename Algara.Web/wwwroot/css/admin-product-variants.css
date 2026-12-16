@@ -35,12 +35,52 @@
 .algara-fabric-editor-remove:hover { background: #a51c1c; }
 .algara-fabric-editor-remove:focus-visible { outline: 3px solid #f3a21c; outline-offset: 2px; }
 .algara-fabric-editor-summary h3 { overflow-wrap: anywhere; }
-.algara-variant-editor-table { min-width: 690px; }
-.algara-variant-editor-table input[type="number"] { min-width: 85px; }
-.algara-variant-editor-table input[type="text"] { min-width: 125px; }
-.algara-variant-editor-table select { min-width: 170px; }
+.algara-variant-editor-table, .algara-variant-editor-table tbody { display: block; margin: 0; }
+.algara-variant-editor-table thead { display: none; }
+.algara-variant-editor-table tr {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: .75rem;
+    margin-bottom: .85rem;
+    padding: .9rem;
+    border: 1px solid var(--admin-line);
+    border-radius: 12px;
+}
+.admin-main .algara-variant-editor-table tr td { min-width: 0; border: 0; padding: 0; color: inherit; }
+.algara-variant-editor-table td:nth-child(3) {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    flex-wrap: wrap;
+    grid-row: 1;
+    grid-column: 1/-1;
+    font-weight: 600;
+}
+.algara-variant-editor-table td::before { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .2rem; }
+.algara-variant-editor-table td:nth-child(-n+2) { display: flex; align-items: center; gap: .5rem; }
+.algara-variant-editor-table td:nth-child(-n+2) .form-check-input { margin: 0; }
+.algara-variant-editor-table td:nth-child(-n+2)::before { order: 1; margin: 0; font-weight: 400; }
+.algara-variant-editor-table td:nth-child(1)::before { content: 'Включен'; }
+.algara-variant-editor-table td:nth-child(2)::before { content: 'Основен'; }
+.algara-variant-editor-table td:nth-child(4)::before { content: 'Артикулен код'; }
+.algara-variant-editor-table td:nth-child(5)::before { content: 'Бройки'; }
+.algara-variant-editor-table td:nth-child(6)::before { content: 'Надценка (€)'; }
+.algara-variant-editor-table td:last-child::before { content: 'Снимка от галерията'; }
+.algara-variant-editor-table [data-remove-new-variant] { order: 2; }
+.algara-fabric-editor-group td:last-child { grid-column: 1/-1; }
+.algara-fabric-editor-group .table-responsive { max-height: 60dvh; }
+.ac-stock-total { font-weight: 600; color: var(--admin-muted); margin: .6rem 0; }
+.ac-variant-total { margin-left: auto; font-size: 1rem; color: var(--admin-accent); }
+.ac-variant-swatch { display: inline-block; width: 1.65rem; height: 1.65rem; object-fit: cover; border: 1px solid #0002; border-radius: 50%; }
 [data-product-variants-editor] [hidden] { display: none !important; }
 @media (max-width: 991.98px) {
     .algara-fabric-editor-group { grid-template-columns: minmax(0, 1fr); }
     .algara-fabric-editor-summary { max-width: 260px; }
+}
+@media (max-width: 520px) {
+    .algara-variant-editor-table tr { padding: .6rem; gap: .65rem; }
+    .algara-variant-editor-table td:nth-child(n+4) { grid-column: 1/-1; }
+    .algara-variant-editor-table td:nth-child(-n+2) { flex-wrap: wrap; }
+    .algara-fabric-editor-group { padding: .5rem; }
+    .algara-fabric-editor-group .table-responsive { max-height: none; }
 }

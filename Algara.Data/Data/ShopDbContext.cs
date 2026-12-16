@@ -42,6 +42,7 @@ namespace Algara.Data.Data
                 b.Property(c => c.N).UseIdentityColumn();
                 b.ToTable("Categories");
                 b.Property(c => c.Name).IsRequired().HasMaxLength(200);
+                b.Property(c => c.ImageUrl).HasMaxLength(2048);
             });
 
             // --- Product ---
@@ -104,8 +105,13 @@ namespace Algara.Data.Data
             {
                 b.HasKey(f => f.N);
                 b.Property(f => f.N).UseIdentityColumn();
-                b.ToTable("Fabrics", table => table.HasCheckConstraint("CK_Fabrics_Code",
-                    "DATALENGTH([Code]) BETWEEN 2 AND 400 AND LEN(LTRIM(RTRIM([Code]))) > 0"));
+                b.ToTable("Fabrics", table =>
+                {
+                    table.HasCheckConstraint("CK_Fabrics_Code",
+                        "DATALENGTH([Code]) BETWEEN 2 AND 400 AND LEN(LTRIM(RTRIM([Code]))) > 0");
+                    table.HasCheckConstraint("CK_Fabrics_HexColor",
+                        "[HexColor] IS NULL OR (DATALENGTH([HexColor]) = 14 AND LEFT([HexColor], 1) = N'#' AND SUBSTRING([HexColor], 2, 6) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9A-Fa-f]%')");
+                });
                 b.Property(f => f.Code).IsRequired().HasMaxLength(CatalogCode.FabricMaxLength).UseCollation("Latin1_General_100_CI_AS");
                 b.HasIndex(f => f.Code).IsUnique();
                 b.Property(f => f.Name).IsRequired().HasMaxLength(200);
@@ -113,6 +119,8 @@ namespace Algara.Data.Data
                 b.Property(f => f.Description).HasMaxLength(4000);
                 b.Property(f => f.EnglishDescription).HasMaxLength(4000);
                 b.Property(f => f.ImageUrl).HasMaxLength(2048);
+                b.Property(f => f.Texture).HasMaxLength(200);
+                b.Property(f => f.HexColor).HasMaxLength(7);
             });
 
             modelBuilder.Entity<CatalogColor>(b =>

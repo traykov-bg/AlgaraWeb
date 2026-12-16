@@ -84,7 +84,8 @@ namespace Algara.Data.Repositories
         public async Task AddAsync(Product product)
         {
             ValidateShipping(product);
-            await using var transaction = await BeginCatalogWriteAsync();
+            await using var transaction = await _context.BeginCatalogWriteAsync();
+            await CheckSubCategoryAssignmentsAsync(product);
             product.Sku = ProductSku.Normalize(product.Sku);
             var automaticSku = product.Sku.Length == 0;
             if (!automaticSku)
@@ -119,7 +120,8 @@ namespace Algara.Data.Repositories
         public async Task UpdateAsync(Product product)
         {
             ValidateShipping(product);
-            await using var transaction = await BeginCatalogWriteAsync();
+            await using var transaction = await _context.BeginCatalogWriteAsync();
+            await CheckSubCategoryAssignmentsAsync(product);
             product.Sku = ProductSku.Normalize(product.Sku);
             await ValidateSkuAsync(product);
             await PrepareVariantCodesAsync(product);
@@ -173,7 +175,7 @@ namespace Algara.Data.Repositories
 
         public async Task DeleteAsync(int n)
         {
-            await using var transaction = await BeginCatalogWriteAsync();
+            await using var transaction = await _context.BeginCatalogWriteAsync();
             var product = await _context.Products.FindAsync(n);
             if (product != null)
             {

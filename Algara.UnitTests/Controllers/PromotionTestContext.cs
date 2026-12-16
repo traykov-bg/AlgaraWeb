@@ -26,6 +26,10 @@ internal sealed class PromotionTestContext : ShopDbContext
         ProductPromotions = CreateSet(promotions.SelectMany(p => p.ProductPromotions));
     }
 
+    public override Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginCatalogWriteAsync(
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?>(null);
+
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -36,6 +40,7 @@ internal sealed class PromotionTestContext : ShopDbContext
             entry.Property(p => p.N).CurrentValue = 900 + SaveCount;
             entry.Property(p => p.N).IsTemporary = false;
         }
+        ChangeTracker.DetectChanges();
         ChangeTracker.AcceptAllChanges();
         return Task.FromResult(1);
     }

@@ -4,11 +4,12 @@ const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const source = readFileSync(require.resolve('../../Algara.Web/wwwroot/js/schedule-editor.js'), 'utf8');
 
-function editor(isConfirmed = false) {
+function editor(isConfirmed = false, inDialog = false) {
     function node(properties) {
         const listeners = {};
         return { ...properties, addEventListener(type, listener) { listeners[type] = listener; },
-            fire(type, target = this) { listeners[type]({ target }); } };
+            fire(type, target = this) { listeners[type]({ target }); },
+            dispatch(type, event) { listeners[type](event); } };
     }
     const team = node({ selectedOptions: [{ dataset: { members: '1,2' } }] });
     const confirmed = node({ checked: isConfirmed });
@@ -17,13 +18,26 @@ function editor(isConfirmed = false) {
     const people = [{ value: '1', checked: false }, { value: '2', checked: false }, { value: '3', checked: true }];
     const inputs = { '[data-team]': team, '[data-confirmed]': confirmed, '[data-agreement]': agreement, '[data-confirmed-fields]': fields };
     const form = node({ querySelector: key => inputs[key], querySelectorAll: () => people });
-    runInNewContext(source, { document: { querySelector: () => form } });
+    const document = node({ querySelector: () => inDialog ? null : form });
+    runInNewContext(source, { document });
+    if (inDialog) document.dispatch('admin:editor', { detail: { root: { querySelector: () => form } } });
     return { form, team, confirmed, agreement, fields, people };
 }
 
 test('opening or redisplaying a visit preserves the per-visit crew', () => {
     const { people } = editor();
     assert.deepEqual(people.map(person => person.checked), [false, false, true]);
+});
+
+test('a visit opened in the shared editor preserves its roster until a team is explicitly chosen', () => {
+    const { team, people, fields, confirmed } = editor(false, true);
+    assert.deepEqual(people.map(person => person.checked), [false, false, true]);
+    assert.equal(fields.hidden, true);
+    team.fire('change');
+    assert.deepEqual(people.map(person => person.checked), [true, true, false]);
+    confirmed.checked = true;
+    confirmed.fire('change');
+    assert.equal(fields.hidden, false);
 });
 
 test('changing teams replaces crew with team defaults including an empty team', () => {

@@ -4,7 +4,7 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="Title" xml:space="preserve"><value>Служебни артикули за услуги</value></data>
+  <data name="Title" xml:space="preserve"><value>Служебни артикули и клиент на дребно</value></data>
   <data name="Intro" xml:space="preserve"><value>Свържете услугите с предназначението им в поръчките.</value></data>
   <data name="Products" xml:space="preserve"><value>Артикули</value></data>
   <data name="Saved" xml:space="preserve"><value>Настройките са записани успешно.</value></data>
@@ -27,4 +27,16 @@
   <data name="Busy" xml:space="preserve"><value>Настройките се обработват от друго действие. Опитайте отново.</value></data>
   <data name="Unavailable" xml:space="preserve"><value>неактивен или неподходящ артикул</value></data>
   <data name="MissingProduct" xml:space="preserve"><value>Липсващ артикул №{0}</value></data>
+  <data name="RetailTitle" xml:space="preserve"><value>Клиент на дребно</value></data>
+  <data name="RetailHelp" xml:space="preserve"><value>Използва се за поръчки по приети оферти на гости и на клиенти без активен обект.</value></data>
+  <data name="RetailCurrent" xml:space="preserve"><value>Текущ контрагент</value></data>
+  <data name="RetailDefault" xml:space="preserve"><value>Избран автоматично по име. Запазете избора, за да остане същият и след преименуване.</value></data>
+  <data name="RetailMissing" xml:space="preserve"><value>В „Контрагенти“ изберете „Нов контрагент“, въведете име и оставете полето „Фирма“ без избор. След това потърсете новия запис тук.</value></data>
+  <data name="RetailSearch" xml:space="preserve"><value>Търсене по име или код</value></data>
+  <data name="RetailHint" xml:space="preserve"><value>Въведете код или поне два знака от името и изберете резултат. Допускат се активни контрагенти без фирма и без активни връзки с акаунти.</value></data>
+  <data name="RetailEmpty" xml:space="preserve"><value>Не е намерен подходящ контрагент.</value></data>
+  <data name="RetailError" xml:space="preserve"><value>Търсенето не успя. Опитайте отново или въведете точния код.</value></data>
+  <data name="RetailPartners" xml:space="preserve"><value>Контрагенти</value></data>
+  <data name="InvalidRetail" xml:space="preserve"><value>Изберете резултат или въведете точния код на активен контрагент без фирма и без активни връзки с акаунти.</value></data>
+  <data name="RetailCount" xml:space="preserve"><value>Намерени контрагенти</value></data>
 </root>

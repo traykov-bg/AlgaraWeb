@@ -11,6 +11,7 @@ class Element {
         this.tagName = tag;
         this.attributes = { ...attributes };
         this.children = [];
+        this.style = {};
         this.handlers = {};
         this._value = '';
         this.hidden = false;
@@ -52,6 +53,7 @@ function initialize(state = {}, mode = '1', permissions = {}) {
     form.appendChild(editor);
     const nodes = {};
     const fields = {
+        'variant-summary': 'output', 'product-price': 'input',
         'variant-editor-data': 'script', 'option-kind': 'select', 'variant-rows': 'tbody', 'fabric-groups': 'div',
         'variant-choice': 'select', 'variant-search': 'input', 'variant-status': 'p', 'variant-search-label': 'label', 'variant-choice-label': 'label',
         'variants-empty': 'p', 'variant-table-wrap': 'div', 'simple-stock': 'div', 'option-controls': 'div', 'add-variant': 'button'
@@ -89,6 +91,37 @@ function initialize(state = {}, mode = '1', permissions = {}) {
 
 function enter(input, value) { input.value = value; input.trigger('input'); }
 function fabric(n, extra = {}) { return { n, name: 'Fabric ' + n, code: 'F-' + n, isActive: true, ...extra }; }
+
+test('fabric panels use the fallback tone only when there is no fabric photo', () => {
+    const ui = initialize({
+        fabrics: [fabric(10, { hexColor: '#123ABC' }), fabric(20, { imageUrl: '/sample.jpg', hexColor: '#999999' })],
+        colors: [color(1, 10), color(2, 20)]
+    }, '2');
+    ui.add('10');
+    ui.add('20');
+    const panel = n => ui.group(n).querySelector('[data-remove-fabric]').parentNode;
+    assert.equal(panel(10).style.backgroundColor, '#123ABC');
+    assert.equal(panel(10).querySelector('img'), null);
+    assert.equal(panel(20).style.backgroundColor, undefined);
+    assert.equal(panel(20).querySelector('img').src, '/sample.jpg');
+});
+
+test('variant prices include the common fabric fee and stock totals exclude disabled variants and unknown quantities', () => {
+    const ui = initialize({ colors: [color(1,10), color(2,10)], fabrics: [fabric(10)] }, '2');
+    ui.add('10');
+    enter(ui.nodes['product-price'], '100');
+    enter(ui.fee(), '20.5');
+    enter(ui.input(0, 'StockQuantity'), '3');
+    ui.editor.trigger('input');
+    assert.equal(ui.nodes['variant-summary'].textContent, 'Включени варианти · 2');
+    for (const row of ui.rows()) assert.match(row.querySelector('[data-variant-total]').textContent, /120,50/);
+    enter(ui.input(1, 'StockQuantity'), '2');
+    ui.editor.trigger('input');
+    assert.match(ui.nodes['variant-summary'].textContent, /5 бр. общо/);
+    ui.input(0, 'IsActive').checked = false;
+    ui.input(0, 'IsActive').trigger('change');
+    assert.equal(ui.nodes['variant-summary'].textContent, 'Включени варианти · 1 · 2 бр. общо');
+});
 
 test('adding a fabric adds the entire group with one shared surcharge and all active colors', () => {
     const ui = initialize({

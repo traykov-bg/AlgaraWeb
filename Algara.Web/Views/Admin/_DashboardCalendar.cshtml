@@ -1,0 +1,53 @@
+﻿@using System.Globalization
+@model Algara.Web.ViewModels.Admin.AdminDashboardViewModel
+@{
+    var bg = CultureInfo.GetCultureInfo("bg-BG");
+    var selected = Model.Selected;
+    var today = Model.Counts.Today;
+    var days = new[] { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд" };
+    string DateLink(DateOnly day) => Url.Action("Index", new { date = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), queue = Model.Queue }) + "#visits";
+}
+<section class="desk-panel" id="visits" aria-label="Посещения">
+    <div class="desk-head">
+        <h2>График <small>· @(selected == today ? "Днес" : selected.ToString(selected.Year == today.Year ? "d MMM" : "d MMM yyyy", bg))</small></h2>
+        <div class="desk-weeks">
+            @if (selected != today) { <a href="@DateLink(today)" data-desk-date>Днес</a> }
+            @if (selected.AddDays(-7).Year > 1)
+            {
+                <a href="@DateLink(selected.AddDays(-7))" class="admin-tool desk-prev" data-desk-date aria-label="Предишна седмица"><partial name="_AdminIcon" model="@("next")" /></a>
+            }
+            @if (selected.AddDays(7).Year < 9999)
+            {
+                <a href="@DateLink(selected.AddDays(7))" class="admin-tool" data-desk-date aria-label="Следваща седмица"><partial name="_AdminIcon" model="@("next")" /></a>
+            }
+        </div>
+    </div>
+    <nav class="desk-week" aria-label="Дни от седмицата">
+        @for (int i = 0; i < days.Length; i++)
+        {
+            var day = Model.WeekStart.AddDays(i);
+            var count = Model.VisitCounts.GetValueOrDefault(day);
+            <a data-desk-date href="@(day.Year is > 1 and < 9999 ? DateLink(day) : null)" aria-current="@(day == selected ? "date" : null)"
+               title="@day.ToString("D", bg) · @count посещения" class="@(day == today ? "is-today" : "")">
+                <span>@days[i]</span><b>@day.Day</b>
+                @if (count > 0) { <i><span class="visually-hidden">@count посещения</span></i> }
+            </a>
+        }
+    </nav>
+    @if (Model.Visits.Count == 0)
+    {
+        <div class="desk-empty"><partial name="_AdminIcon" model="@("calendar")" /><b>Няма посещения за този ден.</b></div>
+    }
+    @foreach (var v in Model.Visits)
+    {
+        <a class="desk-visit" asp-controller="AdminSchedule" asp-action="Order" asp-route-orderN="@v.OrderN">
+            <span>@(v.From?.ToString("HH:mm") ?? "Без час")<small>@v.To?.ToString("HH:mm")</small></span>
+            <span class="@(v.Assembly ? "assembly" : "")"><b>@(v.Delivery ? v.Assembly ? "Доставка и монтаж" : "Доставка" : "Монтаж") · @v.Client</b>
+                <small>№ @v.OrderN · @(v.Team ?? "Без екип")</small></span>
+            <partial name="_AdminIcon" model="@("next")" />
+        </a>
+    }
+    <a class="desk-foot" asp-controller="AdminSchedule" asp-action="Index" asp-route-date="@selected.ToString("yyyy-MM-dd")">
+        Целият график <partial name="_AdminIcon" model="@("arrow")" />
+    </a>
+</section>

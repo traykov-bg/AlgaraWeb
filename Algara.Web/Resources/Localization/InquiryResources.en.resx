@@ -228,4 +228,17 @@
 <data name="Copy" xml:space="preserve"><value>Copy</value></data>
 <data name="Copied" xml:space="preserve"><value>Link copied.</value></data>
 <data name="CopyManually" xml:space="preserve"><value>Copy the selected link.</value></data>
+<data name="StaffList" xml:space="preserve"><value>Inquiries</value></data>
+<data name="SearchHint" xml:space="preserve"><value>Number, name, phone, email or product</value></data>
+<data name="StaffSearch" xml:space="preserve"><value>Search</value></data>
+<data name="Unassigned" xml:space="preserve"><value>Unassigned</value></data>
+<data name="AssignedToMe" xml:space="preserve"><value>Assigned to me</value></data>
+<data name="WebChannel" xml:space="preserve"><value>Website</value></data>
+<data name="ResetFilters" xml:space="preserve"><value>Clear</value></data>
+<data name="Bespoke" xml:space="preserve"><value>Bespoke project</value></data>
+<data name="LastActivity" xml:space="preserve"><value>Last updated</value></data>
+<data name="StaffContact" xml:space="preserve"><value>Contact details</value></data>
+<data name="StaffActions" xml:space="preserve"><value>Actions</value></data>
+<data name="StaffOverview" xml:space="preserve"><value>Overview</value></data>
+<data name="StaffPage" xml:space="preserve"><value>Page</value></data>
 </root>

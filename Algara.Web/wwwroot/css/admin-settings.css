@@ -19,3 +19,70 @@
     .algara-settings-field { flex-basis: 100%; }
     .algara-settings-section-header { padding: .85rem 1rem; }
 }
+
+/* The four settings tabs share one rhythm, including inline saves and disclosures. */
+.cfg {display:grid;gap:18px;min-width:0;font-size:14px}
+.cfg-panel {min-width:0;overflow-wrap:anywhere;padding:clamp(16px,2.1vw,26px);border:1px solid var(--admin-line);border-radius:16px;background:white}
+.cfg h2 {margin:0;font-size:21px;font-weight:600;line-height:1.26;letter-spacing:-.02em}
+.cfg h3 {margin:24px 0 0;font-size:16px;font-weight:600}
+.cfg :is(p,small) {display:block;color:var(--admin-muted);font-size:14px;line-height:1.55;margin:5px 0 0}
+.cfg :is(p:empty,[hidden],.validation-summary-valid,.field-validation-valid) {display:none}
+.cfg-head,.cfg-foot,.cfg-inline,.cfg-deposit,.cfg-secret {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.cfg-head>div:not(.cfg-deposit),.cfg-head>p {min-width:0;flex:1 1 270px}
+.cfg-head>.validation-summary-errors {flex-basis:100%}
+.cfg-foot {justify-content:flex-start;border-top:1px solid var(--admin-line);margin-top:22px;padding-top:18px}
+.cfg-grid {display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin-top:18px}
+.cfg-grid>div,.cfg-method>div {min-width:0}
+.cfg-grid label,.cfg-method label:not(.cfg-switch) {display:block;font-weight:600;margin-bottom:7px}
+.cfg-grid small,.cfg-secret small,.cfg-panel>small {font-size:13px}
+.cfg :is(.form-control,.form-select) {font-size:15px;min-width:0;height:43px;border-color:#d5d1cb;scroll-margin-block:110px}
+.cfg .btn {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.cfg-switch {display:inline-flex;align-items:center;gap:9px;min-height:43px;font-weight:500;cursor:pointer}
+.cfg-switch input {appearance:none;display:inline-block;position:relative;flex:0 0 37px;width:37px;height:22px;border:0;border-radius:30px;background:#a49f97;cursor:pointer;padding:0;margin:0}
+.cfg-switch input:before {content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:white}
+.cfg-switch input:checked {background:#38725d}
+.cfg-switch input:checked:before {left:18px}
+.cfg-switch input:focus-visible {outline:2px solid var(--admin-accent);outline-offset:3px}
+.cfg-note {display:flex;gap:10px;align-items:flex-start;color:#695647;padding:14px 16px;border-radius:10px;background:var(--admin-soft);margin-top:16px;line-height:1.5}
+.cfg-deposit {justify-content:flex-start}
+.cfg-deposit .input-group {width:130px;max-width:100%}
+.cfg-deposit .field-validation-error {flex-basis:100%}
+.cfg-method {display:grid;align-items:end;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:16px;padding-top:18px}
+.cfg-method+.cfg-method {border-top:1px solid var(--admin-line);margin-top:18px}
+.cfg-method .btn {min-height:43px}
+.cfg-status {display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--admin-muted)}
+.cfg-status:before {content:"";height:7px;width:7px;border-radius:50%;background:currentColor}
+.cfg-status.on {color:#32674f}
+.cfg-panel>summary {display:flex;align-items:center;gap:13px;list-style:none;cursor:pointer;min-height:40px;font-weight:600}
+.cfg-panel>summary::-webkit-details-marker {display:none}
+.cfg-panel>summary>span:first-of-type {display:flex;align-items:center;gap:12px;flex:1}
+.cfg-ship>summary>span:first-child {font-size:18px}
+.cfg-panel>summary .bi {color:var(--admin-muted)}
+.cfg-panel[open]>summary>.bi-chevron-right {transform:rotate(90deg)}
+.cfg-ship .cfg-head,.cfg-history p {border-top:1px solid var(--admin-line);margin-top:12px;padding-top:14px}
+.cfg-secret {margin-top:14px;gap:8px 18px}
+.cfg-secret small {flex:1 1 270px}
+.cfg-secret label,.cfg-help summary {cursor:pointer}
+.cfg-help {margin-top:14px;color:var(--admin-accent)}
+.cfg-history p {display:flex;gap:5px 18px;flex-wrap:wrap}
+.cfg-history time {font-variant-numeric:tabular-nums}
+.cfg-history strong {color:var(--admin-ink);font-weight:500}
+@media(min-width:781px) {
+    .cfg-connection {grid-template-columns:1fr minmax(110px,.35fr) minmax(225px,1fr)}
+}
+@media(max-width:1020px) {
+    .cfg-method {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .cfg-method .btn {justify-self:end}
+}
+@media(max-width:580px) {
+    .cfg-method>div {grid-column:1/-1}
+    .cfg-switch {font-size:13px;gap:6px}
+    .cfg-ship>summary {gap:8px;flex-wrap:wrap}
+    .cfg-ship>summary>span:first-child {font-size:17px}
+    .cfg-status {order:4;flex-basis:100%}
+    .cfg-head,.cfg-deposit {gap:10px}
+    .cfg-deposit .input-group {width:110px}
+    .cfg-method .btn {font-size:13px;padding:8px 11px}
+    .cfg-foot .btn {width:100%;justify-content:center}
+    .cfg-grid {gap:14px}
+}

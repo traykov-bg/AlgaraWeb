@@ -1,5 +1,6 @@
 ﻿@model Algara.Web.ViewModels.Admin.PaymentMovementReport
 @using Algara.Web.Localization
+@using Algara.Web.ViewModels.Admin
 @using Algara.Web.Services.Payments
 @inject Microsoft.Extensions.Localization.IStringLocalizer<PaymentMovementText> Text
 @{
@@ -7,62 +8,60 @@
     ViewData["Title"] = Text["Title"].Value;
     var kinds = Enum.GetValues<PaymentEntryKind>();
     var route = Model.Filter.RouteValues();
+    var filters = new Dictionary<string, string>(route);
+    if (!Model.Filter.From.HasValue) filters["allDates"] = "true";
+    var pager = new ReportPager("Movements", Model.Page, Model.Pages, Model.Totals.Count, Model.PageSize, filters);
+    var tabs = new PaymentTabs(true, Context.Request.Query["other"], pager);
     var methods = Model.Methods.Select(m => new SelectListItem(
         PaymentMovementText.MethodName(m) + (m.IsActive ? "" : $" ({Text["Inactive"]})"), m.N.ToString(), m.N == Model.Filter.MethodN));
     var kindOptions = kinds.Select(k => new SelectListItem(Text[PaymentMovementText.KindKey(k)], k.ToString(), k == Model.Filter.Kind));
 }
 
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-    <h1 class="h3 mb-0">@Text["Title"]</h1>
-    <div class="d-flex flex-wrap gap-2">
-        <a asp-action="Index" class="btn btn-outline-secondary">@Text["Balances"]</a>
-        @if (ViewData.ModelState.IsValid && Model.Totals.Count <= PaymentMovements.ExportLimit)
-        {
-            <a asp-action="ExportMovements" asp-all-route-data="route" class="btn btn-outline-success">
-                <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> @Text["Export"]
-            </a>
-        }
-    </div>
-</div>
-
-<form asp-action="Movements" method="get" class="card card-body mb-3">
-    <div class="row g-3">
-        <div class="col-6 col-lg-2">
-            <label for="From" class="form-label">@Text["From"]</label>
-            @Html.TextBox("From", Model.Filter.From?.ToString("yyyy-MM-dd"), new { type = "date", @class = "form-control" })
-            @Html.ValidationMessage("From", null, new { @class = "text-danger small" })
+<partial name="_WorkDialog" />
+<script src="~/js/admin-money.js" asp-append-version="true" defer></script>
+<section class="mn">
+@{
+    ViewData["ExcelRoute"] = ViewData.ModelState.IsValid && Model.Totals.Count <= PaymentMovements.ExportLimit ? route : null;
+}
+<partial name="_ReportHeader" model="tabs" />
+<form asp-action="Movements" method="get" class="mn-filters" id="mn-filters">
+    <input type="hidden" name="other" value="@tabs.Previous" />
+        <div>
+            <label for="OrderN" class="form-label">@Text["Order"]</label>
+            @Html.TextBox("OrderN", Model.Filter.OrderN, new { type = "number", min = "1", placeholder = "525", @class = "form-control" })
+            @Html.ValidationMessage("OrderN", null, new { @class = "text-danger small" })
         </div>
-        <div class="col-6 col-lg-2">
-            <label for="To" class="form-label">@Text["To"]</label>
-            @Html.TextBox("To", Model.Filter.To?.ToString("yyyy-MM-dd"), new { type = "date", @class = "form-control" })
-            @Html.ValidationMessage("To", null, new { @class = "text-danger small" })
-        </div>
-        <div class="col-sm-6 col-lg-2">
-            <label for="MethodN" class="form-label">@Text["Method"]</label>
-            @Html.DropDownList("MethodN", methods, Text["All"], new { @class = "form-select" })
-            @Html.ValidationMessage("MethodN", null, new { @class = "text-danger small" })
-        </div>
-        <div class="col-sm-6 col-lg-2">
-            <label for="Location" class="form-label">@Text["Location"]</label>
-            @Html.TextBox("Location", Model.Filter.Location, new { @class = "form-control", maxlength = "200", placeholder = Text["LocationHint"].Value })
-            @Html.ValidationMessage("Location", null, new { @class = "text-danger small" })
-        </div>
-        <div class="col-sm-6 col-lg-2">
+        <div>
             <label for="Kind" class="form-label">@Text["Kind"]</label>
             @Html.DropDownList("Kind", kindOptions, Text["All"], new { @class = "form-select" })
             @Html.ValidationMessage("Kind", null, new { @class = "text-danger small" })
         </div>
-        <div class="col-sm-6 col-lg-2">
-            <label for="OrderN" class="form-label">@Text["Order"]</label>
-            @Html.TextBox("OrderN", Model.Filter.OrderN, new { type = "number", min = "1", @class = "form-control" })
-            @Html.ValidationMessage("OrderN", null, new { @class = "text-danger small" })
+        <div>
+            <label for="MethodN" class="form-label">@Text["Method"]</label>
+            @Html.DropDownList("MethodN", methods, Text["All"], new { @class = "form-select" })
+            @Html.ValidationMessage("MethodN", null, new { @class = "text-danger small" })
         </div>
-    </div>
-    <div class="d-flex gap-2 align-items-center mt-3">
-        <button type="submit" class="btn btn-success">@Text["Apply"]</button>
-        <a asp-action="Movements" class="btn btn-outline-secondary">@Text["Clear"]</a>
+        <div>
+            <label for="Location" class="form-label">@Text["Location"]</label>
+            @Html.TextBox("Location", Model.Filter.Location, new { @class = "form-control", maxlength = "200", placeholder = Text["LocationHint"].Value })
+            @Html.ValidationMessage("Location", null, new { @class = "text-danger small" })
+        </div>
+        <div>
+            <label for="From" class="form-label">@Text["From"]</label>
+            @Html.TextBox("From", Model.Filter.From?.ToString("yyyy-MM-dd"), new { type = "date", @class = "form-control" })
+            @Html.ValidationMessage("From", null, new { @class = "text-danger small" })
+        </div>
+        <div>
+            <label for="To" class="form-label">@Text["To"]</label>
+            @Html.TextBox("To", Model.Filter.To?.ToString("yyyy-MM-dd"), new { type = "date", @class = "form-control" })
+            @Html.ValidationMessage("To", null, new { @class = "text-danger small" })
+        </div>
+    <div class="mn-actions">
+        <button type="submit" class="btn btn-primary" data-money-apply>@Text["Apply"]</button>
+        <a asp-action="Movements" asp-route-allDates="true" asp-route-pageSize="@Model.PageSize" asp-route-other="@tabs.Previous" class="mn-link"><i class="bi bi-arrow-counterclockwise"></i> @Text["Clear"]</a>
     </div>
 </form>
+<div data-money-results aria-live="polite">
 
 @if (ViewData["ExportError"] is string exportError)
 {
@@ -75,87 +74,58 @@ else if (Model.Totals.Count > PaymentMovements.ExportLimit)
 
 @if (ViewData.ModelState.IsValid)
 {
-    <div class="card border-success mb-3">
-        <div class="card-body">
-            <dl class="row g-3 mb-2">
-                <div class="col-6 col-xl">
-                    <dt>@Text["TotalNet"]</dt>
-                    <dd class="h5 mb-0">@Model.Totals.Net.ToString("N2") €</dd>
-                </div>
-                @foreach (var kind in kinds)
-                {
-                    <div class="col-6 col-xl">
-                        <dt>@Text[PaymentMovementText.TotalKey(kind)]</dt>
-                        <dd class="h5 mb-0">@Model.Totals.For(kind).Amount.ToString("N2") €</dd>
-                    </div>
-                }
-            </dl>
-            <p class="small text-muted mb-0">@Text["TotalsExplanation"]</p>
-        </div>
-    </div>
-
-    @if (Model.Rows.Count == 0)
+    if (Model.Rows.Count > 0)
     {
-        <p class="text-muted">@Text["Empty"]</p>
+    <dl class="mn-stats">
+        <div><dt>@Text["TotalNet"]</dt><dd>@Model.Totals.Net.ToString("N2") €</dd></div>
+        @foreach (var kind in kinds)
+        {
+            <div>
+                <dt>@Text[PaymentMovementText.TotalKey(kind)]</dt>
+                <dd>@Model.Totals.For(kind).Amount.ToString("N2") €</dd>
+            </div>
+        }
+    </dl>
+    }
+    if (Model.Rows.Count == 0)
+    {
+        <p class="mn-empty">@Text["Empty"]</p>
     }
     else
     {
-        <p class="small text-muted mb-2">@Text["ResultCount", Model.Totals.Count]</p>
-        <div class="table-responsive">
-            <table class="table table-sm table-striped align-middle">
-                <thead>
-                    <tr>
-                        <th scope="col">@Text["PaidOn"]</th>
-                        <th scope="col">@Text["Order"]</th>
-                        <th scope="col">@Text["Kind"]</th>
-                        <th scope="col">@Text["Method"]</th>
-                        <th scope="col">@Text["Location"]</th>
-                        <th scope="col" class="text-end">@Text["Amount"]</th>
-                        <th scope="col">@Text["Staff"]</th>
-                        <th scope="col">@Text["Note"]</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var row in Model.Rows)
-                    {
-                        <tr>
-                            <td class="text-nowrap">@row.PaidOn.ToString("dd.MM.yyyy")</td>
-                            <td><a asp-action="Order" asp-route-n="@row.OrderN">#@row.OrderN</a></td>
-                            <td>
-                                @Text[PaymentMovementText.KindKey(row.Kind)]
-                                <span class="d-block text-muted small">@Text["Entry"] #@row.N</span>
-                                @if (row.ReversesN is { } original)
-                                {
-                                    <span class="d-block text-muted small">@Text["OriginalEntry"] #@original</span>
-                                }
-                                @if (row.RelatedOrderN is { } related)
-                                {
-                                    <a class="d-block small" asp-action="Order" asp-route-n="@related">@Text["RelatedOrder"] #@related</a>
-                                }
-                            </td>
-                            <td>@row.MethodName</td>
-                            <td>@row.Location</td>
-                            <td class="text-end text-nowrap @(row.Amount < 0 ? "text-danger" : "")">@row.Amount.ToString("N2")</td>
-                            <td class="text-break">@row.ActorName</td>
-                            <td class="text-break">@row.Note</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        @if (Model.Pages > 1)
-        {
-            <nav class="d-flex gap-2 align-items-center" aria-label="@Text["Pagination"]">
-                @if (Model.Page > 1)
-                {
-                    <a asp-action="Movements" asp-all-route-data="route" asp-route-page="@(Model.Page - 1)" class="btn btn-outline-secondary btn-sm">@Text["Previous"]</a>
-                }
-                <span>@Text["Page", Model.Page, Model.Pages]</span>
-                @if (Model.Page < Model.Pages)
-                {
-                    <a asp-action="Movements" asp-all-route-data="route" asp-route-page="@(Model.Page + 1)" class="btn btn-outline-secondary btn-sm">@Text["Next"]</a>
-                }
-            </nav>
-        }
+        <section class="mn-report mn-table mn-moves">
+            <partial name="_MoneyPager" model="pager" />
+            <p class="mn-intro">@Text["TotalsExplanation"]</p>
+            <div class="mn-line mn-labels" aria-hidden="true">
+                <span>@Text["PaidOn"]</span><span>@Text["Order"]</span><span>@Text["Kind"]</span>
+                <span>@Text["Method"] · @Text["Location"]</span><span>@Text["Amount"]</span>
+            </div>
+            @foreach (var row in Model.Rows)
+            {
+                <div class="mn-line">
+                    <span>@row.PaidOn.ToString("dd.MM.yyyy")<small>@Text["Entry"] № @row.N</small></span>
+                    <span>
+                        <a class="mn-primary" data-admin-open="drawer" asp-action="Order" asp-route-n="@row.OrderN">№ @row.OrderN</a>
+                        <small>@Model.Customers.GetValueOrDefault(row.OrderN)</small>
+                    </span>
+                    <span>
+                        <strong>@Text[PaymentMovementText.KindKey(row.Kind)]</strong>
+                        @if (row.ReversesN is { } original) { <small>@Text["OriginalEntry"] № @original</small> }
+                        @if (row.RelatedOrderN is { } related)
+                        {
+                            <a class="mn-related" data-admin-open="drawer" asp-action="Order" asp-route-n="@related">@Text["RelatedOrder"] № @related</a>
+                        }
+                        <small>@row.Note</small>
+                        <small>@Text["Staff"] · @row.ActorName</small>
+                    </span>
+                    <span>@row.MethodName<small>@row.Location</small></span>
+                    <span><strong class="@(row.Amount < 0 ? "red" : row.Kind == PaymentEntryKind.Allocation ? "" : "green")">@(row.Amount > 0 ? "+" : "")@row.Amount.ToString("N2") €</strong></span>
+                    <i class="bi bi-chevron-right ic" aria-hidden="true"></i>
+                </div>
+            }
+            @if (Model.Pages > 1) { @await Html.PartialAsync("_MoneyPager", pager, new ViewDataDictionary(ViewData) { ["Bottom"] = true }) }
+        </section>
     }
 }
+</div>
+</section>

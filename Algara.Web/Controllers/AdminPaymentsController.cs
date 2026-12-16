@@ -19,16 +19,28 @@ namespace Algara.Web.Controllers;
 public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentService service,TimeProvider clock) : Controller
 {
  [HttpGet("")]
- public async Task<IActionResult> Index(string? search,string? state,int? partnerN,int? methodN,DateOnly? from,DateOnly? to,int page=1)
+ public async Task<IActionResult> Index(string? search,string? state,int? partnerN,int? methodN,DateOnly? from,DateOnly? to,
+     int page=1, int pageSize = ReportPager.DefaultSize)
  {
   var ct=HttpContext.RequestAborted; var today=PaymentRules.Today(clock);
+  state = PaymentReport.InitialState(state, Request.Query.ContainsKey("state"));
+  pageSize = ReportPager.Normalize(pageSize);
   var q=db.Orders.AsNoTracking().AsQueryable();
   if(!string.IsNullOrWhiteSpace(search)) {search=search.Trim();int.TryParse(search,out var n); q=q.Where(o=>o.N==n || (o.ContactName!=null && o.ContactName.Contains(search)) || (o.ContactPhone!=null && o.ContactPhone.Contains(search)));}
   if(partnerN.HasValue) q=q.Where(o=>o.PartnerN==partnerN);
   if(methodN.HasValue) q=q.Where(o=>o.Payments.Any(p=>p.MethodN==methodN));
   if(from.HasValue) q=q.Where(o=>o.PaymentDueOn>=from);
   if(to.HasValue) q=q.Where(o=>o.PaymentDueOn<=to);
-  var rows=q.Select(o=>new PaymentReportRow{N=o.N,Tracked=o.DepositPercent!=null || o.Payments.Any(),ContactName=o.ContactName,ContactPhone=o.ContactPhone,Status=o.Status,Total=o.TotalAmount,Paid=o.Payments.Sum(p=>(decimal?)p.Amount)??0m,Due=o.PaymentDueOn,Delivered=o.DeliveredOn});
+  var rows=q.Select(o=>new PaymentReportRow
+  {
+   N = o.N, Tracked = o.DepositPercent != null || o.Payments.Any(), ContactName = o.ContactName,
+   ContactPhone = o.ContactPhone, PartnerN = o.PartnerN, Status = o.Status, Total = o.TotalAmount,
+   Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m, Due = o.PaymentDueOn, Delivered = o.DeliveredOn,
+   ProductName = o.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N).Select(i => i.ProductName).FirstOrDefault(),
+   Lines = o.OrderItems.Count(),
+   LastMethod = o.Payments.OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N).Select(p => p.MethodName).FirstOrDefault(),
+   LastPaidOn = o.Payments.Max(p => (DateOnly?)p.PaidOn)
+  });
   rows=state switch {
    "Legacy"=>rows.Where(o=>!o.Tracked),
    "Unpaid"=>rows.Where(o=>o.Tracked && o.Status!=OrderStatus.Cancelled && o.Paid==0 && o.Total>0),
@@ -39,11 +51,22 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
    "RefundDue"=>rows.Where(o=>o.Status==OrderStatus.Cancelled && o.Paid>0),
    "Overpaid"=>rows.Where(o=>o.Tracked && o.Status!=OrderStatus.Cancelled && o.Paid>o.Total),
    _=>rows };
-  var count=await rows.CountAsync(ct);var pages=Math.Max(1,(count+29)/30);page=Math.Clamp(page,1,pages);
+  var count=await rows.CountAsync(ct);var pages=ReportPager.PageCount(count, pageSize);page=Math.Clamp(page,1,pages);
   return View(new PaymentReport{Search=search,State=state,PartnerN=partnerN,MethodN=methodN,From=from,To=to,Page=page,Pages=pages,Count=count,
+   PageSize = pageSize, Today = today,
    Total=await rows.SumAsync(o=>(decimal?)o.Total,ct)??0m,Paid=await rows.SumAsync(o=>(decimal?)o.Paid,ct)??0m,
    Outstanding=await rows.Where(o=>o.Tracked && o.Status!=OrderStatus.Cancelled && o.Total>o.Paid).SumAsync(o=>(decimal?)(o.Total-o.Paid),ct)??0m,
-   Rows=await rows.OrderByDescending(o=>o.N).Skip((page-1)*30).Take(30).ToListAsync(ct),Methods=await db.PaymentMethods.AsNoTracking().OrderBy(m=>m.Name).ToListAsync(ct)});
+   RefundDue=await rows.Where(o=>o.Paid>(o.Status==OrderStatus.Cancelled?0m:o.Total))
+       .SumAsync(o=>(decimal?)(o.Paid-(o.Status==OrderStatus.Cancelled?0m:o.Total)),ct)??0m,
+   Rows=await rows.OrderByDescending(o=>o.N).Skip((page-1)*pageSize).Take(pageSize).ToListAsync(ct),Methods=await db.PaymentMethods.AsNoTracking().OrderBy(m=>m.Name).ToListAsync(ct)});
+ }
+ [HttpGet("entry")]
+ public async Task<IActionResult> Entry(int orderN)
+ {
+  if (orderN > 0 && await db.Orders.AnyAsync(o => o.N == orderN, HttpContext.RequestAborted))
+    return RedirectToAction(nameof(Order), "AdminPayments", new { n = orderN }, "payment-entry");
+  TempData["Error"] = "Няма поръчка с този номер. / No order with that number.";
+  return RedirectToAction(nameof(Index), new { state = "All", search = orderN.ToString() });
  }
  private async Task<bool> Fill(int n,PaymentForm f)
  {
@@ -51,6 +74,7 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(o==null)return false; f.Order=o;f.Methods=await db.PaymentMethods.AsNoTracking().Where(m=>m.IsActive).OrderBy(m=>m.Name).ToListAsync();f.Paid=o.Payments.Sum(p=>p.Amount);
   f.Documents=await db.OrderPaymentDocuments.AsNoTracking().Where(d=>d.OrderPayment.OrderN==n)
    .Select(d=>new {d.OrderPaymentN,d.FileName}).ToDictionaryAsync(d=>d.OrderPaymentN,d=>d.FileName,HttpContext.RequestAborted);
+  f.Tracked = o.DepositPercent.HasValue || o.Payments.Count > 0;
   var partner=o.DepositExempt.HasValue?null:await PaymentRules.PartnerAsync(db,o,HttpContext.RequestAborted);
   if(o.DepositPercent==null) {o.DepositPercent=await db.PaymentPolicies.Select(p=>p.DepositPercent).SingleAsync();o.DepositRequired=PaymentRules.RequiresDeposit(o);}
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;
@@ -153,7 +177,7 @@ public sealed class AdminPartnerPaymentTermsController(ShopDbContext db,PaymentS
  [HttpGet("")]
  public async Task<IActionResult> Index(int n) {var p=await db.Partners.AsNoTracking().SingleOrDefaultAsync(p=>p.N==n);return p==null?NotFound():View(new PartnerPaymentForm{N=n,Name=p.SiteName,Version=Convert.ToBase64String(p.RowVersion),DepositExempt=p.DepositExempt,DeferredPaymentDays=p.DeferredPaymentDays});}
  [HttpPost(""),ValidateAntiForgeryToken]
- public async Task<IActionResult> Index(int n,PartnerPaymentForm f) {
+ public async Task<IActionResult> Index([FromRoute] int n,PartnerPaymentForm f,[FromForm] bool popup=false) {
   if(n!=f.N)return BadRequest();
   if(ModelState.IsValid) {
    var error=await service.WriteAsync(User,PermissionCatalog.Users.EditProfile,async()=>{
@@ -165,7 +189,15 @@ public sealed class AdminPartnerPaymentTermsController(ShopDbContext db,PaymentS
     var before=JsonSerializer.Serialize(new{p.DepositExempt,p.DeferredPaymentDays});p.DepositExempt=f.DepositExempt;p.DeferredPaymentDays=f.DeferredPaymentDays;
     db.PartnerCatalogChanges.Add(new PartnerCatalogChange{EntityType="Partner",EntityN=n,ActorId=User.FindFirstValue(ClaimTypes.NameIdentifier)!,ActorName=User.Identity?.Name??"",CreatedAtUtc=DateTime.UtcNow,BeforeJson=before,AfterJson=JsonSerializer.Serialize(new{p.DepositExempt,p.DeferredPaymentDays})});return null;
    },HttpContext.RequestAborted);
-   if(error==null){TempData["ClientSettingsSaved"]=true;return RedirectToAction(nameof(Index),new{n});}ModelState.AddModelError("",error);
+   if(error==null)
+   {
+    // Return the version written by this transaction. A second read could
+    // accidentally give the parent edit form a concurrent editor's version.
+    if(popup) return PartialView("_Saved",db.Partners.Local.Single(p=>p.N==n));
+    TempData["ClientSettingsSaved"]=true;
+    return RedirectToAction(nameof(Index),new{n});
+   }
+   ModelState.AddModelError("",error);
   }
   f.Name=await db.Partners.Where(p=>p.N==n).Select(p=>p.SiteName).SingleOrDefaultAsync()??"";return View(f);
  }

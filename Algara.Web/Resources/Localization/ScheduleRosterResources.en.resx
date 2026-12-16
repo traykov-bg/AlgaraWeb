@@ -31,4 +31,5 @@
   <data name="Denied" xml:space="preserve"><value>You do not have permission to manage teams and crew.</value></data>
   <data name="Stale" xml:space="preserve"><value>The record has changed. Reload the form and review the changes.</value></data>
   <data name="Busy" xml:space="preserve"><value>The schedule is being updated. Try again.</value></data>
+  <data name="Unassigned" xml:space="preserve"><value>No permanent team</value></data>
 </root>

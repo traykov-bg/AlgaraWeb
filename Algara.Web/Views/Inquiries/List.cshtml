@@ -1,27 +1,71 @@
-﻿@model List<Algara.Data.Models.FurnitureInquiry>
+﻿@model Algara.Web.ViewModels.StaffInquiryList
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = T["Title"];
-    var page = (int?)ViewData["Page"] ?? 1;
+    ViewData["Title"] = T["StaffList"];
+    string StatusLabel(InquiryStatus value) => T[value == InquiryStatus.New ? "NewStatus" : value.ToString()];
 }
-<div class="container-fluid py-4">
-    <h1 class="h3">@T["Title"]</h1>
-    <a asp-action="StaffNew" staff-permission="Inquiries.Create" class="btn btn-primary mb-3">@T["StaffNew"]</a>
-    <form method="get" class="row g-2 mb-3">
-        <div class="col-md-7"><label for="q" class="form-label">@T["Search"]</label><input id="q" name="q" value="@ViewData["Query"]" maxlength="121" class="form-control" /></div>
-        <div class="col-md-3"><label for="status" class="form-label">@T["Status"]</label><select id="status" name="status" class="form-select"><option value="">@T["All"]</option>@foreach (var status in Enum.GetValues<InquiryStatus>()) { <option value="@status" selected="@(ViewData["Status"] is InquiryStatus current && current == status)">@T[status == InquiryStatus.New ? "NewStatus" : status.ToString()]</option> }</select></div>
-        <div class="col-md-2 d-flex align-items-end"><button type="submit" class="btn btn-outline-primary">@T["Filter"]</button></div>
-    </form>
-    <div class="table-responsive"><table class="table align-middle"><thead><tr><th>#</th><th>@T["Name"]</th><th>@T["Phone"]</th><th>@T["Status"]</th><th>@T["StatusDate"]</th><th></th></tr></thead><tbody>
-    @foreach (var row in Model)
+<header class="aw-heading">
+    <h1 class="admin-title">@T["StaffList"]</h1>
+    <a asp-action="StaffNew" staff-permission="Inquiries.Create" class="btn btn-primary" data-admin-open="wide" aria-label="@T["StaffNew"]">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i><span class="aw-long">@T["StaffNew"]</span><span class="aw-short">Ново</span>
+    </a>
+</header>
+<form method="get" class="aw-tools" data-work-filters data-inquiry-list>
+    <input type="search" name="q" value="@Model.Query" placeholder="@T["SearchHint"]" maxlength="121" class="form-control" aria-label="@T["StaffSearch"]" />
+    <select name="status" class="form-select" aria-label="@T["Status"]">
+        <option value="">Всички статуси</option>
+        @foreach (var value in Enum.GetValues<InquiryStatus>())
+        {
+            <option value="@value" selected="@(Model.Status == value)">@StatusLabel(value)</option>
+        }
+    </select>
+    <select name="owner" class="form-select" aria-label="@T["Assigned"]">
+        <option value="">Всички служители</option>
+        <option value="unassigned" selected="@(Model.Assignment == "unassigned")">@T["Unassigned"]</option>
+        <option value="mine" selected="@(Model.Assignment == "mine")">@T["AssignedToMe"]</option>
+    </select>
+    <button type="submit" class="btn btn-outline-primary">@T["Filter"]</button>
+    <a asp-action="Index" class="aw-link"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>@T["ResetFilters"]</a>
+</form>
+<div data-work-results>
+<section class="aw-list" aria-label="@T["StaffList"]">
+    @if (Model.Items.Count == 0) { <p class="text-muted p-5 text-center mb-0">@T["Empty"]</p> }
+    @foreach (var row in Model.Items)
     {
-        <tr><td>@row.N</td><td>@row.ContactName</td><td>@row.Phone</td><td>@T[row.Status == InquiryStatus.New ? "NewStatus" : row.Status.ToString()]</td><td><client-time utc="@row.UpdatedAtUtc"></client-time></td><td><a asp-action="StaffDetails" asp-route-n="@row.N">@T["Details"]</a></td></tr>
+        <a asp-action="StaffDetails" asp-route-n="@row.N" class="aw-line aw-letter" data-admin-open="wide">
+            <span class="aw-person">
+                <partial name="_WorkPhoto" model="@(row.Photo ?? string.Empty)" />
+                <span>
+                    <small>№ @row.N · @T[row.Channel switch { "Phone" => "PhoneChannel", "InStore" => "InStore", _ => "WebChannel" }] · <client-time utc="@row.UpdatedAtUtc"></client-time></small>
+                    <b>@row.Client</b> · @row.Phone
+                </span>
+            </span>
+            <span class="aw-message">
+                <b>@(row.Product ?? T["Bespoke"].Value) @if (row.Attachments > 0) { <text> · @T["Attachments"] (@row.Attachments)</text> }</b>
+                <span>@row.Description</span>
+            </span>
+            <span>
+                <span class="aw-tag @(row.Status is InquiryStatus.New or InquiryStatus.Declined ? "" : "good")">@StatusLabel(row.Status)</span>
+                <small>@(row.Owner ?? T["Unassigned"].Value)</small>
+            </span>
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+        </a>
     }
-    </tbody></table></div>
-    @if (Model.Count == 0) { <p>@T["Empty"]</p> }
-    @if (page > 1) { <a asp-action="Index" asp-route-page="@(page-1)" asp-route-q="@ViewData["Query"]" asp-route-status="@ViewData["Status"]" class="btn btn-outline-secondary">@T["Previous"]</a> }
-    @if (Model.Count == 50) { <a asp-action="Index" asp-route-page="@(page+1)" asp-route-q="@ViewData["Query"]" asp-route-status="@ViewData["Status"]" class="btn btn-outline-secondary">@T["NextPage"]</a> }
+</section>
+@if (Model.Page > 1 || Model.HasNext)
+{
+    <nav class="mt-3 d-flex align-items-center gap-3 justify-content-center flex-wrap" aria-label="@T["StaffPage"]">
+        @if (Model.Page > 1)
+        {
+            <a asp-action="Index" asp-route-page="@(Model.Page-1)" asp-route-q="@Model.Query" asp-route-status="@Model.Status" asp-route-owner="@Model.Assignment" class="btn btn-outline-secondary">@T["Previous"]</a>
+        }
+        <span>@T["StaffPage"] @Model.Page</span>
+        @if (Model.HasNext)
+        {
+            <a asp-action="Index" asp-route-page="@(Model.Page+1)" asp-route-q="@Model.Query" asp-route-status="@Model.Status" asp-route-owner="@Model.Assignment" class="btn btn-outline-secondary">@T["NextPage"]</a>
+        }
+    </nav>
+}
 </div>
-
-@section Scripts { <script src="~/js/client-time.js" asp-append-version="true"></script> }
+<partial name="_WorkDialog" />

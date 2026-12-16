@@ -107,4 +107,19 @@
   <data name="ScheduleStateInvalid" xml:space="preserve"><value>Тази промяна не е възможна при текущото състояние на посещението.</value></data>
   <data name="ScheduleFutureCompletion" xml:space="preserve"><value>За бъдещо посещение още не може да се отбележи изпълнение.</value></data>
   <data name="Inactive" xml:space="preserve"><value>(неактивен)</value></data>
+  <data name="CalendarDay" xml:space="preserve"><value>Ден</value></data>
+  <data name="CalendarWeek" xml:space="preserve"><value>Седмица</value></data>
+  <data name="CalendarMonth" xml:space="preserve"><value>Месец</value></data>
+  <data name="CalendarToday" xml:space="preserve"><value>Днес</value></data>
+  <data name="CalendarPrevious" xml:space="preserve"><value>Назад</value></data>
+  <data name="CalendarNext" xml:space="preserve"><value>Напред</value></data>
+  <data name="DayAgenda" xml:space="preserve"><value>Посещения</value></data>
+  <data name="WaitingQueue" xml:space="preserve"><value>Чакат планиране</value></data>
+  <data name="ActionableQueue" xml:space="preserve"><value>За посещение</value></data>
+  <data name="PendingQueue" xml:space="preserve"><value>Чакащи</value></data>
+  <data name="PendingPlanHint" xml:space="preserve"><value>Отворете поръчка, изберете „Потвърдена“ и натиснете „Потвърди и планирай“.</value></data>
+  <data name="VisitPlanHint" xml:space="preserve"><value>Планирайте доставка със собствен транспорт или монтаж за избрания ден.</value></data>
+  <data name="QueueReview" xml:space="preserve"><value>Преглед</value></data>
+  <data name="CancelledVisits" xml:space="preserve"><value>Отменени посещения</value></data>
+  <data name="Discard" xml:space="preserve"><value>Отказ</value></data>
 </root>

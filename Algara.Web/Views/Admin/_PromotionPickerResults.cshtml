@@ -1,14 +1,15 @@
 ﻿@model Algara.Web.ViewModels.Admin.AdminPromotionPickerViewModel
-<div class="list-group" style="max-height:360px; overflow-y:auto;">
+<div class="ac-picker-products">
 @foreach (var row in Model.ProductRows)
 {
-    <label class="list-group-item d-flex gap-3 align-items-start">
-        <input type="checkbox" class="form-check-input picker-select" data-product-n="@row.ProductN" />
-        <span class="flex-grow-1"><strong>@row.ProductName</strong> <span class="text-muted">@row.Sku</span>
+    <label class="ac-pick-product">
+        @if (!string.IsNullOrEmpty(row.ImageUrl)) { <img class="ac-thumb" src="@row.ImageUrl" loading="lazy" alt="" /> }
+        else { <span class="ac-thumb"><i class="bi bi-box-seam"></i></span> }
+        <span><strong>@row.ProductName</strong> <small class="d-block text-muted">Код @row.Sku · @row.CurrentPrice.ToString("N2") €</small>
             @if (!string.IsNullOrEmpty(row.OverlappingPromotionName)) { <span class="d-block text-warning">Участва в „@row.OverlappingPromotionName“ през избрания период.</span> }
             <span class="picker-included text-success" hidden>Вече е добавен</span>
         </span>
-        <span class="text-nowrap">@row.CurrentPrice.ToString("0.00") €</span>
+        <input type="checkbox" class="form-check-input picker-select" data-product-n="@row.ProductN" data-overlap="@(!string.IsNullOrEmpty(row.OverlappingPromotionName) ? "true" : "false")" />
     </label>
 }
 </div>

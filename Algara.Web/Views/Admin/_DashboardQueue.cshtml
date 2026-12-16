@@ -1,0 +1,89 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminDashboardViewModel
+@{
+    var tabs = new List<(string Key, string Label, int Count, string Caption, string? Link)>();
+    if (Model.Counts.Pending is int pending)
+    {
+        tabs.Add(("pending", "Чакащи", pending, "чакащи поръчки", Url.Action("Orders", new { status = "Pending" })));
+        tabs.Add(("confirmed", "Потвърдени", Model.Counts.Confirmed ?? 0, "потвърдени поръчки", Url.Action("Orders", new { status = "Confirmed" })));
+    }
+    if (Model.Counts.Inquiries is int inquiries)
+        tabs.Add(("inquiries", "Запитвания", inquiries, "нови запитвания", Url.Action("Index", "Inquiries", new { status = "New" })));
+    string? Photo(int? key) => key.HasValue ? Model.Images.GetValueOrDefault(key.Value) : null;
+}
+<section class="desk-panel" aria-label="За преглед">
+    <div class="desk-head">
+        <nav class="desk-tabs" aria-label="Списъци за преглед">
+            @foreach (var tab in tabs)
+            {
+                <a asp-action="Index" asp-route-queue="@tab.Key" asp-route-date="@Model.Selected.ToString("yyyy-MM-dd")"
+                   data-queue="@tab.Key" aria-controls="queue-@tab.Key" aria-current="@(tab.Key == Model.Queue ? "true" : null)">
+                    @tab.Label <span>@tab.Count</span>
+                </a>
+            }
+        </nav>
+        <button type="button" class="admin-tool" data-desk-search hidden aria-label="Търсене"><partial name="_AdminIcon" model="@("search")" /></button>
+    </div>
+    @foreach (var tab in tabs)
+    {
+        var inquiry = tab.Key == "inquiries";
+        var confirmed = tab.Key == "confirmed";
+        <div class="desk-list" id="queue-@tab.Key" hidden="@(Model.Queue != tab.Key)">
+            @if (tab.Count == 0)
+            {
+                <div class="desk-empty">
+                    <partial name="_AdminIcon" model="@("check")" />
+                    <b>@(inquiry ? "Няма нови запитвания." : confirmed ? "Няма потвърдени поръчки за изпращане." : "Няма поръчки за потвърждение.")</b>
+                    @if (inquiry && Model.CreateInquiry) { <a asp-controller="Inquiries" asp-action="StaffNew" data-admin-open="wide">Ново служебно запитване</a> }
+                    @if (!inquiry && Model.CreateOrder) { <a asp-action="OrderCreate" data-admin-open="wide">Нова служебна поръчка</a> }
+                </div>
+            }
+            else
+            {
+                <div class="desk-row desk-labels">
+                    <span>@(inquiry ? "Запитване" : "Поръчка")</span>
+                    <span>@(confirmed ? "Подготовка" : inquiry ? "Получено" : "Получена")</span>
+                    <span>@(inquiry ? "Канал" : "Сума")</span>
+                </div>
+                @if (inquiry)
+                {
+                    @foreach (var item in Model.Inquiries)
+                    {
+                        var photo = Photo(item.ProductN);
+                        <a class="desk-row" asp-controller="Inquiries" asp-action="StaffDetails" asp-route-n="@item.N" data-admin-open="wide">
+                            <span class="desk-customer">
+                                @if (Url.IsLocalUrl(photo)) { <img src="@Url.Content(photo)" alt="" /> }
+                                else { <partial name="_AdminIcon" model="@("chat")" /> }
+                                <span><b>@item.Client</b><small>№ @item.N · @(item.Product ?? "По индивидуален проект")</small></span>
+                            </span>
+                            <span><client-time utc="@item.ReceivedUtc"></client-time></span>
+                            <strong>@(item.Channel switch { "Phone" => "Телефон", "InStore" => "На място", _ => "Сайт" })</strong>
+                            <partial name="_AdminIcon" model="@("next")" />
+                        </a>
+                    }
+                }
+                else
+                {
+                    @foreach (var item in confirmed ? Model.Confirmed : Model.Pending)
+                    {
+                        var photo = Photo(item.ProductN);
+                        <a class="desk-row" asp-action="OrderDetail" asp-route-n="@item.N" data-admin-open="wide">
+                            <span class="desk-customer">
+                                @if (Url.IsLocalUrl(photo)) { <img src="@Url.Content(photo)" alt="" /> }
+                                else { <partial name="_AdminIcon" model="@("bag")" /> }
+                                <span><b>@(item.Client ?? "Поръчка")</b><small>№ @item.N · @(item.Product ?? "Услуга")</small></span>
+                            </span>
+                            @if (confirmed)
+                            {
+                                <span><span class="desk-state @(item.Ready ? "ready" : "")">@(item.Ready ? "Готова" : item.InProduction ? "Изработка" : "Подготовка")</span></span>
+                            }
+                            else { <span>@item.Created.ToString("dd.MM · HH:mm")</span> }
+                            <strong>@item.Amount.ToString("N2") €</strong>
+                            <partial name="_AdminIcon" model="@("next")" />
+                        </a>
+                    }
+                }
+            }
+            <a class="desk-foot" href="@tab.Link">Всички @tab.Caption <partial name="_AdminIcon" model="@("arrow")" /></a>
+        </div>
+    }
+</section>

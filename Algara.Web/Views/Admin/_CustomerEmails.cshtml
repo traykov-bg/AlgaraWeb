@@ -1,0 +1,68 @@
+﻿@model Algara.Web.ViewModels.Admin.CustomerDossierViewModel
+@using Algara.Web.ViewModels.Admin
+@{
+    var customer = Model.Customer;
+    var steps = new[]
+    {
+        (Key: "reset", Action: "SendReset", Name: "Връзка за нова парола", Submit: "Изпрати връзка"),
+        (Key: "confirm", Action: "SendConfirmation", Name: "Потвърждение на имейл", Submit: "Изпрати потвърждение")
+    }.Where(step => customer.IsActive && (step.Key != "confirm" || !customer.EmailConfirmed));
+}
+<div data-access-list>
+    <div class="ca-description">
+        <small>Получател</small>
+        <strong>@customer.Email</strong>
+    </div>
+    @if (customer.IsActive)
+    {
+        <div class="ca-tools">
+            @foreach (var step in steps)
+            {
+                <button type="button" hidden data-step-open="@step.Key" class="btn @(step.Key == "reset" ? "btn-primary" : "btn-outline-primary")">@step.Name</button>
+            }
+        </div>
+    }
+    else
+    {
+        <p class="ca-note">Имейли за достъп се изпращат само към активни акаунти.</p>
+    }
+    @if (Model.CanViewEmailHistory)
+    {
+        <h4 class="h6 mt-3">Последни действия по имейла</h4>
+        @foreach (var item in Model.EmailHistory)
+        {
+            <article data-mail-entry class="ca-entry">
+                <div class="ca-description">
+                    <strong>@AccountEmailLabels.Action(item.Action)</strong>
+                    <small>@item.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm") UTC · @item.ActorName</small>
+                    @if (!string.IsNullOrWhiteSpace(item.Reason)) { <small style="white-space:pre-wrap">@item.Reason</small> }
+                </div>
+                @if (!string.IsNullOrEmpty(item.DeliveryState))
+                {
+                    <span class="client-status">@AccountEmailLabels.Delivery(item.DeliveryState)</span>
+                }
+            </article>
+        }
+        @if (Model.EmailHistory.Count == 0) { <p class="text-muted">Няма записани действия.</p> }
+        <div hidden data-access-pager class="ca-pager"></div>
+        <p class="ca-note">Показват се до 20 действия. „Прието от SMTP“ означава, че пощенският сървър е приел писмото. Доставката до получателя не е гарантирана.</p>
+    }
+</div>
+@foreach (var step in steps)
+{
+    var retained = string.Equals(ViewContext.RouteData.Values["action"] as string, step.Action, StringComparison.OrdinalIgnoreCase);
+    <details data-access-step="@step.Key" open="@retained">
+        <summary>@step.Name</summary>
+        <form asp-action="@step.Action" asp-route-n="@customer.N" method="post">
+            <input type="hidden" name="EmailForm.ExpectedAccountVersion" value="@Model.EmailForm.ExpectedAccountVersion" />
+            <p>Клиентът ще получи връзка на <strong>@customer.Email</strong>, за да @(step.Key == "reset" ? "избере нова парола" : "потвърди имейла си").</p>
+            <label for="email-reason-@step.Key" class="form-label">Основание за изпращане *</label>
+            <textarea id="email-reason-@step.Key" name="EmailForm.Reason" class="form-control" rows="2" maxlength="2000" required>@(retained ? Model.EmailForm.Reason : null)</textarea>
+            @if (retained) { <span asp-validation-for="EmailForm.Reason" class="text-danger"></span> }
+            <div class="ca-actions">
+                <button type="button" hidden data-step-cancel class="btn btn-outline-secondary">Отказ</button>
+                <button type="submit" class="btn btn-primary">@step.Submit</button>
+            </div>
+        </form>
+    </details>
+}

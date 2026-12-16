@@ -9,6 +9,8 @@ public class Fabric
     public string? Description { get; set; }
     public string? EnglishDescription { get; set; }
     public string? ImageUrl { get; set; }
+    public string? Texture { get; set; }
+    public string? HexColor { get; set; }
     public bool IsActive { get; set; } = true;
     public ICollection<CatalogColor> Colors { get; set; } = new List<CatalogColor>();
 

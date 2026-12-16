@@ -2,14 +2,22 @@
 
 namespace Algara.Web.ViewModels.Admin;
 
-public class AdminHeroSlideFormViewModel
+public class AdminHeroSlideFormViewModel : IValidatableObject
 {
     public int N { get; set; }
 
-    [Required(ErrorMessage = "URL на изображението е задължителен")]
     [MaxLength(2048)]
     [Display(Name = "URL на изображение")]
-    public string ImageUrl { get; set; } = string.Empty;
+    public string? ImageUrl { get; set; }
+    public IFormFile? ImageFile { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (ImageFile == null && StorefrontLink.Resolve(ImageUrl, PathString.Empty) == null)
+            yield return new ValidationResult("Изберете снимка или въведете валиден адрес.", [nameof(ImageUrl)]);
+        if (StorefrontLink.Resolve(ButtonUrl, PathString.Empty) == null)
+            yield return new ValidationResult("Въведете адрес от сайта или валидна уеб връзка.", [nameof(ButtonUrl)]);
+    }
 
     [MaxLength(200)]
     [Display(Name = "Малък текст (eyebrow)")]

@@ -14,6 +14,7 @@ namespace Algara.Data.Models
         public string Slug { get; set; } = string.Empty;
 
         public string? Description { get; set; }
+        public string? ImageUrl { get; set; }
         public bool IsFeatured { get; set; } = false;
         public bool IsActive { get; set; } = true;
         public DateTime CreatedAt { get; set; } = DateTime.Now;

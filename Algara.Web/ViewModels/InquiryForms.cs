@@ -5,6 +5,12 @@ using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace Algara.Web.ViewModels;
 
+public sealed record StaffInquiryRow(int N, string Client, string Phone, string? Product, string? Photo,
+    string Channel, int Attachments, InquiryStatus Status, DateTime UpdatedAtUtc, string? Owner, string Description = "");
+
+public sealed record StaffInquiryList(List<StaffInquiryRow> Items, string? Query, InquiryStatus? Status,
+    string? Assignment, int Page, bool HasNext);
+
 public sealed record InquiryProductCard(string Name, string Sku, string? ImageUrl,
     string? FabricName, string? ColorName, string? SwatchImageUrl, string? ColorHex);
 
@@ -56,6 +62,7 @@ public sealed class InquiryUpdate
 public sealed class InquiryDetails
 {
     public InquiryUpdate Draft { get; set; } = new();
+    public string? AssemblyServiceName { get; set; }
     public FurnitureInquiry Inquiry { get; set; } = null!;
     public string? ImageUrl { get; set; }
     public string? SwatchImageUrl { get; set; }
@@ -68,6 +75,12 @@ public sealed class InquiryDetails
     public bool Staff { get; set; }
     public bool CanManage { get; set; }
     public bool CanConvert { get; set; }
+    public bool AssignedToMe { get; set; }
+    public bool CanAct(string command) => Staff && CanManage
+        && Services.Inquiries.InquiryService.Next(Inquiry.Status, command, true, AssignedToMe).HasValue
+        && (CanConvert || (command != "Offer" && (command != "Complete" || Inquiry.Offers.Count != 0)));
+    public bool CanCreateOrder => Staff && CanManage && CanConvert && Inquiry.Status == InquiryStatus.Accepted
+        && !Inquiry.OrderN.HasValue && Inquiry.Offers.MaxBy(o => o.N)?.LinesJson != null;
     public List<AgreedOfferLine> Choices { get; set; } = [];
     public OrderStatus? LinkedOrderStatus { get; set; }
     public bool CanViewLinkedOrder { get; set; }

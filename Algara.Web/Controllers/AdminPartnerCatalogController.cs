@@ -19,7 +19,7 @@ public partial class AdminController
     public async Task<IActionResult> Companies(string? search = null, bool? active = null, int page = 1)
     {
         search = PartnerCatalogRules.Text(search);
-        var key = PartnerCatalogRules.Identifier(search);
+        var key = PartnerCatalogRules.SearchIdentifier(search);
         var query = _shopDb.Companies.AsNoTracking();
         if (active.HasValue) query = query.Where(c => c.IsActive == active);
         if (search != null) query = query.Where(c => c.Name.Contains(search) ||
@@ -30,12 +30,37 @@ public partial class AdminController
         var total = await query.CountAsync();
         var pages = Math.Max(1, (int)Math.Ceiling(total / 20d));
         page = Math.Clamp(page, 1, pages);
-        return View(new CompanyListModel
+        var model = new CompanyListModel
         {
             Search = search, Active = active, Page = page, TotalPages = pages, Total = total,
             Items = await query.OrderByDescending(c => key != null && c.NormalizedRegistrationNumber == key)
                 .ThenBy(c => c.Name).ThenBy(c => c.N).Skip((page - 1) * 20).Take(20).ToListAsync()
-        });
+        };
+        if (await CanAsync("Partners.View"))
+        {
+            var ids = model.Items.Select(c => c.N).ToArray();
+            model.SiteCounts = await _shopDb.Partners.AsNoTracking()
+                .Where(p => p.CompanyN.HasValue && ids.Contains(p.CompanyN.Value))
+                .GroupBy(p => p.CompanyN!.Value)
+                .Select(g => new { N = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(c => c.N, c => c.Count, HttpContext.RequestAborted);
+        }
+        return View(model);
+    }
+
+    [HttpGet("companies/{n:int}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Companies.View")]
+    public async Task<IActionResult> CompanyDetails([FromRoute] int n)
+    {
+        var ct = HttpContext.RequestAborted;
+        var company = await _shopDb.Companies.AsNoTracking().SingleOrDefaultAsync(c => c.N == n, ct);
+        if (company == null) return NotFound();
+        if (!await CanAsync("Partners.View")) return View(new CompanyDetailsModel(company, [], 0));
+        var sites = _shopDb.Partners.AsNoTracking().Where(p => p.CompanyN == n);
+        var count = await sites.CountAsync(ct);
+        var first = await sites.OrderBy(p => p.SiteName).ThenBy(p => p.N).Take(5).ToListAsync(ct);
+        return View(new CompanyDetailsModel(company, first, count));
     }
 
     [HttpGet("companies/create")]
@@ -112,19 +137,22 @@ public partial class AdminController
     {
         search = PartnerCatalogRules.Text(search);
         var key = PartnerCatalogRules.Key(search);
-        var identifier = PartnerCatalogRules.Identifier(search);
+        var identifier = PartnerCatalogRules.SearchIdentifier(search);
+        var code = PartnerCatalogRules.SearchCode(search);
+        if (groupN == 0 && !Request.Query.ContainsKey("groupN") && !Request.Query.ContainsKey("all")) all = true;
         PartnerCatalogRules.TryPartnerPhone(search, out var phone);
         var groups = await _shopDb.PartnerGroups.AsNoTracking().ToListAsync();
         if (!all && !groups.Any(g => g.N == groupN)) return NotFound();
         var query = _shopDb.Partners.AsNoTracking();
         if (active.HasValue) query = query.Where(p => p.IsActive == active);
-        if (companyN.HasValue) query = query.Where(p => p.CompanyN == companyN);
+        if (companyN == -1) query = query.Where(p => p.CompanyN == null);
+        else if (companyN.HasValue) query = query.Where(p => p.CompanyN == companyN);
         if (!all)
         {
             var ids = includeChildren ? PartnerCatalogRules.Descendants(groups, groupN) : [groupN];
             query = query.Where(p => ids.Contains(p.GroupN));
         }
-        if (search != null) query = query.Where(p => p.Code.Contains(search) ||
+        if (search != null) query = query.Where(p => p.Code.Contains(code!) ||
             p.NormalizedSiteName.Contains(key!) ||
             (p.Phone != null && (p.Phone.Contains(search) || (phone != null && p.Phone == phone))) ||
             (p.Email != null && p.Email.Contains(search)) || (p.ContactPerson != null && p.ContactPerson.Contains(search)) ||
@@ -143,7 +171,7 @@ public partial class AdminController
             Search = search, All = all, Active = active, CompanyN = companyN, GroupN = groupN, IncludeChildren = includeChildren,
             Page = page, TotalPages = pages, Total = total,
             Items = await query.Include(p => p.Company).Include(p => p.Group)
-                .OrderByDescending(p => search != null && p.Code == search)
+                .OrderByDescending(p => code != null && p.Code == code)
                 .ThenByDescending(p => identifier != null && p.Company != null && p.Company.NormalizedRegistrationNumber == identifier)
                 .ThenBy(p => EF.Functions.Collate(p.SiteName, "Cyrillic_General_CI_AS")).ThenBy(p => p.N)
                 .Skip((page - 1) * 20).Take(20).ToListAsync(),
@@ -154,12 +182,27 @@ public partial class AdminController
 
     [HttpGet("partners/create")]
     [RequirePermission("Partners.View", "Partners.Create")]
-    public async Task<IActionResult> PartnerCreate(int groupN = 0)
+    public async Task<IActionResult> PartnerCreate(int groupN = 0, int? companyN = null)
     {
         if (!await _shopDb.PartnerGroups.AnyAsync(g => g.N == groupN)) return NotFound();
-        var form = new PartnerForm { GroupN = groupN };
+        if (companyN.HasValue && !await _shopDb.Companies.AnyAsync(c => c.N == companyN && c.IsActive))
+            return NotFound();
+        var form = new PartnerForm { GroupN = groupN, CompanyN = companyN };
         await PartnerChoices(form);
         return View("PartnerEdit", form);
+    }
+
+    [HttpGet("partners/{n:int}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Partners.View")]
+    public async Task<IActionResult> PartnerDetails([FromRoute] int n, int linkedPage = 1)
+    {
+        var partner = await _shopDb.Partners.AsNoTracking().Include(p => p.Company).Include(p => p.Group)
+            .SingleOrDefaultAsync(p => p.N == n, HttpContext.RequestAborted);
+        if (partner == null) return NotFound();
+        var accounts = new PartnerForm { N = n, LinkedAccountsPage = Math.Clamp(linkedPage, 1, 100000) };
+        await PartnerAccounts(accounts);
+        return View(new PartnerDetailsModel(partner, accounts));
     }
 
     [HttpGet("partners/{n:int}/edit")]
@@ -409,6 +452,11 @@ public partial class AdminController
         form.Companies = await CompanyChoices();
         form.Groups = GroupRows(await _shopDb.PartnerGroups.AsNoTracking().ToListAsync())
             .Select(g => new SelectListItem(g.Path, g.N.ToString())).ToList();
+        await PartnerAccounts(form);
+    }
+
+    private async Task PartnerAccounts(PartnerForm form)
+    {
         form.CanViewLinkedAccounts = form.N.HasValue && await CanAsync("Users.View") && await CanAsync("Users.ViewDossier");
         form.CanManageInvitations = form.CanViewLinkedAccounts && await CanAsync("Users.ManagePartnerLinks") &&
             await CanAsync("Users.ManageInvitations") && await CanAsync("Partners.View");

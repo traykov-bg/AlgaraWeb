@@ -1,119 +1,129 @@
 ﻿@model Algara.Web.ViewModels.Admin.AdminUserListViewModel
 @using Algara.Web.ViewModels.Admin
+@using Algara.Identity.Authorization
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Потребители";
+    var canViewDossier = await StaffAccess.HasPermissionAsync(User, "Users.ViewDossier");
     var allRoles = ViewBag.AllRoles as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? [];
 }
 
-<form asp-action="Users" method="get" class="row g-2 align-items-end mb-3">
-    <div class="col-md-7">
-        <label for="user-search" class="form-label">Търси потребител</label>
-        <input id="user-search" name="search" value="@Model.Search" class="form-control" type="search" maxlength="200" placeholder="Номер, име, потребителско име, имейл или телефон" />
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/admin-client-search.js" asp-append-version="true"></script>
+    <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
+    <script src="~/js/admin-user-access.js" asp-append-version="true"></script>
+    <script src="~/js/admin-users.js" asp-append-version="true"></script>
+}
+<form asp-action="Users" method="get" class="client-filters" data-client-search>
+    <label class="client-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <span class="visually-hidden">Търси потребител</span>
+        <input id="user-search" name="search" value="@Model.Search" class="form-control" type="search" maxlength="200" placeholder="Номер, име, телефон или имейл" />
+    </label>
+    <div class="client-switch" role="group" aria-label="Филтри за потребители">
+        <a asp-action="Users" asp-route-search="@Model.Search" aria-current="@(Model.Active == null && Model.Staff == null ? "true" : "false")">Всички</a>
+        <a asp-action="Users" asp-route-search="@Model.Search" asp-route-staff="false" aria-current="@(Model.Staff == false ? "true" : "false")">Клиенти</a>
+        <a asp-action="Users" asp-route-search="@Model.Search" asp-route-staff="true" aria-current="@(Model.Staff == true ? "true" : "false")">Служители</a>
+        <a asp-action="Users" asp-route-search="@Model.Search" asp-route-active="true" aria-current="@(Model.Active == true ? "true" : "false")">Активни</a>
+        <a asp-action="Users" asp-route-search="@Model.Search" asp-route-active="false" aria-current="@(Model.Active == false ? "true" : "false")">Неактивни</a>
     </div>
-    <div class="col-md-3">
-        <label for="user-active" class="form-label">Статус</label>
-        <select id="user-active" name="active" class="form-select">
-            <option value="" selected="@(Model.Active == null)">Всички</option>
-            <option value="true" selected="@(Model.Active == true)">Активни</option>
-            <option value="false" selected="@(Model.Active == false)">Неактивни</option>
-        </select>
-    </div>
-    <div class="col-md-2"><button type="submit" class="btn btn-primary">Търси</button></div>
+    @if (Model.Staff.HasValue) { <input type="hidden" name="staff" value="@Model.Staff.Value.ToString().ToLowerInvariant()" /> }
+    @if (Model.Active.HasValue) { <input type="hidden" name="active" value="@Model.Active.Value.ToString().ToLowerInvariant()" /> }
+    <noscript><button type="submit" class="btn btn-primary">Търси</button></noscript>
 </form>
-<p class="text-muted small">@Model.Total потребители · страница @Model.Page от @Model.TotalPages</p>
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover table-sm mb-0 align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th>#</th>
-                    <th>Потребител</th>
-                    <th>Имейл / телефон</th>
-                    <th class="text-center">Статус</th>
-                    <th>Роли</th>
-                    <th staff-permission="Users.View,Users.ViewDossier">Клиентско досие</th>
-                    <th class="text-end" staff-permission="Access.AssignRoles">Управление на роли</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var row in Model.Rows)
+<div data-client-results>
+<div class="client-users">
+@foreach (var row in Model.Rows)
+{
+    var user = row.User;
+    var name = string.IsNullOrWhiteSpace(user.DisplayName) ? user.UserName : user.DisplayName;
+    var initials = string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+        .Select(word => System.Globalization.StringInfo.GetNextTextElement(word).ToUpperInvariant()));
+    var roles = row.Roles.Count == 0 ? "Без роля" : string.Join(", ", row.Roles.Select(AdminAccessFormViewModel.RoleLabel));
+    <article class="client-user">
+        <div class="client-user-row">
+            <span class="client-avatar" aria-hidden="true">@initials</span>
+            <div class="client-name">
+                @if (canViewDossier)
                 {
-                    <tr>
-                        <td class="text-muted small">@row.User.N</td>
-                        <td class="fw-semibold small">@(string.IsNullOrWhiteSpace(row.User.DisplayName) ? row.User.UserName : row.User.DisplayName)<div class="fw-normal text-muted">@row.User.UserName</div></td>
-                        <td class="small text-muted">@row.User.Email<div>@row.User.PhoneNumber</div></td>
-                        <td class="text-center">
-                            @if (row.User.IsActive)
-                            {
-                                <span class="badge bg-success">Активен</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Неактивен</span>
-                            }
-                        </td>
-                        <td>
-                            @foreach (var role in row.Roles)
-                            {
-                                <span class="badge bg-primary me-1 text-wrap text-break">@AdminAccessFormViewModel.RoleLabel(role)</span>
-                            }
-                            @if (!row.Roles.Any())
-                            {
-                                <span class="text-muted small">—</span>
-                            }
-                        </td>
-                        <td staff-permission="Users.View,Users.ViewDossier"><a asp-controller="AdminCustomers" asp-action="Dossier" asp-route-n="@row.User.N" class="btn btn-sm btn-outline-primary">Досие</a></td>
-                        <td class="text-end" staff-permission="Access.AssignRoles">
-                            @if (row.User.IsActive)
-                            {
-                            <div class="d-flex gap-1 justify-content-end flex-wrap">
-                                <!-- Премахване на роля -->
-                                @foreach (var role in row.Roles.Where(r => r == "User" || Algara.Identity.Authorization.StaffRoles.IsStaff(r)))
+                    <a asp-controller="AdminCustomers" asp-action="Dossier" asp-route-n="@user.N" data-open-user="@user.N"
+                       aria-controls="user-body-@user.N" aria-expanded="false">@name</a>
+                }
+                else
+                {
+                    <strong>@name</strong>
+                }
+                <small>№ @user.N · @roles</small>
+            </div>
+            <div class="client-contact">@user.Email<small>@user.PhoneNumber</small></div>
+            <span class="client-status @(user.IsActive && !user.IsLocked ? "is-active" : "")">@(user.IsLocked ? "Заключен" : user.IsActive ? "Активен" : "Неактивен")</span>
+            @if (canViewDossier) { <i class="bi bi-chevron-down" aria-hidden="true"></i> }
+        </div>
+        <div id="user-body-@user.N" class="client-body" hidden></div>
+        @if (user.IsActive)
+        {
+            var assignedRoles = row.Roles.Where(StaffRoles.IsStaff).ToList();
+            var availableRoles = allRoles.Where(r => r.Value != null && !assignedRoles.Contains(r.Value)).ToList();
+            <details class="client-role-box" staff-permission="Users.View,Access.AssignRoles">
+                <summary>Служебни роли</summary>
+                <div class="client-role-columns">
+                    <div class="client-assigned-roles">
+                        @foreach (var role in assignedRoles)
+                        {
+                            var label = AdminAccessFormViewModel.RoleLabel(role);
+                            <form asp-action="RemoveRole" method="post">
+                                <input type="hidden" name="Username" value="@user.UserName" />
+                                <input type="hidden" name="ExpectedSecurityStamp" value="@user.SecurityStamp" />
+                                <input type="hidden" name="RoleName" value="@role" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Премахни роля @label">
+                                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                                    <span><span class="visually-hidden">Премахни роля </span>@label</span>
+                                </button>
+                            </form>
+                        }
+                        @if (assignedRoles.Count == 0) { <small class="text-muted">Няма служебни роли.</small> }
+                    </div>
+                    @if (availableRoles.Count > 0)
+                    {
+                        <form asp-action="AssignRole" method="post" class="client-assign-role">
+                            <input type="hidden" name="Username" value="@user.UserName" />
+                            <input type="hidden" name="ExpectedSecurityStamp" value="@user.SecurityStamp" />
+                            <select name="RoleName" class="form-select form-select-sm" required aria-label="Роля за добавяне на @user.UserName">
+                                <option value="">Избери роля…</option>
+                                @foreach (var role in availableRoles)
                                 {
-                                    <form asp-action="RemoveRole" method="post" class="d-inline" staff-permission="Users.View,Access.AssignRoles">
-                                        <input type="hidden" name="Username" value="@row.User.UserName" /><input type="hidden" name="ExpectedSecurityStamp" value="@row.User.SecurityStamp" />
-                                        <input type="hidden" name="RoleName" value="@role" />
-                                        <button type="submit" class="btn btn-xs btn-outline-danger"
-                                                style="padding:.15rem .45rem;font-size:.75rem;"
-                                                title="Премахни роля @AdminAccessFormViewModel.RoleLabel(role)">
-                                            <span aria-hidden="true">×</span> <span class="visually-hidden">Премахни роля </span>@AdminAccessFormViewModel.RoleLabel(role)
-                                        </button>
-                                    </form>
+                                    <option value="@role.Value">@role.Text</option>
                                 }
-                                <!-- Добавяне на роля -->
-                                <form asp-action="AssignRole" method="post" class="d-inline d-flex gap-1" staff-permission="Users.View,Access.AssignRoles">
-                                    <input type="hidden" name="Username" value="@row.User.UserName" /><input type="hidden" name="ExpectedSecurityStamp" value="@row.User.SecurityStamp" />
-                                    <select name="RoleName" class="form-select form-select-sm" required aria-label="Роля за добавяне на @row.User.UserName"
-                                            style="min-width:9rem;max-width:18rem;">
-                                        <option value="">Изберете роля…</option>
-                                        @foreach (var r in allRoles.Where(r => !row.Roles.Contains(r.Value)))
-                                        {
-                                            <option value="@r.Value">@r.Text</option>
-                                        }
-                                    </select>
-                                    <button type="submit" class="btn btn-sm btn-outline-primary" title="Добави роля">
-                                        Добави
-                                    </button>
-                                </form>
-                            </div>
-                            }
-                        </td>
-                    </tr>
-                }
-                @if (!Model.Rows.Any())
-                {
-                    <tr><td colspan="7" class="text-center text-muted py-4">Няма намерени потребители.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
+                            </select>
+                            <button type="submit" class="btn btn-sm btn-outline-primary">Добави роля</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <small class="text-muted text-end">Няма други служебни роли за добавяне.</small>
+                    }
+                </div>
+            </details>
+        }
+    </article>
+}
+@if (!Model.Rows.Any())
+{
+    <p class="text-center text-muted py-4">Няма намерени потребители. <a asp-action="Users">Изчисти филтрите</a></p>
+}
 </div>
 @if (Model.TotalPages > 1)
 {
     <nav class="d-flex gap-2 mt-3" aria-label="Страници с потребители">
-        @if (Model.Page > 1) { <a asp-action="Users" asp-route-search="@Model.Search" asp-route-active="@Model.Active" asp-route-page="@(Model.Page - 1)" class="btn btn-outline-secondary">Предишни</a> }
+        @if (Model.Page > 1) { <a asp-action="Users" asp-route-search="@Model.Search" asp-route-active="@Model.Active" asp-route-staff="@Model.Staff" asp-route-page="@(Model.Page - 1)" class="btn btn-outline-secondary">Предишни</a> }
         <span class="align-self-center">Страница @Model.Page от @Model.TotalPages</span>
-        @if (Model.Page < Model.TotalPages) { <a asp-action="Users" asp-route-search="@Model.Search" asp-route-active="@Model.Active" asp-route-page="@(Model.Page + 1)" class="btn btn-outline-secondary">Следващи</a> }
+        @if (Model.Page < Model.TotalPages) { <a asp-action="Users" asp-route-search="@Model.Search" asp-route-active="@Model.Active" asp-route-staff="@Model.Staff" asp-route-page="@(Model.Page + 1)" class="btn btn-outline-secondary">Следващи</a> }
     </nav>
 }
+<p class="client-result-count" role="status">@Model.Total @(Model.Total == 1 ? "потребител" : "потребители") · страница @Model.Page от @Model.TotalPages</p>
+</div>
+<partial name="_WorkDialog" />

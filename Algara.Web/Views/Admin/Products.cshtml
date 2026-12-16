@@ -3,285 +3,106 @@
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Продукти";
-    bool catFiltered = !string.IsNullOrWhiteSpace(Model.CategoryFilter);
+    var canEdit = await StaffAccess.HasPermissionAsync(User, "Products.Edit");
+    var categories = Model.CategoryFilter.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+    var statuses = new Dictionary<string, string> {
+        [""] = "Всички статуси", ["active"] = "Активни", ["inactive"] = "Неактивни", ["staff"] = "Служебни",
+        ["service"] = "Услуги", ["zero"] = "Изчерпани", ["featured"] = "Препоръчани"
+    };
+    var sorting = new Dictionary<string, string> {
+        ["name_asc"] = "Име · А–Я", ["name_desc"] = "Име · Я–А", ["sku_asc"] = "Код", ["price_asc"] = "Най-евтини",
+        ["price_desc"] = "Най-скъпи", ["units_asc"] = "Най-малко бройки", ["units_desc"] = "Най-много бройки",
+        ["category_asc,name_asc"] = "Категория и име", ["category_asc,price_asc"] = "Категория и цена",
+        ["featured_desc,name_asc"] = "Препоръчани първо", ["status_desc,name_asc"] = "Активни първо", ["n_desc"] = "Най-нови"
+    };
+    string? PageLink(int number) => Url.Action("Products", new { page = number, Model.Sort, cats = Model.CategoryFilter,
+        Model.Search, Model.Status, Model.PriceFrom, Model.PriceTo });
 }
-
-<style>
-    .sort-check {
-        border: 2px solid #0d6efd;
-        box-shadow: 0 0 0 2px rgba(13,110,253,.18);
-        cursor: pointer;
+<partial name="_AdminCatalogAssets" />
+<partial name="_AdminEditorDialog" />
+<div class="ac-actions">
+    @if (await StaffAccess.HasPermissionAsync(User, "Products.Import") || await StaffAccess.HasPermissionAsync(User, "Products.Export"))
+    {
+        <a asp-action="CatalogTransfer" asp-route-stock="false" data-admin-open="wide" class="btn btn-outline-secondary"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Импорт / експорт</a>
     }
-    .sort-check:checked {
-        background-color: #0d6efd;
-        border-color: #0d6efd;
-        box-shadow: 0 0 0 3px rgba(13,110,253,.30);
+    <a data-admin-open="product" asp-action="ProductCreate" class="btn btn-primary" staff-permission="Products.View,Products.Create,Products.ChangePrice"><i class="bi bi-plus-lg me-1"></i>Нов продукт</a>
+</div>
+<form asp-action="Products" method="get" class="ac-tools" role="search" data-ac-filter data-product-filters>
+    <input type="search" name="search" value="@Model.Search" class="form-control" placeholder="Име или код" aria-label="Търсене в продуктите" />
+    <div class="dropdown">
+        <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" data-choose-cats>Всички категории</button>
+        <div class="dropdown-menu p-3 ac-cats">
+            <label><input class="form-check-input" type="checkbox" data-choose-cat value="0" checked="@categories.Contains("0")" /> Без категория</label>
+            @foreach (var category in Model.AllCategories)
+            {
+                <label><input class="form-check-input" type="checkbox" data-choose-cat value="@category.N" checked="@categories.Contains(category.N.ToString())" /> @category.Name</label>
+            }
+        </div>
+        <input type="hidden" name="cats" value="@Model.CategoryFilter" />
+    </div>
+    <select name="status" aria-label="Статус" class="form-select">
+        @foreach (var item in statuses) { <option value="@item.Key" selected="@(item.Key == Model.Status)">@item.Value</option> }
+    </select>
+    <div class="input-group ac-prices" role="group" aria-label="Цена в евро">
+        <input type="text" class="form-control" inputmode="decimal" maxlength="19" name="priceFrom" value="@Model.PriceFrom" placeholder="От €" aria-label="Цена от (€)" />
+        <input type="text" class="form-control" inputmode="decimal" maxlength="19" name="priceTo" value="@Model.PriceTo" placeholder="До €" aria-label="Цена до (€)" />
+    </div>
+    <select name="sort" aria-label="Подреждане" class="form-select">
+        @foreach (var item in sorting) { <option value="@item.Key" selected="@(item.Key == Model.Sort)">@item.Value</option> }
+        @if (!sorting.ContainsKey(Model.Sort)) { <option value="@Model.Sort" selected>Избрана подредба</option> }
+    </select>
+    <button type="submit" class="btn btn-outline-primary">Филтрирай</button>
+    <a asp-action="Products" class="btn btn-outline-secondary" title="Изчисти филтрите" aria-label="Изчисти филтрите"><i class="bi bi-arrow-counterclockwise"></i></a>
+</form>
+<div data-ac-results>
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+<div class="ac-summary" role="status">Резултати · @Model.TotalCount от @ViewData["CatalogTotal"]</div>
+<section class="ac-panel ac-products" aria-label="Продуктов списък">
+    <div class="ac-item ac-head"><span>Продукт и код</span><span>Категория</span><span>Наличност</span><span>Статус</span><span>Цена</span></div>
+    @foreach (var p in Model.Products)
+    {
+        <article class="ac-item">
+            <div class="ac-identity">
+                @if (p.ImageUrl != null) { <img class="ac-thumb" src="@p.ImageUrl" loading="lazy" alt="" /> }
+                else { <span class="ac-thumb"><i class="bi bi-box-seam"></i></span> }
+                <div>
+                    @if (canEdit) { <a class="ac-link stretched-link" data-admin-open="product" data-admin-title="@p.Name" asp-action="ProductEdit" asp-route-n="@p.N">@p.Name</a> }
+                    else { <strong>@p.Name</strong> }
+                    @if (p.IsFeatured) { <i class="bi bi-star-fill ac-star" title="Препоръчан"></i> }
+                    <small>Код @p.Sku @(p.VariantCount > 0 ? $" · {p.VariantCount} вар." : "")</small>
+                </div>
+            </div>
+            <div>@(p.CategoryName ?? "Без категория")<small>@string.Join(" · ", p.SubCategories)</small></div>
+            <span class="@(p.Units == 0 ? "text-danger" : "")">@(p.IsService ? "—" : p.Units == null ? "Неизвестна" : p.Units == 0 ? "Изчерпан" : $"{p.Units} бр.")</span>
+            <span class="ac-badge @(!p.IsActive ? "off" : p.IsStaffOnly ? "warm" : "")">@(!p.IsActive ? "Неактивен" : p.IsService ? "Услуга" : p.IsStaffOnly ? "Служебен" : "Активен")</span>
+            <strong class="ac-price">@p.Price.ToString("N2") €</strong>
+            <div class="ac-row-actions">
+                <form asp-action="ProductToggle" asp-route-n="@p.N" method="post" staff-permission="Products.View,Products.Deactivate">
+                    <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                    <button class="ac-icon" type="submit" title="@(p.IsActive ? "Деактивирай" : "Активирай")" aria-label="@(p.IsActive ? "Деактивирай" : "Активирай") @p.Name"><i class="bi @(p.IsActive ? "bi-toggle-on" : "bi-toggle-off")"></i></button>
+                </form>
+                @if (canEdit) { <i class="bi bi-chevron-right"></i> }
+            </div>
+        </article>
     }
-    /* Allow dropdown to overflow table */
-    .table-responsive { overflow: visible; }
-</style>
-
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <span class="text-muted small">Страница @Model.CurrentPage от @Model.TotalPages</span>
-    <div class="d-flex flex-wrap gap-2">
-        @if (await StaffAccess.HasPermissionAsync(User, "Products.View") &&
-            (await StaffAccess.HasPermissionAsync(User, "Products.Import") || await StaffAccess.HasPermissionAsync(User, "Products.Export")))
-        {
-            <a href="/admin/catalog-transfer" class="btn btn-sm btn-outline-secondary">
-                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Импорт / експорт
-            </a>
-        }
-        <a asp-action="ProductCreate" class="btn btn-sm btn-primary" staff-permission="Products.View,Products.Create,Products.ChangePrice">
-            <i class="bi bi-plus-lg me-1"></i>Нов продукт
-        </a>
-    </div>
-</div>
-
-<input type="hidden" id="currentSort" value="@Model.Sort" />
-<input type="hidden" id="currentCats" value="@Model.CategoryFilter" />
-<input type="hidden" id="baseUrl" value="@Url.Action("Products")" />
-
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover table-sm mb-0 align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th data-col="n" style="white-space:nowrap;">
-                        <input type="checkbox" class="sort-check form-check-input me-1" title="Сортирай по #" />
-                        #
-                        <button class="sort-dir btn btn-link p-0 ms-1" style="font-size:.85rem;" title="Обърни посоката"><i class="bi bi-arrow-up text-primary"></i></button>
-                        <sup class="sort-badge fw-semibold text-primary" style="font-size:.6rem;"></sup>
-                    </th>
-                    <th data-col="name" style="white-space:nowrap;">
-                        <input type="checkbox" class="sort-check form-check-input me-1" title="Сортирай по наименование" />
-                        Наименование
-                        <button class="sort-dir btn btn-link p-0 ms-1" style="font-size:.85rem;" title="Обърни посоката"><i class="bi bi-arrow-up text-primary"></i></button>
-                        <sup class="sort-badge fw-semibold text-primary" style="font-size:.6rem;"></sup>
-                    </th>
-                    <th data-col="category" style="white-space:nowrap;">
-                        <input type="checkbox" class="sort-check form-check-input me-1" title="Сортирай по категория" />
-                        Категория
-                        <!-- Category filter dropdown -->
-                        <div class="dropdown d-inline-block ms-1">
-                            <button class="btn btn-link p-0 align-baseline" data-bs-toggle="dropdown" data-bs-auto-close="outside"
-                                    title="Филтрирай по категория" style="font-size:.85rem;line-height:1;">
-                                <i class="bi @(catFiltered ? "bi-funnel-fill text-primary" : "bi-funnel text-muted opacity-50")"></i>
-                            </button>
-                            <div class="dropdown-menu p-2 shadow" style="min-width:210px;">
-                                <div class="mb-2 small fw-semibold text-muted border-bottom pb-1">Филтър по категория</div>
-                                <div style="max-height:220px;overflow-y:auto;">
-                                    <div class="form-check">
-                                        <input class="form-check-input cat-filter-check" type="checkbox" value="0" id="cat-none" />
-                                        <label class="form-check-label small fst-italic text-muted" for="cat-none">— без категория —</label>
-                                    </div>
-                                    @foreach (var cat in Model.AllCategories)
-                                    {
-                                        <div class="form-check">
-                                            <input class="form-check-input cat-filter-check" type="checkbox" value="@cat.N" id="cat-@cat.N" />
-                                            <label class="form-check-label small" for="cat-@cat.N">@cat.Name</label>
-                                        </div>
-                                    }
-                                </div>
-                                <div class="mt-2 d-flex gap-1 border-top pt-2">
-                                    <button type="button" class="btn btn-primary btn-sm flex-grow-1" id="applyCatFilter">Приложи</button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm px-2" id="clearCatFilter" title="Изчисти филтъра">✕</button>
-                                </div>
-                            </div>
-                        </div>
-                        <button class="sort-dir btn btn-link p-0 ms-1" style="font-size:.85rem;" title="Обърни посоката"><i class="bi bi-arrow-up text-primary"></i></button>
-                        <sup class="sort-badge fw-semibold text-primary" style="font-size:.6rem;"></sup>
-                    </th>
-                    <th data-col="price" class="text-end" style="white-space:nowrap;">
-                        <input type="checkbox" class="sort-check form-check-input me-1" title="Сортирай по цена" />
-                        Цена
-                        <button class="sort-dir btn btn-link p-0 ms-1" style="font-size:.85rem;" title="Обърни посоката"><i class="bi bi-arrow-up text-primary"></i></button>
-                        <sup class="sort-badge fw-semibold text-primary" style="font-size:.6rem;"></sup>
-                    </th>
-                    <th data-col="featured" class="text-center" style="white-space:nowrap;">
-                        <input type="checkbox" class="sort-check form-check-input me-1" title="Сортирай по препоръчан" />
-                        Препоръчан
-                        <button class="sort-dir btn btn-link p-0 ms-1" style="font-size:.85rem;" title="Обърни посоката"><i class="bi bi-arrow-up text-primary"></i></button>
-                        <sup class="sort-badge fw-semibold text-primary" style="font-size:.6rem;"></sup>
-                    </th>
-                    <th data-col="status" class="text-center" style="white-space:nowrap;">
-                        <input type="checkbox" class="sort-check form-check-input me-1" title="Сортирай по статус" />
-                        Статус
-                        <button class="sort-dir btn btn-link p-0 ms-1" style="font-size:.85rem;" title="Обърни посоката"><i class="bi bi-arrow-up text-primary"></i></button>
-                        <sup class="sort-badge fw-semibold text-primary" style="font-size:.6rem;"></sup>
-                    </th>
-                    <th class="text-end">Действия</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var p in Model.Products)
-                {
-                    <tr class="@(!p.IsActive ? "table-secondary text-muted" : "")">
-                        <td class="text-muted small">@p.N</td>
-                        <td>
-                            <span class="fw-semibold">@p.Name</span>
-                            <span class="d-block text-muted small">Код: @p.Sku</span>
-                            @if (p.IsService)
-                            {
-                                <span class="badge bg-info-subtle text-info-emphasis border">Услуга · само за администрацията</span>
-                            }
-                            @if (p.IsCustomizable)
-                            {
-                                <span class="badge bg-light text-secondary border ms-1" style="font-size:.65rem;">По поръчка</span>
-                            }
-                        </td>
-                        <td class="small text-muted">@(p.Category?.Name ?? "—")</td>
-                        <td class="text-end small">@p.Price.ToString("N2") €</td>
-                        <td class="text-center">
-                            @if (p.IsFeatured) { <i class="bi bi-star-fill text-warning"></i> }
-                        </td>
-                        <td class="text-center">
-                            @if (p.IsActive)
-                            {
-                                <span class="badge bg-success">Активен</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Неактивен</span>
-                            }
-                        </td>
-                        <td class="text-end">
-                            <a asp-action="ProductEdit" asp-route-n="@p.N"
-                               class="btn btn-xs btn-outline-primary me-1" style="padding:.2rem .5rem;font-size:.78rem;" staff-permission="Products.View,Products.Edit">
-                                <i class="bi bi-pencil"></i>
-                            </a>
-                            <form asp-action="ProductToggle" asp-route-n="@p.N" method="post" class="d-inline" staff-permission="Products.View,Products.Deactivate">
-                                <button type="submit" class="btn btn-xs @(p.IsActive ? "btn-outline-secondary" : "btn-outline-success")"
-                                        style="padding:.2rem .5rem;font-size:.78rem;"
-                                        title="@(p.IsActive ? "Деактивирай" : "Активирай")">
-                                    <i class="bi @(p.IsActive ? "bi-eye-slash" : "bi-eye")"></i>
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
-                }
-                @if (!Model.Products.Any())
-                {
-                    <tr><td colspan="7" class="text-center text-muted py-4">Няма продукти.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
-</div>
-
+    @if (Model.Products.Count == 0) { <p class="ac-empty">Няма съвпадения. <a asp-action="Products">Покажи всички</a></p> }
+</section>
 @if (Model.TotalPages > 1)
 {
-    <nav class="mt-3">
-        <ul class="pagination pagination-sm justify-content-center mb-0">
-            @for (int i = 1; i <= Model.TotalPages; i++)
-            {
-                <li class="page-item @(i == Model.CurrentPage ? "active" : "")">
-                    <a class="page-link" asp-action="Products" asp-route-page="@i"
-                       asp-route-sort="@Model.Sort" asp-route-cats="@Model.CategoryFilter" staff-permission="Products.View">@i</a>
-                </li>
-            }
-        </ul>
+    <nav class="ac-pages" aria-label="Страници с продукти">
+        @if (Model.CurrentPage > 1) { <a class="btn btn-outline-secondary" href="@PageLink(Model.CurrentPage - 1)">Предишна</a> }
+        @for (int i = Math.Max(1, Model.CurrentPage - 2); i <= Math.Min(Model.CurrentPage + 2, Model.TotalPages); i++)
+        {
+            <a class="btn @(i == Model.CurrentPage ? "btn-primary" : "btn-outline-secondary")" aria-current="@(i == Model.CurrentPage ? "page" : null)" href="@PageLink(i)">@i</a>
+        }
+        @if (Model.CurrentPage < Model.TotalPages) { <a class="btn btn-outline-secondary" href="@PageLink(Model.CurrentPage + 1)">Следваща</a> }
     </nav>
 }
+</div>
 
+<link rel="stylesheet" href="~/css/admin-product-gallery.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/admin-product-variants.css" asp-append-version="true" />
 @section Scripts {
-<script>
-(function () {
-    var currentSort = document.getElementById('currentSort').value;
-    var currentCats = document.getElementById('currentCats').value;
-    var baseUrl     = document.getElementById('baseUrl').value;
-
-    // ── Sort logic ──────────────────────────────────────────────
-    var sortOrder = [];
-    if (currentSort) {
-        currentSort.split(',').forEach(function (part) {
-            var p = part.trim().split('_');
-            if (p[0]) sortOrder.push({ col: p[0], dir: p[1] === 'desc' ? 'desc' : 'asc' });
-        });
-    }
-
-    function refreshSortUI() {
-        document.querySelectorAll('th[data-col]').forEach(function (th) {
-            var col    = th.dataset.col;
-            var check  = th.querySelector('.sort-check');
-            var dirBtn = th.querySelector('.sort-dir');
-            var badge  = th.querySelector('.sort-badge');
-            var idx    = sortOrder.findIndex(function (s) { return s.col === col; });
-
-            if (idx !== -1) {
-                var entry = sortOrder[idx];
-                check.checked        = true;
-                dirBtn.style.display = '';
-                dirBtn.querySelector('i').className =
-                    'bi text-primary ' + (entry.dir === 'desc' ? 'bi-arrow-down' : 'bi-arrow-up');
-                badge.textContent   = sortOrder.length > 1 ? (idx + 1) : '';
-                badge.style.display = sortOrder.length > 1 ? '' : 'none';
-            } else {
-                check.checked        = false;
-                dirBtn.style.display = 'none';
-                badge.style.display  = 'none';
-            }
-        });
-    }
-
-    function navigate(newSort, newCats) {
-        var params = '?page=1';
-        params += '&sort=' + encodeURIComponent(newSort || 'name_asc');
-        if (newCats) params += '&cats=' + encodeURIComponent(newCats);
-        window.location.href = baseUrl + params;
-    }
-
-    function currentSortStr() {
-        return sortOrder.map(function (s) { return s.col + '_' + s.dir; }).join(',') || 'name_asc';
-    }
-
-    document.querySelectorAll('th[data-col]').forEach(function (th) {
-        var col   = th.dataset.col;
-        var check = th.querySelector('.sort-check');
-        var btn   = th.querySelector('.sort-dir');
-
-        check.addEventListener('change', function (e) {
-            e.stopPropagation();
-            if (this.checked) {
-                sortOrder.push({ col: col, dir: 'asc' });
-            } else {
-                sortOrder = sortOrder.filter(function (s) { return s.col !== col; });
-            }
-            navigate(currentSortStr(), currentCats);
-        });
-
-        btn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            var entry = sortOrder.find(function (s) { return s.col === col; });
-            if (entry) {
-                entry.dir = entry.dir === 'asc' ? 'desc' : 'asc';
-                navigate(currentSortStr(), currentCats);
-            }
-        });
-    });
-
-    refreshSortUI();
-
-    // ── Category filter logic ────────────────────────────────────
-    // Pre-check boxes from current filter
-    var activeCatIds = currentCats
-        ? currentCats.split(',').map(function (s) { return s.trim(); }).filter(Boolean)
-        : [];
-
-    activeCatIds.forEach(function (id) {
-        var cb = document.querySelector('.cat-filter-check[value="' + id + '"]');
-        if (cb) cb.checked = true;
-    });
-
-    document.getElementById('applyCatFilter').addEventListener('click', function () {
-        var checked = Array.from(document.querySelectorAll('.cat-filter-check:checked'))
-            .map(function (cb) { return cb.value; });
-        navigate(currentSortStr(), checked.join(','));
-    });
-
-    document.getElementById('clearCatFilter').addEventListener('click', function () {
-        document.querySelectorAll('.cat-filter-check').forEach(function (cb) { cb.checked = false; });
-        navigate(currentSortStr(), '');
-    });
-}());
-</script>
+    <partial name="_ProductEditorScripts" />
+    <script src="~/js/catalog-transfer.js" asp-append-version="true"></script>
 }

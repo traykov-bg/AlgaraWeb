@@ -1,0 +1,83 @@
+﻿@model Algara.Web.ViewModels.Admin.CustomerDossierViewModel
+@{
+    var active = Model.Sessions.Count(s => s.IsActive);
+    var canRevokeAll = Model.CanRevokeSessions && active > 0;
+}
+<div data-access-list>
+    <div class="ca-tools">
+        <div class="ca-filters" hidden data-session-filters role="group" aria-label="Филтър за сесии">
+            <button type="button" data-filter="active">Непрекратени · @active</button>
+            <button type="button" data-filter="all">Всички · @Model.Sessions.Count</button>
+            <button type="button" data-filter="ended">Прекратени · @(Model.Sessions.Count - active)</button>
+        </div>
+        @if (canRevokeAll)
+        {
+            <button type="button" hidden data-step-open="all" class="ca-link ca-danger">Прекрати всички</button>
+        }
+    </div>
+    @foreach (var session in Model.Sessions)
+    {
+        var device = string.IsNullOrWhiteSpace(session.DeviceInfo) ? null : session.DeviceInfo;
+        var mobile = device != null && (device.Contains("Android", StringComparison.OrdinalIgnoreCase) ||
+            device.Contains("iPhone", StringComparison.OrdinalIgnoreCase) || device.Contains("iPad", StringComparison.OrdinalIgnoreCase));
+        <article class="ca-entry" data-session="@(session.IsActive ? "active" : "ended")">
+            <i class="bi @(mobile ? "bi-phone" : "bi-display") ca-device" aria-hidden="true"></i>
+            <div class="ca-description">
+                <strong>@(device ?? $"Сесия № {session.Id}")</strong>
+                <small>@(device == null ? "" : $"№ {session.Id} · ")@session.CreatedAt.ToString("dd.MM.yyyy HH:mm")</small>
+                @if (session.IsCurrent) { <small>Текущата сесия</small> }
+            </div>
+            <span class="client-status @(session.IsActive ? "is-active" : "")">@(session.IsActive ? "Непрекратена" : "Прекратена")</span>
+            @if (Model.CanRevokeSessions && session.IsActive)
+            {
+                var retained = Model.SessionForm.SessionN == session.Id;
+                <button type="button" class="ca-link ca-danger" hidden data-step-open="session-@session.Id"
+                        aria-label="Прекрати сесия № @session.Id">Прекрати</button>
+                <details data-access-step="session-@session.Id" open="@retained">
+                    <summary>Прекратяване на сесия № @session.Id</summary>
+                    <form asp-action="RevokeSession" asp-route-n="@Model.Customer.N" method="post">
+                        <input type="hidden" name="SessionForm.SessionN" value="@session.Id" />
+                        <input type="hidden" name="SessionForm.ExpectedAccountVersion" value="@Model.SessionForm.ExpectedAccountVersion" />
+                        <input type="hidden" name="SessionForm.ExpectedSessionVersion" value="@(retained ? Model.SessionForm.ExpectedSessionVersion : session.Version)" />
+                        <p>@(device == null ? "" : $"{device} · ")@session.CreatedAt.ToString("dd.MM.yyyy HH:mm")</p>
+                        <p>@(session.IsCurrent ? "Това е текущата Ви сесия. Ще трябва да влезете отново." : "Потребителят ще трябва да влезе отново на това устройство.")</p>
+                        <label for="session-reason-@session.Id" class="form-label">Основание *</label>
+                        <textarea id="session-reason-@session.Id" name="SessionForm.Reason" class="form-control" rows="2" maxlength="2000" required>@(retained ? Model.SessionForm.Reason : null)</textarea>
+                        @if (retained) { <span asp-validation-for="SessionForm.Reason" class="text-danger"></span> }
+                        <div class="ca-actions">
+                            <button type="button" hidden data-step-cancel class="btn btn-outline-secondary">Отказ</button>
+                            <button type="submit" class="btn btn-danger">Прекрати сесията</button>
+                        </div>
+                    </form>
+                </details>
+            }
+        </article>
+    }
+    @if (Model.Sessions.Count == 0) { <p class="text-muted">Няма записани сесии.</p> }
+    <div hidden data-access-pager class="ca-pager"></div>
+    <p class="ca-note">
+        „Непрекратена“ означава, че достъпът през сесията не е отнет. Потребителят може да е извън сайта.
+        @if (Model.Sessions.Count >= 200)
+        {
+            <span>Показани са до 200 сесии, първо непрекратените и най-новите. Броячите обхващат само тези записи.</span>
+        }
+    </p>
+</div>
+@if (canRevokeAll)
+{
+    <details data-access-step="all" open="@(ViewData.ModelState.ContainsKey("RevokeAllForm.Reason"))">
+        <summary>Прекратяване на всички сесии</summary>
+        <form asp-action="RevokeAllSessions" asp-route-n="@Model.Customer.N" method="post">
+            <input asp-for="RevokeAllForm.ExpectedAccountVersion" type="hidden" />
+            <p>Потребителят ще трябва да влезе отново на всяко устройство. Това важи и за сесиите извън текущия списък.</p>
+            @if (Model.Sessions.Any(s => s.IsCurrent)) { <p>Ще прекратите и текущата си сесия.</p> }
+            <label asp-for="RevokeAllForm.Reason" class="form-label">Основание *</label>
+            <textarea asp-for="RevokeAllForm.Reason" class="form-control" rows="2" maxlength="2000" required></textarea>
+            <span asp-validation-for="RevokeAllForm.Reason" class="text-danger"></span>
+            <div class="ca-actions">
+                <button type="button" hidden data-step-cancel class="btn btn-outline-secondary">Отказ</button>
+                <button type="submit" class="btn btn-danger">Прекрати всички сесии</button>
+            </div>
+        </form>
+    </details>
+}

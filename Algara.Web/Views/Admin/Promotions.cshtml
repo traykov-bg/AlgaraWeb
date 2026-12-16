@@ -1,132 +1,78 @@
 ﻿@model IEnumerable<Algara.Data.Models.Promotion>
-@using Algara.Data.Models
-
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Промоции";
-    var now = DateTime.Now;
+    var today = DateTime.Today;
 }
-
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div></div>
-    <a asp-action="PromotionCreate" class="btn btn-primary btn-sm" staff-permission="Promotions.View,Promotions.Create">
-        <i class="bi bi-plus-lg me-1"></i>Нова промоция
-    </a>
+<partial name="_AdminCatalogAssets" />
+<partial name="_AdminEditorDialog" />
+<div class="ac-actions">
+    <a data-admin-open="wide" asp-action="PromotionCreate" class="btn btn-primary" staff-permission="Promotions.View,Promotions.Create"><i class="bi bi-plus-lg"></i> Нова промоция</a>
+</div>
+<div class="ac-tools" data-promo-filters>
+    <input type="search" class="form-control" aria-label="Търсене в промоциите" placeholder="Промоция, продукт или код" />
+    <select class="form-select" aria-label="Статус">
+        <option value="">Всички статуси</option>
+        <option value="live">Текущи</option>
+        <option value="future">Предстоящи</option>
+        <option value="past">Изтекли</option>
+        <option value="off">Неактивни</option>
+    </select>
+    <button class="btn btn-outline-secondary" type="button" aria-label="Изчисти филтрите"><i class="bi bi-arrow-counterclockwise"></i></button>
+</div>
+<div class="ac-summary" role="status">Резултати · <span data-promo-count>@Model.Count()</span> от @Model.Count()</div>
+<div class="ac-panel">
+    @foreach (var pr in Model)
+    {
+        var state = !pr.IsActive ? "off" : pr.EndDate.Date < today ? "past" : pr.StartDate.Date > today ? "future" : "live";
+        var stateLabel = state switch { "off" => "Неактивна", "past" => "Изтекла", "future" => "Предстояща", _ => "Текуща" };
+        var image = pr.ProductPromotions.FirstOrDefault()?.Product?.GetMainImageUrl();
+        <details class="ac-line" data-promo-line="@state" data-admin-preview="drawer" data-admin-title="@pr.Name">
+            <summary>
+                @if (!string.IsNullOrEmpty(image)) { <img src="@image" class="ac-thumb" loading="lazy" alt="" /> }
+                else { <span class="ac-thumb"><i class="bi bi-tag"></i></span> }
+                <span class="ac-line-main"><strong>@pr.Name</strong><small>@pr.StartDate.ToString("dd.MM.yyyy") – @pr.EndDate.ToString("dd.MM.yyyy") · @pr.ProductPromotions.Count продукта</small></span>
+                <strong class="ac-discount">@pr.GetDiscountRangeLabel()</strong>
+                <span class="ac-badge @(state == "live" ? "" : state == "future" ? "warm" : "off")">@stateLabel</span>
+                <i class="bi bi-chevron-down"></i>
+            </summary>
+            <div class="ac-line-body" data-admin-preview-body>
+                <div class="ac-split mb-3">
+                    <span class="ac-badge @(state == "live" ? "" : state == "future" ? "warm" : "off")">@stateLabel</span>
+                    <a data-admin-open="wide" data-admin-title="Редакция · @pr.Name" asp-action="PromotionEdit" asp-route-n="@pr.N" class="btn btn-primary" staff-permission="Promotions.View,Promotions.Edit"><i class="bi bi-pencil me-1"></i> Редакция</a>
+                </div>
+                <div class="ac-split ac-promo-row"><span>Период</span><strong>@pr.StartDate.ToString("dd.MM.yyyy") – @pr.EndDate.ToString("dd.MM.yyyy")</strong></div>
+                <div class="ac-split ac-promo-row"><span>Отстъпка</span><strong>@pr.GetDiscountRangeLabel()</strong></div>
+                <h3 class="h5 mt-4">Цени в промоцията</h3>
+                @foreach (var row in pr.ProductPromotions.OrderBy(pp => pp.Product?.Name))
+                {
+                    var thumb = row.Product?.GetMainImageUrl();
+                    <div class="ac-promo-row ac-peek">
+                        @if (!string.IsNullOrEmpty(thumb)) { <img src="@thumb" alt="" class="ac-thumb" loading="lazy" /> }
+                        else { <span class="ac-thumb"><i class="bi bi-box-seam"></i></span> }
+                        <div>
+                            <strong>@row.Product?.Name</strong>
+                            <small>Код @row.Product?.Sku · @row.DiscountPercent.ToString("0.###") %</small>
+                            @if (!string.IsNullOrWhiteSpace(row.Note)) { <small>@row.Note</small> }
+                        </div>
+                        <div class="text-end"><strong>@row.PromoPrice.ToString("N2") €</strong><small><del>@row.OriginalPrice.ToString("N2") €</del></small></div>
+                    </div>
+                }
+                <small class="d-block mt-3">Доплащанията за дамаска и цвят се добавят изцяло.</small>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-action="PromotionToggle" asp-route-n="@pr.N" method="post" staff-permission="Promotions.View,Promotions.Deactivate">
+                        <button class="btn btn-outline-secondary" type="submit">@(pr.IsActive ? "Деактивирай" : "Активирай")</button>
+                    </form>
+                    <form asp-action="PromotionDelete" asp-route-n="@pr.N" method="post" onsubmit="return confirm('Изтриване на промоцията? Действието е необратимо.');" staff-permission="Promotions.View,Promotions.Delete">
+                        <button class="btn btn-outline-danger" type="submit">Изтрий</button>
+                    </form>
+                </div>
+            </div>
+        </details>
+    }
+    <p data-promo-empty class="ac-empty" hidden="@(Model.Any())">Няма промоции.</p>
 </div>
 
-@if (!Model.Any())
-{
-    <div class="card">
-        <div class="card-body text-center text-muted py-5">
-            <i class="bi bi-tag fs-2 d-block mb-2"></i>
-            Няма добавени промоции.
-        </div>
-    </div>
-}
-else
-{
-    <div class="card shadow-sm">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>#</th>
-                        <th>Наименование</th>
-                        <th class="text-center">Тип</th>
-                        <th class="text-center">Отстъпка</th>
-                        <th>Период</th>
-                        <th class="text-center">Продукти</th>
-                        <th class="text-center">Статус</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var pr in Model)
-                    {
-                        var isRunning = pr.IsActive && pr.StartDate <= now && pr.EndDate >= now;
-                        var isExpired = pr.EndDate < now;
-                        var isFuture  = pr.StartDate > now;
-
-                        <tr>
-                            <td class="text-muted small">@pr.N</td>
-                            <td><strong>@pr.Name</strong></td>
-                            <td class="text-center">
-                                @if (pr.Type == PromotionType.Percent)
-                                {
-                                    <span class="badge bg-light text-dark border" title="Режим: процент">
-                                        <i class="bi bi-percent"></i>
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-light text-dark border" title="Режим: сума">
-                                        <i class="bi bi-currency-euro"></i>
-                                    </span>
-                                }
-                            </td>
-                            <td class="text-center">
-                                @{
-                                    var label = pr.GetDiscountRangeLabel();
-                                }
-                                @if (!string.IsNullOrEmpty(label))
-                                {
-                                    <span class="badge bg-danger fs-6">@label</span>
-                                }
-                                else
-                                {
-                                    <span class="text-muted small">—</span>
-                                }
-                            </td>
-                            <td class="small">
-                                @pr.StartDate.ToString("dd.MM.yyyy") — @pr.EndDate.ToString("dd.MM.yyyy")
-                                @if (isRunning)
-                                {
-                                    <span class="badge bg-success ms-1">Тече</span>
-                                }
-                                else if (isExpired)
-                                {
-                                    <span class="badge bg-secondary ms-1">Изтекла</span>
-                                }
-                                else if (isFuture)
-                                {
-                                    <span class="badge bg-info ms-1">Предстояща</span>
-                                }
-                            </td>
-                            <td class="text-center">@pr.ProductPromotions.Count</td>
-                            <td class="text-center">
-                                @if (pr.IsActive)
-                                {
-                                    <span class="badge bg-success">Активна</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-secondary">Неактивна</span>
-                                }
-                            </td>
-                            <td class="text-end">
-                                <a asp-action="PromotionEdit" asp-route-n="@pr.N"
-                                   class="btn btn-outline-primary btn-sm me-1" staff-permission="Promotions.View,Promotions.Edit">
-                                    <i class="bi bi-pencil"></i>
-                                </a>
-                                <form asp-action="PromotionToggle" asp-route-n="@pr.N" method="post"
-                                      class="d-inline" staff-permission="Promotions.View,Promotions.Deactivate">
-                                    <button type="submit" class="btn btn-sm @(pr.IsActive ? "btn-outline-secondary" : "btn-outline-success")"
-                                            title="@(pr.IsActive ? "Деактивирай" : "Активирай")">
-                                        <i class="bi @(pr.IsActive ? "bi-eye-slash" : "bi-eye")"></i>
-                                    </button>
-                                </form>
-                                <form asp-action="PromotionDelete" asp-route-n="@pr.N" method="post"
-                                      class="d-inline"
-                                      onsubmit="return confirm('Изтриване на промоцията? Действието е необратимо.');" staff-permission="Promotions.View,Promotions.Delete">
-                                    <button type="submit" class="btn btn-outline-danger btn-sm ms-1">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
+@section Scripts {
+    <partial name="_PromotionEditorScripts" />
 }

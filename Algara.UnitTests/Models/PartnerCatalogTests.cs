@@ -15,6 +15,33 @@ namespace Algara.UnitTests.Models;
 public class PartnerCatalogTests
 {
     [Theory]
+    [InlineData("  ЕИК: 012 345 678  ", "012345678")]
+    [InlineData("булстат № 123 000 111", "123000111")]
+    [InlineData("ЕИК BG 123 000 111", "123000111")]
+    [InlineData("BG123456789", "123456789")]
+    [InlineData("еик", "ЕИК")]
+    [InlineData("BG128-AB", "BG128-AB")]
+    [InlineData("  ", null)]
+    public void SearchRecognizesCompanyIdentifierLabelsWithoutChangingStorage(string input, string? expected)
+    {
+        Assert.Equal(expected, PartnerCatalogRules.SearchIdentifier(input));
+        Assert.Equal("BG123456789", PartnerCatalogRules.Identifier("BG123456789"));
+        Assert.Equal("01234", PartnerCatalogRules.SearchCode("Код № 01-234"));
+    }
+
+    [Theory]
+    [InlineData(nameof(AdminController.PartnerDetails), "Partners.View")]
+    [InlineData(nameof(AdminController.CompanyDetails), "Companies.View")]
+    public void CatalogPreviewUsesReadPermissionAndRouteIdentity(string name, string permission)
+    {
+        var method = typeof(AdminController).GetMethod(name)!;
+        Assert.NotNull(method.GetCustomAttribute<HttpGetAttribute>());
+        Assert.NotNull(method.GetParameters().Single(p => p.Name == "n").GetCustomAttribute<FromRouteAttribute>());
+        Assert.Equal(permission, Assert.Single(method.GetCustomAttributes<Algara.Web.Authorization.RequirePermissionAttribute>()
+            .SelectMany(a => a.Permissions)));
+    }
+
+    [Theory]
     [InlineData("0888 123 456", "+359888123456")]
     [InlineData("+359 (888) 123-456", "+359888123456")]
     [InlineData("00359.888.123.456", "+359888123456")]

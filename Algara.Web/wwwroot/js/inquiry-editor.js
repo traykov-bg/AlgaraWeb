@@ -50,7 +50,202 @@
         };
     }
 
-    function init(editor) {
+    // Move the single decision controls, preserving entered text and posted names.
+    function bindDraft(form, existing) {
+        const draft = form.querySelector('[data-offer-draft]');
+        if (!draft) return;
+        const prepare = form.querySelector('[data-prepare-offer]');
+        const collapse = form.querySelector('[data-hide-offer]');
+        const reasonLink = form.querySelector('[data-show-reason]');
+        const note = form.querySelector('[data-offer-note]');
+        const noteHome = form.querySelector('[data-note-home]');
+        const agreement = form.querySelector('[data-offer-agreement]');
+        const agreementHome = form.querySelector('[data-agreement-home]');
+        const fields = draft.querySelector('[data-draft-fields]');
+        draft.querySelector('summary').hidden = true;
+        const setOpen = open => {
+            draft.open = open;
+            prepare.hidden = open;
+            collapse.hidden = !open;
+            reasonLink.hidden = !open;
+            (open ? fields : noteHome).append(note);
+            if (!existing && agreement) {
+                (open ? fields : agreementHome).append(agreement);
+                agreementHome.hidden = true;
+            }
+        };
+        prepare.addEventListener('click', () => {
+            setOpen(true);
+            // Do not open the phone keyboard or jump to the bottom of the record.
+            collapse.focus({ preventScroll: true });
+        });
+        collapse.addEventListener('click', () => {
+            setOpen(false);
+            prepare.focus({ preventScroll: true });
+        });
+        reasonLink.addEventListener('click', () => reveal(note.querySelector('textarea')));
+        setOpen(draft.open);
+    }
+
+    function reveal(input) {
+        input.focus({ preventScroll: true });
+        input.scrollIntoView({ block: 'nearest' });
+    }
+
+    function bindActions(form, signal) {
+        const doc = form.ownerDocument;
+        const existing = form.dataset.existingOffer?.toLowerCase() === 'true';
+        bindDraft(form, existing);
+        const agreement = form.querySelector('#staff-agreement');
+        const messages = JSON.parse(form.dataset.fieldMessages || '{}');
+        const dialog = form.closest('dialog');
+        const summaries = form.querySelectorAll('[data-action-error]');
+        const isDraft = command => command === 'Offer' || command === 'Complete' && !existing;
+        const area = command => isDraft(command) ? 'draft' : command === 'Complete' ? 'decision' : 'processing';
+        const summaryFor = command => form.querySelector('[data-action-error="' + area(command) + '"]');
+        const field = (row, key) => row.querySelector('[data-field="' + key + '"]');
+        const inputFor = name => Array.from(form.elements).find(e => e.name === name && e.type !== 'hidden');
+        const invalid = new Map();
+        const editor = form.querySelector('[data-offer-editor]');
+        const automaticNames = new WeakSet();
+        function assemblyName(row) {
+            if (!editor) return;
+            const name = field(row, 'Name');
+            if (field(row, 'ServiceRole').value === editor.dataset.assemblyRole) {
+                if (!name.value.trim() && editor.dataset.assemblyName) {
+                    name.value = editor.dataset.assemblyName;
+                    automaticNames.add(name);
+                    if (invalid.has(name)) {
+                        clearField(name);
+                        for (const summary of summaries) if (!summary.hidden) report(summary);
+                    }
+                }
+            } else if (automaticNames.delete(name)) {
+                name.value = '';
+            }
+        }
+        form.querySelectorAll('[data-offer-service]').forEach(assemblyName);
+        form.addEventListener('change', event => {
+            if (event.target.dataset.field === 'ServiceRole') assemblyName(event.target.closest('[data-offer-service]'));
+        });
+        function clearField(input) {
+            input.removeAttribute('aria-invalid');
+            input.removeAttribute('aria-describedby');
+            input.classList.remove('input-validation-error');
+            invalid.get(input).remove();
+            invalid.delete(input);
+        }
+        function clearErrors() {
+            for (const input of invalid.keys()) clearField(input);
+            form.querySelectorAll('[data-field-error]').forEach(label => label.remove());
+            for (const summary of summaries) {
+                summary.hidden = true;
+                summary.replaceChildren();
+            }
+        }
+        function fieldError(name, message) {
+            const input = inputFor(name);
+            if (!input || invalid.has(input)) return;
+            input.setAttribute('aria-invalid', 'true');
+            const label = doc.createElement('span');
+            label.className = 'text-danger d-block';
+            label.dataset.fieldError = name;
+            label.id = input.id + '-validation';
+            label.textContent = message;
+            input.setAttribute('aria-describedby', label.id);
+            (input.closest('.form-check, .offer-search-bar') || input).after(label);
+            invalid.set(input, label);
+        }
+        // Keep feedback at the action. Only an explicit click moves to a distant field.
+        function report(summary) {
+            if (!summary) return;
+            summary.replaceChildren();
+            summary.hidden = !invalid.size;
+            if (!invalid.size) return;
+            const [input, label] = invalid.entries().next().value;
+            const jump = doc.createElement('button');
+            jump.type = 'button';
+            jump.className = 'btn btn-link';
+            const name = input.labels?.[0]?.textContent.trim().replace(/\s*\*.*/, '');
+            jump.textContent = (input === agreement || !name ? '' : name + ' · ') + label.textContent;
+            jump.addEventListener('click', () => {
+                const details = input.closest('details');
+                if (details && !details.open) form.querySelector('[data-prepare-offer]').click();
+                reveal(input);
+            });
+            summary.append(jump);
+        }
+        function validateAction(command) {
+            clearErrors();
+            const value = name => inputFor(name)?.value.trim() || '';
+            if (!value('Note')) fieldError('Note', messages.required);
+            if (isDraft(command)) {
+                const lines = form.querySelectorAll('[data-offer-line]');
+                if (!lines.length) fieldError('ProductSearch', messages.items);
+                lines.forEach((row, i) => {
+                    const quantity = field(row, 'Quantity').value, price = cents(field(row, 'UnitPrice').value);
+                    if (!/^[0-9]{1,2}$/.test(quantity) || Number(quantity) < 1) fieldError('Lines['+i+'].Quantity', messages.quantity);
+                    if (price === null || price <= 0) fieldError('Lines['+i+'].UnitPrice', messages.price);
+                    if ((field(row, 'IndividualManufacture').checked || price !== cents(field(row, 'CatalogUnitPrice').value)) && !field(row, 'Comment').value.trim()) fieldError('Lines['+i+'].Comment', messages.comment);
+                });
+                form.querySelectorAll('[data-offer-service]').forEach((row,i) => {
+                    assemblyName(row);
+                    const name = field(row, 'Name').value;
+                    if (editor && field(row, 'ServiceRole').value === editor.dataset.assemblyRole && !editor.dataset.assemblyName)
+                        fieldError('Services['+i+'].ServiceRole', editor.dataset.noAssembly);
+                    else if (!name.trim()) fieldError('Services['+i+'].Name', messages.required);
+                    else if (name.length > 100) fieldError('Services['+i+'].Name', messages.invalid);
+                    if (cents(field(row,'Amount').value) === null) fieldError('Services['+i+'].Amount', messages.invalid);
+                });
+                if (value('DeliveryAmount') && cents(value('DeliveryAmount')) === null) fieldError('DeliveryAmount',messages.invalid);
+                if (!value('Terms')) fieldError('Terms', messages.required);
+                if (!value('Description')) fieldError('Description', messages.required);
+            }
+            if (command === 'Complete' && agreement && !agreement.checked) fieldError('Agreement', messages.agreement);
+            if (invalid.size) report(summaryFor(command));
+            return invalid.size === 0;
+        }
+        form.addEventListener('input', event => {
+            automaticNames.delete(event.target);
+            if (!invalid.has(event.target)) return;
+            clearField(event.target);
+            for (const summary of summaries) if (!summary.hidden) report(summary);
+        });
+        form.addEventListener('offer-rows-changed', clearErrors);
+        form.addEventListener('keydown', event => {
+            // Search handles Enter locally. Other single-line inputs must not send an offer.
+            if (event.key === 'Enter' && event.target.matches('input:not([type=checkbox])')) event.preventDefault();
+        });
+        form.addEventListener('submit', event => {
+            if (!event.submitter?.dataset?.offerAction && !validateAction(event.submitter?.value)) { event.preventDefault(); return; }
+            const scroll = form.querySelector('[name="ScrollY"]');
+            if (scroll) scroll.value = String(Math.min(1000000, Math.max(0, Math.round(dialog?.scrollTop ?? root.scrollY))));
+        });
+        const errors = Object.entries(JSON.parse(form.dataset.fieldErrors || '{}'));
+        if (errors.length) {
+            clearErrors();
+            for (const [name, message] of errors) fieldError(name, message);
+        }
+        const summary = summaryFor(form.dataset.lastCommand);
+        if (invalid.size) report(summary);
+        else if (summary && errors.length) {
+            summary.hidden = false;
+            summary.textContent = messages.invalid;
+        }
+        const alert = form.closest('[data-admin-editor]')?.querySelector('[data-form-error]');
+        if (summary && alert) {
+            summary.hidden = false;
+            summary.append(alert);
+        }
+        const scroll = Number(form.dataset.restoreScroll);
+        if (form.dataset.draftError?.toLowerCase() === 'true') doc.defaultView.requestAnimationFrame(() => {
+            if (signal?.aborted || !form.isConnected) return;
+            if (!dialog && scroll > 0 && scroll <= 1000000) doc.defaultView.scrollTo(0, scroll);
+            if (summary && !summary.hidden) summary.scrollIntoView({ block: 'nearest' });
+        });
+    }
+
+    function init(editor, signal) {
         const form = editor.closest('form');
         const lineList = editor.querySelector('[data-offer-lines]');
         const serviceList = editor.querySelector('[data-offer-services]');
@@ -77,62 +272,11 @@
         }
         if (form.dataset.draftError?.toLowerCase() === 'true') lockOrder();
         function showResults(show) { results.hidden = !show; searchInput.setAttribute('aria-expanded', String(show)); }
+        showResults(false);
         searchInput.addEventListener('focus', () => showResults(true));
         document.addEventListener('click', event => {
-            showResults(event.target === searchInput || results.contains(event.target) || !!event.target.closest('[data-offer-action="search"]'));
-        });
-        const agreementError = form.querySelector('[data-agreement-error]');
-        const agreement = form.querySelector('#staff-agreement');
-        function focusError(element) { element.focus(); element.scrollIntoView({ block: 'center' }); }
-        agreement?.addEventListener('change', () => { if (agreement.checked) { agreementError.hidden = true; agreement.removeAttribute('aria-invalid'); } });
-        const messages = JSON.parse(form.dataset.fieldMessages || '{}');
-        function clearFieldErrors() {
-            form.querySelectorAll('[data-field-error]').forEach(e => e.remove());
-            form.querySelectorAll('[aria-invalid="true"]').forEach(e => { e.removeAttribute('aria-invalid'); e.removeAttribute('aria-describedby'); });
-            agreementError.hidden = true;
-        }
-        function fieldError(name, message) {
-            for (const old of form.querySelectorAll('[data-field-error]')) if(old.dataset.fieldError===name) old.remove();
-            const input = Array.from(form.elements).find(e => e.name === name && e.type !== 'hidden');
-            if (!input) return null;
-            input.setAttribute('aria-invalid', 'true');
-            const label = document.createElement('span'); label.className = 'text-danger d-block'; label.dataset.fieldError = name;
-            label.id = (input.id || name.replace(/[^a-z0-9]/gi, '-')) + '-validation'; label.textContent = message;
-            input.setAttribute('aria-describedby', label.id);
-            (input.type === 'checkbox' ? input.closest('.form-check') || input.parentElement : input).after(label);
-            return input;
-        }
-        function validateAction(command) {
-            clearFieldErrors(); let first;
-            const error = (name, message) => { const input = fieldError(name, message); first ||= input; };
-            const value = name => Array.from(form.elements).find(e => e.name === name && e.type !== 'hidden')?.value.trim() || '';
-            if (!value('Note')) error('Note', messages.required);
-            const offer = command === 'Offer' || (command === 'Complete' && form.dataset.existingOffer?.toLowerCase() !== 'true');
-            if (offer) {
-                if (!lines().length) error('ProductSearch', messages.items);
-                lines().forEach((row, i) => {
-                    const quantity = field(row, 'Quantity').value, price = cents(field(row, 'UnitPrice').value);
-                    if (!/^[0-9]{1,2}$/.test(quantity) || Number(quantity) < 1) error('Lines['+i+'].Quantity', messages.quantity);
-                    if (price === null || price <= 0) error('Lines['+i+'].UnitPrice', messages.price);
-                    if ((field(row, 'IndividualManufacture').checked || price !== cents(field(row, 'CatalogUnitPrice').value)) && !field(row, 'Comment').value.trim()) error('Lines['+i+'].Comment', messages.comment);
-                });
-                services().forEach((row,i) => {
-                    if (!field(row,'Name').value.trim()) error('Services['+i+'].Name',messages.required);
-                    if (cents(field(row,'Amount').value) === null) error('Services['+i+'].Amount',messages.invalid);
-                });
-                if (delivery.value.trim() && cents(delivery.value) === null) error('DeliveryAmount',messages.invalid);
-                if (!value('Terms')) error('Terms',messages.required);
-                if (!value('Description')) error('Description',messages.required);
-            }
-            if (command === 'Complete' && agreement && !agreement.checked) error('Agreement',messages.agreement);
-            if (first) focusError(first);
-            return !first;
-        }
-        form.addEventListener('submit', event => {
-            if (!validateAction(event.submitter?.value)) event.preventDefault();
-        });
-
-
+            showResults(event.target === searchInput || !!event.target.closest('[data-offer-action="search"]'));
+        }, { signal });
         function reindex() {
             for (const [rows, prefix, idPrefix, command] of [[lines(), 'Lines', 'line', 'Remove'], [services(), 'Services', 'service', 'RemoveService']]) {
                 rows.forEach((row, index) => {
@@ -157,7 +301,8 @@
             for (const button of results.querySelectorAll('button')) button.disabled = lines().length >= 30;
             editor.querySelector('[data-offer-action="add-service"]').disabled = services().length >= 20;
         }
-        function changed() {
+        function changed(structural = false) {
+            if (structural) form.dispatchEvent(new Event('offer-rows-changed'));
             lockOrder();
             const agreement = form.querySelector('#staff-agreement');
             if (agreement) agreement.checked = false;
@@ -176,7 +321,7 @@
             row.querySelector('[data-line-title]').textContent = choice.name || '';
             row.querySelector('[data-line-variant]').textContent = [choice.variantName, choice.sku].filter(Boolean).join(' · ');
             row.querySelector('[data-catalog-price]').textContent = money.format(choice.catalogUnitPrice);
-            lineList.append(row); changed();
+            lineList.append(row); showResults(false); changed(true);
             searchStatus.textContent = editor.dataset.added + ' ' + (choice.name || '');
             field(row, 'Quantity').focus({ preventScroll: true });
         }
@@ -209,7 +354,10 @@
         });
         searchInput.addEventListener('keydown', event => {
             if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); searchNow(); }
-            if (event.key === 'Escape') { clearTimeout(timer); search.cancel(); showResults(false); searchStatus.textContent = ''; }
+            if (event.key === 'Escape' && !results.hidden) {
+                event.preventDefault(); clearTimeout(timer); search.cancel(); showResults(false);
+                results.setAttribute('aria-busy', 'false'); searchStatus.textContent = '';
+            }
         });
         editor.addEventListener('click', event => {
             const button = event.target.closest('[data-offer-action]');
@@ -221,15 +369,15 @@
                     try { appendLine(JSON.parse(button.dataset.choice)); } catch { searchStatus.textContent = editor.dataset.searchError; }
                     break;
                 case 'remove-line':
-                    button.closest('[data-offer-line]').remove(); changed(); status.textContent = editor.dataset.removed;
+                    button.closest('[data-offer-line]').remove(); changed(true); status.textContent = editor.dataset.removed;
                     searchInput.focus({ preventScroll: true }); break;
                 case 'add-service': {
                     if (services().length >= 20) { status.textContent = editor.dataset.limit; break; }
                     const row = serviceTemplate.content.firstElementChild.cloneNode(true);
-                    serviceList.append(row); changed(); field(row, 'Name').focus({ preventScroll: true }); break;
+                    serviceList.append(row); changed(true); field(row, 'Name').focus({ preventScroll: true }); break;
                 }
                 case 'remove-service':
-                    button.closest('[data-offer-service]').remove(); changed(); status.textContent = editor.dataset.removed;
+                    button.closest('[data-offer-service]').remove(); changed(true); status.textContent = editor.dataset.removed;
                     editor.querySelector('[data-offer-action="add-service"]').focus({ preventScroll: true }); break;
             }
         });
@@ -238,22 +386,21 @@
             if (editor.contains(event.target) || ['Terms', 'Description'].includes(event.target.name)) changed();
         });
         form.addEventListener('change', event => { if (editor.contains(event.target) && (event.target.type === 'checkbox' || event.target.tagName === 'SELECT')) changed(); });
-        form.addEventListener('submit', () => {
-            reindex();
-            const scroll = form.querySelector('[name="ScrollY"]');
-            if (scroll) scroll.value = String(Math.min(1000000, Math.max(0, Math.round(root.scrollY))));
-        });
         reindex(); updateTotals(); editor.querySelector('[data-offer-summary]').hidden = false;
-        const scroll = Number(form.dataset.restoreScroll);
-        let firstFieldError;
-        for (const [name, message] of Object.entries(JSON.parse(form.dataset.fieldErrors || '{}'))) {
-            const input = fieldError(name, message); firstFieldError ||= input;
-        }
-        const error = firstFieldError || form.querySelector('[data-form-error]');
-        if (error) root.requestAnimationFrame(() => focusError(!agreementError.hidden && agreement ? agreement : error));
-        else if (Number.isFinite(scroll) && scroll > 0 && scroll <= 1000000) root.requestAnimationFrame(() => root.scrollTo(0, scroll));
-        root.addEventListener('pagehide', () => { clearTimeout(timer); search.cancel(); });
+        const cancel = () => { clearTimeout(timer); search.cancel(); };
+        root.addEventListener('pagehide', cancel, { signal });
+        signal?.addEventListener('abort', cancel, { once: true });
     }
-    if (typeof module !== 'undefined' && module.exports) module.exports = { cents, totals, createSearch, init };
-    if (typeof document !== 'undefined') document.querySelectorAll('[data-offer-editor]').forEach(init);
+    if (typeof module !== 'undefined' && module.exports) module.exports = { cents, totals, createSearch, init, bindActions };
+    if (typeof document !== 'undefined') {
+        function attach(scope, signal) {
+            scope.querySelectorAll('form[data-offer-form]').forEach(form => {
+                const editor = form.querySelector('[data-offer-editor]');
+                if (editor) init(editor, signal);
+                if (form.querySelector('[data-offer-note]')) bindActions(form, signal);
+            });
+        }
+        attach(document);
+        document.addEventListener('admin:editor', event => attach(event.detail.root, event.detail.signal));
+    }
 })(typeof window === 'undefined' ? globalThis : window);

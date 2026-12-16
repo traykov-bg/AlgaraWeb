@@ -1,5 +1,6 @@
-﻿(function () {
+﻿(function initProduct(event) {
     'use strict';
+    if (!event) document.addEventListener?.('admin:editor', initProduct);
     var category = document.getElementById('productCategorySelect');
     var subcategories = document.getElementById('subcategoryCheckboxes');
     var requestNumber = 0;

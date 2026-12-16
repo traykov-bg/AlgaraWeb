@@ -38,6 +38,63 @@ public sealed class ServiceProductSettingsService(ShopDbContext db, TimeProvider
         return errors;
     }
 
+    public static string? ValidateRetailPartner(RetailPartnerSettingsForm form)
+    {
+        var code = form.Code?.Trim();
+        if (code is not { Length: >= 1 and <= 32 } || !code.All(char.IsAsciiDigit)) return "InvalidRetail";
+        if (form.Version is not { Length: 12 } || !Convert.TryFromBase64String(form.Version, new byte[8], out var size) || size != 8)
+            return "Stale";
+        return null;
+    }
+
+    public async Task<string?> SaveRetailPartnerAsync(RetailPartnerSettingsForm form, ClaimsPrincipal actor, CancellationToken ct)
+    {
+        if (ValidateRetailPartner(form) is string failure) return failure;
+        var code = form.Code!.Trim();
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            await db.Database.ExecuteSqlRawAsync("""
+                DECLARE @r int;
+                EXEC @r=sys.sp_getapplock @Resource=N'Algara.AccessManagement', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
+                IF @r<0 THROW 51004, 'Settings busy.', 1;
+                EXEC @r=sys.sp_getapplock @Resource=N'Algara.PartnerCatalog', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
+                IF @r<0 THROW 51004, 'Partner catalog busy.', 1;
+                """, ct);
+            await using var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
+                .UseSqlServer(db.Database.GetDbConnection()).Options);
+            await identity.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
+            var permissions = new StaffAccessService(identity);
+            if (!await permissions.HasPermissionAsync(actor, PermissionCatalog.Settings.Manage, ct) ||
+                !await permissions.HasPermissionAsync(actor, PermissionCatalog.Partners.View, ct)) return "Denied";
+            db.ChangeTracker.Clear();
+            var register = await db.RetailPartnerRegisters.SingleOrDefaultAsync(r => r.N == RetailPartnerRegister.SingletonN, ct);
+            if (register == null || Convert.ToBase64String(register.RowVersion) != form.Version) return "Stale";
+            var partnerN = await RetailPartnerRegistry.Eligible(db).Where(p => p.Code == code)
+                .Select(p => (int?)p.N).SingleOrDefaultAsync(ct);
+            if (partnerN == null) return "InvalidRetail";
+            if (register.PartnerN != partnerN)
+            {
+                var actorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
+                var actorName = await identity.Users.Where(u => u.Id == actorId).Select(u => u.DisplayName).SingleAsync(ct);
+                var before = JsonSerializer.Serialize(new { register.PartnerN });
+                register.PartnerN = partnerN;
+                db.PartnerCatalogChanges.Add(new PartnerCatalogChange
+                {
+                    EntityType = "RetailPartner", EntityN = register.N, ActorId = actorId,
+                    ActorName = actorName, CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
+                    BeforeJson = before, AfterJson = JsonSerializer.Serialize(new { register.PartnerN })
+                });
+                await db.SaveChangesAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+            return null;
+        }
+        catch (DbUpdateException) { db.ChangeTracker.Clear(); return "Stale"; }
+        catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51004)
+        { db.ChangeTracker.Clear(); return "Busy"; }
+    }
+
     public async Task<List<ServiceProductSettingError>> SaveAsync(ServiceProductSettingsForm form, ClaimsPrincipal actor, CancellationToken ct)
     {
         var errors = Validate(form);

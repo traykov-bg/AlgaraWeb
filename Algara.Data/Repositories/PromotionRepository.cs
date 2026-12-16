@@ -14,8 +14,10 @@ namespace Algara.Data.Repositories
         }
 
         public async Task<IEnumerable<Promotion>> GetAllAsync()
-            => await _context.Promotions
+            => await _context.Promotions.AsNoTracking().AsSplitQuery()
                 .Include(pr => pr.ProductPromotions)
+                    .ThenInclude(pp => pp.Product)
+                    .ThenInclude(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Take(1))
                 .OrderByDescending(pr => pr.CreatedAt)
                 .ToListAsync();
 

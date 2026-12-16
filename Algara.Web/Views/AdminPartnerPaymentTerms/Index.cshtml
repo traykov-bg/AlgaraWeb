@@ -4,11 +4,13 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = T["Title"];
 }
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+}
 <div class="algara-settings-page">
     <header class="algara-settings-toolbar">
         <div>
             <h1 class="h4 mb-1">@T["Title"]</h1>
-            <p class="algara-settings-identity text-muted mb-0">@Model.Name</p>
         </div>
         <a asp-controller="Admin" asp-action="Partners" class="btn btn-sm btn-outline-secondary">@T["Back"]</a>
     </header>
@@ -17,9 +19,10 @@
         var savedMessage = T["Saved"].Value;
         <partial name="_AdminSaveNotice" model="savedMessage" />
     }
-    <form method="post" asp-action="Index" asp-route-n="@Model.N">
-        <input asp-for="N" type="hidden" />
-        <input asp-for="Version" type="hidden" />
+    <form method="post" asp-action="Index" asp-route-n="@Model.N" class="client-terms" data-client-page="@T["Title"]" data-terms-form="@Model.N">
+        <h3>@Model.Name</h3>
+        <input asp-for="N" id="terms-n" type="hidden" />
+        <input asp-for="Version" id="terms-version" type="hidden" />
         <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
         <section class="algara-settings-section" aria-labelledby="payment-settings-title">
             <div class="algara-settings-section-header">
@@ -30,7 +33,7 @@
                 <div class="algara-settings-field algara-settings-field--short">
                     <label asp-for="DeferredPaymentDays" class="form-label">@T["DeferredDays"]</label>
                     <div class="input-group input-group-sm algara-settings-short-input">
-                        <input asp-for="DeferredPaymentDays" type="number" min="0" max="3650" class="form-control" aria-describedby="deferred-days-unit deferred-days-help" />
+                        <input asp-for="DeferredPaymentDays" type="number" min="0" max="3650" step="1" required class="form-control" aria-describedby="deferred-days-unit deferred-days-help" />
                         <span id="deferred-days-unit" class="input-group-text">@T["Days"]</span>
                     </div>
                     <span asp-validation-for="DeferredPaymentDays" class="text-danger small d-block"></span>
@@ -48,7 +51,8 @@
         </section>
         <p class="small text-muted mb-0">@T["EffectiveHelp"]</p>
         <div class="algara-settings-actions">
-            <button type="submit" class="btn btn-success btn-sm px-4">@T["Save"]</button>
+            <button type="submit" class="btn btn-primary px-4">@T["Save"]</button>
+            <a asp-controller="Admin" asp-action="PartnerDetails" asp-route-n="@Model.N" data-cancel-client class="btn btn-outline-secondary">@T["Cancel"]</a>
         </div>
     </form>
 </div>

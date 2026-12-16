@@ -1,6 +1,8 @@
 ﻿(function () {
     'use strict';
-    document.addEventListener('DOMContentLoaded', function () {
+    document.addEventListener('DOMContentLoaded', initPromotion);
+    document.addEventListener('admin:editor', initPromotion);
+    function initPromotion(event) {
         var panel = document.getElementById('promoPicker');
         if (!panel) return;
         var table = document.querySelector('#promoTable tbody');
@@ -20,7 +22,8 @@
         function syncSelection() {
             results.querySelectorAll('.picker-select').forEach(function (cb) {
                 var exists = included(cb.dataset.productN);
-                cb.disabled = exists;
+                cb.disabled = exists || cb.dataset.overlap === 'true';
+                if (cb.disabled) pending.delete(cb.dataset.productN);
                 cb.checked = exists || pending.has(cb.dataset.productN);
                 cb.closest('label').querySelector('.picker-included').hidden = !exists;
             });
@@ -51,6 +54,7 @@
             clearTimeout(timer);
             if (request) request.abort();
         }
+        event.detail?.signal.addEventListener('abort', cancelRequest);
         async function load(nextPage) {
             cancelRequest();
             var ticket = sequence;
@@ -107,7 +111,13 @@
         });
         category.addEventListener('change', function () { subCategory.value = ''; filterSubCategories(); refresh(); });
         subCategory.addEventListener('change', refresh);
-        ['startDate', 'endDate'].forEach(function (id) { document.getElementById(id).addEventListener('change', refresh); });
+        ['startDate', 'endDate'].forEach(function (id) {
+            document.getElementById(id).addEventListener('change', function () {
+                pending.clear();
+                syncSelection();
+                refresh();
+            });
+        });
         document.getElementById('pickerRetry').addEventListener('click', function () { load(page); });
         results.addEventListener('click', function (event) {
             var button = event.target.closest('[data-picker-page]');
@@ -171,5 +181,5 @@
         }
         filterSubCategories();
         changed();
-    });
+    }
 }());

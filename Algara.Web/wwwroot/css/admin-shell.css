@@ -126,9 +126,6 @@
 
 /* Existing screen forms still use Bootstrap for sizing and interaction. */
 .admin-main { padding-block: 30px 48px; outline: none; }
-.admin-crumb { display: flex; gap: 9px; align-items: center; font-size: 14px; color: var(--admin-muted); margin-bottom: 12px; overflow-wrap: anywhere; }
-.admin-crumb a { color: inherit; text-decoration: none; }
-.admin-crumb a:hover { color: var(--admin-accent); }
 .admin-title { font: 400 clamp(35px, 3.2vw, 48px)/1.13 var(--admin-serif); margin-bottom: 25px; letter-spacing: -.043em; overflow-wrap: anywhere; }
 .admin-main :is(.btn-primary, .btn-outline-primary) {
     --bs-btn-border-color: var(--admin-accent);
@@ -189,6 +186,6 @@
     .admin-sidebar.offcanvas-lg.offcanvas-start { position: static; transform: none; visibility: visible; width: auto; }
 }
 @media print {
-    .admin-sidebar, .admin-topbar, .admin-crumb, .admin-search { display: none !important; }
+    .admin-sidebar, .admin-topbar, .admin-search { display: none !important; }
     .admin-content { margin: 0; }
 }

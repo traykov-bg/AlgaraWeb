@@ -5,8 +5,10 @@ using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Authorization;
 using Algara.Web.Localization;
+using Algara.Web.Services;
 using Algara.Web.Services.Payments;
 using Algara.Web.Services.Scheduling;
+using Algara.Web.Services.Shipping;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,60 +27,83 @@ public sealed class AdminScheduleController(ShopDbContext db, IdentityDbContext 
     private const int PageSize = 20;
 
     [HttpGet("")]
-    public async Task<IActionResult> Index(DateOnly? date, int page = 1, string? q = null, CancellationToken ct = default)
+    public async Task<IActionResult> Index(DateOnly? date, int page = 1, string? q = null, CancellationToken ct = default,
+        string mode = "week", bool pending = false)
     {
         var today = PaymentRules.Today(clock);
         var selected = date ?? today;
         if (!ModelState.IsValid || selected.Year is < 2 or > 9998 || page < 1 || page > int.MaxValue / PageSize || q?.Length > 100)
             return BadRequest();
-        var week = selected.AddDays(-(((int)selected.DayOfWeek + 6) % 7));
-        var end = week.AddDays(7);
+        if (mode is not ("day" or "week" or "month")) return BadRequest();
+        var (week, end) = ScheduleDashboard.Range(selected, mode);
         var visits = await CalendarRows(db.ScheduleVisits.Where(v => v.Date >= week && v.Date < end && v.Status != VisitStatus.Cancelled))
             .ToListAsync(ct);
+        var cancelled = await CalendarRows(db.ScheduleVisits.Where(v => v.Date == selected && v.Status == VisitStatus.Cancelled))
+            .ToListAsync(ct);
+        var visitIds = visits.Where(v => v.Date == selected).Select(v => v.OrderN).Distinct().ToArray();
+        var cities = await db.Orders.AsNoTracking().Where(o => visitIds.Contains(o.N))
+            .Select(o => new { o.N, o.DeliverySnapshot })
+            .ToDictionaryAsync(o => o.N, o => OrderSnapshotJson.Read(o.DeliverySnapshot).Text("City"), ct);
 
         q = q?.Trim();
-        var orders = db.Orders.AsNoTracking().Where(o => o.Status == OrderStatus.Confirmed ||
+        var orders = db.Orders.AsNoTracking().Where(o => o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed ||
             o.Status == OrderStatus.Shipped || o.Status == OrderStatus.Delivered);
         if (!string.IsNullOrEmpty(q))
         {
-            int.TryParse(q.TrimStart('#'), out var number);
+            int.TryParse(q.TrimStart('#', '№'), out var number);
+            var matchesCity = AdminOrderRead.InCity(db, q);
             orders = orders.Where(o => o.N == number || (o.ContactName != null && o.ContactName.Contains(q))
-                || (o.ContactPhone != null && o.ContactPhone.Contains(q)));
+                || (o.ContactPhone != null && o.ContactPhone.Contains(q)) || matchesCity.Contains(o.N)
+                || o.OrderItems.Any(i => !i.IsService && i.ProductName != null && i.ProductName.Contains(q)));
         }
-        // Delivery snapshots use a numeric DeliveryMethod. Check the JSON type before matching own transport.
-        var ownTransport = db.Database.SqlQueryRaw<int>("""
-            SELECT o.N AS [Value] FROM Orders AS o
-            WHERE EXISTS (SELECT 1 FROM OPENJSON(CASE WHEN ISJSON(o.DeliverySnapshot) = 1 THEN o.DeliverySnapshot ELSE N'[]' END) AS j
-                          WHERE j.[key] = 'Method' AND j.[type] = 2 AND j.[value] = '1')
-            """);
+        var ownTransport = AdminOrderRead.WithMethod(db, DeliveryMethod.OwnTransport);
         var candidates = orders.Select(o => new
         {
-            o.N, o.ContactName, o.ContactPhone, o.ConfirmedAtUtc,
+            o.N, o.ContactName, o.ContactPhone, o.ConfirmedAtUtc, o.Status, o.DeliverySnapshot,
+            Product = o.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N)
+                .Select(i => new { i.ProductN, i.ProductName }).FirstOrDefault(),
             Delivery = o.Status != OrderStatus.Delivered && ownTransport.Contains(o.N)
                 && o.OrderItems.Any(i => i.IsService && i.ServiceRole == ServiceProductRoles.Delivery)
                 && !db.ScheduleVisits.Any(v => v.OrderN == o.N && v.Status != VisitStatus.Cancelled && v.Delivery),
             Assembly = o.OrderItems.Any(i => i.IsService && i.ServiceRole == ServiceProductRoles.Assembly)
                 && !db.ScheduleVisits.Any(v => v.OrderN == o.N && v.Status != VisitStatus.Cancelled && v.Assembly)
         });
-        var rows = await candidates.Where(o => o.Delivery || o.Assembly)
+        var unplanned = candidates.Where(o => o.Delivery || o.Assembly);
+        var counts = await unplanned.GroupBy(o => o.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct);
+        var pendingCount = counts.Where(s => s.Status == OrderStatus.Pending).Sum(s => s.Count);
+        var toPlanCount = counts.Sum(s => s.Count) - pendingCount;
+        page = Math.Min(page, ReportPager.PageCount(pending ? pendingCount : toPlanCount, PageSize));
+        var rows = await unplanned.Where(o => pending ? o.Status == OrderStatus.Pending : o.Status != OrderStatus.Pending)
             .OrderBy(o => o.ConfirmedAtUtc).ThenBy(o => o.N).Skip((page - 1) * PageSize).Take(PageSize + 1)
-            .Select(o => new ScheduleBacklogRow(o.N, o.ContactName, o.ContactPhone, o.Delivery, o.Assembly)).ToListAsync(ct);
-        return View(new ScheduleDashboard(week, today, visits, rows.Take(PageSize).ToList(), page, rows.Count > PageSize, q));
+            .ToListAsync(ct);
+        var photos = await AdminOrderRead.ImagesAsync(db, rows.Select(o => o.Product?.ProductN).OfType<int>(), ct);
+        var backlog = rows.Take(PageSize).Select(o => new ScheduleBacklogRow(o.N, o.ContactName, o.ContactPhone,
+            o.Delivery, o.Assembly, o.Product?.ProductName, o.Product == null ? null : photos.GetValueOrDefault(o.Product.ProductN),
+            OrderSnapshotJson.Read(o.DeliverySnapshot).Text("City"))).ToList();
+        return View(new ScheduleDashboard(week, today, visits, backlog, page, rows.Count > PageSize, q)
+        {
+            Selected = selected, End = end, Mode = mode, Pending = pending,
+            ToPlanCount = toPlanCount, PendingCount = pendingCount, Cancelled = cancelled, VisitCities = cities
+        });
     }
 
     [HttpGet("orders/{orderN:int}")]
-    public async Task<IActionResult> Order([FromRoute] int orderN, CancellationToken ct)
+    public async Task<IActionResult> Order([FromRoute] int orderN, CancellationToken ct, int? selectedVisit = null)
     {
         var info = await OrderInfoAsync(orderN, null, ct);
         if (info == null) return NotFound();
+        ViewData["SelectedVisit"] = selectedVisit;
         return await OrderPageAsync(info, ct);
     }
 
     [HttpGet("orders/{orderN:int}/new", Name = "ScheduleNew")]
     [HttpGet("orders/{orderN:int}/visits/{visitN:int}/edit", Name = "ScheduleEdit")]
     [RequirePermission(PermissionCatalog.Scheduling.Manage)]
-    public async Task<IActionResult> Edit([FromRoute] int orderN, [FromRoute] int? visitN, CancellationToken ct)
+    public async Task<IActionResult> Edit([FromRoute] int orderN, [FromRoute] int? visitN, CancellationToken ct,
+        [FromQuery] DateOnly? date = null)
     {
+        if (!ModelState.IsValid || date is { Year: < 2 or > 9998 }) return BadRequest();
         var info = await OrderInfoAsync(orderN, visitN, ct);
         if (info == null) return NotFound();
         ScheduleVisit? visit = null;
@@ -93,7 +118,7 @@ public sealed class AdminScheduleController(ShopDbContext db, IdentityDbContext 
         var form = new VisitForm
         {
             VisitN = visitN, OrderN = orderN, SubmissionId = Guid.NewGuid(), OrderVersion = Convert.ToBase64String(info.Order.RowVersion),
-            Version = visit == null ? null : Convert.ToBase64String(visit.RowVersion), Date = visit?.Date ?? PaymentRules.Today(clock),
+            Version = visit == null ? null : Convert.ToBase64String(visit.RowVersion), Date = visit?.Date ?? date ?? PaymentRules.Today(clock),
             Delivery = visit?.Delivery ?? info.Delivery, Assembly = visit?.Assembly ?? info.Assembly,
             Confirmed = visit?.Status == VisitStatus.Confirmed, TeamN = visit?.TeamN, Note = visit?.Note,
             ArrivalFrom = visit?.ArrivalFrom, ArrivalTo = visit?.ArrivalTo, MemberNs = visit?.Members.Select(m => m.PersonN).ToList() ?? []
@@ -193,7 +218,13 @@ public sealed class AdminScheduleController(ShopDbContext db, IdentityDbContext 
             depositReview = amount > 0;
             if (depositReview && await access.HasPermissionAsync(User, PermissionCatalog.Payments.View, ct)) shortfall = amount;
         }
-        return new(order, Address(order.DeliverySnapshot), delivery, assembly, ready, depositReview, shortfall);
+        var product = order.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N).FirstOrDefault();
+        var image = product == null ? null : (await AdminOrderRead.ImagesAsync(db, [product.ProductN], ct))
+            .GetValueOrDefault(product.ProductN);
+        return new(order, Address(order.DeliverySnapshot), delivery, assembly, ready, depositReview, shortfall)
+        {
+            ProductName = product?.ProductName, ImageUrl = image
+        };
     }
 
     private async Task<ScheduleEditor> EditorAsync(ScheduleOrderInfo info, VisitForm form, CancellationToken ct,

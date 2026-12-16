@@ -1,0 +1,60 @@
+﻿@model Algara.Web.ViewModels.Admin.CompanyDetailsModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Фирма";
+    var c = Model.Company;
+    var registration = c.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Регистрация" };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
+}
+
+<div data-client-page="@ViewData["Title"]" class="client-details">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <a data-cancel-client asp-action="Companies" class="btn btn-sm btn-outline-secondary">Към фирмите</a>
+        <a data-client-drawer asp-action="CompanyEdit" asp-route-n="@c.N" class="btn btn-primary ms-auto" staff-permission="Companies.View,Companies.Edit">Редакция</a>
+    </div>
+    <div class="card card-body mb-3">
+        <div class="d-flex flex-wrap gap-2 align-items-start">
+            <h2 class="h4 flex-grow-1">@c.DisplayName</h2>
+            <span class="client-status @(c.IsActive ? "is-active" : "")">@(c.IsActive ? "Активна" : "Неактивна")</span>
+        </div>
+        <p class="text-muted">@c.CountryCode · @registration @(c.RegistrationNumber ?? "—")</p>
+        <dl>
+            <dt>Регистрация по ДДС</dt><dd>@(c.IsVatRegistered ? c.VatNumber ?? "Да" : "Не")</dd>
+            <dt>Представляващ</dt><dd>@(c.Representative ?? "—")</dd>
+            <dt>Телефон</dt><dd>@(c.Phone ?? "—")</dd>
+            <dt>Имейл</dt><dd>@(c.Email ?? "—")</dd>
+            <dt>Счетоводство</dt><dd>@(c.AccountingContact ?? "—")</dd>
+            <dt>Седалище</dt><dd><partial name="_CatalogAddress" model="c.Address" /></dd>
+            <dt>Кореспонденция</dt><dd><partial name="_CatalogAddress" model="c.CorrespondenceAddress" /></dd>
+        </dl>
+        @if (!string.IsNullOrWhiteSpace(c.Notes))
+        {
+            <div staff-permission="Companies.View,Companies.Edit"><h3 class="h6">Служебни бележки</h3><p class="client-notes">@c.Notes</p></div>
+        }
+    </div>
+    <section class="card card-body" staff-permission="Partners.View">
+        <div class="d-flex gap-2 flex-wrap align-items-center mb-2">
+            <h3 class="h6 m-0 flex-grow-1">Обекти · @Model.SiteCount</h3>
+            @if (c.IsActive)
+            {
+                <a data-client-drawer asp-action="PartnerCreate" asp-route-companyN="@c.N" class="btn btn-sm btn-outline-primary" staff-permission="Partners.View,Partners.Create">Нов обект</a>
+            }
+        </div>
+        @foreach (var site in Model.Sites)
+        {
+            <a class="py-2 border-bottom" data-client-drawer asp-action="PartnerDetails" asp-route-n="@site.N">
+                <strong>@site.DisplayName</strong> · @site.Code @site.Address.City
+                @if (!site.IsActive) { <span class="badge bg-secondary">Неактивен</span> }
+            </a>
+        }
+        @if (Model.SiteCount != 0)
+        {
+            <a asp-action="Partners" asp-route-all="true" asp-route-companyN="@c.N" class="mt-3">Всички обекти</a>
+        }
+    </section>
+</div>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="art" viewBox="0 0 150 122" aria-hidden="true"><defs>
+<linearGradient id="orders0" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#f8e5c7"/><stop offset="1" stop-color="#d99c67"/></linearGradient><linearGradient id="orders1" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#ebb885"/><stop offset="1" stop-color="#ba7548"/></linearGradient><linearGradient id="orders2" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#b15435"/><stop offset="1" stop-color="#893f29"/></linearGradient>
+<linearGradient id="orders3" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#ede2d1"/></linearGradient>
+<radialGradient id="orderss"><stop stop-color="#6c482e" stop-opacity=".26"/><stop offset="1" stop-color="#997349" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="76" cy="104" rx="70" ry="13" fill="url(#orderss)"/>
+<g fill="#b15435" opacity=".35"><circle cx="23" cy="74" r="2"/><circle cx="120" cy="22" r="2.6"/><path d="M29 24l2 5 5 1-5 1-2 5-1-5-5-1 5-1zM126 45l1 3 4 1-4 1-1 4-1-4-4-1 4-1z"/></g>
+<path fill="url(#orders0)" d="M30 43l50-22 42 17-49 23z"/><path fill="url(#orders1)" d="M73 61l49-23v49l-49 22z"/>
+<path fill="url(#orders0)" d="M30 43l43 18v48L30 90z"/>
+<path fill="#fff1cd" d="M48 35l12-5 43 17-12 6z"/><path fill="#f3d9ac" d="M91 53l12-6v15l-4 1-2 3-2-1-4 3z"/>
+<path fill="none" stroke="#ad714b" opacity=".8" d="M52 52v13m-4-15v10M73 61v47M31 43l42 18 48-23"/>
+<path fill="#fff5df" d="M38 69l17 7v11l-17-7z"/><path fill="none" stroke="#996542" d="M41 73l11 5m-11-2 7 3"/>
+<g transform="translate(107,88)">
+<circle cx="0" cy="2" r="20" fill="#573e2b" opacity=".2"/>
+<circle r="19.5" fill="url(#orders2)" stroke="#fff9ee" stroke-width="1.8"/>
+<path d="M-8 0l5 5L9-6" fill="none" stroke="#fffbed" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+</g></svg>

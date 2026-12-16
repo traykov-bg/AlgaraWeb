@@ -1,0 +1,58 @@
+﻿@model Algara.Web.ViewModels.Admin.PartnerDetailsModel
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ClientSettingsResources> SettingsText
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Контрагент";
+    var p = Model.Partner;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
+}
+
+<div data-client-page="@ViewData["Title"]" class="client-details">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <a data-cancel-client asp-action="Partners" asp-route-groupN="@p.GroupN" class="btn btn-sm btn-outline-secondary">Към контрагентите</a>
+        <a data-client-drawer asp-action="PartnerEdit" asp-route-n="@p.N" class="btn btn-primary ms-auto" staff-permission="Partners.View,Partners.Edit">Редакция</a>
+    </div>
+    <div class="card card-body mb-3">
+        <div class="d-flex flex-wrap gap-2 align-items-start">
+            <h2 class="h4 flex-grow-1">@p.DisplayName</h2>
+            <span class="client-status @(p.IsActive ? "is-active" : "")">@(p.IsActive ? "Активен" : "Неактивен")</span>
+        </div>
+        <p class="text-muted">@p.Code · @p.Group?.Name</p>
+        <dl>
+            @if (p.Company != null)
+            {
+                <dt>Фирма</dt><dd>@p.Company.DisplayName @p.Company.RegistrationNumber
+                    <a data-client-drawer asp-action="CompanyDetails" asp-route-n="@p.Company.N" staff-permission="Companies.View">Преглед</a>
+                </dd>
+            }
+            <dt>Лице за контакт</dt><dd>@(p.ContactPerson ?? "—")</dd>
+            <dt>Телефон</dt><dd>@(p.Phone ?? "—")</dd>
+            <dt>Имейл</dt><dd>@(p.Email ?? "—")</dd>
+            <dt>Основен адрес</dt><dd><partial name="_CatalogAddress" model="p.Address" /></dd>
+            <dt>Адрес за доставка</dt><dd><partial name="_CatalogAddress" model="p.DeliveryAddress" /></dd>
+        </dl>
+        @if (!string.IsNullOrWhiteSpace(p.Notes))
+        {
+            <div staff-permission="Partners.View,Partners.Edit"><h3 class="h6">Служебни бележки</h3><p class="client-notes">@p.Notes</p></div>
+        }
+        <div staff-permission="Partners.View,Users.EditProfile">
+            <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@p.N" class="client-card client-option"
+               data-client-drawer data-terms-trigger="@p.N" aria-haspopup="dialog">
+                <i class="bi bi-credit-card" aria-hidden="true"></i>
+                <span>
+                    <strong>@SettingsText["Title"]</strong>
+                    <partial name="_PartnerTermsSummary" model="p" />
+                </span>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </a>
+            <span class="text-success small" data-terms-feedback role="status"></span>
+        </div>
+    </div>
+    <partial name="_PartnerInvite" model="Model.Accounts" />
+    <partial name="_PartnerAccounts" model="Model.Accounts" />
+</div>

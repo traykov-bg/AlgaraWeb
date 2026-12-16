@@ -1,85 +1,76 @@
-﻿@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
-@{ var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Categories.Deactivate"); }
-@model Algara.Web.ViewModels.Admin.AdminCategoryFormViewModel
-
-<div class="mb-3">
-    <label asp-for="Name" class="form-label fw-semibold"></label>
-    <input asp-for="Name" class="form-control" id="catName" />
-    <span asp-validation-for="Name" class="text-danger small"></span>
-</div>
-
-<div class="mb-3">
-    <label asp-for="Slug" class="form-label fw-semibold"></label>
-    <div class="input-group">
-        <span class="input-group-text text-muted small">/kategorii/</span>
-        <input asp-for="Slug" class="form-control font-monospace" id="catSlug"
-               placeholder="meka-mebel" />
+﻿@model Algara.Web.ViewModels.Admin.AdminCategoryFormViewModel
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
+@{
+    var canDeactivate = await StaffAccess.HasPermissionAsync(User, "Categories.Deactivate");
+    var canRemove = await StaffAccess.HasPermissionAsync(User, "Categories.Delete");
+}
+<input type="hidden" asp-for="N" />
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+<div class="row g-3">
+    <div class="col-12">
+        <label asp-for="Name" class="form-label">Име на български</label>
+        <input asp-for="Name" maxlength="200" class="form-control" required />
     </div>
-    <div class="form-text">Генерира се автоматично от името. Използва се в URL адреса.</div>
-    <span asp-validation-for="Slug" class="text-danger small"></span>
-</div>
-
-<div class="mb-3">
-    <label asp-for="Description" class="form-label fw-semibold"></label>
-    <textarea asp-for="Description" class="form-control" rows="2"></textarea>
-</div>
-
-<div class="d-flex flex-wrap gap-4 mt-2">
-    <div class="form-check">
-        <input class="form-check-input" asp-for="IsFeatured" />
-        <label class="form-check-label" asp-for="IsFeatured">Препоръчана на начална страница</label>
+    <div class="col-12">
+        <label asp-for="Slug" class="form-label">Адрес след /kategorii/</label>
+        <input asp-for="Slug" maxlength="200" class="form-control" placeholder="Автоматично от името" />
     </div>
-    <div class="form-check">
-        @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
-<input disabled="@(!canChangeActive)" class="form-check-input" asp-for="IsActive" />
-        <label class="form-check-label" asp-for="IsActive">Активна</label>
+    <div class="col-12">
+        <label asp-for="Description" class="form-label"></label>
+        <textarea asp-for="Description" class="form-control" rows="3"></textarea>
     </div>
-</div>
-
-@* Auto-fill slug from name — само ако slug-ът все още не е ръчно редактиран *@
-<script>
-    (function () {
-        var nameInput = document.getElementById('catName');
-        var slugInput = document.getElementById('catSlug');
-        if (!nameInput || !slugInput) return;
-
-        // Cyrillic → Latin transliteration map (matches SlugHelper.cs)
-        var map = {
-            '\u0430':'a','\u0431':'b','\u0432':'v','\u0433':'g',
-            '\u0434':'d','\u0435':'e','\u0436':'zh','\u0437':'z',
-            '\u0438':'i','\u0439':'y','\u043a':'k','\u043b':'l',
-            '\u043c':'m','\u043d':'n','\u043e':'o','\u043f':'p',
-            '\u0440':'r','\u0441':'s','\u0442':'t','\u0443':'u',
-            '\u0444':'f','\u0445':'h','\u0446':'ts','\u0447':'ch',
-            '\u0448':'sh','\u0449':'sht','\u044a':'a','\u044c':'',
-            '\u044e':'yu','\u044f':'ya'
-        };
-
-        function toSlug(text) {
-            var result = '';
-            for (var i = 0; i < text.length; i++) {
-                var ch = text[i].toLowerCase();
-                if (map[ch] !== undefined) {
-                    result += map[ch];
-                } else if (/[a-z0-9]/.test(ch)) {
-                    result += ch;
-                } else if (/[ \-_]/.test(ch)) {
-                    result += '-';
+    <div class="col-12">
+        <div class="ac-photo" data-photo-editor>
+            <img alt="Преглед на снимката" src="@(Model.RemoveImage ? null : Model.ImageUrl)" data-current="@Model.ImageUrl" hidden="@(Model.RemoveImage || string.IsNullOrEmpty(Model.ImageUrl))" />
+            <div>
+                <label asp-for="ImageFile" class="form-label">Снимка на категорията</label>
+                <input asp-for="ImageFile" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" />
+                <span asp-validation-for="ImageFile" class="text-danger small"></span>
+                <div class="form-text">JPEG, PNG или WebP до 5 MB. Нова снимка заменя текущата при запис.</div>
+                <button type="button" class="btn btn-link btn-sm p-0" data-photo-clear hidden>Откажи избора</button>
+                @if (!string.IsNullOrEmpty(Model.ImageUrl))
+                {
+                    <label class="form-check mt-2"><input asp-for="RemoveImage" class="form-check-input" /> Премахни текущата снимка</label>
                 }
+            </div>
+        </div>
+        <p class="form-text">Ако няма избрана снимка, на началната страница се използва снимка на продукт от категорията.</p>
+    </div>
+    <fieldset class="col-12" data-subcategories>
+        <legend class="h5">Подкатегории</legend>
+        <div data-sub-list>
+            @for (int i = 0; i < Model.SubCategories.Count; i++)
+            {
+                var row = Model.SubCategories[i];
+                <div class="ac-sub" data-sub-row>
+                    <input type="hidden" name="SubCategories.Index" value="@i" />
+                    <input type="hidden" name="SubCategories[@i].N" value="@row.N" />
+                    <input class="form-control" name="SubCategories[@i].Name" maxlength="200" value="@row.Name" required="@(!row.Remove)" readonly="@row.Remove" aria-label="Подкатегория @(i+1)" />
+                    @if (row.N == 0 || canRemove)
+                    {
+                        <label><input class="form-check-input" type="checkbox" name="SubCategories[@i].Remove" value="true" checked="@row.Remove" /> Премахни</label>
+                    }
+                </div>
             }
-            return result.replace(/-+/g, '-').replace(/^-|-$/g, '');
-        }
-
-        var userEdited = slugInput.value.length > 0 && '@Model.N' !== '0';
-
-        slugInput.addEventListener('input', function () {
-            userEdited = true;
-        });
-
-        nameInput.addEventListener('input', function () {
-            if (!userEdited) {
-                slugInput.value = toSlug(nameInput.value);
-            }
-        });
-    })();
-</script>
+        </div>
+        <template data-sub-template>
+            <div class="ac-sub" data-sub-row>
+                <input type="hidden" name="SubCategories.Index" />
+                <input type="hidden" name="SubCategories[KEY].N" value="0" />
+                <input class="form-control" name="SubCategories[KEY].Name" maxlength="200" placeholder="Име на подкатегорията" aria-label="Нова подкатегория" required />
+                <button class="btn btn-outline-secondary" type="button" data-remove-sub>Премахни</button>
+            </div>
+        </template>
+        <button type="button" class="btn btn-link ps-0" data-add-sub staff-permission="Categories.View,Categories.Create"><i class="bi bi-plus-lg"></i> Добави подкатегория</button>
+        <div class="form-text">Преди да премахнете използвана подкатегория, преместете продуктите ѝ.</div>
+    </fieldset>
+    <div class="col-12 d-flex flex-wrap gap-4">
+        @if (!canDeactivate) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
+        <label class="form-check"><input class="form-check-input" asp-for="IsActive" disabled="@(!canDeactivate)" /> Активна</label>
+        <label class="form-check"><input class="form-check-input" asp-for="IsFeatured" /> На началната страница</label>
+    </div>
+</div>
+<div class="d-flex gap-2 mt-4">
+    <button type="submit" class="btn btn-primary">Запиши</button>
+    <a data-admin-close asp-action="Categories" class="btn btn-outline-secondary">Откажи</a>
+</div>

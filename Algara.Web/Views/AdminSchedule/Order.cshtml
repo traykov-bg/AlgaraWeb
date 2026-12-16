@@ -4,14 +4,15 @@
     var orderN = Model.Info.Order.N;
     ViewData["Title"] = T["OrderVisits", orderN];
     var failedVisit = ViewData["StateVisit"] as int?;
+    var selectedVisit = failedVisit ?? ViewData["SelectedVisit"] as int?;
 }
-@section Styles { <link rel="stylesheet" href="~/css/schedule.css" asp-append-version="true" /> }
 <a asp-action="Index" class="btn btn-sm btn-outline-secondary mb-3">@T["BackCalendar"]</a>
+<div data-admin-editor="@ViewData["Title"]" class="schedule-detail">
 <header class="schedule-heading mb-3">
-    <h1 class="h3 mb-0">@T["OrderVisits", orderN]</h1>
+    <h1 class="admin-title mb-0">@T["OrderVisits", orderN]</h1>
     @if (Model.Info.Delivery || Model.Info.Assembly)
     {
-        <a staff-permission="Scheduling.Manage" class="btn btn-primary" asp-route="ScheduleNew" asp-route-orderN="@orderN">@T["NewVisit"]</a>
+        <a staff-permission="Scheduling.Manage" class="btn btn-primary" asp-route="ScheduleNew" asp-route-orderN="@orderN" data-admin-open="medium">@T["NewVisit"]</a>
     }
 </header>
 <partial name="_OrderInfo" model="Model.Info" />
@@ -21,7 +22,7 @@
     <p>@T["ToPlan"] · <strong>@T[ScheduleLabels.Work(Model.Info.Delivery, Model.Info.Assembly)]</strong></p>
 }
 @if (Model.Visits.Count == 0) { <p class="text-muted">@T["NoOrderVisits"]</p> }
-@foreach (var visit in Model.Visits)
+@foreach (var visit in Model.Visits.OrderByDescending(v => v.N == selectedVisit))
 {
     var editable = visit.Status is VisitStatus.Confirmed or VisitStatus.Provisional;
     var failed = failedVisit == visit.N;
@@ -39,7 +40,7 @@
         @if (editable)
         {
             <div class="d-flex flex-wrap align-items-start gap-2 mb-2" staff-permission="Scheduling.Manage">
-                <a asp-route="ScheduleEdit" asp-route-orderN="@orderN" asp-route-visitN="@visit.N" class="btn btn-sm btn-outline-primary">@T["EditVisit"]</a>
+                <a asp-route="ScheduleEdit" asp-route-orderN="@orderN" asp-route-visitN="@visit.N" class="btn btn-sm btn-primary" data-admin-open="medium"><i class="bi bi-pencil" aria-hidden="true"></i> @T["EditVisit"]</a>
                 <details class="schedule-actions" open="@failed">
                     <summary class="btn btn-sm btn-outline-secondary">@T["FinishOrCancel"]</summary>
                     <form asp-action="State" asp-route-orderN="@orderN" asp-route-visitN="@visit.N" method="post" class="schedule-action-form">
@@ -50,9 +51,9 @@
                         <div class="d-flex gap-2 mt-2 flex-wrap">
                             @if (visit.Status == VisitStatus.Confirmed)
                             {
-                                <button type="submit" name="command" value="complete" class="btn btn-sm btn-success">@T["Complete"]</button>
+                                <button type="submit" name="command" value="complete" class="btn btn-sm btn-success" data-admin-refresh>@T["Complete"]</button>
                             }
-                            <button type="submit" name="command" value="cancel" class="btn btn-sm btn-outline-danger">@T["Cancel"]</button>
+                            <button type="submit" name="command" value="cancel" class="btn btn-sm btn-outline-danger" data-admin-refresh>@T["Cancel"]</button>
                         </div>
                     </form>
                 </details>
@@ -96,7 +97,8 @@
         }
     </article>
 }
+</div>
 @section Scripts {
-    <script src="~/js/client-time.js" asp-append-version="true"></script>
     <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
 }
+<partial name="_WorkDialog" />

@@ -1,39 +1,72 @@
 ﻿@model Algara.Web.ViewModels.Admin.OrderEditHistory
 @using Algara.Web.Localization
 @inject Microsoft.Extensions.Localization.IStringLocalizer<OrderEditingResources> E
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
 @inject Algara.Web.Services.ClientTimeDisplay Times
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = E["HistoryTitle", Model.OrderN];
 }
-<h1 class="h4">@E["HistoryTitle", Model.OrderN]</h1>
-<a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN" class="btn btn-link mb-3">@E["Back"]</a>
-@if (Model.Revisions.Count == 0) { <p>@E["HistoryEmpty"]</p> }
-@foreach (var entry in Model.Revisions)
-{
-    var r = entry.Revision;
-    var when = await Times.FormatAsync(r.AgreedAtUtc);
-    <article class="card mb-3">
-        <div class="card-body">
-            <h2 class="h6">@E["AgreedAt"]: <time data-client-time data-time-zone="@when.Zone" datetime="@DateTime.SpecifyKind(r.AgreedAtUtc, DateTimeKind.Utc).ToString("O")">@when.Text</time></h2>
-            <p class="small">@E["Actor"]: @entry.ActorName</p>
-            <p>@r.Reason</p>
-            <p>@E["CurrentTotal"] @r.BeforeTotal.ToString("N2") € → @E["NewTotal"] <strong>@r.AfterTotal.ToString("N2") €</strong></p>
+@section Styles { <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" /> }
+<div class="aw-heading"><h1>@ViewData["Title"]</h1></div>
+<div class="oe oe-history aw-stack" data-admin-editor>
+    @if (Model.Revisions.Count == 0) { <p class="oe-notice">@E["HistoryEmpty"]</p> }
+    @foreach (var entry in Model.Revisions)
+    {
+        var r = entry.Revision;
+        var when = await Times.FormatAsync(r.AgreedAtUtc);
+        <article class="aw-panel">
+            <header class="aw-head">
+                <h2><time data-client-time data-time-zone="@when.Zone" datetime="@DateTime.SpecifyKind(r.AgreedAtUtc, DateTimeKind.Utc).ToString("O")">@when.Text</time></h2>
+                <span class="aw-tag muted">@entry.ActorName</span>
+            </header>
+            <p class="oe-text">@r.Reason</p>
+            <div class="aw-total">
+                <span>@E["CurrentTotal"] @r.BeforeTotal.ToString("N2") €</span>
+                <strong>@E["NewTotal"] @r.AfterTotal.ToString("N2") €</strong>
+            </div>
             <details>
                 <summary>@E["Details"]</summary>
-                @foreach (var side in new[] { (Title: "Before", Lines: entry.Before), (Title: "After", Lines: entry.After) })
-                {
-                    <h3 class="h6 mt-3">@E[side.Title]</h3>
-                    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>@E["Name"]</th><th>@E["Quantity"]</th><th>@E["UnitPrice"]</th><th>@E["LineTotal"]</th></tr></thead><tbody>
-                    @foreach (var line in side.Lines)
+                <div class="oe-fields">
+                    @foreach (var side in new[] { (Title: "Before", Data: entry.Before), (Title: "After", Data: entry.After) })
                     {
-                        <tr><td>@line.ProductName <small>@line.VariantName @line.Sku</small>@if (!string.IsNullOrEmpty(line.ExecutionComment)) { <p class="small mb-0">@line.ExecutionComment</p> }</td>
-                            <td>@line.Quantity</td><td>@line.UnitPrice.ToString("N2") €</td><td>@((line.Quantity * line.UnitPrice).ToString("N2")) €</td></tr>
+                        <section>
+                            <h3>@E[side.Title]</h3>
+                            @if (side.Data.Details is { } info)
+                            {
+                                var dest = info.Destination;
+                                var address = string.Join(", ", new[] { dest.City, dest.PostalCode, dest.Address, dest.AddressDetails,
+                                    dest.OfficeCode == null ? null : $"{S["Office"]} {dest.OfficeCode}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                                <dl class="aw-labels">
+                                    <div><dt>@E["Recipient"]</dt><dd>@info.ContactName</dd></div>
+                                    <div><dt>@C["Phone"]</dt><dd>@info.Phone</dd></div>
+                                    <div><dt>@C["Email"]</dt><dd>@(info.Email ?? "—")</dd></div>
+                                    <div><dt>@E["Delivery"]</dt><dd>@S[dest.Method.ToString()]<br />@address</dd></div>
+                                    <div><dt>@C["Comment"]</dt><dd>@(info.Comment ?? "—")</dd></div>
+                                    <div><dt>@C["InvoiceDetails"]</dt><dd>@(info.InvoiceDetails ?? "—")</dd></div>
+                                </dl>
+                            }
+                            @foreach (var line in side.Data.Lines)
+                            {
+                                <div class="oe-pair">
+                                    <div>
+                                        <strong>@line.ProductName</strong>
+                                        <small>@line.VariantName @line.Sku</small>
+                                        @if (!string.IsNullOrEmpty(line.ExecutionComment)) { <p class="oe-text">@line.ExecutionComment</p> }
+                                        <small>@line.Quantity × @line.UnitPrice.ToString("N2") €</small>
+                                    </div>
+                                    <b>@((line.Quantity * line.UnitPrice).ToString("N2")) €</b>
+                                </div>
+                            }
+                        </section>
                     }
-                    </tbody></table></div>
-                }
+                </div>
             </details>
-        </div>
-    </article>
-}
+        </article>
+    }
+    <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN" data-admin-close class="aw-link">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> @E["Back"]
+    </a>
+</div>
 @section Scripts { <script src="~/js/client-time.js" asp-append-version="true"></script> }

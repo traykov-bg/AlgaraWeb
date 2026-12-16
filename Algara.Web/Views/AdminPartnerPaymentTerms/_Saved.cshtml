@@ -1,0 +1,6 @@
+﻿@model Algara.Data.Models.Partner
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ClientSettingsResources> T
+<div data-client-page="@T["Title"]" data-terms-saved="@Model.N" data-version="@Convert.ToBase64String(Model.RowVersion)">
+    <partial name="_PartnerTermsSummary" model="Model" />
+    <span data-terms-message>@T["Saved"]</span>
+</div>

@@ -1,5 +1,6 @@
-﻿(function () {
+﻿(function initProduct(event) {
     'use strict';
+    if (!event) document.addEventListener?.('admin:editor', initProduct);
     document.querySelectorAll('[data-product-variants-editor]').forEach(function (editor) {
         var form = editor.closest('form');
         var state = JSON.parse(editor.querySelector('[data-variant-editor-data]').textContent);
@@ -13,6 +14,9 @@
         var choice = editor.querySelector('[data-variant-choice]');
         var search = editor.querySelector('[data-variant-search]');
         var status = editor.querySelector('[data-variant-status]');
+        var summary = editor.querySelector('[data-variant-summary]');
+        var price = form.querySelector('[data-product-price]');
+        var euro = new Intl.NumberFormat('bg-BG', { style: 'currency', currency: 'EUR' });
         var colors = new Map(state.colors.map(function (c) { return [c.n, c]; }));
         var fabrics = new Map(state.fabrics.map(function (f) { return [f.n, f]; }));
         var fees = new Map(state.surcharges.map(function (s) { return [s.fabricN, s.surcharge]; }));
@@ -58,6 +62,20 @@
         function amountFor(row) {
             var color = colors.get(row.catalogColorN);
             return color && color.fabricN ? fees.get(color.fabricN) : row.surcharge;
+        }
+        function updateTotals() {
+            if (!summary) return;
+            var active = visibleRows().filter(row => row.isActive);
+            summary.hidden = kind.value === '0';
+            var stock = active.length && active.every(row => row.stockQuantity != null)
+                ? ' · ' + active.reduce((sum, row) => sum + row.stockQuantity, 0) + ' бр. общо' : '';
+            summary.textContent = 'Включени варианти · ' + active.length + stock;
+            var byColor = new Map(rows.map(row => [row.catalogColorN, row]));
+            editor.querySelectorAll('[data-variant-total]').forEach(label => {
+                var row = byColor.get(Number(label.getAttribute('data-variant-total')));
+                var fee = amountFor(row);
+                label.textContent = price?.value && fee != null ? euro.format(Number(price.value) + fee) : '—';
+            });
         }
         function eligibleDefault(row) { return row.isActive && isAvailable(row) && amountFor(row) === 0; }
         function repairDefault() {
@@ -146,6 +164,15 @@
             defaultCell.appendChild(radio); hidden(defaultCell, 'Variants[' + i + '].IsDefault', row.isActive && row.isDefault ? 'true' : 'false').setAttribute('data-variant-default-value', ''); tr.appendChild(defaultCell);
             var color = colors.get(row.catalogColorN);
             var nameCell = element('td', color ? color.name : 'Липсващ цвят');
+            if (color?.imageUrl || color?.hexColor) {
+                var swatch = element(color.imageUrl ? 'img' : 'span', undefined, 'ac-variant-swatch');
+                if (color.imageUrl) { swatch.src = color.imageUrl; swatch.alt = ''; swatch.loading = 'lazy'; }
+                else swatch.style.backgroundColor = color.hexColor;
+                nameCell.prepend(swatch);
+            }
+            var total = element('strong', undefined, 'ac-variant-total');
+            total.setAttribute('data-variant-total', row.catalogColorN);
+            nameCell.appendChild(total);
             if (!isAvailable(row)) nameCell.appendChild(element('small', 'Неактивен в картотеката', 'd-block text-muted'));
             tr.appendChild(nameCell);
             inputCell(tr, row, i, 'Sku', 'text', 'Артикулен код', { maxlength: '64', placeholder: 'Автоматично' });
@@ -173,6 +200,10 @@
             var imageWrap = element('div', undefined, 'algara-fabric-editor-image');
             if (fabric && fabric.imageUrl) {
                 var img = element('img'); img.src = fabric.imageUrl; img.alt = fabric.name; img.loading = 'lazy'; imageWrap.appendChild(img);
+            } else if (fabric?.hexColor) {
+                imageWrap.className += ' ac-weave';
+                imageWrap.style.backgroundColor = fabric.hexColor;
+                imageWrap.title = 'Тон без снимка · ' + fabric.hexColor;
             } else imageWrap.appendChild(element('span', 'Няма снимка на дамаската', 'small text-muted text-center p-3'));
             var remove = element('button', '×', 'algara-fabric-editor-remove'); remove.type = 'button';
             remove.disabled = !canStructure;
@@ -215,6 +246,7 @@
             editor.querySelector('[data-variants-empty]').hidden = kind.value === '0' || visible.length > 0;
             editor.querySelector('[data-variant-table-wrap]').hidden = kind.value !== '1' || visible.length === 0;
             groups.hidden = kind.value !== '2'; refreshChoices();
+            updateTotals();
         }
         function updateMode() {
             editor.querySelector('[data-simple-stock]').hidden = kind.value !== '0';
@@ -247,7 +279,13 @@
             repairDefault(); drawRows(); describeDefault();
         });
         var gallery = form.querySelector('[data-gallery-list]');
-        if (gallery) new MutationObserver(function () { drawRows(); }).observe(gallery, { childList: true, subtree: true });
+        if (gallery) {
+            var observer = new MutationObserver(function () { drawRows(); });
+            observer.observe(gallery, { childList: true, subtree: true });
+            event?.detail.signal.addEventListener('abort', () => observer.disconnect());
+        }
+        editor.addEventListener('input', updateTotals);
+        price?.addEventListener('input', updateTotals);
         updateMode();
     });
 })();

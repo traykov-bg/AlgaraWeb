@@ -155,19 +155,39 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
     }
 
     [HttpGet("/admin/inquiries"), RequirePermission(PermissionCatalog.Inquiries.View)]
-    public async Task<IActionResult> Index(string? q, InquiryStatus? status, int page = 1)
+    public async Task<IActionResult> Index(string? q, InquiryStatus? status, int page = 1, string? owner = null)
     {
-        ViewData["Query"] = q; ViewData["Status"] = status;
-        page = Math.Clamp(page, 1, 100000); ViewData["Page"] = page;
+        const int pageSize = 25;
+        if (!ModelState.IsValid || owner is not (null or "" or "mine" or "unassigned")) return BadRequest();
+        page = Math.Clamp(page, 1, 100000);
         var rows = db.Set<FurnitureInquiry>().AsNoTracking();
         if (status.HasValue) rows = rows.Where(x => x.Status == status);
+        if (owner == "mine")
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Forbid();
+            rows = rows.Where(x => x.AssignedStaffId == userId);
+        }
+        else if (owner == "unassigned") rows = rows.Where(x => x.AssignedStaffId == null);
         if (!string.IsNullOrWhiteSpace(q))
         {
-            q = q.Trim(); if (q.Length > 121) q = q[..121];
-            int.TryParse(q, out var n);
-            rows = rows.Where(x => x.N == n || x.ContactName.Contains(q) || x.Phone.Contains(q));
+            q = q.Trim();
+            if (q.Length > 121) q = q[..(char.IsHighSurrogate(q[120]) ? 120 : 121)];
+            int.TryParse(q.TrimStart('№', '#'), out var n);
+            rows = rows.Where(x => x.N == n || x.ContactName.Contains(q) || x.Phone.Contains(q) ||
+                x.Email != null && x.Email.Contains(q) || x.ProductName != null && x.ProductName.Contains(q));
         }
-        return View("List", await rows.OrderByDescending(x => x.N).Skip((page - 1) * 50).Take(50).ToListAsync(Ct));
+        var items = await rows.OrderByDescending(x => x.N).Skip((page - 1) * pageSize).Take(pageSize + 1)
+            .Select(x => new StaffInquiryRow(x.N, x.ContactName, x.Phone, x.ProductName,
+                db.Products.Where(p => p.N == x.ProductN).Select(p => p.Images.OrderBy(i => i.DisplayOrder)
+                    .ThenBy(i => i.N).Select(i => i.ImageUrl).FirstOrDefault() ?? p.ImageUrl).FirstOrDefault(),
+                x.Channel, x.Attachments.Count, x.Status, x.UpdatedAtUtc,
+                x.AssignedStaffId == null ? null : x.Events.Where(e => e.ActorId == x.AssignedStaffId)
+                    .OrderByDescending(e => e.N).Select(e => e.ActorName).FirstOrDefault(), x.Description.Substring(0, 220)))
+            .ToListAsync(Ct);
+        var hasNext = items.Count > pageSize;
+        if (hasNext) items.RemoveAt(pageSize);
+        return View("List", new StaffInquiryList(items, q, status, owner, page, hasNext));
     }
 
     [HttpGet("/inquiries/{n:int}")]
@@ -200,6 +220,24 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         return choices;
     }
 
+    private string? ApplyAssemblyName(InquiryUpdate draft, IReadOnlyDictionary<string, Product> registry)
+    {
+        if (!registry.TryGetValue(ServiceProductRoles.Assembly, out var assembly) || string.IsNullOrWhiteSpace(assembly.Name))
+            return null;
+
+        var name = assembly.Name.Trim();
+        for (var i = 0; i < draft.Services.Count; i++)
+        {
+            var item = draft.Services[i];
+            if (item.ServiceRole != ServiceProductRoles.Assembly || !string.IsNullOrWhiteSpace(item.Name)) continue;
+            // Keep the agreed amount and any errors on other fields. An empty posted
+            // value would otherwise override the registry name on redisplay.
+            draft.Services[i] = item with { Name = name };
+            ModelState.Remove($"Services[{i}].Name");
+        }
+        return name;
+    }
+
     private async Task<IActionResult> DetailCore(int n, bool staff, string? error = null, InquiryUpdate? draft = null,
         int page = 1, string? filter = null)
     {
@@ -209,11 +247,13 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         inquiry.Offers = await db.Set<InquiryOffer>().AsNoTracking().Where(x => x.InquiryN == n).OrderByDescending(x => x.N).ToListAsync(Ct);
         if (staff) inquiry.Events = await db.Set<InquiryEvent>().AsNoTracking().Where(x => x.InquiryN == n).OrderByDescending(x => x.N).ToListAsync(Ct);
         var files = await db.Set<InquiryAttachment>().AsNoTracking().Where(x => x.InquiryN == n).Select(x => new { x.N, x.FileName }).ToListAsync(Ct);
-        var canConvert = staff && await access.HasPermissionAsync(User, PermissionCatalog.Inquiries.Manage, Ct)
+        var canManage = staff && InquiryService.Next(inquiry.Status, "Note", true).HasValue
+            && await access.HasPermissionAsync(User, PermissionCatalog.Inquiries.Manage, Ct);
+        var canConvert = canManage && InquiryService.Next(inquiry.Status, "Offer", true).HasValue
             && await access.HasPermissionAsync(User, PermissionCatalog.Orders.View, Ct)
             && await access.HasPermissionAsync(User, PermissionCatalog.Orders.Create, Ct)
             && await access.HasPermissionAsync(User, PermissionCatalog.Partners.View, Ct);
-        if (staff && draft == null) {
+        if (canConvert && draft == null) {
             var latest = inquiry.Offers.FirstOrDefault();
             draft = new InquiryUpdate { Version = Convert.ToBase64String(inquiry.RowVersion), Terms = latest?.Terms,
                 Description = latest?.Description ?? inquiry.Description, DeliveryAmount = latest?.DeliveryAmount,
@@ -224,22 +264,31 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
                 draft.Lines.Add(initial);
             }
         }
+        var assemblyName = canConvert && draft != null
+            ? ApplyAssemblyName(draft, await OrderServiceLines.LoadRegistryAsync(db, Ct))
+            : null;
         var choices = canConvert ? await ProductChoices(draft?.ProductSearch) : [];
         var linkedOrder = inquiry.OrderN.HasValue
             ? await db.Orders.Where(o => o.N == inquiry.OrderN).Select(o => new { o.Status, o.UserN }).SingleOrDefaultAsync(Ct)
             : null;
         var model = new InquiryDetails { Inquiry = inquiry, Staff = staff, Error = error,
             Draft = draft ?? new InquiryUpdate { Version = Convert.ToBase64String(inquiry.RowVersion) },
-            CanConvert = canConvert, Choices = choices.Take(30).ToList(),
+            CanConvert = canConvert, Choices = choices.Take(30).ToList(), AssemblyServiceName = assemblyName,
             LinkedOrderStatus = linkedOrder?.Status,
             CanViewLinkedOrder = !staff && User.Identity?.IsAuthenticated == true &&
                 inquiry.CustomerId is string customerId && linkedOrder?.UserN is int ownerN &&
                 await service.CustomerOwnsOrderAsync(customerId, ownerN, Ct),
-            CanManage = staff && await access.HasPermissionAsync(User, PermissionCatalog.Inquiries.Manage, Ct),
+            CanManage = canManage,
+            AssignedToMe = staff && inquiry.AssignedStaffId != null && inquiry.AssignedStaffId == User.FindFirstValue(ClaimTypes.NameIdentifier),
             Attachments = files.Select(x => (x.N, x.FileName)).ToList(),
             AccessLink = !staff && inquiry.CustomerId == null && InquiryService.HasGuestAccess(inquiry, Guest(n)) ?
                 Url.Action(nameof(Access)) + "#" + Guest(n) : null };
-        if (staff) return View("Details", model);
+        if (staff)
+        {
+            if (inquiry.ProductN is int selected)
+                model.ImageUrl = (await Services.AdminOrderRead.ImagesAsync(db, [selected], Ct)).GetValueOrDefault(selected);
+            return View("Details", model);
+        }
 
         model.Page = Math.Max(1, page);
         model.Filter = CustomerInquiryList.NormalizeFilter(filter);
@@ -341,6 +390,7 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
                     if (line.Comment?.Length > 6000) ModelState.AddModelError(key+".Comment", "FieldInvalid");
                 }
                 var serviceRegistry = await OrderServiceLines.LoadRegistryAsync(db, Ct);
+                ApplyAssemblyName(form, serviceRegistry);
                 for (var i = 0; i < form.Services.Count; i++) {
                     var item = form.Services[i];
                     if (item.ServiceRole is not (ServiceProductRoles.Assembly or ServiceProductRoles.Additional)) ModelState.AddModelError($"Services[{i}].ServiceRole", "FieldInvalid");
@@ -354,6 +404,23 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         }
         var error = ModelState.IsValid ? await service.UpdateAsync(form, User, Guest(n), staff, Ct) : "Invalid";
         if (error != null) { Response.StatusCode = error == "AccessDenied" ? 404 : 409; return await DetailCore(n, staff, error, form, page, filter); }
+        if (staff)
+        {
+            var inDialog = Request.Headers["X-Algara-Editor"] == "inquiry";
+            if (form.Command == "Offer")
+            {
+                TempData["Success"] = $"Офертата по запитване № {n} е записана.";
+                if (!inDialog) return RedirectToAction(nameof(Index));
+                Response.Headers.Location = Url.Action(nameof(Index));
+                return NoContent();
+            }
+            if (inDialog)
+            {
+                // Render the saved version, including the new concurrency token and allowed actions.
+                ModelState.Clear();
+                return await DetailCore(n, true);
+            }
+        }
         return staff ? RedirectToAction(nameof(StaffDetails), new { n })
             : RedirectToAction(nameof(Details), new { n, page = page > 1 ? page : (int?)null, filter });
     }

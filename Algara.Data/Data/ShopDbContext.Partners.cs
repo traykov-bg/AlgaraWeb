@@ -9,6 +9,7 @@ public partial class ShopDbContext
     public DbSet<Partner> Partners { get; set; }
     public DbSet<PartnerGroup> PartnerGroups { get; set; }
     public DbSet<PartnerCatalogChange> PartnerCatalogChanges { get; set; }
+    public DbSet<RetailPartnerRegister> RetailPartnerRegisters { get; set; }
 
     private static void ConfigurePartnerCatalog(ModelBuilder model)
     {
@@ -89,6 +90,15 @@ public partial class ShopDbContext
             b.OwnsOne(p => p.DeliveryAddress);
             b.Navigation(p => p.Address).IsRequired();
             b.Navigation(p => p.DeliveryAddress).IsRequired();
+        });
+        model.Entity<RetailPartnerRegister>(b =>
+        {
+            b.HasKey(r => r.N);
+            b.Property(r => r.N).ValueGeneratedNever();
+            b.Property(r => r.RowVersion).IsRowVersion();
+            b.HasOne(r => r.Partner).WithMany().HasForeignKey(r => r.PartnerN).OnDelete(DeleteBehavior.Restrict);
+            b.ToTable("RetailPartnerRegisters", t => t.HasCheckConstraint("CK_RetailPartnerRegisters_Singleton", "[N] = 1"));
+            b.HasData(new { N = RetailPartnerRegister.SingletonN });
         });
         model.Entity<PartnerCatalogChange>(b =>
         {

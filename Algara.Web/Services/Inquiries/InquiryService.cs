@@ -132,15 +132,17 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
         return inquiry.CustomerId == null && HasGuestAccess(inquiry, guest);
     }
 
-    public static InquiryStatus? Next(InquiryStatus status, string command, bool staff) => (status, command, staff) switch
+    public static InquiryStatus? Next(InquiryStatus status, string command, bool staff, bool assignedToMe = false) => (status, command, staff) switch
     {
+        (_, "Assign", true) when assignedToMe => null,
         (InquiryStatus.New, "Assign" or "Note", true) => InquiryStatus.InProgress,
+        (InquiryStatus.InProgress or InquiryStatus.Offered or InquiryStatus.Accepted, "Assign" or "Note", true) => status,
         (InquiryStatus.New or InquiryStatus.InProgress or InquiryStatus.Offered or InquiryStatus.Accepted, "Offer", true) => InquiryStatus.Offered,
-        (InquiryStatus.Offered, "Accept", _) => InquiryStatus.Accepted,
+        (InquiryStatus.Offered, "Accept", false) => InquiryStatus.Accepted,
         (InquiryStatus.New or InquiryStatus.InProgress or InquiryStatus.Offered, "Complete", true) => InquiryStatus.Accepted,
         (InquiryStatus.New or InquiryStatus.InProgress or InquiryStatus.Offered, "Decline", _) => InquiryStatus.Declined,
         (InquiryStatus.Declined, "Close", true) => InquiryStatus.Closed,
-        (_, "Note" or "Assign", true) => status,
+        (InquiryStatus.Declined, "Note", true) => status,
         _ => null
     };
 
@@ -153,7 +155,7 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
             await using var identity = Identity(); await identity.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
             var access = new StaffAccessService(identity);
             var customer = await CustomerAsync(identity, actor, ct);
-            if (staff && (!await access.HasPermissionAsync(actor, PermissionCatalog.Inquiries.View, ct) ||
+            if (staff && (customer == null || !await access.HasPermissionAsync(actor, PermissionCatalog.Inquiries.View, ct) ||
                 !await access.HasPermissionAsync(actor, PermissionCatalog.Inquiries.Manage, ct))) return "AccessDenied";
             db.ChangeTracker.Clear();
             var inquiry = await db.Set<FurnitureInquiry>().Include(x => x.Offers).SingleOrDefaultAsync(x => x.N == form.N, ct);
@@ -161,7 +163,7 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
             if (!staff && (actor.Identity?.IsAuthenticated == true ? customer == null || inquiry.CustomerId != customer.Id :
                 inquiry.CustomerId != null || !HasGuestAccess(inquiry, guest))) return "AccessDenied";
             if (Convert.ToBase64String(inquiry.RowVersion) != form.Version) return "Changed";
-            var status = Next(inquiry.Status, form.Command, staff);
+            var status = Next(inquiry.Status, form.Command, staff, inquiry.AssignedStaffId != null && inquiry.AssignedStaffId == customer?.Id);
             if (status == null || (staff && string.IsNullOrWhiteSpace(form.Note))) return "Invalid";
             var createsOffer = form.Command == "Offer" || (form.Command == "Complete" && inquiry.Offers.Count == 0);
             var validation = createsOffer ? form : new InquiryUpdate { N = form.N, Version = form.Version, Command = form.Command, Note = form.Note, Agreement = form.Agreement };

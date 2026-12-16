@@ -4,7 +4,7 @@
   <resheader name="version"><value>2.0</value></resheader>
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
-  <data name="Title" xml:space="preserve"><value>Service product registers</value></data>
+  <data name="Title" xml:space="preserve"><value>Service products and retail customer</value></data>
   <data name="Intro" xml:space="preserve"><value>Assign service products to their roles in orders.</value></data>
   <data name="Products" xml:space="preserve"><value>Products</value></data>
   <data name="Saved" xml:space="preserve"><value>Settings saved successfully.</value></data>
@@ -27,4 +27,16 @@
   <data name="Busy" xml:space="preserve"><value>Another action is updating these settings. Please retry.</value></data>
   <data name="Unavailable" xml:space="preserve"><value>inactive or unsuitable product</value></data>
   <data name="MissingProduct" xml:space="preserve"><value>Missing product #{0}</value></data>
+  <data name="RetailTitle" xml:space="preserve"><value>Retail customer</value></data>
+  <data name="RetailHelp" xml:space="preserve"><value>Used for orders from accepted offers for guests and customers without an active site.</value></data>
+  <data name="RetailCurrent" xml:space="preserve"><value>Current partner</value></data>
+  <data name="RetailDefault" xml:space="preserve"><value>Matched by name. Save the selection to keep this partner even if renamed.</value></data>
+  <data name="RetailMissing" xml:space="preserve"><value>Under Partners, select New partner, enter a name and leave Company unassigned. Then search here for the new record.</value></data>
+  <data name="RetailSearch" xml:space="preserve"><value>Search by name or code</value></data>
+  <data name="RetailHint" xml:space="preserve"><value>Enter a code or at least two characters of the name and select a result. Only active partners without a company or active account links are eligible.</value></data>
+  <data name="RetailEmpty" xml:space="preserve"><value>No eligible partner found.</value></data>
+  <data name="RetailError" xml:space="preserve"><value>Search failed. Retry or enter the exact code.</value></data>
+  <data name="RetailPartners" xml:space="preserve"><value>Partners</value></data>
+  <data name="InvalidRetail" xml:space="preserve"><value>Select a result or enter the exact code of an active partner without a company or active account links.</value></data>
+  <data name="RetailCount" xml:space="preserve"><value>Partners found</value></data>
 </root>

@@ -1,96 +1,340 @@
 ﻿@model Algara.Web.ViewModels.Admin.StaffOrderForm
-@using Algara.Data.Models
 @using Algara.Web.Services.Cart
+@using Algara.Web.Services.Checkout
 @using Algara.Web.Services.Shipping
+@using Algara.Web.ViewModels.Admin
 @{
-    Layout="_AdminLayout"; ViewData["Title"]="Нова служебна поръчка";
-    string MethodName(DeliveryMethod m)=>m switch { DeliveryMethod.Pickup=>"Вземане от магазина",DeliveryMethod.OwnTransport=>"Собствен транспорт",DeliveryMethod.EcontOffice=>"Еконт до офис",DeliveryMethod.EcontAddress=>"Еконт до адрес",DeliveryMethod.SpeedyOffice=>"Спиди до офис",_=>"Спиди до адрес" };
+    Layout = "_AdminLayout";
+    var agreed = Model.InquiryN.HasValue;
+    ViewData["Title"] = agreed ? $"Поръчка от запитване № {Model.InquiryN}" :
+        Model.CopiedFromOrderN.HasValue ? $"Копие на поръчка № {Model.CopiedFromOrderN}" : "Нова служебна поръчка";
+    ViewData["EnabledCouriers"] = Model.EnabledCouriers;
+    var preview = Model.Quote != null && Model.PreviewToken != null;
 }
-<link rel="stylesheet" href="~/css/inquiry-editor.css" asp-append-version="true" />
-<h1 class="h4">Нова служебна поръчка</h1>
-<p class="alert alert-info">Поръчката се записва като чакаща. При изработка или собствен транспорт отчетете капарото от „Плащания“ преди потвърждаване, освен при освобождаване на контрагента или разрешено изключение.</p>
-@if(Model.CopiedFromOrderN.HasValue){<div class="alert alert-info">Копие на поръчка #@Model.CopiedFromOrderN. Проверете клиента и данните за доставка. Цените и наличностите са актуални; нужен е нов преглед и съгласуване с клиента преди запис.</div>}
-@if(Model.InquiryN.HasValue){<div class="alert alert-info">По запитване #@Model.InquiryN, оферта #@Model.InquiryOfferN. Артикулите и цените са договорени. За промяна редактирайте и потвърдете нова оферта. Индивидуална изработка се получава от магазин или със собствен транспорт.</div>}
-<p>За договорена продажба по телефон или на място. Поръчката се записва като чакаща; потвърждаването е отделно действие. Плащането е при получаване.</p>
-@if(Model.Error!=null){<div class="alert alert-danger" role="alert">@Model.Error</div>}
-<form method="post" asp-action="OrderCreate" id="staff-order-form" data-search-url="@Url.Action("StaffOrderSearch")">
-<input asp-for="Storefront" type="hidden" /><input asp-for="ScrollY" type="hidden" />
-<input asp-for="InquiryN" type="hidden" /><input asp-for="InquiryOfferN" type="hidden" /><input asp-for="InquiryVersion" type="hidden" />
-<input asp-for="CopiedFromOrderN" type="hidden" />
-<input asp-for="SubmissionToken" type="hidden"/><input asp-for="PreviewToken" type="hidden"/>
-<div class="row g-3 align-items-start"><div class="col-md-6"><section class="card card-body mb-3">
-<h2 class="h5">Клиент и контакт</h2>
-<input asp-for="PartnerN" type="hidden"/>
-<p>Контрагент: <strong>@(Model.Partner==null?"Не е избран":Model.Partner.Code+" — "+Model.Partner.SiteName)</strong></p>
-<div class="row g-2 align-items-end"><div class="col-sm-8">
-<label asp-for="PartnerSearch" class="form-label mb-1">Търсене на контрагент по код или име</label>
-<input asp-for="PartnerSearch" maxlength="100" autocomplete="off" class="form-control mb-2" data-search="partners" aria-controls="partner-results" />
-</div><div class="col-sm-4"><label asp-for="CustomerUserN" class="form-label mb-1">Клиентски акаунт</label>
-<select asp-for="CustomerUserN" required="@(Model.ActiveAccountCount>0)" class="form-select mb-2">@if(Model.ActiveAccountCount!=1){<option value="">@(Model.ActiveAccountCount>0?"Изберете акаунт":"Без акаунт")</option>}@foreach(var customer in Model.Customers){<option value="@customer.N" data-contact="@customer.ContactName" data-phone="@customer.Phone" data-email="@customer.Email">@customer.Name</option>}</select>
-</div></div>
-<div class="row"><div class="col-sm-8"><div id="partner-results" class="list-group mb-2" aria-live="polite"></div></div></div>
-<p class="small text-muted">Показани са до 20 резултата. При нужда създайте контрагента в картотеката. За общ клиент въведете данните на конкретния получател по-долу.</p>
-@if(Model.ActiveAccountCount>Model.Customers.Count){<p class="text-danger">Нямате достъп до всички активни акаунти на този контрагент. Не може да се използва „Без акаунт“.</p>}
-<p class="small text-muted">При един активен акаунт той се използва автоматично; при няколко изберете един. Само проверени акаунти на избрания контрагент. Съвпадение по имейл не свързва поръчката автоматично.</p>
-<div class="row g-3">
-<div class="col-sm-8"><label asp-for="ContactName">Име на получателя</label><input asp-for="ContactName" required maxlength="121" class="form-control mb-2"/></div>
-<div class="col-sm-4"><label asp-for="Phone">Телефон</label><input asp-for="Phone" required maxlength="20" class="form-control mb-2"/></div>
-</div><div class="row g-2 align-items-end"><div class="col-sm-8"><label asp-for="Email" class="form-label mb-1">Имейл (незадължителен, за уведомления)</label><input asp-for="Email" type="email" maxlength="256" class="form-control mb-2"/></div>
-<div class="col-sm-4"><label asp-for="Channel" class="form-label mb-1">Канал</label><select asp-for="Channel" class="form-select mb-2 w-auto"><option value="Phone">По телефон</option><option value="InStore">На място</option></select>
-</div></div>
-<label asp-for="Reason">Основание / описание на договорката</label><input asp-for="Reason" required maxlength="500" class="form-control mb-2"/>
-</section>
-</div><div class="col-md-6"><section class="card card-body mb-3"><h2 class="h5">Доставка</h2>
-<div class="row g-2"><div class="col-sm-6"><label asp-for="Destination.Method">Начин на доставка</label><select asp-for="Destination.Method" class="form-select mb-2 w-auto">
-@foreach(var method in Enum.GetValues<DeliveryMethod>().Where(m=>DeliveryQuoteService.Provider(m)==null||Model.EnabledCouriers.Contains((int)DeliveryQuoteService.Provider(m)!.Value))){<option value="@((int)method)">@MethodName(method)</option>}
-@if(DeliveryQuoteService.Provider(Model.Destination.Method) is {} unavailableProvider&&!Model.EnabledCouriers.Contains((int)unavailableProvider)){<option value="@((int)Model.Destination.Method)">@MethodName(Model.Destination.Method) — неактивен, изберете друг</option>}
-</select></div><div class="col-sm-6"><label asp-for="Destination.City">Град / село</label><input asp-for="Destination.City" maxlength="100" class="form-control mb-2"/></div></div>
-<div data-staff-office hidden="@(!DeliveryQuoteService.IsOffice(Model.Destination.Method))"><label asp-for="Destination.OfficeCode">Куриерски офис</label><select asp-for="Destination.OfficeCode" class="form-select mb-2"><option value="">Изберете офис</option>
-@foreach(var office in Model.Destination.Offices){<option value="@office.Code">@office.Name — @office.Address</option>}
-@if(Model.Destination.Offices.Count==0&&!string.IsNullOrEmpty(Model.Destination.OfficeCode)){<option value="@Model.Destination.OfficeCode">Избран офис @Model.Destination.OfficeCode</option>}
-</select><button name="command" value="offices" formnovalidate class="btn btn-outline-secondary align-self-start mb-2">Зареди офисите</button><p class="small text-muted">За офис въведете град и натиснете „Зареди офисите“, после изберете от заредения списък. Само дребни куриерски артикули се изпращат с куриер; останалите — със собствен транспорт. Вземане от магазин е възможно и в двата случая.</p>
+@section Styles { <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" /> }
+<div class="aw-heading"><h1>@ViewData["Title"]</h1></div>
+<div class="oe" data-admin-editor>
+    <div class="oe-notice">
+        @if (Model.CopiedFromOrderN.HasValue)
+        {
+            <span>Проверете клиента и доставката. Използват се текущите цени и наличности. Плащанията и посещенията не се копират.</span>
+        }
+        else if (agreed)
+        {
+            <span>Артикулите, услугите и цените са от приетата оферта № @Model.InquiryOfferN. За промяна договорете нова оферта. Индивидуална изработка се получава от магазина или със собствен транспорт.</span>
+        }
+        else
+        {
+            <span>За поръчки по телефон или на място. Плащането е при получаване. Потвърдете поръчката отделно след записа.</span>
+        }
+    </div>
+    @if (Model.Error != null)
+    {
+        <div role="alert" class="alert alert-danger validation-summary-errors" tabindex="-1">
+            @Model.Error
+            @if (Model.Error == InquiryOrderCustomer.ConfigureRetail)
+            {
+                <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="retail-partner" staff-permission="Settings.Manage" class="alert-link">Към настройката</a>
+            }
+        </div>
+    }
+    <form method="post" asp-action="OrderCreate" asp-controller="Admin" id="staff-order-form" data-search-url="@Url.Action("StaffOrderSearch", "Admin")"
+          class="oe-form" data-staff-editor data-stock="Свободна наличност">
+        <input asp-for="Storefront" type="hidden" />
+        <input asp-for="ScrollY" type="hidden" />
+        <input asp-for="InquiryN" type="hidden" />
+        <input asp-for="InquiryOfferN" type="hidden" />
+        <input asp-for="InquiryVersion" type="hidden" />
+        <input asp-for="CopiedFromOrderN" type="hidden" />
+        <input asp-for="SubmissionToken" type="hidden" />
+        <input asp-for="PreviewToken" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+        <div class="oe-fields">
+        @if (Model.InquiryCustomer is { } customerInfo)
+        {
+            <div>
+                @if (customerInfo.Partners.Count > 1)
+                {
+                    <label asp-for="PartnerN">Обект на клиента</label>
+                    <select asp-for="PartnerN" class="form-select" aria-describedby="site-error" data-site-required="@InquiryOrderCustomer.ChooseSite" required>
+                        <option value="">Изберете обект</option>
+                        @foreach (var site in customerInfo.Partners)
+                        {
+                            <option value="@site.N">@site.Label</option>
+                        }
+                    </select>
+                    <span asp-validation-for="PartnerN" class="text-danger" id="site-error"></span>
+                }
+                else
+                {
+                    var selected = customerInfo.Partners.SingleOrDefault();
+                    <label for="inquiry-partner">@(selected?.LinkVersion == null ? "Контрагент" : "Обект на клиента")</label>
+                    <input type="hidden" name="PartnerN" value="@Model.PartnerN" />
+                    <input id="inquiry-partner" readonly class="form-control" value="@(selected?.Label ?? "Няма избран контрагент")" />
+                    @if (customerInfo.UserN.HasValue && selected is { LinkVersion: null })
+                    {
+                        <p class="oe-hint">За да смените контрагента, първо свържете клиентския акаунт с обект на фирмата.</p>
+                    }
+                }
+            </div>
+            <div>
+                <label for="inquiry-account">Клиентски акаунт</label>
+                <input type="hidden" name="CustomerUserN" value="@customerInfo.UserN" />
+                <input id="inquiry-account" readonly class="form-control" value="@customerInfo.Account" />
+            </div>
+        }
+        else
+        {
+            <input asp-for="PartnerN" type="hidden" />
+            <div class="oe-partner">
+                @if (Model.Partner is { } partner)
+                {
+                    var partnerLabel = $"{partner.Code} · {partner.SiteName}";
+                    <label for="selected-partner">Контрагент</label>
+                    <div class="oe-partner-choice">
+                        <input id="selected-partner" readonly class="form-control" value="@partnerLabel" title="@partnerLabel" />
+                        <button type="button" class="btn btn-outline-secondary" data-change-partner aria-controls="partner-picker"
+                                aria-expanded="false" aria-label="Смени контрагента">Смени</button>
+                    </div>
+                }
+                <div id="partner-picker" class="order-editor-search" data-partner-picker hidden="@(Model.Partner != null && string.IsNullOrWhiteSpace(Model.PartnerSearch))">
+                    <label asp-for="PartnerSearch">@(Model.Partner == null ? "Контрагент" : "Изберете друг контрагент")</label>
+                    <input asp-for="PartnerSearch" maxlength="100" autocomplete="off" class="form-control" placeholder="Код или име · поне 3 знака"
+                           data-search="partners" data-pick-partner="Изберете контрагент от резултатите." aria-controls="partner-results" aria-expanded="false" />
+                    <div id="partner-results" class="oe-results" aria-live="polite" hidden></div>
+                    <span asp-validation-for="PartnerSearch" class="text-danger"></span>
+                </div>
+                <span asp-validation-for="PartnerN" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="CustomerUserN">Клиентски акаунт</label>
+                <select asp-for="CustomerUserN" required="@(Model.ActiveAccountCount > 0)" class="form-select" data-keep-contacts="@(agreed ? "true" : "false")">
+                    @if (agreed || Model.ActiveAccountCount != 1 || Model.Customers.Count == 0)
+                    {
+                        <option value="">@(Model.ActiveAccountCount > 0 ? "Изберете акаунт" : "Без акаунт")</option>
+                    }
+                    @foreach (var customer in Model.Customers)
+                    {
+                        <option value="@customer.N" data-contact="@customer.ContactName" data-phone="@customer.Phone" data-email="@customer.Email">@customer.Name</option>
+                    }
+                </select>
+                <span asp-validation-for="CustomerUserN" class="text-danger"></span>
+                @if (Model.ActiveAccountCount > Model.Customers.Count)
+                {
+                    <p class="oe-hint text-danger">Нямате достъп до всички активни акаунти. Не може да се използва „Без акаунт“.</p>
+                }
+                @if (agreed && Model.ActiveAccountCount > 0)
+                {
+                    <p class="oe-hint">Изберете свързан акаунт с достъп до поръчката. Данните за контакт от запитването се запазват.</p>
+                }
+                else if (Model.ActiveAccountCount == Model.Customers.Count)
+                {
+                    <p class="oe-hint">Само свързани акаунти на избрания контрагент.</p>
+                }
+            </div>
+        }
+            <div>
+                <label asp-for="ContactName">Получател</label>
+                <input asp-for="ContactName" required maxlength="121" class="form-control" />
+                <span asp-validation-for="ContactName" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Phone">Телефон</label>
+                <input asp-for="Phone" required maxlength="20" type="tel" class="form-control" />
+                <span asp-validation-for="Phone" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Email">Имейл за уведомления (незадължителен)</label>
+                <input asp-for="Email" type="email" maxlength="256" class="form-control" />
+                <span asp-validation-for="Email" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Channel">Заявена</label>
+                <select asp-for="Channel" class="form-select"><option value="Phone">По телефон</option><option value="InStore">На място</option></select>
+                <span asp-validation-for="Channel" class="text-danger"></span>
+            </div>
+        </div>
+        <section class="oe-builder" data-staff-service-editor="@(!agreed ? "" : null)">
+            <h2>Артикули и услуги</h2>
+            @if (!agreed)
+            {
+                <div class="oe-picker">
+                    <div class="order-editor-search">
+                        <label asp-for="ProductSearch" class="visually-hidden">Добавяне на артикул</label>
+                        <input asp-for="ProductSearch" maxlength="100" type="search" autocomplete="off" class="form-control" data-search="products"
+                               placeholder="Добави артикул по име или код" aria-controls="product-results" aria-expanded="false" />
+                        <div id="product-results" class="oe-results" hidden></div>
+                    </div>
+                    @foreach (var role in new[] { ServiceProductRoles.Assembly, ServiceProductRoles.Additional })
+                    {
+                        var configured = Model.ServiceProducts.TryGetValue(role, out var product);
+                        var assembly = role == ServiceProductRoles.Assembly;
+                        <button type="submit" name="command" value="@(assembly ? "AddAssembly" : "AddService")" formnovalidate data-admin-refresh
+                                data-offer-action="@(assembly ? "add-assembly" : "add-service")" data-service-role="@role"
+                                data-product-name="@product?.Name" data-price="@(product == null ? "" : OrderEditingService.MoneyText(product.Price))"
+                                data-configured="@(configured ? "true" : "false")" disabled="@(!configured)" class="btn btn-outline-secondary">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i> @(assembly ? "Монтаж" : "Услуга")
+                        </button>
+                    }
+                </div>
+                <p class="oe-hint">До 30 реда и 99 броя на ред. Цените и наличностите се проверяват при изчисляване и запис.</p>
+            }
+            @for (var i = 0; i < Model.Lines.Count; i++)
+            {
+                var line = Model.Cart.Lines.ElementAtOrDefault(i);
+                var offerLine = Model.AgreedLines.ElementAtOrDefault(i);
+                var specification = Model.Specifications.ElementAtOrDefault(i);
+                var available = Model.Stock.Available(line?.Product, Model.Lines[i].VariantN);
+                <article class="order-edit-line" data-staff-line data-price="@(line?.UnitPrice is decimal price ? OrderEditingService.MoneyText(price) : "")">
+                    <input asp-for="Lines[i].ProductN" type="hidden" />
+                    <input asp-for="Lines[i].VariantN" type="hidden" />
+                    <div class="order-edit-name">
+                        <strong>@(offerLine?.Name ?? line?.Name ?? $"Артикул № {Model.Lines[i].ProductN}")</strong>
+                        <div class="oe-hint">@(offerLine?.VariantName ?? line?.VariantName) @(offerLine?.Sku ?? line?.Sku)</div>
+                        @if (offerLine != null)
+                        {
+                            <div class="oe-hint">Каталожна цена @offerLine.CatalogUnitPrice.ToString("N2") € · @(offerLine.IndividualManufacture ? "Индивидуална изработка" : "Стандартен модел")</div>
+                        }
+                        @if (!agreed)
+                        {
+                            <label class="oe-check oe-manufacture">
+                                <input type="checkbox" class="form-check-input" data-manufacture name="Specifications[@i].IndividualManufacture"
+                                       value="true" checked="@(specification?.IndividualManufacture == true)" /> Изработка
+                            </label>
+                            <input type="hidden" name="Specifications[@i].IndividualManufacture" value="false" />
+                            @if (line?.Issue is CartLineIssue.None or CartLineIssue.InquiryRequired or CartLineIssue.InsufficientStock or CartLineIssue.UnknownStock)
+                            {
+                                <div class="oe-hint" data-line-stock data-available="@available" data-backorder="@(line.Product?.IsUpholstered == true ? "true" : "false")">
+                                    @OrderStock.Describe(line.Issue, available)
+                                </div>
+                            }
+                        }
+                    </div>
+                    <div>
+                        <label asp-for="Lines[i].Quantity">Брой</label>
+                        <input asp-for="Lines[i].Quantity" type="number" min="1" max="99" required readonly="@agreed" data-quantity class="form-control" />
+                        <span asp-validation-for="Lines[i].Quantity" class="text-danger"></span>
+                    </div>
+                    <div>
+                        <span class="oe-hint">Ед. цена</span>
+                        <div>@(line?.UnitPrice?.ToString("N2") ?? "—") €</div>
+                    </div>
+                    <strong data-line-total class="oe-price">@(line?.UnitPrice is decimal unit ? (unit * Model.Lines[i].Quantity).ToString("N2") + " €" : "—")</strong>
+                    @if (!agreed)
+                    {
+                        <button type="submit" name="command" value="remove:@i" formnovalidate data-admin-refresh class="oe-remove" aria-label="Премахни @line?.Name" title="Премахни">×</button>
+                        <div class="oe-wide">
+                            <label asp-for="Specifications[i].Comment">Бележка за изработката или артикула</label>
+                            <textarea asp-for="Specifications[i].Comment" rows="1" class="form-control" maxlength="6000"
+                                      required="@(specification?.IndividualManufacture == true)" data-field="Comment"></textarea>
+                            <span asp-validation-for="Specifications[i].Comment" class="text-danger"></span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(offerLine?.Comment)) { <p class="oe-wide oe-text">@offerLine.Comment</p> }
+                    @if (line == null || line.Issue is not (CartLineIssue.None or CartLineIssue.InquiryRequired or CartLineIssue.InsufficientStock or CartLineIssue.UnknownStock))
+                    {
+                        <p class="oe-wide text-danger">@(line?.Product?.IsStaffOnly == true
+                            ? "Служебен модел за индивидуална оферта. Създайте поръчката от приетата оферта."
+                            : OrderStock.Describe(line?.Issue ?? CartLineIssue.MissingLine, available))</p>
+                    }
+                </article>
+            }
+            @if (agreed)
+            {
+                @foreach (var service in Model.AgreedServices)
+                {
+                    <div class="oe-pair" data-agreed-service="@OrderEditingService.MoneyText(service.Amount)">
+                        <span>@service.Name</span><strong>@service.Amount.ToString("N2") €</strong>
+                    </div>
+                }
+            }
+            else
+            {
+                <div data-offer-services>
+                    @for (var i = 0; i < Model.Services.Count; i++)
+                    {
+                        <partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@((i.ToString(), Model.Services[i]))" />
+                    }
+                </div>
+                <template data-service-template>
+                    <partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@(("__index__", new AgreedService("", 0)))" />
+                </template>
+                <p class="oe-hint oe-services">Услуги общо <strong data-service-subtotal>—</strong></p>
+            }
+            <div class="oe-total"><b>Общо без доставка</b><strong data-items-total aria-live="polite">—</strong></div>
+        </section>
+        <partial name="~/Views/AdminOrderEditing/_Destination.cshtml" for="Destination" />
+        <div class="oe-fields oe-instructions">
+            <div data-staff-address hidden="@(DeliveryQuoteService.IsOffice(Model.Destination.Method) || Model.Destination.Method == DeliveryMethod.Pickup)">
+                <label asp-for="Destination.AddressDetails">Уточнение към адреса</label>
+                <input asp-for="Destination.AddressDetails" maxlength="500" class="form-control" />
+                <span asp-validation-for="Destination.AddressDetails" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="InvoiceDetails">Данни за фактура (незадължителни)</label>
+                <textarea asp-for="InvoiceDetails" maxlength="1000" rows="1" class="form-control"></textarea>
+                <span asp-validation-for="InvoiceDetails" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Comment">Уточнения за доставката</label>
+                <textarea asp-for="Comment" maxlength="2000" rows="2" class="form-control"></textarea>
+                <span asp-validation-for="Comment" class="text-danger"></span>
+            </div>
+            <div>
+                <label asp-for="Reason">Основание и договорка с клиента</label>
+                <textarea asp-for="Reason" required maxlength="500" rows="2" class="form-control"></textarea>
+                <span asp-validation-for="Reason" class="text-danger"></span>
+            </div>
+        </div>
+        <p class="oe-hint">Поръчката се записва като чакаща. При изработка или собствен транспорт отчетете капарото в „Плащания“ преди потвърждаване, освен при освобождаване или разрешено изключение.</p>
+        <p class="oe-notice" data-preview-stale hidden>Има промени след прегледа. Изчислете отново сумата.</p>
+        @if (preview)
+        {
+            var quote = Model.Quote!;
+            <section class="oe-builder" data-preview tabindex="-1">
+                <h2>Преглед преди запис</h2>
+                @if (quote.IsTest) { <p class="alert alert-warning">TEST — Тестова куриерска цена (Development). Записът създава поръчка в текущата база и при имейл подготвя TEST уведомление.</p> }
+                <p class="oe-hint">@quote.ResolvedAddress @quote.Office?.Name @quote.Office?.Address</p>
+                <dl class="aw-labels">
+                    <div><dt>Стоки</dt><dd>@quote.GoodsAmount.ToString("N2") €</dd></div>
+                    <div><dt>Услуги</dt><dd>@quote.ServicesAmount.ToString("N2") €</dd></div>
+                    <div><dt>Доставка</dt><dd>@quote.DeliveryAmount.ToString("N2") €</dd></div>
+                </dl>
+                <div class="oe-total"><b>Общо</b><strong>@quote.Total.ToString("N2") €</strong></div>
+            </section>
+        }
+        <footer class="oe-final">
+            <div class="oe-agreement">
+                <label class="oe-check">
+                    <input asp-for="CustomerAgreed" class="form-check-input" aria-describedby="agreement-error" />
+                    Данните, доставката и сумата са съгласувани с клиента.
+                </label>
+                <span asp-validation-for="CustomerAgreed" class="text-danger" id="agreement-error" role="alert"
+                      data-agreement-error="@StaffOrderForm.AgreementRequired"></span>
+                <p class="oe-hint" data-agreement-help hidden="@preview">След изчисляване ще можете да прегледате сумата и да създадете поръчката.</p>
+            </div>
+            <div class="aw-actions">
+                @if (Model.CopiedFromOrderN.HasValue)
+                {
+                    <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.CopiedFromOrderN" data-admin-close class="btn btn-outline-secondary">Към поръчката</a>
+                }
+                else if (agreed)
+                {
+                    <a asp-controller="Inquiries" asp-action="StaffDetails" asp-route-n="@Model.InquiryN" data-admin-close class="btn btn-outline-secondary">Към запитването</a>
+                }
+                else { <a asp-controller="Admin" asp-action="Orders" data-admin-close class="btn btn-outline-secondary">Отказ</a> }
+                <button type="submit" name="command" value="preview" data-admin-refresh disabled="@(Model.InquiryCustomer?.Error != null)" class="btn @(preview ? "btn-outline-primary" : "btn-primary")">Изчисли и прегледай</button>
+                @if (preview)
+                {
+                    <button type="submit" name="command" value="submit" class="btn btn-primary" data-admin-refresh data-submit>Създай поръчката</button>
+                }
+            </div>
+        </footer>
+    </form>
 </div>
-<div data-staff-address hidden="@(DeliveryQuoteService.IsOffice(Model.Destination.Method)||Model.Destination.Method==DeliveryMethod.Pickup)"><div class="row g-2 align-items-end"><div class="col-sm-9"><label asp-for="Destination.Address">Адрес</label><input asp-for="Destination.Address" maxlength="500" class="form-control mb-2"/></div><div class="col-sm-3"><label asp-for="Destination.PostalCode">Пощенски код</label><input asp-for="Destination.PostalCode" maxlength="20" class="form-control mb-2"/></div></div><label asp-for="Destination.AddressDetails">Уточнение към адреса</label><input asp-for="Destination.AddressDetails" maxlength="500" class="form-control mb-2"/></div>
-<div class="row g-3">
-<div class="col-12"><label asp-for="Comment">Коментар</label><textarea asp-for="Comment" maxlength="2000" class="form-control mb-2"></textarea></div>
-<div class="col-12"><label asp-for="InvoiceDetails">Данни за фактура (незадължителни)</label><textarea asp-for="InvoiceDetails" maxlength="1000" class="form-control mb-2"></textarea></div>
-</div>
-<button name="command" value="preview" class="btn btn-outline-primary">Изчисли и прегледай</button>
-</section>
-</div></div><section class="card card-body mb-3"><h2 class="h5">Артикули</h2>
-<div class="row g-3"><div class="col-lg-4" hidden="@(Model.InquiryN.HasValue)"><label asp-for="ProductSearch">Търсене по име или код</label>
-<div class="position-relative"><input asp-for="ProductSearch" maxlength="100" autocomplete="off" class="form-control mb-2" data-search="products" aria-controls="product-results" aria-expanded="false" />
-<div id="product-results" class="list-group"></div></div>
-<p class="small text-muted">До 20 резултата. Цените и наличностите се проверяват при изчисляване и запис. Максимум 30 реда и 99 броя на ред.</p>
-</div><div class="col-lg-8"><div class="table-responsive"><table class="table"><thead><tr><th>Артикул / вариант</th><th>Количество</th><th>Ед. цена</th><th></th></tr></thead><tbody>
-@for(var i=0;i<Model.Lines.Count;i++){
- var line=i<Model.Cart.Lines.Count?Model.Cart.Lines[i]:null;
- <tr><td><input asp-for="Lines[i].ProductN" type="hidden"/><input asp-for="Lines[i].VariantN" type="hidden"/>@line?.Name @line?.VariantName @line?.Sku
- @if(i<Model.AgreedLines.Count){<p style="white-space:pre-wrap">@Model.AgreedLines[i].Comment</p><small>Каталожна цена: @Model.AgreedLines[i].CatalogUnitPrice.ToString("N2") € · @(Model.AgreedLines[i].IndividualManufacture?"Индивидуална изработка":"Стандартен модел")</small>}
- @if(line!=null&&line.Issue!=CartLineIssue.None){<div class="text-danger">Артикулът не може да се поръча с този вариант и количество. Проверете наличността и каталога.</div>}
- </td><td><input asp-for="Lines[i].Quantity" type="number" min="1" max="99" readonly="@(Model.InquiryN.HasValue)" class="form-control"/></td><td>@line?.UnitPrice?.ToString("N2") €</td><td><button hidden="@(Model.InquiryN.HasValue)" name="command" value="remove:@i" formnovalidate class="btn btn-outline-danger btn-sm">Премахни</button></td></tr>
+@section Scripts {
+    <script src="~/js/order-editing.js" asp-append-version="true"></script>
+    <script src="~/js/admin-order-editor.js" asp-append-version="true"></script>
+    <script src="~/js/staff-order.js" asp-append-version="true"></script>
+    <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
 }
-</tbody></table></div></div></div></section>
-@if(Model.InquiryN.HasValue) {
-<section class="card card-body mb-3"><h2 class="h5">Договорени услуги</h2>
-@foreach(var service in Model.AgreedServices){<p>@service.Name: @service.Amount.ToString("N2") €</p>}
-</section>
-} else {
-<section class="card card-body mb-3 offer-editor" data-staff-service-editor><h2 class="h5">Услуги</h2>
-<div data-offer-services>@for(var i=0;i<Model.Services.Count;i++){<partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@((i.ToString(),Model.Services[i]))" />}</div>
-<button name="command" value="AddService" formnovalidate data-offer-action="add-service" class="btn btn-outline-primary align-self-start">+ Добави услуга</button>
-<p class="mt-3 mb-0">Услуги общо: <strong data-service-subtotal>—</strong></p>
-<template data-service-template><partial name="~/Views/Inquiries/_OfferServiceEditor.cshtml" model="@(("__index__",new AgreedService("",0)))" /></template>
-</section>
-}
-@if(Model.Quote!=null&&Model.PreviewToken!=null){
-<section class="card card-body mb-3"><h2 class="h5">Преглед преди запис</h2>
-@if(Model.Quote.IsTest){<div class="alert alert-warning">TEST — Тестова куриерска цена (Development). Записът създава поръчка в текущата база и при имейл подготвя TEST уведомление.</div>}<p>Стоки: @Model.Quote.GoodsAmount.ToString("N2") € · Доставка: @Model.Quote.DeliveryAmount.ToString("N2") € · Услуги: @Model.Quote.ServicesAmount.ToString("N2") € · <strong>Общо: @Model.Quote.Total.ToString("N2") €</strong></p>
-<p>@Model.Quote.ResolvedAddress @Model.Quote.Office?.Name @Model.Quote.Office?.Address</p>
-<label class="form-check mb-3"><input asp-for="CustomerAgreed" class="form-check-input"/> Данните, артикулите, доставката и крайната сума са съгласувани с клиента.</label>
-<button name="command" value="submit" class="btn btn-primary">Запиши служебната поръчка</button></section>
-}
-</form>
-<a asp-action="Orders" class="btn btn-link">Обратно към поръчките</a>
-
-@section Scripts { <script src="~/js/staff-order.js" asp-append-version="true"></script> }

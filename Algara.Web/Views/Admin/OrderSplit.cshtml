@@ -1,73 +1,161 @@
 ﻿@model Algara.Web.ViewModels.Admin.OrderSplitForm
 @using Algara.Web.Services.Checkout
-@using Algara.Web.Services.Shipping
+@using Algara.Web.Services.Payments
 @{
- Layout="_AdminLayout";
- ViewData["Title"]=$"Разделяне на поръчка #{Model.Order.N}";
- string MethodName(DeliveryMethod m)=>m switch { DeliveryMethod.Pickup=>"Вземане от магазина",DeliveryMethod.OwnTransport=>"Собствен транспорт",DeliveryMethod.EcontOffice=>"Еконт до офис",DeliveryMethod.EcontAddress=>"Еконт до адрес",DeliveryMethod.SpeedyOffice=>"Спиди до офис",_=>"Спиди до адрес" };
+    Layout = "_AdminLayout";
+    ViewData["Title"] = $"Разделяне на поръчка № {Model.Order.N}";
+    ViewData["EnabledCouriers"] = Model.EnabledCouriers;
+    var goods = Model.Order.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N).ToList();
+    var services = OrderServiceLines.Services(Model.Order).ToList();
+    var firstAvailable = goods.FirstOrDefault(i => OrderSplitService.ReadyQuantity(i) > 0);
+    var eligible = firstAvailable != null && goods.Sum(i => i.Quantity) > 1;
+    var initial = Context.Request.Method == "GET" && eligible;
+    var preview = Model.RemainingQuote != null && Model.SeparatedQuote != null && Model.PreviewToken != null;
 }
-<h1 class="h4">Разделяне на поръчка #@Model.Order.N</h1>
-<p>Отделете наличните артикули за по-ранно получаване. Цените на стоките се запазват; доставката се изчислява отделно за всяка поръчка. Първо прегледайте сумите и ги съгласувайте с клиента.</p>
-@if(Model.Error!=null){<div class="alert alert-danger">@Model.Error</div>}
-<form method="post" asp-controller="Admin" asp-action="OrderSplit" asp-route-n="@Model.Order.N">
- <input asp-for="Version" type="hidden" /><input asp-for="PreviewToken" type="hidden" />
- <div asp-validation-summary="ModelOnly" class="text-danger" tabindex="-1"></div>
- <table class="table"><thead><tr><th>Артикул</th><th>Поръчани</th><th>Налична част</th><th>Отделяне</th></tr></thead><tbody>
- @foreach(var item in Model.Order.OrderItems.Where(i=>!i.IsService)){
- <tr><td>@item.ProductName @item.VariantName @item.Sku <p>@item.ExecutionComment</p></td><td>@item.Quantity</td><td>@OrderSplitService.ReadyQuantity(item)</td><td>
- @Html.TextBox($"Quantities[{item.N}]",Model.Quantities.GetValueOrDefault(item.N),new { type="number", min="0", max=OrderSplitService.ReadyQuantity(item), @class="form-control", aria_label="Количество за отделяне: " + item.ProductName })
- @Html.ValidationMessage($"Quantities[{item.N}]",null,new { @class="text-danger small" })</td></tr>
- }
- </tbody></table>
- <div class="alert alert-success" staff-permission="Payments.View"><label asp-for="PaymentAmount">Получено общо: @Model.Paid.ToString("N2") €. Сума за отделената поръчка</label><input asp-for="PaymentAmount" inputmode="decimal" class="form-control" /><span asp-validation-for="PaymentAmount" class="text-danger"></span><p>Остатъкът остава по първоначалната поръчка.</p></div>
- <div class="mb-3" staff-permission="Payments.Override"><label asp-for="PaymentException">Причина за изключение при недостатъчно капаро след разделяне</label><textarea asp-for="PaymentException" class="form-control" maxlength="1000"></textarea><span asp-validation-for="PaymentException" class="text-danger"></span></div>
- <h2 class="h5">Разпределение на услугите</h2>
- @{ var services=OrderServiceLines.Services(Model.Order).ToList(); }
- @foreach(var service in services){
- <div class="mb-2">
- @if(service.UnitPrice==0){
- <label class="form-check"><input class="form-check-input" type="checkbox" name="ZeroServiceItems" value="@service.N" checked="@Model.ZeroServiceItems.Contains(service.N)" /> @service.ProductName — 0,00 € · премести услугата към отделената поръчка</label>
- }else{
- <label for="ServiceAmounts_@service.N">@service.ProductName — общо @service.UnitPrice.ToString("N2") €; сума за отделената поръчка</label>
- @Html.TextBox($"ServiceAmounts[{service.N}]",Model.ServiceAmounts.GetValueOrDefault(service.N),new { id="ServiceAmounts_"+service.N, inputmode="decimal", @class="form-control" })
- @Html.ValidationMessage($"ServiceAmounts[{service.N}]",null,new { @class="text-danger small" })
- }</div>
- }
- <p class="small text-muted">Остатъкът остава в първоначалната поръчка. Общата стойност на услугите не се променя. Услугите с нулева цена остават там, освен ако изрично ги преместите.</p>
- <div class="row">
- @foreach(var prefix in new[]{"Remaining","Separated"}){
- var dest=prefix=="Remaining"?Model.Remaining:Model.Separated;
- <section class="col-md-6"><h2 class="h5">@(prefix=="Remaining"?"Оставаща поръчка":"Отделена поръчка")</h2>
- <label class="form-label" for="@(prefix)-method">Начин на доставка</label>
- <select id="@(prefix)-method" name="@(prefix).Method" class="form-select mb-2">
- @foreach(var method in Enum.GetValues<DeliveryMethod>().Where(m => DeliveryQuoteService.Provider(m) == null || Model.EnabledCouriers.Contains((int)DeliveryQuoteService.Provider(m)!.Value))){
- <option value="@((int)method)" selected="@(method==dest.Method)">@MethodName(method)</option>
- }
- </select>
- <label class="form-label" for="@(prefix)-city">Град</label><input id="@(prefix)-city" name="@(prefix).City" value="@dest.City" maxlength="100" class="form-control mb-2" />
- <label class="form-label" for="@(prefix)-post">Пощенски код</label><input id="@(prefix)-post" name="@(prefix).PostalCode" value="@dest.PostalCode" maxlength="20" class="form-control mb-2" />
- <label class="form-label" for="@(prefix)-address">Адрес</label><input id="@(prefix)-address" name="@(prefix).Address" value="@dest.Address" maxlength="500" class="form-control mb-2" />
- <label class="form-label" for="@(prefix)-details">Уточнение към адреса</label><input id="@(prefix)-details" name="@(prefix).AddressDetails" value="@dest.AddressDetails" maxlength="500" class="form-control mb-2" />
- <label class="form-label" for="@(prefix)-office">Офис</label><select id="@(prefix)-office" name="@(prefix).OfficeCode" class="form-select mb-2"><option value="">Изберете офис</option>
- @if(dest.Offices.Count==0 && !string.IsNullOrEmpty(dest.OfficeCode)){<option value="@dest.OfficeCode" selected>Запазен офис @dest.OfficeCode</option>}
- @foreach(var office in dest.Offices){<option value="@office.Code" selected="@(office.Code==dest.OfficeCode)">@office.Name — @office.Address</option>}
- </select><p class="small text-muted">За доставка до офис изберете куриер, въведете град и натиснете „Изчисли“, за да заредите офисите.</p>
- </section>
- }
- </div>
- <label asp-for="Reason" class="form-label">Основание за разделяне</label><input asp-for="Reason" maxlength="500" required class="form-control mb-1" /><span asp-validation-for="Reason" class="text-danger d-block mb-3"></span>
- <button name="command" value="preview" class="btn btn-outline-primary">Изчисли двете доставки</button>
- @if(Model.RemainingQuote!=null && Model.SeparatedQuote!=null && Model.PreviewToken!=null){
- @if (Model.RemainingQuote.IsTest || Model.SeparatedQuote.IsTest)
- { <div class="alert alert-warning mt-3">Тестова куриерска калкулация (Development). Разделянето ще бъде записано в текущата база и ще подготви имейл с обозначение TEST.</div> }
- <table class="table mt-3"><thead><tr><th>Поръчка</th><th>Стоки</th><th>Доставка</th><th>Услуги</th><th>Общо</th></tr></thead><tbody>
- <tr><td>Оставаща</td><td>@Model.RemainingQuote.GoodsAmount.ToString("N2") €</td><td>@Model.RemainingQuote.DeliveryAmount.ToString("N2") €</td><td>@Model.RemainingQuote.ServicesAmount.ToString("N2") €</td><td>@Model.RemainingQuote.Total.ToString("N2") €</td></tr>
- <tr><td>Отделена</td><td>@Model.SeparatedQuote.GoodsAmount.ToString("N2") €</td><td>@Model.SeparatedQuote.DeliveryAmount.ToString("N2") €</td><td>@Model.SeparatedQuote.ServicesAmount.ToString("N2") €</td><td>@Model.SeparatedQuote.Total.ToString("N2") €</td></tr>
- </tbody></table>
- <label class="form-check my-3"><input asp-for="CustomerAgreed" class="form-check-input" /> Клиентът прие разделянето и двете нови крайни суми.</label>
- <span asp-validation-for="CustomerAgreed" class="text-danger d-block mb-2"></span>
- <button name="command" value="submit" class="btn btn-primary">Потвърди разделянето</button>
- }
-</form>
-<script src="~/js/admin-form-errors.js" asp-append-version="true" defer></script>
-<a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" class="btn btn-link mt-3">Обратно към поръчката</a>
+@section Styles { <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" /> }
+<div class="aw-heading"><h1>@ViewData["Title"]</h1></div>
+<div class="oe" data-admin-editor>
+    <p class="oe-notice">Отделете готовите артикули за по-ранно получаване. Цените се запазват. Доставката се изчислява отделно за всяка поръчка.</p>
+    @if (Model.Error != null) { <div class="alert alert-danger validation-summary-errors" role="alert" tabindex="-1">@Model.Error</div> }
+    <form method="post" asp-controller="Admin" asp-action="OrderSplit" asp-route-n="@Model.Order.N" class="oe-form" data-split-editor>
+        <input asp-for="Version" type="hidden" />
+        <input asp-for="PreviewToken" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+        @if (!eligible)
+        {
+            <p class="aw-warn">За разделяне са нужни поне два броя и готов артикул.</p>
+        }
+        else
+        {
+            <section class="oe-builder">
+                <h2>Артикули и услуги за отделяне</h2>
+                @foreach (var item in goods)
+                {
+                    var ready = Math.Min(OrderSplitService.ReadyQuantity(item), item.Quantity);
+                    var qty = initial && firstAvailable == item ? 1 : Model.Quantities.GetValueOrDefault(item.N);
+                    <div class="oe-allocation" data-split-good data-price="@OrderEditingService.MoneyText(item.UnitPrice)" data-ordered="@item.Quantity">
+                        <div>
+                            <label for="quantity-@item.N"><strong>@item.ProductName</strong> @item.VariantName @item.Sku</label>
+                            <div class="oe-hint">Готови @ready от @item.Quantity бр. · @item.UnitPrice.ToString("N2") € за брой</div>
+                            @if (!string.IsNullOrEmpty(item.ExecutionComment)) { <p class="oe-text">@item.ExecutionComment</p> }
+                        </div>
+                        <div>
+                            <label for="quantity-@item.N">Брой</label>
+                            @Html.TextBox($"Quantities[{item.N}]", qty, new { id = "quantity-" + item.N, type = "number", min = "0", max = ready, required = "required", @class = "form-control" })
+                            @Html.ValidationMessage($"Quantities[{item.N}]", null, new { @class = "text-danger" })
+                        </div>
+                    </div>
+                }
+                @foreach (var service in services)
+                {
+                    if (service.UnitPrice == 0)
+                    {
+                        <label class="oe-check">
+                            <input class="form-check-input" type="checkbox" name="ZeroServiceItems" value="@service.N" checked="@Model.ZeroServiceItems.Contains(service.N)" />
+                            Премести @service.ProductName (0,00 €) към отделената поръчка
+                        </label>
+                    }
+                    else
+                    {
+                        <div class="oe-allocation" data-split-service data-price="@OrderEditingService.MoneyText(service.UnitPrice)">
+                            <div>
+                                <label for="service-@service.N"><strong>@service.ProductName</strong></label>
+                                <div class="oe-hint">Общо @service.UnitPrice.ToString("N2") €</div>
+                            </div>
+                            <div>
+                                <label for="service-@service.N">Сума (€)</label>
+                                @Html.TextBox($"ServiceAmounts[{service.N}]", Model.ServiceAmounts.GetValueOrDefault(service.N), new { id = "service-" + service.N, inputmode = "decimal", @class = "form-control", required = "required" })
+                                @Html.ValidationMessage($"ServiceAmounts[{service.N}]", null, new { @class = "text-danger" })
+                            </div>
+                        </div>
+                    }
+                }
+                <div class="oe-allocation" staff-permission="Payments.View" data-split-payment data-paid="@OrderEditingService.MoneyText(Model.Paid)">
+                    <div>
+                        <label asp-for="PaymentAmount"><strong>Разпредели от платените @Model.Paid.ToString("N2") €</strong></label>
+                        <div class="oe-hint">Остатъкът остава по първоначалната поръчка.</div>
+                    </div>
+                    <div>
+                        <label asp-for="PaymentAmount">Сума (€)</label>
+                        <input asp-for="PaymentAmount" inputmode="decimal" class="form-control" required />
+                        <span asp-validation-for="PaymentAmount" class="text-danger"></span>
+                    </div>
+                </div>
+                <p class="aw-warn" data-split-error hidden></p>
+                <div class="oe-fields oe-split-estimate" data-split-estimate aria-live="polite" hidden>
+                    <dl class="aw-labels">
+                        <div><dt>Отделена поръчка</dt><dd data-separated></dd></div>
+                        <div staff-permission="Payments.View"><dt>От нея платени</dt><dd data-separated-paid></dd></div>
+                    </dl>
+                    <dl class="aw-labels">
+                        <div><dt>Оставаща поръчка</dt><dd data-remaining></dd></div>
+                        <div staff-permission="Payments.View"><dt>От нея платени</dt><dd data-remaining-paid></dd></div>
+                    </dl>
+                    <p class="oe-hint oe-wide">Сумите са без доставка. Прехвърлянето става след потвърждение.</p>
+                </div>
+            </section>
+            <div class="oe-fields">
+                <section class="oe-builder">
+                    <h2>Отделена поръчка</h2>
+                    <partial name="~/Views/AdminOrderEditing/_Destination.cshtml" for="Separated" />
+                </section>
+                <section class="oe-builder">
+                    <h2>Оставаща поръчка</h2>
+                    <partial name="~/Views/AdminOrderEditing/_Destination.cshtml" for="Remaining" />
+                </section>
+            </div>
+            <div>
+                <label asp-for="Reason">Основание за разделяне</label>
+                <input asp-for="Reason" maxlength="500" required class="form-control" />
+                <span asp-validation-for="Reason" class="text-danger"></span>
+            </div>
+            <div staff-permission="Payments.Override">
+                <label asp-for="PaymentException">Причина за изключение при недостатъчно капаро след разделяне</label>
+                <textarea asp-for="PaymentException" rows="2" class="form-control" maxlength="1000"></textarea>
+                <span asp-validation-for="PaymentException" class="text-danger"></span>
+            </div>
+        }
+        <p class="oe-notice" data-preview-stale hidden>Има промени след прегледа. Изчислете отново двете доставки.</p>
+        @if (preview)
+        {
+            PaymentService.Parse(Model.PaymentAmount, out var paid);
+            var remaining = Model.RemainingQuote!;
+            var separated = Model.SeparatedQuote!;
+            <div data-preview tabindex="-1">
+                @if (remaining.IsTest || separated.IsTest)
+                { <div class="alert alert-warning">Тестова куриерска калкулация (Development). Разделянето ще бъде записано в текущата база и ще подготви имейл с обозначение TEST.</div> }
+                <div class="oe-fields">
+                    @foreach (var part in new[] { (Name: "Отделена поръчка", Quote: separated, Paid: paid), (Name: "Оставаща поръчка", Quote: remaining, Paid: Model.Paid - paid) })
+                    {
+                        <section class="oe-builder">
+                            <h2>@part.Name</h2>
+                            <p class="oe-hint">@part.Quote.ResolvedAddress @part.Quote.Office?.Name @part.Quote.Office?.Address</p>
+                            <dl class="aw-labels">
+                                <div><dt>Стоки</dt><dd>@part.Quote.GoodsAmount.ToString("N2") €</dd></div>
+                                <div><dt>Услуги</dt><dd>@part.Quote.ServicesAmount.ToString("N2") €</dd></div>
+                                <div><dt>Доставка</dt><dd>@part.Quote.DeliveryAmount.ToString("N2") €</dd></div>
+                                <div staff-permission="Payments.View"><dt>Платени</dt><dd>@part.Paid.ToString("N2") €</dd></div>
+                            </dl>
+                            <div class="oe-total"><b>Общо</b><strong>@part.Quote.Total.ToString("N2") €</strong></div>
+                        </section>
+                    }
+                </div>
+                <label class="oe-check"><input asp-for="CustomerAgreed" class="form-check-input" /> Клиентът прие разделянето и двете нови крайни суми.</label>
+            </div>
+        }
+        <span asp-validation-for="CustomerAgreed" class="text-danger"></span>
+        <div class="aw-actions">
+            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.Order.N" data-admin-close class="btn btn-outline-secondary">Към поръчката</a>
+            @if (eligible)
+            {
+                <button type="submit" name="command" value="preview" data-admin-refresh class="btn @(preview ? "btn-outline-primary" : "btn-primary")">Изчисли двете доставки</button>
+                @if (preview) { <button type="submit" name="command" value="submit" class="btn btn-primary" data-submit>Потвърди разделянето</button> }
+            }
+        </div>
+    </form>
+</div>
+@section Scripts {
+    <script src="~/js/order-editing.js" asp-append-version="true"></script>
+    <script src="~/js/admin-order-editor.js" asp-append-version="true"></script>
+    <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
+}

@@ -52,7 +52,7 @@ internal sealed class StaffAccessTestContext : IdentityDbContext
         new Claim("SessionId", "session-" + id)
     }, "Test"));
 
-    private static DbSet<T> CreateSet<T>(IEnumerable<T> rows) where T : class
+    internal static DbSet<T> CreateSet<T>(IEnumerable<T> rows) where T : class
     {
         var query = new AsyncEnumerable<T>(rows);
         var set = new Mock<DbSet<T>>();

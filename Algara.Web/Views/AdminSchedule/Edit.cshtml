@@ -7,7 +7,8 @@
 @section Styles { <link rel="stylesheet" href="~/css/schedule.css" asp-append-version="true" /> }
 <div class="schedule-editor">
     <a asp-action="Order" asp-route-orderN="@orderN" class="btn btn-sm btn-outline-secondary mb-3">@T["BackVisits"]</a>
-    <h1 class="h3 mb-3">@ViewData["Title"]</h1>
+    <h1 class="admin-title mb-3">@ViewData["Title"]</h1>
+    <div data-admin-editor="@ViewData["Title"]" class="schedule-visit-editor">
     <partial name="_OrderInfo" model="Model.Info" />
     <form asp-action="Save" asp-route-orderN="@orderN" method="post" data-visit-editor novalidate>
         <input asp-for="Form.VisitN" type="hidden" />
@@ -66,7 +67,10 @@
         <fieldset class="schedule-panel mb-3">
             <legend>@T["Crew"]</legend>
             <div class="mb-3">
-                <label asp-for="Form.TeamN" class="form-label">@T["Team"]</label>
+                <div class="schedule-heading">
+                    <label asp-for="Form.TeamN" class="form-label">@T["Team"]</label>
+                    <a asp-controller="AdminScheduleTeams" asp-action="Index" class="small" target="_blank" rel="noopener">@T["Teams"] ↗</a>
+                </div>
                 <select asp-for="Form.TeamN" class="form-select schedule-team-select" data-team>
                     <option value="">@T["Unassigned"]</option>
                     @foreach (var team in Model.Teams)
@@ -115,8 +119,12 @@
                 }
             </div>
         </fieldset>
-        <button type="submit" name="command" value="save" class="btn btn-primary">@T["SaveVisit"]</button>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" name="command" value="save" class="btn btn-primary" data-admin-refresh><i class="bi bi-check-lg" aria-hidden="true"></i> @T["SaveVisit"]</button>
+            <a asp-action="Order" asp-route-orderN="@orderN" data-admin-close class="btn btn-outline-secondary">@T["Discard"]</a>
+        </div>
     </form>
+    </div>
 </div>
 @section Scripts {
     <script src="~/js/schedule-editor.js" asp-append-version="true"></script>

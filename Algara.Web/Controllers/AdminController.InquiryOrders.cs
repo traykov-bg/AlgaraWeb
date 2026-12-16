@@ -24,14 +24,9 @@ public partial class AdminController
             SubmissionToken=tokens.Issue(StaffOrderService.Owner(User)),ContactName=inquiry.ContactName,Phone=inquiry.Phone,Email=inquiry.Email,
             Channel=inquiry.Channel=="InStore"?"InStore":"Phone",Reason=$"По приета оферта #{offer.N}, запитване #{n}",
             Comment=$"Запитване #{n}; оферта #{offer.N}. Спецификацията и основанието за цената са по редовете." };
-        if(inquiry.CustomerId!=null) {
-            var userN=await _identityDb.Users.Where(u=>u.Id==inquiry.CustomerId&&u.IsActive).Select(u=>(int?)u.N).SingleOrDefaultAsync();
-            form.CustomerUserN=userN;
-            if(userN.HasValue)form.PartnerN=await _shopDb.UnambiguousPartnerAsync(userN.Value)??0;
-        }
         form.Cart=await service.ReadCartAsync(form);
         if(offer.DeliveryAmount is >0)form.Destination.Method=Services.Shipping.DeliveryMethod.OwnTransport;
-        await LoadStaffOrderAsync(form);
+        await LoadStaffOrderAsync(form, inquiry.CustomerId, initialize: true);
         return View("OrderCreate",form);
     }
 

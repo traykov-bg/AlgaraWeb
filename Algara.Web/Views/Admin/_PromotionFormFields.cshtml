@@ -7,125 +7,37 @@
 
 @Html.HiddenFor(m => m.N)
 
-<div class="row g-3">
-
-    @* Наименование *@
+<partial name="_AdminCatalogAssets" />
+<div class="row g-3 ac-promo" data-overlaps="@Url.Action("PromotionConflicts")">
     <div class="col-12">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <label asp-for="Name" class="form-label fw-semibold"></label>
-                <input asp-for="Name" class="form-control" placeholder="напр. Лятна разпродажба" />
+        <div class="ac-panel ac-promo-fields">
+            <div>
+                <label asp-for="Name" class="form-label">Наименование</label>
+                <input asp-for="Name" class="form-control" placeholder="Например Лятна разпродажба" maxlength="300" required />
                 <span asp-validation-for="Name" class="text-danger small"></span>
             </div>
-        </div>
-    </div>
-
-    @* Тип, Период, Активна *@
-    <div class="col-12">
-        <div class="card border-0 shadow-sm">
-            <div class="card-body py-3">
-                <div class="d-flex flex-wrap align-items-end gap-4">
-
-                    @* Режим *@
-                    <div>
-                        <label class="form-label text-muted small mb-1">Режим</label>
-                        <div class="btn-group" role="group" id="promoTypeSwitch">
-                            <input type="radio" class="btn-check" name="Type" id="typePercent" value="@((int)PromotionType.Percent)"
-                                   autocomplete="off" @(Model.Type == PromotionType.Percent ? "checked" : "") />
-                            <label class="btn btn-outline-primary" for="typePercent">
-                                <i class="bi bi-percent me-1"></i>Процент
-                            </label>
-
-                            <input type="radio" class="btn-check" name="Type" id="typeAmount" value="@((int)PromotionType.Amount)"
-                                   autocomplete="off" @(Model.Type == PromotionType.Amount ? "checked" : "") />
-                            <label class="btn btn-outline-primary" for="typeAmount">
-                                <i class="bi bi-currency-euro me-1"></i>Сума
-                            </label>
-                        </div>
-                    </div>
-
-                    <div class="vr d-none d-md-block my-1" style="height:52px;"></div>
-
-                    @* Период *@
-                    <div class="d-flex align-items-end gap-2 flex-wrap">
-                        <div>
-                            <label asp-for="StartDate" class="form-label text-muted small mb-1">
-                                <i class="bi bi-calendar-event me-1"></i>От
-                            </label>
-                            <input id="startDate" asp-for="StartDate" type="date"
-                                   class="form-control border-0 bg-light"
-                                   value="@Model.StartDate.ToString("yyyy-MM-dd")"
-                                   style="width:150px;" />
-                            <span asp-validation-for="StartDate" class="text-danger small"></span>
-                        </div>
-                        <span class="text-muted pb-2">→</span>
-                        <div>
-                            <label asp-for="EndDate" class="form-label text-muted small mb-1">
-                                <i class="bi bi-calendar-check me-1"></i>До
-                            </label>
-                            <input id="endDate" asp-for="EndDate" type="date"
-                                   class="form-control border-0 bg-light"
-                                   value="@Model.EndDate.ToString("yyyy-MM-dd")"
-                                   style="width:150px;" />
-                            <span asp-validation-for="EndDate" class="text-danger small"></span>
-                        </div>
-                    </div>
-
-                    <div class="vr d-none d-md-block my-1" style="height:52px;"></div>
-
-                    @* Активна *@
-                    <div class="d-flex flex-column align-items-center pb-1">
-                        <label class="form-label text-muted small mb-1">Активна</label>
-                        <div class="form-check form-switch m-0">
-                            @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
-<input disabled="@(!canChangeActive)" asp-for="IsActive" type="checkbox" class="form-check-input" role="switch"
-                                   style="width:2.5em; height:1.4em; cursor:pointer;" />
-                        </div>
-                    </div>
-
-                </div>
+            <div>
+                <label for="startDate" class="form-label">От</label>
+                <input id="startDate" asp-for="StartDate" type="date" class="form-control" required asp-format="{0:yyyy-MM-dd}" />
+                <span asp-validation-for="StartDate" class="text-danger small"></span>
+            </div>
+            <div>
+                <label for="endDate" class="form-label">До включително</label>
+                <input id="endDate" asp-for="EndDate" type="date" class="form-control" required asp-format="{0:yyyy-MM-dd}" />
+                <span asp-validation-for="EndDate" class="text-danger small"></span>
+            </div>
+            <div class="form-check form-switch mb-2">
+                @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
+                <input disabled="@(!canChangeActive)" asp-for="IsActive" type="checkbox" class="form-check-input" role="switch" />
+                <label asp-for="IsActive" class="form-check-label">Активна</label>
             </div>
         </div>
+        <div class="text-danger mt-2" role="status" data-promo-status></div>
     </div>
 
-    <script>
-    (function () {
-        var start = document.getElementById('startDate');
-        var end   = document.getElementById('endDate');
-        if (!start || !end) return;
-
-        start.addEventListener('change', function () {
-            if (end.min !== this.value) end.min = this.value;
-            if (!end.value || end.value < this.value) {
-                end.value = this.value;
-            }
-            end.showPicker && end.showPicker();
-        });
-
-        end.addEventListener('focus', function () {
-            if (!start.value) {
-                start.focus();
-                start.showPicker && start.showPicker();
-            }
-        });
-    }());
-    </script>
-
-    <style>
-        .promo-readonly {
-            background-color: #e2e5e9 !important;
-            color: #6c757d !important;
-            cursor: not-allowed;
-        }
-        .promo-readonly + .input-group-text {
-            background-color: #d8dbdf !important;
-            color: #6c757d !important;
-        }
-    </style>
-
     <div class="col-12" id="promoPicker" hidden data-url="@Url.Action("PromotionProducts")" data-promotion-n="@Model.N">
-        <section class="card border-success shadow-sm" aria-labelledby="promoPickerTitle">
-            <div class="card-header bg-success-subtle d-flex align-items-center gap-2">
+        <section class="ac-panel" aria-labelledby="promoPickerTitle">
+            <div class="card-header  d-flex align-items-center gap-2">
                 <h2 id="promoPickerTitle" class="h6 mb-0">Добавяне от каталога</h2>
                 <button type="button" id="closePromoPicker" class="btn btn-outline-secondary btn-sm ms-auto">Затвори</button>
             </div>
@@ -143,7 +55,7 @@
                 <p id="pickerStatus" role="status" aria-live="polite"></p>
                 <div id="pickerResults"></div>
                 <div class="d-flex flex-wrap gap-2 mt-3">
-                    <button id="pickerAdd" type="button" class="btn btn-success" disabled>Добави избраните (0)</button>
+                    <button id="pickerAdd" type="button" class="btn btn-primary" disabled>Добави избраните (0)</button>
                     <button id="pickerRetry" type="button" class="btn btn-outline-secondary">Обнови резултатите</button>
                 </div>
             </div>
@@ -158,15 +70,28 @@
                 <div>
                     <i class="bi bi-box-seam me-1"></i>
                     Продукти в промоцията
-                    <span id="includedCount" class="badge bg-success ms-2">@Model.ProductRows.Count продукта</span>
-                    <span id="selectedCount" class="badge bg-primary ms-2">0 избрани</span>
+                    <span id="includedCount" class="ac-badge ms-2">@Model.ProductRows.Count продукта</span>
+                    <span id="selectedCount" class="ac-badge warm ms-2">0 избрани</span>
                 </div>
 
-                <button type="button" class="btn btn-success btn-sm" id="openPromoPicker" aria-expanded="false" aria-controls="promoPicker">Добави продукти</button>
+                <button type="button" class="btn btn-primary btn-sm" id="openPromoPicker" aria-expanded="false" aria-controls="promoPicker">Добави продукти</button>
                 @* Bulk toolbar *@
-                <div class="ms-auto d-flex flex-wrap gap-2 align-items-center">
+                <div class="ac-promo-bulk">
+                    <div class="btn-group" role="group" id="promoTypeSwitch">
+                            <input type="radio" class="btn-check" name="Type" id="typePercent" value="@((int)PromotionType.Percent)"
+                                   autocomplete="off" @(Model.Type == PromotionType.Percent ? "checked" : "") />
+                            <label class="btn btn-outline-primary" for="typePercent">
+                                <i class="bi bi-percent me-1"></i>Процент
+                            </label>
+
+                            <input type="radio" class="btn-check" name="Type" id="typeAmount" value="@((int)PromotionType.Amount)"
+                                   autocomplete="off" @(Model.Type == PromotionType.Amount ? "checked" : "") />
+                            <label class="btn btn-outline-primary" for="typeAmount">
+                                <i class="bi bi-currency-euro me-1"></i>Сума
+                            </label>
+                        </div>
                     <div class="input-group input-group-sm" style="width:auto;">
-                        <input type="number" id="bulkValue" class="form-control" step="0.01" min="0"
+                        <input type="number" aria-label="Обща отстъпка" id="bulkValue" class="form-control" step="0.01" min="0"
                                placeholder="напр. 10" style="width:90px;" />
                         <span class="input-group-text" id="bulkUnit">%</span>
                         <button type="button" class="btn btn-outline-primary" id="bulkApply">
@@ -186,9 +111,10 @@
 
             <div class="card-body p-2">
                 <p class="small text-muted px-2 mb-2">
+                    Режимът определя общата отстъпка и етикета на промоцията. За всеки продукт можете да въведете отделен процент, сума или крайна цена.
                     „Преди отстъпка“ се взема автоматично от ценоразписа и се запазва с промоцията.
                     За обновяване използвайте „По ценоразпис“.
-                    Отстъпката важи за базовия модел; доплащането за дамаска/цвят се добавя изцяло.
+                    Отстъпката важи за базовия модел. Доплащането за дамаска/цвят се добавя изцяло.
                     Отметките избират редове само за масова промяна. Премахването става с кошчето.
                 </p>
                 <div class="mb-2 px-2 d-flex gap-2">
@@ -206,7 +132,7 @@
                 <p id="promoEmpty" class="text-muted px-2" hidden="@(Model.ProductRows.Count > 0)">Няма добавени продукти. Използвайте „Добави продукти“.</p>
                 <div id="promoUndo" class="px-2 mb-2" hidden><span>Продуктът е премахнат от черновата.</span> <button type="button" id="promoUndoButton" class="btn btn-link btn-sm">Възстанови последния</button></div>
                 <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
-                    <table class="table table-sm align-middle mb-0" id="promoTable" style="min-width:1100px;">
+                    <table class="table table-sm align-middle mb-0" id="promoTable" >
                         <thead class="table-light" style="position: sticky; top: 0; z-index: 1;">
                             <tr>
                                 <th style="width:36px;">
@@ -233,5 +159,4 @@
 
 </div>
 
-<script src="~/js/admin-promotion-picker.js" asp-append-version="true"></script>
-<script src="~/js/admin-promotions.js" asp-append-version="true"></script>
+<partial name="_PromotionEditorScripts" />

@@ -4,90 +4,100 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = "Слайдер";
     var publicPosition = 0;
+    var slides = Model.ToList();
+    var activeSlides = slides.Count(s => s.IsActive);
 }
-
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-    <p class="small text-muted mb-0">Номерата показват реда на активните слайдове на началната страница.</p>
-    <a asp-action="HeroSlideCreate" class="btn btn-sm btn-primary" staff-permission="Content.View,Content.Create">
-        <i class="bi bi-plus-lg me-1"></i>Нов слайд
-    </a>
+<partial name="_AdminCatalogAssets" />
+<partial name="_AdminEditorDialog" />
+<div class="ac-actions">
+    <a data-admin-open="wide" asp-action="HeroSlideCreate" class="btn btn-primary" staff-permission="Content.View,Content.Create"><i class="bi bi-plus-lg"></i> Нов слайд</a>
 </div>
-
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover table-sm mb-0 align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th class="text-center text-nowrap" style="width:80px">На сайта</th>
-                    <th style="width:130px">Снимка</th>
-                    <th>Съдържание</th>
-                    <th>Бутон и адрес</th>
-                    <th class="text-center" style="width:100px">Статус</th>
-                    <th class="text-end" style="width:100px">Действия</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var s in Model)
+<div class="ac-tools" data-promo-filters>
+    <input type="search" class="form-control" aria-label="Търсене в слайдовете" placeholder="Заглавие, описание или връзка" />
+    <select class="form-select" aria-label="Статус">
+        <option value="">Всички статуси</option>
+        <option value="live">Активни</option>
+        <option value="off">Неактивни</option>
+    </select>
+    <button class="btn btn-outline-secondary" type="button" aria-label="Изчисти филтрите"><i class="bi bi-arrow-counterclockwise"></i></button>
+</div>
+<p class="ac-summary" role="status">Резултати · <span data-promo-count>@slides.Count</span> от @slides.Count. Номерата показват реда на активните слайдове на началната страница.
+    <span staff-permission="Content.View,Content.Edit">Стрелките преместват слайда с една позиция в общия списък, включително скритите слайдове.</span>
+</p>
+<div class="ac-slides">
+    @for (var index = 0; index < slides.Count; index++)
+    {
+        var s = slides[index];
+        if (s.IsActive) publicPosition++;
+        var image = StorefrontLink.Resolve(s.ImageUrl, Context.Request.PathBase);
+        var target = StorefrontLink.Resolve(s.ButtonUrl, Context.Request.PathBase);
+        var heading = s.Title.Replace("\r", "").Split('\n', 2);
+        var count = activeSlides + (s.IsActive ? 0 : 1);
+        <details id="slide-@s.N" class="ac-line" data-promo-line="@(s.IsActive ? "live" : "off")" data-admin-step-item="@(s.IsActive ? "active" : "hidden")" data-admin-preview="wide" data-admin-title="Преглед на слайд">
+            <summary>
+                @if (image != null) { <img src="@image" alt="" loading="lazy" /> }
+                else { <span class="ac-slide-placeholder"><i class="bi bi-image"></i></span> }
+                <span class="ac-line-main">
+                    <span class="ac-badge @(s.IsActive ? "" : "off")">@(s.IsActive ? $"На сайта · № {publicPosition}" : "Скрит")</span>
+                    <strong>@s.Title</strong>
+                    @if (!string.IsNullOrWhiteSpace(s.Subtitle)) { <span>@s.Subtitle</span> }
+                    <small>@s.ButtonText · @s.ButtonUrl</small>
+                </span>
+            </summary>
+            <div class="ac-line-body" data-admin-preview-body>
+                <div class="ac-split mb-3">
+                    <span class="ac-badge @(s.IsActive ? "" : "off")">@(s.IsActive ? $"На сайта · {publicPosition}" : "Скрит")</span>
+                    <a data-admin-open="wide" data-admin-title="Редакция · @s.Title" asp-action="HeroSlideEdit" asp-route-n="@s.N" class="btn btn-primary" staff-permission="Content.View,Content.Edit"><i class="bi bi-pencil me-1"></i> Редакция</a>
+                </div>
+                <section class="ac-hero" aria-label="Преглед на слайда">
+                    <div>
+                        <small>@s.EyebrowText</small><h3>@heading[0]@if (heading.Length > 1) { <br /><em>@heading[1]</em> }</h3><p>@s.Subtitle</p>
+                        <a class="btn btn-primary" asp-controller="Product" asp-action="Index" target="_blank" rel="noopener">Разгледай каталога →</a>
+                    </div>
+                    <div>
+                        @if (image != null) { <img src="@image" loading="lazy" alt="" /> }
+                        <a href="@target" class="btn btn-light" target="_blank" rel="noopener noreferrer">@s.ButtonText</a>
+                    </div>
+                </section>
+                <p class="ac-target">Връзка от снимката · <a href="@target" target="_blank" rel="noopener noreferrer">@s.ButtonUrl</a></p>
+                @if (count > 1)
                 {
-                    var image = StorefrontLink.Resolve(s.ImageUrl, Context.Request.PathBase);
-                    <tr class="@(!s.IsActive ? "table-secondary text-muted" : "")">
-                        <td class="text-center fw-semibold">@(s.IsActive ? (++publicPosition).ToString() : "—")</td>
-                        <td>
-                            @if (image != null)
-                            {
-                                <img src="@image" alt="@s.Title" title="@s.ImageUrl" loading="lazy"
-                                     width="120" height="75" class="rounded object-fit-cover" />
-                            }
-                            else
-                            {
-                                <span class="text-muted small">—</span>
-                            }
-                        </td>
-                        <td style="min-width:12rem;overflow-wrap:anywhere">
-                            @if (!string.IsNullOrWhiteSpace(s.EyebrowText))
-                            {
-                                <div class="small text-muted">@s.EyebrowText</div>
-                            }
-                            <div class="fw-semibold" style="white-space:pre-line">@s.Title</div>
-                            @if (!string.IsNullOrWhiteSpace(s.Subtitle))
-                            {
-                                <div class="small">@s.Subtitle</div>
-                            }
-                        </td>
-                        <td style="min-width:10rem;overflow-wrap:anywhere">
-                            <div>@s.ButtonText</div>
-                            <div class="small text-muted">@s.ButtonUrl</div>
-                        </td>
-                        <td class="text-center">
-                            @if (s.IsActive)
-                            {
-                                <span class="badge bg-success">Активен</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Неактивен</span>
-                            }
-                        </td>
-                        <td class="text-end">
-                            <a asp-action="HeroSlideEdit" asp-route-n="@s.N"
-                               class="btn btn-xs btn-outline-primary me-1" style="padding:.2rem .5rem;font-size:.78rem;" staff-permission="Content.View,Content.Edit">
-                                <i class="bi bi-pencil"></i>
-                            </a>
-                            <form asp-action="HeroSlideToggle" asp-route-n="@s.N" method="post" class="d-inline" staff-permission="Content.View,Content.Deactivate">
-                                <button type="submit" class="btn btn-xs @(s.IsActive ? "btn-outline-secondary" : "btn-outline-success")"
-                                        style="padding:.2rem .5rem;font-size:.78rem;"
-                                        title="@(s.IsActive ? "Деактивирай" : "Активирай")">
-                                    <i class="bi @(s.IsActive ? "bi-eye-slash" : "bi-eye")"></i>
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
+                    <div class="ac-split ac-step">
+                        <button class="btn btn-outline-secondary" type="button" data-admin-step="-1"><i class="bi bi-chevron-left"></i> Предишен</button>
+                        <small>@(publicPosition + (s.IsActive ? 0 : 1)) от @count</small>
+                        <button class="btn btn-outline-secondary" type="button" data-admin-step="1">Следващ <i class="bi bi-chevron-right"></i></button>
+                    </div>
                 }
-                @if (!Model.Any())
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                    <form asp-action="HeroSlideToggle" asp-route-n="@s.N" method="post" staff-permission="Content.View,Content.Deactivate">
+                        <button type="submit" class="btn btn-outline-secondary">@(s.IsActive ? "Деактивирай" : "Активирай")</button>
+                    </form>
+                </div>
+            </div>
+        </details>
+        <div class="ac-slide-actions">
+            <button type="button" class="btn btn-outline-secondary" data-slide-preview aria-label="Преглед на @s.Title">
+                <i class="bi bi-eye me-1"></i> Преглед
+            </button>
+            <a data-admin-open="wide" data-admin-title="Редакция · @s.Title" asp-action="HeroSlideEdit" asp-route-n="@s.N"
+               class="btn btn-outline-secondary" staff-permission="Content.View,Content.Edit">
+                <i class="bi bi-pencil me-1"></i> Редакция
+            </a>
+            <div class="ac-slide-arrows" staff-permission="Content.View,Content.Edit">
+                @foreach (var direction in new[] { -1, 1 })
                 {
-                    <tr><td colspan="6" class="text-center text-muted py-4">Няма слайдове.</td></tr>
+                    var neighbor = slides.ElementAtOrDefault(index + direction);
+                    var label = direction < 0 ? "Премести нагоре" : "Премести надолу";
+                    <form asp-action="HeroSlideMove" asp-route-n="@s.N" method="post">
+                        <input type="hidden" name="neighborN" value="@neighbor?.N" />
+                        <button class="ac-icon" type="submit" name="direction" value="@direction" disabled="@(neighbor == null)"
+                                aria-label="@label · @s.Title" title="@(neighbor == null ? label : $"{label} · размени с „{neighbor.Title}“")">
+                            <i class="bi @(direction < 0 ? "bi-chevron-up" : "bi-chevron-down")" aria-hidden="true"></i>
+                        </button>
+                    </form>
                 }
-            </tbody>
-        </table>
-    </div>
+            </div>
+        </div>
+    }
+    <p data-promo-empty class="ac-panel ac-empty" hidden="@(slides.Count > 0)">Няма слайдове.</p>
 </div>

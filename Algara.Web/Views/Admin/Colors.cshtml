@@ -3,54 +3,54 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = "Цветове и мостри";
 }
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-    <p class="text-muted mb-0">Цветове към дамаска или самостоятелни цветове за останалите продукти.</p>
-    <a asp-action="ColorCreate" asp-route-fabricN="@Model.FabricN" class="btn btn-primary" staff-permission="Options.View,Options.Create"><i class="bi bi-plus-lg me-1"></i>Нов цвят</a>
+<partial name="_AdminCatalogAssets" />
+<partial name="_AdminEditorDialog" />
+<div class="ac-actions">
+    <a class="btn btn-primary" data-admin-open="drawer" asp-action="ColorCreate" asp-route-fabricN="@Model.FabricN" staff-permission="Options.View,Options.Create"><i class="bi bi-plus-lg"></i> Нов цвят</a>
 </div>
-<form asp-action="Colors" method="get" class="row g-2 mb-4" role="search" staff-permission="Options.View">
-    <div class="col-md-6">
-        <label for="color-search" class="form-label">Име или код</label>
-        <input id="color-search" name="search" value="@Model.Search" class="form-control" placeholder="Търсене на цвят" />
-    </div>
-    <div class="col-md-4">
-        <label asp-for="FabricN" class="form-label">Дамаска</label>
-        <select asp-for="FabricN" asp-items="Model.Fabrics" class="form-select"><option value="">Всички</option><option value="0">Самостоятелни цветове</option></select>
-    </div>
-    <div class="col-md-2 d-flex align-items-end gap-2">
-        <button type="submit" class="btn btn-outline-primary">Търси</button>
-        <a asp-action="Colors" class="btn btn-outline-secondary" title="Изчисти филтрите" aria-label="Изчисти филтрите" staff-permission="Options.View"><i class="bi bi-x-lg"></i></a>
-    </div>
+<form asp-action="Colors" method="get" class="ac-tools" role="search" data-ac-filter>
+    <input type="search" value="@Model.Search" name="search" class="form-control" placeholder="Име или код" aria-label="Търсене по име или код" />
+    <select id="filterFabricN" asp-for="FabricN" asp-items="Model.Fabrics" class="form-select" aria-label="Дамаска">
+        <option value="">Всички дамаски</option>
+        <option value="0">Самостоятелни цветове</option>
+    </select>
+    <select name="active" class="form-select" aria-label="Статус">
+        <option value="">Всички статуси</option>
+        <option value="true" selected="@(Model.Active == true)">Активни</option>
+        <option value="false" selected="@(Model.Active == false)">Неактивни</option>
+    </select>
+    <button class="btn btn-outline-primary" type="submit">Филтрирай</button>
+    <a asp-action="Colors" class="btn btn-outline-secondary" aria-label="Изчисти филтрите"><i class="bi bi-arrow-counterclockwise"></i></a>
 </form>
-<div class="card border-0 shadow-sm">
-    <div class="card-body table-responsive">
-        <table class="table align-middle mb-0">
-            <thead><tr><th>Мостра</th><th>Код</th><th>Цвят</th><th>Дамаска</th><th>Статус</th><th><span class="visually-hidden">Действия</span></th></tr></thead>
-            <tbody>
-                @foreach (var color in Model.Colors)
-                {
-                    <tr>
-                        <td>
-                            @if (!string.IsNullOrEmpty(color.ImageUrl))
-                            {
-                                <img src="@color.ImageUrl" alt="Мостра: @color.Name" width="48" height="48" class="rounded border" style="object-fit:cover" loading="lazy" />
-                            }
-                            else
-                            {
-                                <span class="d-inline-block rounded border" style="width:48px;height:48px;background-color:@color.HexColor" role="img" aria-label="@color.Name"></span>
-                            }
-                        </td>
-                        <td><code>@color.Code</code></td>
-                        <td><a asp-action="ColorEdit" asp-route-n="@color.N" class="fw-semibold" staff-permission="Options.View,Options.Edit">@color.Name</a></td>
-                        <td>@(color.Fabric?.Name ?? "Самостоятелен цвят")</td>
-                        <td><span class="badge @(color.IsActive ? "text-bg-success" : "text-bg-secondary")">@(color.IsActive ? "Активен" : "Неактивен")</span></td>
-                        <td class="text-end"><a asp-action="ColorEdit" asp-route-n="@color.N" class="btn btn-sm btn-outline-primary" staff-permission="Options.View,Options.Edit">Редактирай</a></td>
-                    </tr>
-                }
-                @if (Model.Colors.Count == 0)
-                {
-                    <tr><td colspan="6" class="text-center text-muted py-4">Няма намерени цветове.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
+<div data-ac-results>
+<div role="status" class="ac-summary">Резултати · @Model.Colors.Count от @(ViewData["CatalogTotal"] ?? Model.Colors.Count)</div>
+@if (Model.Colors.Count == 0) { <p class="ac-panel ac-empty">Няма съвпадения. <a asp-action="Colors">Покажи всички</a></p> }
+@foreach (var group in Model.Colors.GroupBy(c => c.FabricN).OrderBy(g => g.Key == null).ThenBy(g => g.First().Fabric?.Name))
+{
+    var fabric = group.First().Fabric;
+    <section class="ac-palette">
+        <header class="ac-split">
+            <h2>@(fabric?.Name ?? "Самостоятелни цветове") <small>@group.Count()</small></h2>
+            <a data-admin-open="drawer" asp-action="ColorCreate" asp-route-fabricN="@group.Key" staff-permission="Options.View,Options.Create"><i class="bi bi-plus-lg"></i> Добави цвят</a>
+        </header>
+        <div class="ac-grid ac-swatches">
+            @foreach (var color in group)
+            {
+                <article class="ac-panel ac-card">
+                    <div class="ac-patch" style="background-color:@color.HexColor">
+                        @if (color.ImageUrl != null) { <img src="@color.ImageUrl" alt="Мостра @color.Name" loading="lazy" /> }
+                    </div>
+                    <div class="ac-info">
+                        <div class="ac-split">
+                            <strong>@color.Name</strong>
+                            <a class="ac-icon stretched-link" data-admin-open="drawer" data-admin-title="@color.Name" asp-action="ColorEdit" asp-route-n="@color.N" aria-label="Редактирай @color.Name" staff-permission="Options.View,Options.Edit"><i class="bi bi-pencil"></i></a>
+                        </div>
+                        <small>@color.Code @(color.HexColor == null ? "" : $" · {color.HexColor.ToUpperInvariant()}")</small>
+                        <span class="ac-badge @(color.IsActive ? "" : "off")">@(color.IsActive ? "Активен" : "Неактивен")</span>
+                    </div>
+                </article>
+            }
+        </div>
+    </section>
+}
 </div>

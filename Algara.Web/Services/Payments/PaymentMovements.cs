@@ -10,7 +10,6 @@ namespace Algara.Web.Services.Payments;
 public static class PaymentMovements
 {
     public const int ExportLimit = CatalogXlsx.MaxRowsPerSheet;
-    public const int PageSize = 30;
 
     public static IQueryable<OrderPayment> Filter(IQueryable<OrderPayment> query, PaymentMovementFilter filter)
     {

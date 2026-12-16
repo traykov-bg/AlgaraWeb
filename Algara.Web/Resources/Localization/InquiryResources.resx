@@ -228,4 +228,17 @@
 <data name="Copy" xml:space="preserve"><value>Копирай</value></data>
 <data name="Copied" xml:space="preserve"><value>Връзката е копирана.</value></data>
 <data name="CopyManually" xml:space="preserve"><value>Копирай маркирания текст.</value></data>
+<data name="StaffList" xml:space="preserve"><value>Запитвания</value></data>
+<data name="SearchHint" xml:space="preserve"><value>№, име, телефон, имейл или продукт</value></data>
+<data name="StaffSearch" xml:space="preserve"><value>Търсене</value></data>
+<data name="Unassigned" xml:space="preserve"><value>Без отговорник</value></data>
+<data name="AssignedToMe" xml:space="preserve"><value>Възложени на мен</value></data>
+<data name="WebChannel" xml:space="preserve"><value>От сайта</value></data>
+<data name="ResetFilters" xml:space="preserve"><value>Изчисти</value></data>
+<data name="Bespoke" xml:space="preserve"><value>Индивидуален проект</value></data>
+<data name="LastActivity" xml:space="preserve"><value>Последна промяна</value></data>
+<data name="StaffContact" xml:space="preserve"><value>Данни за контакт</value></data>
+<data name="StaffActions" xml:space="preserve"><value>Обработка</value></data>
+<data name="StaffOverview" xml:space="preserve"><value>Преглед</value></data>
+<data name="StaffPage" xml:space="preserve"><value>Страница</value></data>
 </root>

@@ -13,15 +13,22 @@ public partial class AdminController
 {
     [HttpGet("fabrics")]
     [RequirePermission("Options.View")]
-    public async Task<IActionResult> Fabrics(string? search = null)
+    public async Task<IActionResult> Fabrics(string? search = null, bool? active = null)
     {
         search = search?.Trim();
         var query = _shopDb.Fabrics.AsNoTracking().AsQueryable();
+        if (active.HasValue) query = query.Where(f => f.IsActive == active.Value);
         if (!string.IsNullOrEmpty(search))
             query = query.Where(f => f.Code.Contains(search) || f.Name.Contains(search) ||
+                (f.Texture != null && f.Texture.Contains(search)) ||
+                (f.HexColor != null && f.HexColor.Contains(search)) ||
+                (f.Description != null && f.Description.Contains(search)) ||
                 (f.EnglishName != null && f.EnglishName.Contains(search)));
+        if (active.HasValue || !string.IsNullOrEmpty(search))
+            ViewData["CatalogTotal"] = await _shopDb.Fabrics.CountAsync();
         return View(new FabricCatalogViewModel
         {
+            Active = active,
             Search = search ?? string.Empty,
             Fabrics = await query.Include(f => f.Colors).OrderBy(f => f.Name).ToListAsync()
         });
@@ -52,7 +59,7 @@ public partial class AdminController
         {
             N = fabric.N, Code = fabric.Code, Name = fabric.Name, EnglishName = fabric.EnglishName,
             Description = fabric.Description, EnglishDescription = fabric.EnglishDescription,
-            ImageUrl = fabric.ImageUrl, IsActive = fabric.IsActive
+            ImageUrl = fabric.ImageUrl, Texture = fabric.Texture, HexColor = fabric.HexColor, IsActive = fabric.IsActive
         });
     }
 
@@ -95,7 +102,9 @@ public partial class AdminController
             fabric.EnglishName = OptionText(form.EnglishName);
             fabric.Description = OptionText(form.Description);
             fabric.EnglishDescription = OptionText(form.EnglishDescription);
-            fabric.ImageUrl = newFiles.FirstOrDefault() ?? form.ImageUrl;
+            fabric.Texture = OptionText(form.Texture);
+            fabric.HexColor = OptionText(form.HexColor)?.ToUpperInvariant();
+            fabric.ImageUrl = newFiles.FirstOrDefault() ?? (form.RemoveImage ? null : form.ImageUrl);
             fabric.IsActive = form.IsActive;
             if (isNew) _shopDb.Fabrics.Add(fabric);
             await _shopDb.SaveChangesAsync(HttpContext.RequestAborted);
@@ -124,17 +133,23 @@ public partial class AdminController
 
     [HttpGet("colors")]
     [RequirePermission("Options.View")]
-    public async Task<IActionResult> Colors(string? search = null, int? fabricN = null)
+    public async Task<IActionResult> Colors(string? search = null, int? fabricN = null, bool? active = null)
     {
         search = search?.Trim();
         var query = _shopDb.CatalogColors.AsNoTracking().AsQueryable();
+        if (active.HasValue) query = query.Where(c => c.IsActive == active.Value);
         if (fabricN.HasValue)
             query = fabricN == 0 ? query.Where(c => c.FabricN == null) : query.Where(c => c.FabricN == fabricN);
         if (!string.IsNullOrEmpty(search))
             query = query.Where(c => c.Code.Contains(search) || c.Name.Contains(search) ||
+                (c.HexColor != null && c.HexColor.Contains(search)) ||
+                (c.Fabric != null && c.Fabric.Name.Contains(search)) ||
                 (c.EnglishName != null && c.EnglishName.Contains(search)));
+        if (fabricN.HasValue || active.HasValue || !string.IsNullOrEmpty(search))
+            ViewData["CatalogTotal"] = await _shopDb.CatalogColors.CountAsync();
         return View(new ColorCatalogViewModel
         {
+            Active = active,
             Search = search ?? string.Empty,
             FabricN = fabricN,
             Colors = await query.Include(c => c.Fabric).OrderBy(c => c.FabricN).ThenBy(c => c.Name).ToListAsync(),
@@ -204,7 +219,7 @@ public partial class AdminController
         var comparisonCode = form.Code.ToUpperInvariant();
         if (await _shopDb.CatalogColors.AnyAsync(c => c.FabricN == form.FabricN && c.Code.ToUpper() == comparisonCode && c.N != (form.N ?? 0)))
             ModelState.AddModelError(nameof(form.Code), "Вече има цвят с този код в избраната дамаска или в самостоятелните цветове.");
-        if (string.IsNullOrWhiteSpace(form.HexColor) && string.IsNullOrWhiteSpace(form.ImageUrl) && form.SwatchFile is null)
+        if (string.IsNullOrWhiteSpace(form.HexColor) && (form.RemoveImage || string.IsNullOrWhiteSpace(form.ImageUrl)) && form.SwatchFile is null)
             ModelState.AddModelError(nameof(form.SwatchFile), "Качете мостра или изберете цвят от палитрата.");
         if (!ModelState.IsValid)
         {
@@ -228,7 +243,7 @@ public partial class AdminController
             color.Name = form.Name.Trim();
             color.EnglishName = OptionText(form.EnglishName);
             color.HexColor = OptionText(form.HexColor)?.ToUpperInvariant();
-            color.ImageUrl = newFiles.FirstOrDefault() ?? form.ImageUrl;
+            color.ImageUrl = newFiles.FirstOrDefault() ?? (form.RemoveImage ? null : form.ImageUrl);
             color.IsActive = form.IsActive;
             if (isNew) _shopDb.CatalogColors.Add(color);
             await _shopDb.SaveChangesAsync(HttpContext.RequestAborted);

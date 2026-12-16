@@ -13,6 +13,24 @@ public static partial class PartnerCatalogRules
     public static string? Identifier(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : Spaces().Replace(value.Normalize(NormalizationForm.FormC), "").ToUpperInvariant();
 
+    // Search also accepts identifiers copied together with their label.
+    // The stored identifier and uniqueness checks must keep their original normalization.
+    public static string? SearchIdentifier(string? value) => SearchNumber(value, ["БУЛСТАТ", "ЕИК", "BULSTAT", "EIK", "BG", "БГ"]);
+
+    public static string? SearchCode(string? value) => SearchNumber(value, ["КОД", "KOD", "CODE"]);
+
+    private static string? SearchNumber(string? value, string[] prefixes)
+    {
+        var key = Identifier(value);
+        if (key == null) return null;
+        var compact = string.Concat(key.Where(c => c is not (':' or '№' or '#' or '-' or '/' or '.')));
+        foreach (var prefix in prefixes)
+        {
+            if (compact.StartsWith(prefix, StringComparison.Ordinal)) compact = compact[prefix.Length..];
+        }
+        return IsCode(compact) ? compact : key;
+    }
+
     public static bool IsCode(string value) => value.Length is > 0 and <= 32 && value.All(c => c is >= '0' and <= '9');
 
     // Local numbers use Bulgaria. Other countries must include an explicit + or 00 prefix.

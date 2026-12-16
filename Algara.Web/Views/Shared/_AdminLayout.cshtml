@@ -3,6 +3,7 @@
 @using Algara.Identity.Authorization
 @using Algara.Web.ViewModels.Admin
 @inject StaffAccessService StaffAccess
+@inject Algara.Web.Services.AdminWorkload Workload
 @{
     var canOpenDashboard = await StaffAccess.HasPermissionAsync(User, PermissionCatalog.Dashboard.View, Context.RequestAborted);
     var home = canOpenDashboard ? Url.Action("Index", "Admin") : Url.Action("Index", "Home");
@@ -13,13 +14,17 @@
         .Take(2).Select(word => StringInfo.GetNextTextElement(word))).ToUpperInvariant();
     var roleNames = string.Join(" · ", User.FindAll(ClaimTypes.Role).Select(c => c.Value)
         .Where(StaffRoles.IsStaff).Select(AdminAccessFormViewModel.RoleLabel));
-    var today = DateTime.Today;
+    var counts = await Workload.GetAsync(User, Context.RequestAborted);
+    var today = counts.Today.ToDateTime(TimeOnly.MinValue);
+    var settingsController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var settingsPage = settingsController is "AdminPaymentSettings" or "AdminServiceProducts" or "AdminEmailSettings" or "AdminDeliverySettings";
     var culture = CultureInfo.GetCultureInfo("bg-BG");
     var viewPath = ViewContext.View.Path;
     var dashboard = viewPath == "/Views/Admin/Index.cshtml";
     // These screens previously used the title in the top bar as their only page heading.
     var showTitle = viewPath.StartsWith("/Views/Admin/", StringComparison.OrdinalIgnoreCase) &&
-        System.IO.Path.GetFileName(viewPath) is not ("CatalogTransfer.cshtml" or "OrderCreate.cshtml" or "OrderSplit.cshtml" or "PartnerEdit.cshtml");
+        System.IO.Path.GetFileName(viewPath) is not ("CatalogTransfer.cshtml" or "OrderCreate.cshtml" or "OrderSplit.cshtml" or "PartnerEdit.cshtml"
+            or "Orders.cshtml" or "OrderDetail.cshtml" or "StaffOrderReceipt.cshtml");
 }
 <!DOCTYPE html>
 <html lang="bg">
@@ -28,10 +33,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] — Алгара Администрация</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/lib/bootstrap-icons/font/bootstrap-icons.min.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-settings.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-shell.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-workspace.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-work.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body class="admin-shell">
@@ -44,7 +51,7 @@
         </button>
     </div>
     <div class="admin-nav-scroll">
-        <partial name="_AdminNavigation" />
+        <partial name="_AdminNavigation" model="counts" />
         <svg viewBox="0 0 232 130" class="admin-scene" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
         <path d="M7 115h218M45 95h106q6 0 6-7V78q0-8-7-8t-7 8v8H55v-8q0-8-7-8t-7 8v11q0 6 4 6zm2 0-2 12h3l5-12m97 0 3 12h-3l-5-12M47 70V55q0-8 9-8h85q9 0 9 8v15M56 85q-3-13 6-13h34q5 0 5 6v8m0-8q0-6 6-6h30q7 0 6 13M98 48v23"/>
         <path d="M59 72l-4-13 19-4 5 17m3 0 6-11-10-4m31 15q8-11 17-14l9 14M72 30h43V6H72zm3-3 13-11 11 8 5-6 8 9m-6-14a2 2 0 1 0 .1 0M26 109h14m-7 0V58m-15 0 8-22h14l8 22zM33 36v-4"/>
@@ -76,6 +83,31 @@
                     <partial name="_AdminIcon" model="@("calendar")" />
                     <time datetime="@today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@culture.TextInfo.ToTitleCase(today.ToString("dddd", culture)), @today.ToString("dd MMMM yyyy", culture)</time>
                 </div>
+                @if (counts.HasWorkSections)
+                {
+                    <div class="dropdown">
+                        <button class="admin-tool admin-bell" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Задачи за преглед">
+                            <partial name="_AdminIcon" model="@("bell")" />
+                            @if (counts.Open > 0) { <span></span> }
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end admin-alert-list">
+                            <strong>Ежедневна работа</strong>
+                            @if (counts.Pending.HasValue)
+                            {
+                                <a class="dropdown-item" asp-controller="Admin" asp-action="Orders" asp-route-status="Pending">За потвърждение <b>@counts.Pending</b></a>
+                                <a class="dropdown-item" asp-controller="Admin" asp-action="Orders" asp-route-status="Confirmed">За изпращане <b>@counts.Confirmed</b></a>
+                            }
+                            @if (counts.Inquiries.HasValue)
+                            {
+                                <a class="dropdown-item" asp-controller="Inquiries" asp-action="Index" asp-route-status="New">Нови запитвания <b>@counts.Inquiries</b></a>
+                            }
+                            @if (counts.Visits.HasValue)
+                            {
+                                <a class="dropdown-item" asp-controller="AdminSchedule" asp-action="Index">Посещения днес <b>@counts.Visits</b></a>
+                            }
+                        </div>
+                    </div>
+                }
                 <div class="dropdown">
                     <button class="admin-identity" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Профил · @displayName">
                         <span class="admin-avatar">@initials</span>
@@ -92,15 +124,13 @@
         </div>
     </header>
     <main id="admin-main" class="admin-main" tabindex="-1">
-        @if (!dashboard && canOpenDashboard)
+        @if (settingsPage)
         {
-            <nav class="admin-crumb" aria-label="Път до страницата">
-                <a href="@home">Табло</a><span aria-hidden="true">›</span><span aria-current="page">@ViewData["Title"]</span>
-            </nav>
+            <partial name="_AdminSettingsTabs" model="settingsController" />
         }
-        @if (showTitle)
+        @if (showTitle && !dashboard)
         {
-            <h1 class="admin-title">@(dashboard ? "Работно табло" : ViewData["Title"])</h1>
+            <h1 class="admin-title">@ViewData["Title"]</h1>
         }
         @if (TempData["Success"] != null)
         {
@@ -134,6 +164,10 @@
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
 <script src="~/js/admin-shell.js" asp-append-version="true"></script>
 <script src="~/js/admin-form-keyboard.js" asp-append-version="true"></script>
+@if (settingsPage)
+{
+    <script src="~/js/admin-settings.js" asp-append-version="true"></script>
+}
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

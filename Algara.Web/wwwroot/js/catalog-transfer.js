@@ -1,8 +1,11 @@
-﻿(() => {
+﻿(function bindTransfer(event) {
     'use strict';
-    const error = document.querySelector('.input-validation-error') || document.getElementById('import-errors');
+    if (!event) document.addEventListener('admin:editor', bindTransfer);
+    const root = document.querySelector('.ac-transfer-body');
+    if (!root) return;
+    const error = root.querySelector('.input-validation-error, #import-errors');
     if (error) error.focus();
-    const form = document.getElementById('catalog-confirm');
+    const form = root.querySelector('#catalog-confirm');
     if (form) form.addEventListener('submit', () => {
         if (form.checkValidity()) {
             const button = form.querySelector('button[type="submit"]');

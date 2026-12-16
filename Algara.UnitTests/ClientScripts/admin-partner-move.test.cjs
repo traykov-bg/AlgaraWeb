@@ -111,6 +111,18 @@ test('target selection is distinct from source checkboxes and root is a valid ta
     assert.equal(ui.control('summary').textContent, 'Маркирани групи: 0; контрагенти: 1.');
 });
 
+test('live search updates the move scope and picks the current row version', () => {
+    const ui = openPage();
+    ui.page.dataset.moveScope = '/admin/partners?search=stored';
+    ui.partner(101).dataset.rowVersion = 'current-version';
+    ui.page.events['client-refresh']();
+    ui.enable();
+    ui.selectPartner(101);
+    const stored = JSON.parse(ui.stored());
+    assert.equal(stored.scope, ui.page.dataset.moveScope);
+    assert.equal(stored.partners[0].rowVersion, 'current-version');
+});
+
 test('selecting an ancestor includes descendants and their partners without double selection', async () => {
     const ui = openPage();
     ui.enable();

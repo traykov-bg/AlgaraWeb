@@ -136,7 +136,10 @@
         {
             <div class="order-total"><span>@T["Total"]</span><strong>@quote!.Total.ToString("N2") €</strong></div>
             @if (quote.IsTest) { <p class="staff-error" role="alert">TEST · @S["Test"]</p> }
-            <label class="checkout-check"><input asp-for="CustomerAgreed" required /> @S["Agreement"]</label>
+        }
+        <label class="checkout-check"><input asp-for="CustomerAgreed" required="@preview" /> @S["Agreement"]</label>
+        @if (preview)
+        {
             <button name="command" value="submit" class="order-primary">@S["Save"]</button>
             <p class="checkout-small">@S["CartNotice"]</p>
         }

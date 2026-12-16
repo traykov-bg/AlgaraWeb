@@ -1,0 +1,77 @@
+﻿@model Algara.Web.ViewModels.Admin.SplitDestination
+@using Algara.Web.Services.Shipping
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> S
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<OrderEditingResources> E
+@{
+    var couriers = (IReadOnlyList<int>)ViewData["EnabledCouriers"]!;
+    var staff = ViewData.TemplateInfo.HtmlFieldPrefix == "Destination";
+    var officeDelivery = DeliveryQuoteService.IsOffice(Model.Method);
+}
+<div class="oe-fields" data-destination>
+    <div>
+        <label asp-for="Method">@E["DeliveryMethod"]</label>
+        <select asp-for="Method" class="form-select" data-method>
+            @if (!Enum.IsDefined(Model.Method))
+            {
+                <option value="-1" selected>@E["Unavailable"] · @E["DeliveryMethod"]</option>
+            }
+            @foreach (var method in Enum.GetValues<DeliveryMethod>())
+            {
+                var provider = DeliveryQuoteService.Provider(method);
+                var enabled = provider == null || couriers.Contains((int)provider.Value);
+                if (enabled || method == Model.Method)
+                {
+                    <option value="@((int)method)">@S[method.ToString()]@(!enabled ? " · " + E["Unavailable"].Value : "")</option>
+                }
+            }
+        </select>
+        <span asp-validation-for="Method" class="text-danger"></span>
+    </div>
+    <div data-city hidden="@(Model.Method == DeliveryMethod.Pickup)">
+        <label asp-for="City">@S["City"]</label>
+        <input asp-for="City" class="form-control" maxlength="100" />
+        <span asp-validation-for="City" class="text-danger"></span>
+    </div>
+    <div class="oe-wide" data-staff-office hidden="@(!officeDelivery)">
+        <label asp-for="OfficeCode">@S["Office"]</label>
+        <select asp-for="OfficeCode" class="form-select" data-office data-empty="@S["SelectOffice"]">
+            <option value="">@S["SelectOffice"]</option>
+            @if (Model.Offices.Count == 0 && !string.IsNullOrWhiteSpace(Model.OfficeCode))
+            {
+                <option value="@Model.OfficeCode">@E["SavedOffice"] @Model.OfficeCode</option>
+            }
+            @foreach (var office in Model.Offices)
+            {
+                <option value="@office.Code">@office.Name — @office.Address</option>
+            }
+        </select>
+        <span asp-validation-for="OfficeCode" class="text-danger"></span>
+        @if (staff)
+        {
+            <button type="submit" name="command" value="offices" formnovalidate data-admin-refresh class="btn btn-outline-secondary mt-2">@S["LoadOffices"]</button>
+        }
+        else { <p class="oe-hint">@E["OfficeHelp"]</p> }
+    </div>
+    <div class="oe-fields oe-wide oe-address" data-staff-address hidden="@(officeDelivery || Model.Method == DeliveryMethod.Pickup)">
+        <div>
+            <label asp-for="Address">@S["Address"]</label>
+            <input asp-for="Address" maxlength="500" class="form-control" />
+            <span asp-validation-for="Address" class="text-danger"></span>
+        </div>
+        <div>
+            <label asp-for="PostalCode">@S["PostalCode"]</label>
+            <input asp-for="PostalCode" maxlength="20" class="form-control" />
+            <span asp-validation-for="PostalCode" class="text-danger"></span>
+        </div>
+        @if (!staff)
+        {
+            <div class="oe-wide">
+                <label asp-for="AddressDetails">@C["AddressDetails"]</label>
+                <input asp-for="AddressDetails" maxlength="500" class="form-control" />
+                <span asp-validation-for="AddressDetails" class="text-danger"></span>
+            </div>
+        }
+    </div>
+</div>

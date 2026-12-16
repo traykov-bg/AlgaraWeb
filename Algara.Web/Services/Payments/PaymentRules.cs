@@ -1,5 +1,4 @@
-﻿using System.Text.Json;
-using Algara.Data.Models;
+﻿using Algara.Data.Models;
 using Algara.Data.Data;
 using Microsoft.EntityFrameworkCore;
 namespace Algara.Web.Services.Payments;
@@ -10,8 +9,7 @@ public static class PaymentRules
  {
   if(order.OrderItems.Any(i => !i.IsService && (i.IndividualManufacture || i.RequiresManufacturing))) return true;
   if(string.IsNullOrEmpty(order.DeliverySnapshot)) return false;
-  try { using var doc=JsonDocument.Parse(order.DeliverySnapshot); return !doc.RootElement.TryGetProperty("Method",out var m) || m.ValueKind!=JsonValueKind.Number || !m.TryGetInt32(out var value) || value is <0 or >5 or 1; }
-  catch(JsonException) { return true; }
+  return OrderSnapshotJson.Read(order.DeliverySnapshot).Method() is null or Shipping.DeliveryMethod.OwnTransport;
  }
  public static decimal Deposit(Order o, bool exempt) => o.DepositRequired && !exempt ? Math.Ceiling(o.TotalAmount * (o.DepositPercent ?? 50m))/100m : 0m;
  public static bool Money(decimal value) => value>0 && value<=999999999m && decimal.Round(value,2)==value;
@@ -34,5 +32,12 @@ public static class PaymentRules
   if(!partnerN.HasValue && o.UserN.HasValue) partnerN=await db.UnambiguousPartnerAsync(o.UserN.Value,ct);
   return partnerN.HasValue ? await db.Partners.SingleOrDefaultAsync(p=>p.N==partnerN && p.IsActive,ct) : null;
  }
- public static string State(Order o, decimal paid, DateOnly today) => o.Status==OrderStatus.Cancelled ? (paid>0?"RefundDue":"Cancelled") : paid>o.TotalAmount?"Overpaid":paid==o.TotalAmount?"Paid":o.PaymentDueOn<today?"Overdue":paid>0?"Partial":"Unpaid";
+ public static string State(Order o, decimal paid, DateOnly today) =>
+     State(o.Status, o.TotalAmount, paid, o.PaymentDueOn, today);
+ public static string State(OrderStatus status, decimal total, decimal paid, DateOnly? due, DateOnly today) =>
+     status == OrderStatus.Cancelled ? paid > 0 ? "RefundDue" : "Cancelled"
+     : paid > total ? "Overpaid"
+     : paid == total ? "Paid"
+     : due < today ? "Overdue"
+     : paid > 0 ? "Partial" : "Unpaid";
 }

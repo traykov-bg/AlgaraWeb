@@ -1,6 +1,7 @@
-﻿(() => {
+﻿(function initStaffOrder(root, signal) {
     "use strict";
-    const form = document.getElementById("staff-order-form");
+    if (root === document) document.addEventListener("admin:editor", e => initStaffOrder(e.detail.root, e.detail.signal));
+    const form = root === document ? root.getElementById("staff-order-form") : root.querySelector("#staff-order-form");
     if (!form) return;
     const field = name => form.elements.namedItem(name);
     const storefront = form.dataset.storeStaff !== undefined;
@@ -8,7 +9,7 @@
     const message = storefront && form.querySelector(".staff-error[role=alert]");
     const reviewing = storefront && form.querySelector("[data-staff-review]");
     if (message && !reviewing) message.focus();
-    if (!message && !reviewing && Number.isFinite(saved) && saved > 0 && saved <= 1000000)
+    if (root === document && !message && !reviewing && Number.isFinite(saved) && saved > 0 && saved <= 1000000)
         window.addEventListener("load", () => window.scrollTo(0, saved), { once: true });
     form.addEventListener("submit", event => {
         if (storefront && !event.submitter) {
@@ -74,7 +75,7 @@
     });
     form.addEventListener("change", event => { if (event.target.tagName === "SELECT") invalidate(); });
     const services = form.querySelector("[data-staff-service-editor]");
-    if (services) {
+    if (services && services.querySelector("[data-offer-services]")) {
         const list = services.querySelector("[data-offer-services]"), template = services.querySelector("[data-service-template]");
         const rows = () => [...list.querySelectorAll("[data-offer-service]")];
         const update = () => {
@@ -90,15 +91,32 @@
                 if(!/^\d{1,9}(?:[.,]\d{1,2})?$/.test(amount))valid=false;
                 else {const parts=amount.replace(",",".").split(".");total+=Number(parts[0])*100+Number((parts[1]||"").padEnd(2,"0"));}
             });
-            const add=services.querySelector('[data-offer-action="add-service"]');add.type="button";add.disabled=rows().length>=20;
+            for (const action of ["add-service", "add-assembly"]) {
+                const add = services.querySelector('[data-offer-action="' + action + '"]');
+                if (!add) continue;
+                add.type = "button";
+                add.disabled = add.dataset.configured === "false" || rows().length >= 20;
+            }
             form.querySelector("[data-service-subtotal]").textContent=valid?new Intl.NumberFormat(document.documentElement.lang||"bg",{style:"currency",currency:"EUR"}).format(total/100):"—";
         };
         services.addEventListener("click",event=>{
             const button=event.target.closest("[data-offer-action]");if(!button)return;
             event.preventDefault();
-            if(button.dataset.offerAction==="add-service"&&rows().length<20){const row=template.content.firstElementChild.cloneNode(true);list.append(row);update();row.querySelector('[data-field="Name"]').focus();}
+            if (["add-service", "add-assembly"].includes(button.dataset.offerAction) && !button.disabled && rows().length < 20) {
+                const row = template.content.firstElementChild.cloneNode(true);
+                const name = row.querySelector('[data-field="Name"]');
+                if (button.dataset.serviceRole) {
+                    row.querySelector('[data-field="ServiceRole"]').value = button.dataset.serviceRole;
+                    name.value = button.dataset.productName;
+                    row.querySelector('[data-field="Amount"]').value = button.dataset.price;
+                }
+                list.append(row);
+                update();
+                name.focus();
+            }
             else if(button.dataset.offerAction==="remove-service"){button.closest("[data-offer-service]").remove();update();}
             invalidate();
+            form.dispatchEvent(new Event("order-services-changed"));
         });
         services.addEventListener("input",update);
         update();
@@ -109,6 +127,7 @@
         const updateDestination = () => {
             const isOffice = [2,4].includes(Number(field("Destination.Method").value));
             const pickup = Number(field("Destination.Method").value) === 0;
+            for (const block of form.querySelectorAll("[data-city]")) block.hidden = pickup;
             for (const block of form.querySelectorAll("[data-staff-office]")) block.hidden = !isOffice;
             for (const block of form.querySelectorAll("[data-staff-address]")) block.hidden = isOffice || pickup;
             field("Destination.PostalCode").required = false;
@@ -120,7 +139,17 @@
             invalidate();
         });
     }
+    const site = form.querySelector("[data-site-required]");
+    if (site) {
+        const checkSite = () => site.setCustomValidity(site.value ? "" : site.dataset.siteRequired);
+        site.addEventListener("change", checkSite);
+        checkSite();
+    }
     field("CustomerUserN").addEventListener("change", () => {
+        if (field("CustomerUserN").dataset.keepContacts === "true") {
+            invalidate();
+            return;
+        }
         const selected = field("CustomerUserN").selectedOptions[0];
         if (!selected?.value && !storefront) return;
         for (const [name, key] of [["ContactName", "contact"], ["Phone", "phone"], ["Email", "email"]])
@@ -128,10 +157,46 @@
         invalidate();
     });
     for (const input of form.querySelectorAll("[data-search]")) {
-        const results = document.getElementById(input.getAttribute("aria-controls"));
+        const id = input.getAttribute("aria-controls");
+        const results = root === document ? document.getElementById(id) : root.querySelector("#" + id);
         let timer, controller, sequence = 0;
+        signal?.addEventListener("abort", () => { clearTimeout(timer); controller?.abort(); });
         const hide = () => { results.hidden = true; input.setAttribute("aria-expanded", "false"); };
         const show = () => { results.hidden = false; input.setAttribute("aria-expanded", "true"); };
+        const picker = !storefront && input.dataset.search === "partners" && form.querySelector("[data-partner-picker]");
+        const changePartner = picker && form.querySelector("[data-change-partner]");
+        // While choosing a replacement the existing hidden PartnerN is not a confirmed choice.
+        // Result buttons use formnovalidate to post the selected partner without saving the draft.
+        const checkPartner = () => input.setCustomValidity(picker.hidden ? "" : input.dataset.pickPartner);
+        function setPartnerSearch(open) {
+            picker.hidden = !open;
+            changePartner.textContent = open ? "Отказ" : "Смени";
+            changePartner.setAttribute("aria-label", open ? "Отказ от смяната на контрагента" : "Смени контрагента");
+            changePartner.setAttribute("aria-expanded", String(open));
+            checkPartner();
+        }
+        function cancelPartnerSearch() {
+            ++sequence;
+            clearTimeout(timer);
+            controller?.abort();
+            input.value = "";
+            results.replaceChildren();
+            hide();
+            setPartnerSearch(false);
+            changePartner.focus({ preventScroll: true });
+        }
+        if (picker) {
+            checkPartner();
+            if (changePartner) {
+                setPartnerSearch(!picker.hidden);
+                changePartner.addEventListener("click", () => {
+                    if (!picker.hidden) { cancelPartnerSearch(); return; }
+                    setPartnerSearch(true);
+                    input.focus();
+                });
+            }
+            if (!picker.hidden && input.value.trim()) input.focus();
+        }
         input.addEventListener("input", () => {
             clearTimeout(timer); controller?.abort(); const current = ++sequence;
             results.replaceChildren(); hide();
@@ -152,18 +217,20 @@
                     for (const item of items) {
                         const button = document.createElement("button");
                         button.type = "submit"; button.name = "command"; button.value = item.command;
+                        if (!storefront) button.dataset.adminRefresh = "";
                         button.formNoValidate = true; button.className = "list-group-item list-group-item-action text-start";
                         button.textContent = (input.dataset.search === "partners" ? (form.dataset.choose || "Избери") + " — " : "") + item.label;
                         if(input.dataset.search === "products") {
                             const row=document.createElement("div"), details=document.createElement("div"), label=document.createElement("div"), stock=document.createElement("div");
-                            row.className="d-flex gap-2 align-items-center border-bottom py-2";
+                            row.className=storefront ? "d-flex gap-2 align-items-center border-bottom py-2" : "oe-result";
+                            if (!storefront) row.addEventListener("click", event => { if (!button.contains(event.target)) button.click(); });
                             button.textContent=form.dataset.add || "Добави";button.className="btn btn-sm btn-outline-primary";
                             label.textContent=item.label;stock.textContent=(form.dataset.stock || "Наличност") + ": " + item.stock;
                             stock.className="small text-muted";details.append(label,stock);row.append(button,details);results.append(row);
                         } else results.append(button);
                     }
                     if (!items.length) results.textContent = form.dataset.empty || "Няма съвпадения.";
-                    show();
+                    if (storefront || !form.hasAttribute?.("data-staff-editor") || document.activeElement === input) show();
                 } catch (error) {
                     if (error.name === "AbortError" || current !== sequence) return;
                     results.textContent = form.dataset.failed || "Търсенето не е достъпно. Опитайте отново."; show();
@@ -171,7 +238,8 @@
             }, 250);
         });
         input.addEventListener("keydown", event => {
-            if (event.key === "Escape") { ++sequence; controller?.abort(); hide(); }
+            if (event.key === "Escape" && changePartner) { event.preventDefault(); cancelPartnerSearch(); return; }
+            if (event.key === "Escape" && !results.hidden) { event.preventDefault(); ++sequence; controller?.abort(); hide(); }
             if (event.key === "ArrowDown" && !results.hidden) { event.preventDefault(); results.querySelector("button")?.focus(); }
         });
         results.addEventListener("keydown", event => {
@@ -179,15 +247,13 @@
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault(); buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
             }
-            if (event.key === "Escape") { input.focus(); hide(); }
+            if (event.key === "Escape") { event.preventDefault(); if (changePartner) cancelPartnerSearch(); else { input.focus(); hide(); } }
         });
-        if (!storefront && input.dataset.search === "products") input.dispatchEvent(new Event("input"));
-        if (storefront) {
-            input.addEventListener("focus", () => { if (results.childElementCount) show(); });
-        }
+        if (!storefront && (input.dataset.search === "products" || picker && !picker.hidden && input.value.trim())) input.dispatchEvent(new Event("input"));
+        input.addEventListener("focus", () => { if (results.childElementCount) show(); });
         document.addEventListener("click", event => {
-            if ((storefront || input.dataset.search !== "products") && event.target !== input &&
+            if (event.target !== input &&
                 !results.contains(event.target) && !event.target.closest?.("[data-staff-change]")) hide();
-        });
+        }, { signal });
     }
-})();
+})(document);

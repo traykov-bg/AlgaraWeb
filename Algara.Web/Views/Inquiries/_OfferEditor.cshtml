@@ -2,6 +2,7 @@
 @using Algara.Data.Models
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InquiryResources> T
 <div class="offer-editor" data-offer-editor data-search-url="@Url.Action("Products", "Inquiries")"
+     data-assembly-role="@ServiceProductRoles.Assembly" data-assembly-name="@Model.AssemblyServiceName" data-no-assembly="@T["ServiceNotConfigured"]"
      data-searching="@T["SearchingProducts"]" data-empty="@T["NoProducts"]" data-search-error="@T["ProductSearchFailed"]"
      data-search-hint="@T["SearchProduct"]" data-add-label="@T["Add"]" data-added="@T["ItemAdded"]"
      data-removed="@T["ItemRemoved"]" data-limit="@T["EditorLimit"]" data-invalid="@T["CheckAmounts"]"
@@ -10,7 +11,7 @@
     <div class="offer-section-title"><span class="offer-step" aria-hidden="true">1</span><h3 class="h5 mb-0">@T["OfferItems"]</h3></div>
     <label for="product-search" class="form-label">@T["SearchProduct"]</label>
     <div class="offer-search-bar">
-    @Html.TextBox("ProductSearch", Model.Draft.ProductSearch, new { id="product-search", maxlength="100", @class="form-control", autocomplete="off", aria_controls="offer-product-results" })
+    @Html.TextBox("ProductSearch", Model.Draft.ProductSearch, new { id="product-search", maxlength="100", @class="form-control", autocomplete="off", aria_controls="offer-product-results", aria_expanded="false" })
     <button name="Command" value="Search" formnovalidate data-offer-action="search" class="btn btn-primary">@T["SearchProductButton"]</button>
     </div>
     <p class="offer-search-status small mt-2 mb-0" role="status" aria-live="polite" data-search-status></p>
@@ -30,14 +31,20 @@
     </div>
 </section>
 <section class="offer-section offer-services">
-    <div class="offer-section-title"><span class="offer-step" aria-hidden="true">2</span><h3 class="h5 mb-0">@T["Services"]</h3></div>
+    <div class="offer-section-title">
+        <span class="offer-step" aria-hidden="true">2</span><h3 class="h5 mb-0">@T["Services"]</h3>
+        <button name="Command" value="AddService" formnovalidate data-offer-action="add-service" class="btn btn-outline-primary btn-sm ms-auto">+ @T["AddService"]</button>
+    </div>
     <div data-offer-services>
     @for(var i=0;i<Model.Draft.Services.Count;i++) {
         <partial name="_OfferServiceEditor" model="@((i.ToString(), Model.Draft.Services[i]))" />
     }
     </div>
-    <button name="Command" value="AddService" formnovalidate data-offer-action="add-service" class="btn btn-outline-primary">+ @T["AddService"]</button>
-    <div class="offer-delivery mt-3"><label for="offer-delivery" class="form-label">@T["Delivery"]</label>@Html.TextBox("DeliveryAmount", Model.Draft.DeliveryAmount, new { id="offer-delivery", inputmode="decimal", @class="form-control" })<p class="form-text mb-0">@T["DeliveryHelp"]</p></div>
+    <div class="offer-delivery">
+        <label for="offer-delivery" class="form-label">@T["Delivery"] (€)</label>
+        @Html.TextBox("DeliveryAmount", Model.Draft.DeliveryAmount, new { id="offer-delivery", inputmode="decimal", @class="form-control" })
+        <p class="form-text mb-0">@T["DeliveryHelp"]</p>
+    </div>
 </section>
 <aside class="offer-summary" data-offer-summary hidden>
     <div><span>@T["GoodsSubtotal"]</span><strong data-goods-total>—</strong></div>

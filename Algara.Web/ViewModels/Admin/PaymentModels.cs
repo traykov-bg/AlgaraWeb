@@ -21,9 +21,15 @@ public sealed class PaymentForm
  [BindNever,ValidateNever] public List<PaymentMethod> Methods { get; set; } = [];
  [BindNever,ValidateNever] public decimal Paid { get; set; }
  [BindNever,ValidateNever] public decimal RequiredDeposit { get; set; }
+ [BindNever,ValidateNever] public bool Tracked { get; set; }
 }
 public sealed class PaymentReportRow
 {
+ public string? ProductName { get; set; }
+ public int? PartnerN { get; set; }
+ public int Lines { get; set; }
+ public string? LastMethod { get; set; }
+ public DateOnly? LastPaidOn { get; set; }
  public int N { get; set; }
  public bool Tracked { get; set; }
  public string? ContactName { get; set; }
@@ -33,9 +39,14 @@ public sealed class PaymentReportRow
  public decimal Paid { get; set; }
  public DateOnly? Due { get; set; }
  public DateOnly? Delivered { get; set; }
+ public string PaymentState(DateOnly today) => Tracked
+     ? Services.Payments.PaymentRules.State(Status, Total, Paid, Due, today) : "Legacy";
 }
 public sealed class PaymentReport
 {
+ public static string InitialState(string? state, bool submitted) => state ?? (submitted ? "All" : "Outstanding");
+ public DateOnly Today { get; set; }
+ public int PageSize { get; set; } = ReportPager.DefaultSize;
  public string? Search { get; set; }
  public string? State { get; set; }
  public int? PartnerN { get; set; }
@@ -48,6 +59,7 @@ public sealed class PaymentReport
  public decimal Total { get; set; }
  public decimal Paid { get; set; }
  public decimal Outstanding { get; set; }
+ public decimal RefundDue { get; set; }
  public List<PaymentMethod> Methods { get; set; } = [];
  public List<PaymentReportRow> Rows { get; set; } = [];
 }

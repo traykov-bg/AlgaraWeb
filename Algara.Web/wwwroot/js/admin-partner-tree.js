@@ -29,13 +29,48 @@
         ancestor = byId.get(ancestor.parent);
     }
 
+    const filter = document.querySelector('[data-group-search]');
+    const empty = document.querySelector('[data-group-empty]');
+    const collapse = document.querySelector('[data-group-collapse]');
+    if (filter) {
+        filter.hidden = false;
+        filter.addEventListener('input', () => {
+            tree.scrollTop = 0;
+            render();
+        });
+    }
+    if (collapse) {
+        collapse.hidden = false;
+        collapse.addEventListener('click', () => {
+            if (filter) filter.value = '';
+            expanded = new Set(nodes.filter(node => node.parent === null).map(node => node.id));
+            tree.scrollTop = 0;
+            saveExpansion();
+        });
+    }
+
     function render() {
+        const search = filter?.value?.trim().toLocaleLowerCase('bg-BG');
+        const matches = new Set();
+        if (search) {
+            for (const node of nodes) {
+                const path = node.row.dataset.groupPath || node.row.dataset.groupName;
+                if (!path.toLocaleLowerCase('bg-BG').includes(search)) continue;
+                let part = node;
+                while (part && !matches.has(part.id)) {
+                    matches.add(part.id);
+                    part = byId.get(part.parent);
+                }
+            }
+        }
+        if (empty) empty.hidden = !search || matches.size !== 0;
         // Rows arrive in preorder, so each parent's visibility is already known.
         for (const node of nodes) {
             const parent = byId.get(node.parent);
-            node.row.hidden = Boolean(parent && (parent.row.hidden || !expanded.has(parent.id)));
+            node.row.hidden = search ? !matches.has(node.id) : Boolean(parent && (parent.row.hidden || !expanded.has(parent.id)));
             if (node.toggle) {
-                const open = expanded.has(node.id);
+                node.toggle.disabled = Boolean(search);
+                const open = Boolean(search) || expanded.has(node.id);
                 node.toggle.setAttribute('aria-expanded', String(open));
                 const label = open ? node.toggle.dataset.collapseLabel : node.toggle.dataset.expandLabel;
                 node.toggle.setAttribute('aria-label', label);
@@ -45,8 +80,13 @@
     }
 
     function setExpanded(node, open) {
+        if (node.toggle?.disabled) return;
         if (open) expanded.add(node.id);
         else expanded.delete(node.id);
+        saveExpansion();
+    }
+
+    function saveExpansion() {
         render();
         try { localStorage.setItem(storageKey, JSON.stringify(Array.from(expanded))); }
         catch (_) { /* Expansion stays available for the current page. */ }
@@ -74,11 +114,11 @@
             case 'Home': next = visible[0]; break;
             case 'End': next = visible[visible.length - 1]; break;
             case 'ArrowRight':
-                if (node.toggle && !expanded.has(node.id)) setExpanded(node, true);
+                if (node.toggle && !node.toggle.disabled && !expanded.has(node.id)) setExpanded(node, true);
                 else next = visible.find(item => item.parent === node.id);
                 break;
             case 'ArrowLeft':
-                if (node.toggle && expanded.has(node.id)) setExpanded(node, false);
+                if (node.toggle && !node.toggle.disabled && expanded.has(node.id)) setExpanded(node, false);
                 else next = byId.get(node.parent);
                 break;
             default: return;

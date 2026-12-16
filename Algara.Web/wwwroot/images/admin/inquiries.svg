@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="art" viewBox="0 0 150 122" aria-hidden="true"><defs>
+<linearGradient id="inquiries0" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#e4e6d3"/><stop offset="1" stop-color="#a0ad8e"/></linearGradient><linearGradient id="inquiries1" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#c3ceb2"/><stop offset="1" stop-color="#7d9273"/></linearGradient><linearGradient id="inquiries2" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#688060"/><stop offset="1" stop-color="#4d6049"/></linearGradient>
+<linearGradient id="inquiries3" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#ede2d1"/></linearGradient>
+<radialGradient id="inquiriess"><stop stop-color="#6c482e" stop-opacity=".26"/><stop offset="1" stop-color="#997349" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="76" cy="104" rx="70" ry="13" fill="url(#inquiriess)"/>
+<g fill="#688060" opacity=".35"><circle cx="23" cy="74" r="2"/><circle cx="120" cy="22" r="2.6"/><path d="M29 24l2 5 5 1-5 1-2 5-1-5-5-1 5-1zM126 45l1 3 4 1-4 1-1 4-1-4-4-1 4-1z"/></g>
+<g transform="rotate(-9 71 60)">
+<path d="M28 52Q68 10 74 13q6 0 44 39l-2 38H29z" fill="url(#inquiries2)"/>
+<rect x="38" y="27" width="69" height="62" rx="4" fill="url(#inquiries3)"/>
+<path d="M49 40h29m-29 8h45m-45 8h37" fill="none" stroke="#bcaf99" stroke-width="2.8" stroke-linecap="round"/>
+<path d="M28 51l44 28 46-28v44q0 5-6 5H34q-6 0-6-5z" fill="url(#inquiries1)"/>
+<path d="M29 98l37-28q6-5 12-1l38 29q-1 2-6 2H34z" fill="url(#inquiries0)"/><path d="M30 97l36-27q6-5 12-1l37 28" fill="none" stroke="#e0e6d0" stroke-width="1.5"/></g>
+<g transform="translate(107,88)">
+<circle cx="0" cy="2" r="20" fill="#573e2b" opacity=".2"/>
+<circle r="19.5" fill="url(#inquiries2)" stroke="#fff9ee" stroke-width="1.8"/>
+<g fill="#fffdf5"><circle cx="-8" r="2.1"/><circle r="2.1"/><circle cx="8" r="2.1"/></g>
+</g></svg>

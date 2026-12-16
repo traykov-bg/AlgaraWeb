@@ -1,0 +1,11 @@
+﻿<link rel="stylesheet" href="~/css/admin-editor-dialog.css" asp-append-version="true" />
+<dialog class="admin-editor" aria-labelledby="admin-editor-heading">
+    <header class="admin-editor-head">
+        <button type="button" class="admin-tool" data-admin-back hidden aria-label="Назад" title="Назад"><i class="bi bi-arrow-left"></i></button>
+        <h2 tabindex="-1" id="admin-editor-heading"></h2>
+        <button type="button" class="admin-tool" data-admin-dismiss aria-label="Затвори" title="Затвори"><partial name="_AdminIcon" model="@("close")" /></button>
+    </header>
+    <div class="admin-editor-content"></div>
+    <p class="admin-editor-status" role="status"></p>
+</dialog>
+<script src="~/js/admin-editor-dialog.js" asp-append-version="true" defer></script>

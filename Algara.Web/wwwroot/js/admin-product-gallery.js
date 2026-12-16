@@ -1,5 +1,6 @@
-﻿(function () {
+﻿(function initProduct(event) {
     'use strict';
+    if (!event) document.addEventListener?.('admin:editor', initProduct);
 
     document.querySelectorAll('[data-product-gallery]').forEach(function (gallery) {
         var form = gallery.closest('form');
@@ -257,7 +258,7 @@
             if (!busy) return;
             event.preventDefault();
             event.returnValue = '';
-        });
+        }, { signal: event?.detail.signal });
         refresh();
     });
 })();

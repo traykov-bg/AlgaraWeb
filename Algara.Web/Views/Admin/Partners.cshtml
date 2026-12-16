@@ -1,5 +1,4 @@
-﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ClientSettingsResources> SettingsText
-@model Algara.Web.ViewModels.Admin.PartnerListModel
+﻿@model Algara.Web.ViewModels.Admin.PartnerListModel
 @inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @{
     Layout = "_AdminLayout";
@@ -11,17 +10,22 @@
     var canMoveGroups = await StaffAccess.HasPermissionAsync(User, "PartnerGroups.View") && await StaffAccess.HasPermissionAsync(User, "PartnerGroups.Move");
     var canMove = canMovePartners || canMoveGroups;
 }
-<link rel="stylesheet" href="~/css/admin-partner-tree.css" asp-append-version="true" />
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-partner-tree.css" asp-append-version="true" />
+}
 <div data-partner-move data-can-move-partners="@canMovePartners.ToString().ToLowerInvariant()" data-can-move-groups="@canMoveGroups.ToString().ToLowerInvariant()" data-move-url="@Url.Action("MovePartners")" data-move-key="@Model.MoveSelectionKey" data-move-scope="@ListUrl(Model.GroupN, Model.All)">
-<div class="d-flex flex-wrap gap-2 mb-3" data-move-source-actions><a asp-action="PartnerCreate" asp-route-groupN="@Model.GroupN" class="btn btn-primary" staff-permission="Partners.View,Partners.Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нов контрагент</a><a asp-action="Companies" class="btn btn-outline-secondary" staff-permission="Companies.View">Фирми</a></div>
-<div class="card card-body mb-3" data-move-toggle-panel hidden>
-    <div class="form-check form-switch mb-0"><input id="partner-move-mode" type="checkbox" role="switch" class="form-check-input" data-move-mode aria-describedby="partner-move-help" /><label class="form-check-label fw-semibold" for="partner-move-mode">Режим преместване</label></div>
-    <p id="partner-move-help" class="small text-muted mb-0 mt-1">Включете, маркирайте записите и посочете целевата група с клик върху името ѝ.</p>
-</div>
+<div class="client-toolbar" data-move-source-actions><a data-client-drawer asp-action="PartnerCreate" asp-route-groupN="@(Model.All ? 0 : Model.GroupN)" class="btn btn-primary" staff-permission="Partners.View,Partners.Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нов контрагент</a></div>
 <form data-move-token hidden>@Html.AntiForgeryToken()</form>
-<div class="row g-3">
-<aside class="col-xl-4 col-xxl-3"><nav class="card card-body partner-groups" aria-label="Групи контрагенти">
-    <h2 class="h6">Групи</h2>
+<div class="client-partner-layout">
+<aside><nav class="card card-body partner-groups" aria-label="Групи контрагенти">
+    <div class="d-flex align-items-center gap-2 mb-2">
+        <h2 class="h6 m-0 flex-grow-1">Групи · @Model.Groups.Count</h2>
+        <button type="button" class="btn btn-link btn-sm p-0" data-group-collapse hidden>Свий всички</button>
+    </div>
+    <label for="partner-group-search" class="visually-hidden">Търси група</label>
+    <input id="partner-group-search" type="search" data-group-search placeholder="Търси група…" autocomplete="off" class="form-control mb-2" hidden />
+    <p data-group-empty class="form-text" role="status" hidden>Няма групи по това име.</p>
     <a href="@ListUrl(Model.GroupN, true)" class="partner-all-link @(Model.All ? "is-selected" : "")" data-move-source-link aria-current="@(Model.All ? "page" : null)"><i class="bi bi-collection me-1" aria-hidden="true"></i>Всички контрагенти</a>
     <ul class="partner-tree list-unstyled mb-0 mt-2" data-partner-tree>
     @foreach (var group in Model.Groups)
@@ -43,13 +47,14 @@
                 }
                 <a href="@ListUrl(group.N)" title="@group.Path" class="partner-tree-link" data-tree-link aria-current="@(selected ? "page" : null)"><i class="bi bi-folder me-1" aria-hidden="true"></i><span class="partner-tree-name">@group.Name</span><span class="partner-tree-count">@group.Count</span><span class="partner-move-target-badge" data-move-target-badge hidden>ЦЕЛ</span><span class="partner-move-included" data-move-group-included hidden>С групата</span></a>
                 <span class="partner-tree-actions" data-move-source-actions>
-                    <a asp-action="PartnerGroupEdit" asp-route-n="@group.N" class="partner-tree-action" title="Редакция на група" aria-label="Редакция на група @group.Name" staff-permission="Partners.View,PartnerGroups.View,PartnerGroups.Edit"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                    <a asp-action="PartnerGroupCreate" asp-route-parentN="@group.N" class="partner-tree-action" title="Добави подгрупа" aria-label="Добави подгрупа в @group.Name" staff-permission="Partners.View,PartnerGroups.View,PartnerGroups.Create"><i class="bi bi-folder-plus" aria-hidden="true"></i></a>
+                    <a data-client-drawer asp-action="PartnerGroupEdit" asp-route-n="@group.N" class="partner-tree-action" title="Редакция на група" aria-label="Редакция на група @group.Name" staff-permission="Partners.View,PartnerGroups.View,PartnerGroups.Edit"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                    <a data-client-drawer asp-action="PartnerGroupCreate" asp-route-parentN="@group.N" class="partner-tree-action" title="Добави подгрупа" aria-label="Добави подгрупа в @group.Name" staff-permission="Partners.View,PartnerGroups.View,PartnerGroups.Create"><i class="bi bi-folder-plus" aria-hidden="true"></i></a>
                 </span>
             </div>
         </li>
     }
     </ul>
+    <a class="btn btn-outline-secondary btn-sm mt-2" asp-action="PartnerGroupCreate" asp-route-parentN="0" data-client-drawer data-move-source-actions staff-permission="Partners.View,PartnerGroups.View,PartnerGroups.Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нова група</a>
     <p class="form-text mb-0 mt-2">Броят е само за записите непосредствено в групата, включително неактивните.</p>
     <section class="partner-move-panel mt-3" data-move-only hidden aria-label="Преместване на избраните записи">
         <p class="small mb-2" data-move-summary aria-live="polite"></p>
@@ -61,39 +66,92 @@
         <button type="button" class="btn btn-sm btn-outline-secondary w-100 mt-2" data-move-reload hidden>Презареди и маркирай отново</button>
     </section>
 </nav></aside>
-<div class="col-xl-8 col-xxl-9">
-    <form method="get" class="card card-body mb-3" data-move-filter-form>
+<div class="client-partner-view">
+    <div class="client-title">
+        <h2>@(Model.All ? "Всички контрагенти" : selectedGroup?.Path)</h2>
+        @if (!Model.All)
+        {
+            <div class="d-flex gap-2" data-move-source-actions>
+                <a data-client-drawer asp-action="PartnerGroupEdit" asp-route-n="@Model.GroupN" class="btn btn-outline-secondary btn-sm" aria-label="Редакция на избраната група" staff-permission="Partners.View,PartnerGroups.View,PartnerGroups.Edit"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                <a data-client-drawer asp-action="PartnerGroupCreate" asp-route-parentN="@Model.GroupN" class="btn btn-outline-secondary btn-sm" staff-permission="Partners.View,PartnerGroups.View,PartnerGroups.Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Подгрупа</a>
+            </div>
+        }
+    </div>
+    <form asp-action="Partners" method="get" data-move-filter-form data-client-search>
         <input type="hidden" name="groupN" value="@Model.GroupN" />
         <input type="hidden" name="all" value="@Model.All.ToString().ToLowerInvariant()" />
-        <fieldset data-move-filters>
-        <div class="row g-2">
-            <div class="col-12"><label for="partner-search" class="visually-hidden">Търсене</label><input id="partner-search" name="search" value="@Model.Search" class="form-control" placeholder="Код, име, фирма, ЕИК, телефон, имейл или адрес" /></div>
-            <div class="col-md-6"><label for="partner-active" class="visually-hidden">Активност</label><select id="partner-active" name="active" class="form-select"><option value="">Всички записи</option><option value="true" selected="@(Model.Active == true)">Активни</option><option value="false" selected="@(Model.Active == false)">Неактивни</option></select></div>
-            <div class="col-md-6"><label for="partner-company" class="visually-hidden">Фирма</label><select id="partner-company" name="companyN" class="form-select"><option value="">Всички фирми</option>@foreach (var c in Model.Companies) { <option value="@c.Value" selected="@(c.Value == Model.CompanyN?.ToString())">@c.Text</option> }</select></div>
-            <div class="col-md-8"><label for="group-scope" class="visually-hidden">Обхват на групата</label><select id="group-scope" name="includeChildren" class="form-select" disabled="@Model.All"><option value="false" selected="@(!Model.IncludeChildren)">Само избраната група</option><option value="true" selected="@Model.IncludeChildren">Избраната група и подгрупите</option></select>@if (Model.All) { <input type="hidden" name="includeChildren" value="@Model.IncludeChildren.ToString().ToLowerInvariant()" /> }</div>
-            <div class="col-md-4"><button type="submit" class="btn btn-outline-primary w-100">Търси</button></div>
-        </div>
+        <fieldset class="client-filters" data-move-filters>
+            <label class="client-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <span class="visually-hidden">Търси контрагент</span>
+                <input type="search" id="partner-search" name="search" value="@Model.Search" class="form-control" placeholder="Обект, код, име, телефон или адрес" />
+            </label>
+            <select id="partner-company" name="companyN" class="form-select" aria-label="Филтър по фирма">
+                <option value="">Всички фирми</option>
+                <option value="-1" selected="@(Model.CompanyN == -1)">Без фирма</option>
+                @foreach (var c in Model.Companies) { <option value="@c.Value" selected="@(c.Value == Model.CompanyN?.ToString())">@c.Text</option> }
+            </select>
+            <div class="client-switch" role="group" aria-label="Филтри за контрагенти">
+                <label><input type="radio" name="active" value="" class="visually-hidden" checked="@(Model.Active == null)" />Всички</label>
+                <label><input type="radio" name="active" value="true" class="visually-hidden" checked="@(Model.Active == true)" />Активни</label>
+                <label><input type="radio" name="active" value="false" class="visually-hidden" checked="@(Model.Active == false)" />Неактивни</label>
+            </div>
+            @if (!Model.All)
+            {
+                <label class="d-flex gap-2 align-items-center"><input type="checkbox" class="form-check-input m-0" name="includeChildren" value="true" checked="@Model.IncludeChildren" /> Включи подгрупите</label>
+            }
+            else
+            {
+                <input type="hidden" name="includeChildren" value="@Model.IncludeChildren.ToString().ToLowerInvariant()" />
+            }
+            <noscript><button type="submit" class="btn btn-primary">Търси</button></noscript>
         </fieldset>
-        <a asp-action="Partners" asp-route-groupN="@Model.GroupN" asp-route-all="@Model.All" class="small mt-2" data-move-source-link staff-permission="Partners.View">Изчисти филтрите</a>
     </form>
-    <div class="alert alert-info small" data-move-only hidden>Списъкът остава в изходната група. Кликът върху група вляво избира само целта. За избор от различни групи отворете „Всички контрагенти“ преди включване на режима.</div>
-    <div class="d-flex flex-wrap justify-content-between gap-2 mb-2"><span class="text-muted">Намерени: @Model.Total</span><span class="small">@(Model.All ? "Всички контрагенти" : selectedGroup?.Path)</span></div>
-    <div class="card table-responsive"><table class="table align-middle mb-0"><thead><tr><th class="partner-move-column" data-move-only hidden><span class="visually-hidden">Маркиране за преместване</span></th><th>Код</th><th>Име на обекта / фирма</th><th>Контакти</th><th>Адрес / група</th><th></th></tr></thead><tbody>
+    <div class="client-title">
+        <a asp-action="Partners" asp-route-groupN="@Model.GroupN" asp-route-all="@Model.All" class="client-action" data-move-source-link staff-permission="Partners.View">Изчисти филтрите</a>
+        <div class="form-check form-switch" data-move-toggle-panel hidden>
+            <input id="partner-move-mode" type="checkbox" role="switch" class="form-check-input" data-move-mode aria-describedby="partner-move-help" />
+            <label class="form-check-label" for="partner-move-mode">Преместване</label>
+        </div>
+    </div>
+    <div class="alert alert-info small" id="partner-move-help" data-move-only hidden>Маркирайте записите и изберете целева група от дървото. За избор от различни групи отворете „Всички контрагенти“ преди включване на режима.</div>
+    <div data-client-results>
+    <div class="client-list">
     @foreach (var p in Model.Items)
     {
-        <tr data-move-partner-row="@p.N" data-partner-group="@p.GroupN" data-row-version="@Convert.ToBase64String(p.RowVersion)" data-partner-name="@p.DisplayName"><td class="partner-move-column" data-move-only hidden><input staff-permission="Partners.Move" type="checkbox" class="form-check-input" data-move-partner="@p.N" aria-label="Маркирай @p.DisplayName за преместване" /></td><td class="text-nowrap">@p.Code</td><td><strong>@p.DisplayName</strong><span class="partner-move-included ms-1" data-move-partner-included hidden>С групата</span>@if (!p.IsActive) { <span class="badge text-bg-secondary ms-1">Неактивен</span> }@if (p.Company != null) { <div class="small text-muted">@p.Company.DisplayName</div><div class="small">@p.Company.RegistrationNumber</div> }</td><td class="text-break">@p.Phone<br />@p.Email</td><td>@p.Address.City @p.Address.Street @p.Address.Building<div class="small text-muted">@p.Group?.Name</div></td><td><a asp-action="PartnerEdit" asp-route-n="@p.N" class="btn btn-sm btn-outline-primary" data-move-source-actions staff-permission="Partners.View,Partners.Edit">Редакция</a> <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@p.N" class="btn btn-sm btn-outline-success" data-move-source-actions staff-permission="Partners.View,Users.EditProfile">@SettingsText["Title"]</a></td></tr>
+        <article class="client-partner" data-move-partner-row="@p.N" data-partner-group="@p.GroupN" data-row-version="@Convert.ToBase64String(p.RowVersion)" data-partner-name="@p.DisplayName">
+            <span class="partner-move-column" data-move-only hidden><input staff-permission="Partners.Move" type="checkbox" class="form-check-input" data-move-partner="@p.N" aria-label="Маркирай @p.DisplayName за преместване" /></span>
+            <a asp-action="PartnerDetails" asp-route-n="@p.N" data-client-drawer class="client-partner-link" data-move-source-link>
+                <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                <span>
+                    <strong>@p.DisplayName</strong>
+                    <small>@p.Code@(p.Company != null ? $" · {p.Company.DisplayName}" : "")</small>
+                    <span class="partner-move-included" data-move-partner-included hidden>С групата</span>
+                </span>
+                <span>@p.Address.City<small>@p.Address.Street @p.Address.Building @(!string.IsNullOrWhiteSpace(p.Group?.Name) ? $" · {p.Group.Name}" : "")</small></span>
+                <span class="client-status @(p.IsActive ? "is-active" : "")">@(p.IsActive ? "Активен" : "Неактивен")</span>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </a>
+        </article>
     }
-    @if (Model.Items.Count == 0) { <tr><td colspan="6" class="text-center text-muted p-4">Няма контрагенти за избраните условия.</td></tr> }
-    </tbody></table></div>
+    @if (Model.Items.Count == 0) { <p class="client-empty">Няма контрагенти за избраните условия.</p> }
+    </div>
+    <p role="status" class="client-result-count">@Model.Total контрагенти · страница @Model.Page от @Model.TotalPages</p>
+    @if (Model.TotalPages > 1)
+    {
     <nav class="d-flex align-items-center gap-3 mt-3" aria-label="Страници">
         @if (Model.Page > 1) { <a href="@ListUrl(Model.GroupN, Model.All, Model.Page - 1)" class="btn btn-outline-secondary" data-move-page>Назад</a> }
         <span>@Model.Page / @Model.TotalPages</span>
         @if (Model.Page < Model.TotalPages) { <a href="@ListUrl(Model.GroupN, Model.All, Model.Page + 1)" class="btn btn-outline-secondary" data-move-page>Напред</a> }
     </nav>
+    }
+    </div>
 </div>
 </div>
 </div>
 @section Scripts {
+    <script src="~/js/admin-client-search.js" asp-append-version="true"></script>
+    <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
     <script src="~/js/admin-partner-tree.js" asp-append-version="true"></script>
     @if (canMove)
     {

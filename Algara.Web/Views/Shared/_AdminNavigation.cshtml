@@ -1,5 +1,6 @@
 ﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> ServiceProductText
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.SchedulingResources> ScheduleText
+@model Algara.Web.ViewModels.Admin.AdminTaskCounts
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
@@ -20,10 +21,12 @@
         <a class="admin-item" asp-controller="Admin" asp-action="Orders" staff-permission="Orders.View"
            aria-current="@Current(controller == "AdminOrderEditing" || controller == "Admin" && action.StartsWith("Order"))" title="Поръчки" data-query="search">
             <partial name="_AdminIcon" model="@("bag")" /><span>Поръчки</span>
+            @if (Model.Pending > 0) { <b class="admin-badge" title="За потвърждение" aria-hidden="true">@Model.Pending</b> }
         </a>
         <a class="admin-item" asp-controller="Inquiries" asp-action="Index" staff-permission="Inquiries.View"
            aria-current="@Current(controller == "Inquiries")" title="Запитвания" data-query="q">
             <partial name="_AdminIcon" model="@("chat")" /><span>Запитвания</span>
+            @if (Model.Inquiries > 0) { <b class="admin-badge" title="Нови запитвания" aria-hidden="true">@Model.Inquiries</b> }
         </a>
         <a class="admin-item" asp-controller="AdminSchedule" asp-action="Index" staff-permission="Orders.View,Scheduling.View"
            aria-current="@Current(controller is "AdminSchedule" or "AdminScheduleTeams")" title="@ScheduleText["Title"]">
@@ -41,7 +44,7 @@
                 <partial name="_AdminIcon" model="@("package")" /><span>Каталог</span><partial name="_AdminIcon" model="@("down")" />
             </summary>
             <div class="admin-nested">
-                <a asp-controller="Admin" asp-action="Products" staff-permission="Products.View"
+                <a asp-controller="Admin" asp-action="Products" staff-permission="Products.View" data-query="search"
                    aria-current="@Current(catalog && (action.StartsWith("Product") || action.StartsWith("Catalog")))">Продукти</a>
                 <a asp-controller="Admin" asp-action="Categories" staff-permission="Categories.View"
                    aria-current="@Current(catalog && action.StartsWith("Categor"))">Категории</a>
@@ -87,7 +90,7 @@
                 <a asp-controller="AdminPaymentSettings" asp-action="Index" aria-current="@Current(controller == "AdminPaymentSettings")">Настройки за плащания</a>
                 <a asp-controller="AdminDeliverySettings" asp-action="Index" aria-current="@Current(controller == "AdminDeliverySettings")">Доставка и куриери</a>
                 <a asp-controller="AdminServiceProducts" asp-action="Index" aria-current="@Current(controller == "AdminServiceProducts")"
-                   title="@ServiceProductText["Title"]">Служебни артикули</a>
+                   title="@ServiceProductText["Title"]">Служебни регистри</a>
                 <a asp-controller="AdminEmailSettings" asp-action="Index" aria-current="@Current(controller == "AdminEmailSettings")">Имейл настройки</a>
             </div>
         </details>

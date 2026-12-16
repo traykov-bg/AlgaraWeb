@@ -1,0 +1,39 @@
+﻿@model Algara.Web.ViewModels.Admin.ReportPager
+@using Algara.Web.ViewModels.Admin
+@{
+    bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    int previous = 0;
+}
+<nav class="op-pager" aria-label="@(en ? "Pagination" : "Страници")">
+    <strong>@Model.First–@Model.Last @(en ? "of" : "от") @Model.Count</strong>
+    <div>
+        <span>@(en ? "Rows" : "Редове")</span>
+        @foreach (var size in ReportPager.Sizes)
+        {
+            <a asp-action="@Model.Action" asp-all-route-data="@Model.Filters" asp-route-pageSize="@size"
+                aria-current="@(Model.PageSize == size ? "true" : null)">@size</a>
+        }
+    </div>
+    @if (Model.Pages > 1)
+    {
+        <div>
+            @if (Model.Page > 1)
+            {
+                <a asp-action="@Model.Action" asp-all-route-data="@Model.Filters" asp-route-pageSize="@Model.PageSize"
+                   asp-route-page="@(Model.Page - 1)" aria-label="@(en ? "Previous" : "Предишна")">←</a>
+            }
+            @foreach (var number in Model.Numbers())
+            {
+                if (previous + 1 < number) { <span>…</span> }
+                <a asp-action="@Model.Action" asp-all-route-data="@Model.Filters" asp-route-pageSize="@Model.PageSize"
+                   asp-route-page="@number" aria-current="@(number == Model.Page ? "page" : null)">@number</a>
+                previous = number;
+            }
+            @if (Model.Page < Model.Pages)
+            {
+                <a asp-action="@Model.Action" asp-all-route-data="@Model.Filters" asp-route-pageSize="@Model.PageSize"
+                   asp-route-page="@(Model.Page + 1)" aria-label="@(en ? "Next" : "Следваща")">→</a>
+            }
+        </div>
+    }
+</nav>

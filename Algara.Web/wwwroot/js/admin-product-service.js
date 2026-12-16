@@ -1,5 +1,6 @@
-﻿(function () {
+﻿(function initProduct(event) {
     'use strict';
+    if (!event) document.addEventListener?.('admin:editor', initProduct);
     var kind = document.querySelector('[data-product-kind]');
     if (!kind) return;
     var form = kind.form;

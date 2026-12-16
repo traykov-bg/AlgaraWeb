@@ -1,0 +1,66 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminOrderDetailViewModel
+@using Algara.Web.Services
+@using System.Text.Json
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.OrderEditingResources> E
+@{
+    var order = Model.Order;
+    string Actor(string id) => id switch
+    {
+        "system" => "Система", "guest" => order.ContactName ?? "Гост",
+        _ => Model.ActorNames.GetValueOrDefault(id, "Недостъпен потребител")
+    };
+}
+<section class="aw-panel">
+    <header class="aw-head">
+        <h2>История на поръчката</h2>
+        <a asp-controller="AdminOrderEditing" asp-action="History" data-admin-open="wide" asp-route-n="@order.N" staff-permission="Orders.View,Orders.Edit" class="aw-link">
+            <i class="bi bi-clock-history" aria-hidden="true"></i>@E["History"]
+        </a>
+    </header>
+    @if (order.SplitFromN.HasValue)
+    {
+        <a asp-action="OrderDetail" asp-route-n="@order.SplitFromN" data-admin-open="wide" class="aw-link">Отделена от поръчка № @order.SplitFromN</a>
+    }
+    <ol class="aw-history">
+        @foreach (var entry in Model.History)
+        {
+            var action = entry.Action switch
+            {
+                "ManufactureReady" => "Готовност на изделие", "OrderEdited" => E["EditedAction"].Value,
+                "StaffCreated" => "Служебно създадена", "Submitted" => "Подадена", "StatusChanged" => "Промяна на статус",
+                "Expired" => "Изтекъл срок", "ClaimedByVerifiedOwner" => "Свързана с профил", "WaybillUpdated" => "Обновена товарителница",
+                "PaymentRecorded" => "Платежен запис", "PaymentDocumentAttached" => "Прикачен платежен документ",
+                "PaymentException" => "Изключение от плащане", "PaymentTermsConfirmed" => "Потвърдени платежни условия",
+                "Split" => "Разделяне на поръчка", _ => entry.Action
+            };
+            var details = OrderSnapshotJson.Read(entry.Details);
+            <li>
+                <b>@action · @AdminOrderRead.Status(entry.Status)</b>
+                <small>@entry.OccurredAtUtc.ToString("dd.MM.yyyy HH:mm") UTC · @Actor(entry.ActorId)</small>
+                @if (entry.Action == "PaymentTermsConfirmed")
+                {
+                    <p>Капаро @details.Field("DepositPercent")% · @(details.Field("DepositExempt").ValueKind == JsonValueKind.True ? "Освободена" : "Без освобождаване") · Отсрочка @details.Field("DeferredPaymentDays") дни</p>
+                }
+                @if (entry.Action == "Split" && details.Field("Child") is { ValueKind: JsonValueKind.Number } child && child.TryGetInt32(out var childN))
+                {
+                    <a class="aw-link" asp-action="OrderDetail" asp-route-n="@childN" data-admin-open="wide">Поръчка № @childN</a>
+                }
+                @if (entry.Action is "PaymentException" or "StaffCreated" or "Split" or "OrderEdited")
+                {
+                    <p>@details.Text("Reason")</p>
+                }
+                @if (entry.Action == "ManufactureReady")
+                {
+                    <p>Готови @details.Field("Ready") бр. · @details.Text("Note")</p>
+                }
+            </li>
+        }
+        @if (Model.History.Count == 0)
+        {
+            <li>
+                <b>Създадена поръчка</b>
+                <small>@order.CreatedAt.ToString("dd.MM.yyyy HH:mm") @if (order.CreatedByStaffId is string id) { <text>· @Actor(id)</text> }</small>
+            </li>
+        }
+    </ol>
+</section>

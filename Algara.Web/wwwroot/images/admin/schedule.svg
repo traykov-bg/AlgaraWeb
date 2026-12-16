@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="art" viewBox="0 0 150 122" aria-hidden="true"><defs>
+<linearGradient id="schedule0" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#f6dab7"/><stop offset="1" stop-color="#dfa573"/></linearGradient><linearGradient id="schedule1" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#faebd3"/><stop offset="1" stop-color="#d19159"/></linearGradient><linearGradient id="schedule2" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#dd9954"/><stop offset="1" stop-color="#a86139"/></linearGradient>
+<linearGradient id="schedule3" x1="0" x2=".7" y1="0" y2="1"><stop stop-color="#fffef9"/><stop offset="1" stop-color="#ede2d1"/></linearGradient>
+<radialGradient id="schedules"><stop stop-color="#6c482e" stop-opacity=".26"/><stop offset="1" stop-color="#997349" stop-opacity="0"/></radialGradient>
+</defs>
+<ellipse cx="76" cy="104" rx="70" ry="13" fill="url(#schedules)"/>
+<g fill="#dd9954" opacity=".35"><circle cx="23" cy="74" r="2"/><circle cx="120" cy="22" r="2.6"/><path d="M29 24l2 5 5 1-5 1-2 5-1-5-5-1 5-1zM126 45l1 3 4 1-4 1-1 4-1-4-4-1 4-1z"/></g>
+<g transform="rotate(-6 70 60)"><rect x="31" y="27" rx="9" width="83" height="73" fill="url(#schedule1)"/><rect x="31" y="24" rx="8" width="83" height="72" fill="url(#schedule3)"/><path d="M31 46V32q0-8 8-8h67q8 0 8 8v14z" fill="url(#schedule2)"/>
+<path d="M49 19v13m45-13v13" stroke="#84634d" stroke-width="5.5" stroke-linecap="round"/>
+<rect x="43" y="53" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="59" y="53" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="75" y="53" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="91" y="53" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="43" y="66" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="59" y="66" rx="2" width="9" height="7" fill="#bd633c"/><rect x="75" y="66" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="91" y="66" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="43" y="79" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="59" y="79" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="75" y="79" rx="2" width="9" height="7" fill="#d7c6b1"/><rect x="91" y="79" rx="2" width="9" height="7" fill="#d7c6b1"/></g>
+<g transform="translate(107,88)">
+<circle cx="0" cy="2" r="20" fill="#573e2b" opacity=".2"/>
+<circle r="19.5" fill="url(#schedule2)" stroke="#fff9ee" stroke-width="1.8"/>
+<circle r="15" fill="#fffaee"/><path d="M0-9V0l7 4" stroke="#905a33" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+</g></svg>

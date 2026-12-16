@@ -1,21 +1,108 @@
 ﻿@model Algara.Web.ViewModels.Admin.PaymentReport
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.PaymentMovementText> MovementText
-@{Layout="_AdminLayout";ViewData["Title"]="Справка за плащания / Payment report";}
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-    <h1 class="h3 mb-0">Справка за плащания / Payment report</h1>
-    <a asp-action="Movements" class="btn btn-outline-success">@MovementText["Title"]</a>
+@using Algara.Web.ViewModels.Admin
+@using Algara.Web.Localization
+@{
+    Layout = "_AdminLayout";
+    string L(string bg, string en) => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? en : bg;
+    ViewData["Title"] = L("Плащания", "Payments");
+    var states = new Dictionary<string, string>
+    {
+        ["All"] = L("Всички", "All"), ["Outstanding"] = L("Очакват плащане", "Outstanding"),
+        ["Unpaid"] = L("Неплатени", "Unpaid"), ["Partial"] = L("Частично платени", "Partially paid"),
+        ["Paid"] = L("Изплатени", "Paid"), ["Overdue"] = L("Просрочени", "Overdue"),
+        ["RefundDue"] = L("Отказани със средства", "Cancelled with funds"),
+        ["Legacy"] = L("Без платежна история", "Untracked"), ["Overpaid"] = L("Надплатени", "Overpaid")
+    };
+    var labels = new Dictionary<string, string>(states)
+    {
+        ["Partial"] = L("Частично платена", "Partially paid"), ["Paid"] = L("Изплатена", "Paid"),
+        ["Unpaid"] = L("Неплатена", "Unpaid"), ["Overdue"] = L("Просрочена", "Overdue"),
+        ["RefundDue"] = L("За връщане", "Refund due"), ["Cancelled"] = L("Отказана", "Cancelled"),
+        ["Overpaid"] = L("Надплатена", "Overpaid")
+    };
+    var filters = new Dictionary<string, string> { ["state"] = Model.State ?? "All" };
+    if (Model.Search != null) filters["search"] = Model.Search;
+    if (Model.PartnerN.HasValue) filters["partnerN"] = Model.PartnerN.ToString()!;
+    if (Model.MethodN.HasValue) filters["methodN"] = Model.MethodN.ToString()!;
+    if (Model.From.HasValue) filters["from"] = Model.From.Value.ToString("yyyy-MM-dd");
+    if (Model.To.HasValue) filters["to"] = Model.To.Value.ToString("yyyy-MM-dd");
+    var pager = new ReportPager("Index", Model.Page, Model.Pages, Model.Count, Model.PageSize, filters);
+    var tabs = new PaymentTabs(false, Context.Request.Query["other"], pager);
+}
+<partial name="_WorkDialog" />
+<script src="~/js/admin-money.js" asp-append-version="true" defer></script>
+<section class="mn">
+<partial name="_ReportHeader" model="tabs" />
+<form asp-action="Index" method="get" class="mn-filters" id="mn-filters">
+    <input type="hidden" name="other" value="@tabs.Previous" />
+    <div><label asp-for="Search">@L("Търсене", "Search")</label>
+        <input asp-for="Search" type="search" class="form-control" maxlength="200" placeholder="@L("Номер, име или телефон", "Number, name or phone")" /></div>
+    <div><label asp-for="State">@L("Състояние", "State")</label>
+        <select asp-for="State" class="form-select">
+            @foreach (var s in states) { <option value="@s.Key">@s.Value</option> }
+        </select></div>
+    <div><label asp-for="MethodN">@L("Начин на плащане", "Payment method")</label>
+        <select asp-for="MethodN" class="form-select">
+            <option value="">@states["All"]</option>
+            @foreach (var m in Model.Methods) { <option value="@m.N">@PaymentMovementText.MethodName(m)@(!m.IsActive ? L(" (неактивен)", " (inactive)") : "")</option> }
+        </select></div>
+    <div><label asp-for="PartnerN">@L("№ контрагент", "Partner ID")</label><input asp-for="PartnerN" placeholder="42" class="form-control" min="1" /></div>
+    <div><label asp-for="From">@L("Падеж от", "Due from")</label><input asp-for="From" type="date" class="form-control" /></div>
+    <div><label asp-for="To">@L("Падеж до", "Due to")</label><input asp-for="To" type="date" class="form-control" /></div>
+    <div class="mn-actions">
+        <button class="btn btn-primary" data-money-apply>@L("Филтрирай", "Apply")</button>
+        <a asp-action="Index" asp-route-state="All" asp-route-pageSize="@Model.PageSize" asp-route-other="@tabs.Previous" class="mn-link"><i class="bi bi-arrow-counterclockwise"></i> @L("Изчисти", "Clear")</a>
+    </div>
+</form>
+<div data-money-results aria-live="polite">
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.From > Model.To)
+{
+    <p class="alert alert-warning">@L("Крайната дата не може да предхожда началната.", "End date cannot precede start date.")</p>
+}
+else if (!Model.Rows.Any())
+{
+    <p class="mn-empty">@L("Няма поръчки за избраните филтри.", "No orders match the selected filters.")</p>
+}
+else
+{
+    <dl class="mn-stats">
+        <div><dt>@L("За получаване", "Outstanding")</dt><dd>@Model.Outstanding.ToString("N2") €</dd></div>
+        <div><dt>@L("Нетно платено", "Net paid")</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
+        <div><dt>@L("Обща стойност", "Total")</dt><dd>@Model.Total.ToString("N2") €</dd></div>
+        <div><dt>@L("За връщане", "Refund due")</dt><dd>@Model.RefundDue.ToString("N2") €</dd></div>
+    </dl>
+    <section class="mn-report mn-table">
+        <partial name="_MoneyPager" model="pager" />
+        <p class="mn-intro">@L("Сумите са за всички резултати. Отказаните поръчки и тези без история не участват в сумата за получаване.", "Totals cover all results. Cancelled and untracked orders are excluded from outstanding.")
+            @if (Model.MethodN.HasValue) { @L("Платеното включва всички начини и корекции по избраните поръчки.", "Net paid includes all methods and corrections for these orders.") }
+        </p>
+        <div class="mn-line mn-labels" aria-hidden="true">
+            <span>@L("Поръчка и клиент", "Order and customer")</span><span>@L("Състояние", "State")</span><span>@L("Общо", "Total")</span>
+            <span>@L("Платено", "Paid")</span><span>@L("Остатък", "Balance")</span><span>@L("Падеж", "Due")</span>
+        </div>
+        @foreach (var r in Model.Rows)
+        {
+            var state = r.PaymentState(Model.Today);
+            var balance = r.Status == OrderStatus.Cancelled ? -r.Paid : r.Total - r.Paid;
+            <a class="mn-line" data-admin-open="drawer" asp-action="Order" asp-route-n="@r.N">
+                <span><strong>№ @r.N · @r.ContactName</strong>
+                    <small>@r.ContactPhone @if (r.PartnerN.HasValue) { <text> · @L("Контрагент", "Partner") № @r.PartnerN</text> }</small>
+                    <small>@r.ProductName @(r.Lines > 1 ? $"+{r.Lines - 1}" : "")</small></span>
+                <span><span class="mn-chip mn-@state">@labels[state]</span>
+                    <small>@(r.LastPaidOn?.ToString("dd.MM.yyyy")) @r.LastMethod</small></span>
+                <span data-label="@L("Общо", "Total")">@r.Total.ToString("N2") €</span>
+                <span data-label="@L("Платено", "Paid")">@r.Paid.ToString("N2") €</span>
+                <span data-label="@L("Остатък", "Balance")">
+                    <strong class="@(state is "Overpaid" or "Overdue" or "RefundDue" ? "red" : state == "Paid" ? "green" : "")">@Math.Abs(balance).ToString("N2") €</strong>
+                    @if (balance < 0) { <small>@L("За връщане", "Refund due")</small> }
+                </span>
+                <span data-label="@L("Падеж", "Due")" class="@(state == "Overdue" ? "text-danger" : "")">@(r.Due?.ToString("dd.MM.yyyy") ?? "—")</span>
+                <i class="bi bi-chevron-right ic" aria-hidden="true"></i>
+            </a>
+        }
+        @if (Model.Pages > 1) { @await Html.PartialAsync("_MoneyPager", pager, new ViewDataDictionary(ViewData) { ["Bottom"] = true }) }
+    </section>
+}
 </div>
-<form method="get" class="row g-2 mb-3">
-<div class="col-md-4"><label asp-for="Search">Поръчка, име, телефон / Order, name, phone</label><input asp-for="Search" class="form-control"/></div>
-<div class="col-md-4"><label asp-for="State">Състояние / State</label><select asp-for="State" class="form-select"><option value="">Всички / All</option><option value="Outstanding">Очакват плащане / Outstanding</option><option value="Unpaid">Неплатени / Unpaid</option><option value="Partial">Частично платени / Partial</option><option value="Paid">Изплатени / Paid</option><option value="Overdue">Просрочени / Overdue</option><option value="RefundDue">Отказани със средства / Cancelled with funds</option><option value="Legacy">Стари без платежна история / Legacy without ledger</option><option value="Overpaid">Надплатени / Overpaid</option></select></div>
-<div class="col-md-4"><label asp-for="MethodN">С плащане по начин / Has payment method</label><select asp-for="MethodN" class="form-select"><option value="">Всички / All</option>@foreach(var m in Model.Methods){<option value="@m.N">@m.Name</option>}</select></div>
-<div class="col-md-4"><label asp-for="PartnerN">№ на контрагент / Partner ID</label><input asp-for="PartnerN" class="form-control" min="1"/></div>
-<div class="col-md-3"><label asp-for="From">Падеж от / Due from</label><input asp-for="From" type="date" class="form-control"/></div><div class="col-md-3"><label asp-for="To">Падеж до / Due to</label><input asp-for="To" type="date" class="form-control"/></div>
-<div class="col-md-2 align-self-end"><button class="btn btn-success">Филтрирай / Filter</button></div></form>
-<div class="alert alert-success">@Model.Count поръчки / orders · Обща стойност / Total: @Model.Total.ToString("N2") € · Нетно платено / Net paid: @Model.Paid.ToString("N2") € · За получаване / Outstanding: @Model.Outstanding.ToString("N2") €</div>
-<p class="small text-muted">Сумите обхващат всички филтрирани поръчки. Филтърът по начин избира поръчки с такъв запис; платеното включва всички начини и корекции. Отказаните не участват в „За получаване“. / Totals cover all filtered orders; method selects orders with matching entries. Net paid includes all methods and reversals. Cancelled orders are excluded from outstanding.</p>
-<div class="table-responsive"><table class="table table-striped"><thead><tr><th>Поръчка / Order</th><th>Клиент / Customer</th><th>Статус / Status</th><th>Общо / Total</th><th>Платено / Paid</th><th>Остатък / Balance</th><th>Падеж / Due</th></tr></thead><tbody>
-@foreach(var r in Model.Rows){<tr><td><a asp-action="Order" asp-route-n="@r.N">#@r.N</a></td><td>@r.ContactName<br/>@r.ContactPhone</td><td>@r.Status @if(!r.Tracked){<span class="badge bg-secondary">Без платежна история / Untracked</span>}</td><td>@r.Total.ToString("N2") €</td><td>@r.Paid.ToString("N2") €</td><td>@((r.Status==Algara.Data.Models.OrderStatus.Cancelled?-r.Paid:r.Total-r.Paid).ToString("N2")) €</td><td>@(r.Due?.ToString("dd.MM.yyyy")??"—")</td></tr>}
-</tbody></table></div>
-<p>Страница / Page @Model.Page / @Model.Pages</p>
-@foreach(var pageNumber in new[]{Model.Page-1,Model.Page+1}.Where(p=>p>=1&&p<=Model.Pages)){<a class="btn btn-outline-secondary" asp-route-page="@pageNumber" asp-route-search="@Model.Search" asp-route-state="@Model.State" asp-route-partnerN="@Model.PartnerN" asp-route-methodN="@Model.MethodN" asp-route-from="@(Model.From?.ToString("yyyy-MM-dd"))" asp-route-to="@(Model.To?.ToString("yyyy-MM-dd"))">@(pageNumber<Model.Page?"←":"→")</a>}
+</section>

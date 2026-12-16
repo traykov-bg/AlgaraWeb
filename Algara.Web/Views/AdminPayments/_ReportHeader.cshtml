@@ -1,0 +1,51 @@
+﻿@model Algara.Web.ViewModels.Admin.PaymentTabs
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
+@{
+    var balances = ViewContext.RouteData.Values["action"]?.ToString() == "Index";
+    bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+}
+<header class="mn-top mn-header">
+    <h1 class="admin-title">@(en ? "Payments" : "Плащания")</h1>
+    @if (await StaffAccess.HasPermissionAsync(User, "Payments.Record") || await StaffAccess.HasPermissionAsync(User, "Payments.Correct"))
+    {
+        <details data-admin-preview="" data-admin-title="@(en ? "New entry" : "Нов запис")">
+            <summary class="btn btn-primary"><i class="bi bi-plus-lg"></i> @(en ? "New entry" : "Нов запис")</summary>
+            <div class="mn-lookup" data-admin-preview-body>
+                <form method="get" asp-action="Entry" data-money-lookup="@Url.Action("Index", "AdminPayments")">
+                    <label for="entryOrder">@(en ? "Order number, customer or phone" : "Номер на поръчка, клиент или телефон")</label>
+                    <input id="entryOrder" name="orderN" type="number" min="1" required class="form-control" />
+                    <button class="btn btn-primary">@(en ? "Continue" : "Продължи")</button>
+                </form>
+                <small>@(en ? "Select an order. The amount is its outstanding balance." : "Изберете поръчка. До името е посочен остатъкът по нея.")</small>
+                <div data-money-matches role="status"></div>
+            </div>
+        </details>
+    }
+</header>
+<nav class="mn-nav" data-money-nav>
+    <div class="mn-tabs">
+        @if (balances)
+        {
+            <span aria-current="page">@(en ? "By order" : "По поръчки")</span>
+            <a asp-action="Movements" asp-all-route-data="@Model.Other">@(en ? "Movements" : "Движения")</a>
+        }
+        else
+        {
+            <a asp-action="Index" asp-all-route-data="@Model.Other">@(en ? "By order" : "По поръчки")</a>
+            <span aria-current="page">@(en ? "Movements" : "Движения")</span>
+        }
+    </div>
+    @if (balances)
+    {
+        <a class="mn-link" asp-controller="AdminPaymentSettings" asp-action="Index" staff-permission="Settings.Manage">
+            <i class="bi bi-gear" aria-hidden="true"></i> @(en ? "Payment methods" : "Начини на плащане")
+        </a>
+    }
+    else if (ViewData["ExcelRoute"] is Dictionary<string, string> route)
+    {
+        <div class="mn-actions">
+            <a asp-action="PreviewMovements" asp-all-route-data="route" class="mn-link" data-admin-open="drawer"><i class="bi bi-list-ul"></i> @(en ? "Preview for Excel" : "Преглед за Excel")</a>
+            <a asp-action="ExportMovements" asp-all-route-data="route" class="mn-link"><i class="bi bi-file-earmark-spreadsheet"></i> Excel</a>
+        </div>
+    }
+</nav>

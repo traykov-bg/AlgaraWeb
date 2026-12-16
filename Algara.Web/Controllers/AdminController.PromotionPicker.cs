@@ -8,6 +8,18 @@ namespace Algara.Web.Controllers;
 
 public partial class AdminController
 {
+    [HttpPost("promotions/conflicts"), ValidateAntiForgeryToken]
+    [RequirePermission("Promotions.View")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PromotionConflicts(int promotionN, DateTime startDate, DateTime endDate, int[] productNs)
+    {
+        if (!await CanAsync(promotionN > 0 ? "Promotions.Edit" : "Promotions.Create")) return Forbid();
+        if (!ModelState.IsValid || promotionN < 0 || startDate > endDate || productNs.Length > 1000)
+            return BadRequest();
+        var overlaps = await GetOverlappingPromotionsAsync(productNs.Distinct(), startDate, endDate, promotionN);
+        return Json(overlaps.ToDictionary(x => x.ProductN, x => x.PromotionName));
+    }
+
     [HttpGet("promotions/products")]
     [RequirePermission("Promotions.View")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]

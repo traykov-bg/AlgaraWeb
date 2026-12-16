@@ -1,0 +1,41 @@
+﻿@model Algara.Web.ViewModels.Admin.PaymentMovementReport
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<PaymentMovementText> Text
+@{
+    Layout = "_AdminLayout";
+    bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    ViewData["Title"] = en ? "Preview for Excel" : "Преглед за Excel";
+    var route = Model.Filter.RouteValues();
+}
+@section Styles { <link rel="stylesheet" href="~/css/admin-money.css" asp-append-version="true" /> }
+<h1 class="admin-title">@ViewData["Title"]</h1>
+<section class="mn-ledger" data-admin-editor="@ViewData["Title"]">
+    <div class="mn-top">
+        <a asp-action="Movements" asp-all-route-data="route" asp-route-allDates="true" class="mn-link" data-admin-back>
+            <i class="bi bi-arrow-left"></i> @(en ? "Back to report" : "Към справката")
+        </a>
+        <a asp-action="ExportMovements" asp-all-route-data="route" class="btn btn-primary">@Text["Export"]</a>
+    </div>
+    <h3>1 · @(en ? "Summary" : "Обобщение")</h3>
+    <dl class="mn-stats">
+        <div><dt>@(en ? "Movements" : "Брой движения")</dt><dd>@Model.Totals.Count</dd></div>
+        <div><dt>@Text["TotalNet"]</dt><dd>@Model.Totals.Net.ToString("N2") €</dd></div>
+    </dl>
+    <small>@Text["TotalsExplanation"]</small>
+    <h3>2 · @(en ? "Movements" : "Движения")</h3>
+    @if (Model.Rows.Count == 0) { <p>@Text["Empty"]</p> }
+    <div>
+        @foreach (var entry in Model.Rows)
+        {
+            <article class="mn-item">
+                <div><b>@Text[PaymentMovementText.KindKey(entry.Kind)] № @entry.N</b>
+                    <b class="@(entry.Amount < 0 ? "red" : "green")">@(entry.Amount > 0 ? "+" : "")@entry.Amount.ToString("N2") €</b></div>
+                <small>@entry.PaidOn.ToString("dd.MM.yyyy") · @entry.ActorName · @Text["Order"] № @entry.OrderN</small>
+                <p>@entry.MethodName · @entry.Location</p>
+                @if (entry.Note != null) { <small>@entry.Note</small> }
+                @if (entry.ReversesN is { } original) { <small>@Text["OriginalEntry"] № @original</small> }
+                @if (entry.RelatedOrderN is { } related) { <small>@Text["RelatedOrder"] № @related</small> }
+            </article>
+        }
+    </div>
+</section>

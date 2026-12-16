@@ -1,70 +1,52 @@
-﻿@model IEnumerable<Algara.Data.Models.Category>
+﻿@model IList<Algara.Web.ViewModels.Admin.AdminCategoryRow>
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Категории";
+    var status = ViewData["Status"] as string;
 }
-
-<div class="d-flex justify-content-end mb-3">
-    <a asp-action="CategoryCreate" class="btn btn-sm btn-primary" staff-permission="Categories.View,Categories.Create">
-        <i class="bi bi-plus-lg me-1"></i>Нова категория
-    </a>
+<partial name="_AdminCatalogAssets" />
+<partial name="_AdminEditorDialog" />
+<div class="ac-actions">
+    <a class="btn btn-primary" data-admin-open="drawer" asp-action="CategoryCreate" staff-permission="Categories.View,Categories.Create"><i class="bi bi-plus-lg"></i> Нова категория</a>
 </div>
-
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover table-sm mb-0 align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th>#</th>
-                    <th>Наименование</th>
-                    <th>Описание</th>
-                    <th class="text-center">Продукти</th>
-                    <th class="text-center">Препоръчана</th>
-                    <th class="text-center">Статус</th>
-                    <th class="text-end">Действия</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var c in Model)
-                {
-                    <tr class="@(!c.IsActive ? "table-secondary text-muted" : "")">
-                        <td class="text-muted small">@c.N</td>
-                        <td class="fw-semibold">@c.Name</td>
-                        <td class="small text-muted">@(c.Description ?? "—")</td>
-                        <td class="text-center small">@c.Products.Count</td>
-                        <td class="text-center">
-                            @if (c.IsFeatured) { <i class="bi bi-star-fill text-warning"></i> }
-                        </td>
-                        <td class="text-center">
-                            @if (c.IsActive)
-                            {
-                                <span class="badge bg-success">Активна</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Неактивна</span>
-                            }
-                        </td>
-                        <td class="text-end">
-                            <a asp-action="CategoryEdit" asp-route-n="@c.N"
-                               class="btn btn-xs btn-outline-primary me-1" style="padding:.2rem .5rem;font-size:.78rem;" staff-permission="Categories.View,Categories.Edit">
-                                <i class="bi bi-pencil"></i>
-                            </a>
-                            <form asp-action="CategoryToggle" asp-route-n="@c.N" method="post" class="d-inline" staff-permission="Categories.View,Categories.Deactivate">
-                                <button type="submit" class="btn btn-xs @(c.IsActive ? "btn-outline-secondary" : "btn-outline-success")"
-                                        style="padding:.2rem .5rem;font-size:.78rem;"
-                                        title="@(c.IsActive ? "Деактивирай" : "Активирай")">
-                                    <i class="bi @(c.IsActive ? "bi-eye-slash" : "bi-eye")"></i>
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
-                }
-                @if (!Model.Any())
-                {
-                    <tr><td colspan="7" class="text-center text-muted py-4">Няма категории.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
+<form asp-action="Categories" method="get" class="ac-tools" role="search" data-ac-filter>
+    <input type="search" value="@ViewData["Search"]" name="search" class="form-control" placeholder="Име, описание или подкатегория" aria-label="Търсене в категориите" />
+    <select name="status" class="form-select" aria-label="Статус">
+        <option value="">Всички статуси</option>
+        <option value="active" selected="@(status == "active")">Активни</option>
+        <option value="inactive" selected="@(status == "inactive")">Неактивни</option>
+        <option value="featured" selected="@(status == "featured")">Препоръчани</option>
+    </select>
+    <button class="btn btn-outline-primary" type="submit">Филтрирай</button>
+    <a asp-action="Categories" class="btn btn-outline-secondary" aria-label="Изчисти филтрите"><i class="bi bi-arrow-counterclockwise"></i></a>
+</form>
+<div data-ac-results>
+<div role="status" class="ac-summary">Резултати · @Model.Count от @ViewData["CatalogTotal"]</div>
+<div class="ac-grid">
+    @foreach (var c in Model)
+    {
+        <article class="ac-panel ac-card">
+            <div class="ac-cover">
+                @if (c.ImageUrl != null) { <img src="@c.ImageUrl" alt="" loading="lazy" /> }
+                <div>
+                    <span class="ac-badge @(c.IsActive ? "" : "off")">@(c.IsActive ? "Активна" : "Неактивна")</span>
+                    @if (c.IsFeatured) { <span class="ac-badge warm">Препоръчана</span> }
+                </div>
+                <h2>@c.Name</h2>
+            </div>
+            <div class="ac-info">
+                <p>@(c.Description ?? "Няма описание.")</p>
+                <small>@string.Join(" · ", c.SubCategories)</small>
+            </div>
+            <footer>
+                <a asp-action="Products" asp-route-cats="@c.N" staff-permission="Products.View"><i class="bi bi-box-seam"></i> @c.ProductCount @(c.ProductCount == 1 ? "продукт" : "продукта")</a>
+                <form asp-action="CategoryToggle" asp-route-n="@c.N" method="post" class="ms-auto" staff-permission="Categories.View,Categories.Deactivate">
+                    <button class="ac-icon" type="submit" title="@(c.IsActive ? "Деактивирай" : "Активирай")" aria-label="@(c.IsActive ? "Деактивирай" : "Активирай") @c.Name"><i class="bi @(c.IsActive ? "bi-toggle-on" : "bi-toggle-off")"></i></button>
+                </form>
+                <a class="ac-icon stretched-link" data-admin-open="drawer" data-admin-title="@c.Name" asp-action="CategoryEdit" asp-route-n="@c.N" aria-label="Редактирай @c.Name" staff-permission="Categories.View,Categories.Edit"><i class="bi bi-pencil"></i></a>
+            </footer>
+        </article>
+    }
+</div>
+@if (Model.Count == 0) { <p class="ac-panel ac-empty">Няма съвпадения. <a asp-action="Categories">Покажи всички</a></p> }
 </div>

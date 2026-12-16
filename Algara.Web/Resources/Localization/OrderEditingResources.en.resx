@@ -7,9 +7,9 @@
   <data name="EditOrder" xml:space="preserve"><value>Edit order</value></data>
   <data name="Title" xml:space="preserve"><value>Edit order #{0}</value></data>
   <data name="Back" xml:space="preserve"><value>Back to order</value></data>
-  <data name="Intro" xml:space="preserve"><value>Prepare the final goods and services, review the total and agree it with the customer before saving. The original offer and payments are preserved.</value></data>
-  <data name="GoodsAndServices" xml:space="preserve"><value>Goods and services</value></data>
-  <data name="SearchProducts" xml:space="preserve"><value>Add goods — search by name or code</value></data>
+  <data name="Intro" xml:space="preserve"><value>Review the items and address. Explain the change and agree the total with the customer.</value></data>
+  <data name="GoodsAndServices" xml:space="preserve"><value>Items and services</value></data>
+  <data name="SearchProducts" xml:space="preserve"><value>Add an item by name or code</value></data>
   <data name="SearchRequiresJavascript" xml:space="preserve"><value>Enable JavaScript to search and add goods.</value></data>
   <data name="Add" xml:space="preserve"><value>Add</value></data>
   <data name="Remove" xml:space="preserve"><value>Remove</value></data>
@@ -17,25 +17,25 @@
   <data name="UnitPrice" xml:space="preserve"><value>Unit price</value></data>
   <data name="LineTotal" xml:space="preserve"><value>Line total</value></data>
   <data name="ServiceName" xml:space="preserve"><value>Service name</value></data>
-  <data name="Specification" xml:space="preserve"><value>Execution details</value></data>
+  <data name="Specification" xml:space="preserve"><value>Production or price note</value></data>
   <data name="CustomManufacture" xml:space="preserve"><value>Custom manufacture</value></data>
-  <data name="AddAssembly" xml:space="preserve"><value>Add assembly</value></data>
-  <data name="AddService" xml:space="preserve"><value>Add another service</value></data>
+  <data name="AddAssembly" xml:space="preserve"><value>Assembly</value></data>
+  <data name="AddService" xml:space="preserve"><value>Service</value></data>
   <data name="PricesHelp" xml:space="preserve"><value>Existing prices are preserved. New goods start at the current catalog price. Describe price and specification changes in the reason.</value></data>
   <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
-  <data name="DeliveryHelp" xml:space="preserve"><value>The delivery method and address remain as agreed. You can adjust the agreed own-transport price. Store pickup has no delivery charge.</value></data>
+  <data name="DeliveryHelp" xml:space="preserve"><value>Changing the address or courier recalculates delivery at preview. You can adjust the own-transport price for the same address.</value></data>
   <data name="CourierHelp" xml:space="preserve"><value>Courier delivery is recalculated at preview using the goods and the existing address or office.</value></data>
   <data name="DeliveryPrice" xml:space="preserve"><value>Delivery price</value></data>
-  <data name="Reason" xml:space="preserve"><value>Reason and agreed changes</value></data>
-  <data name="DraftTotal" xml:space="preserve"><value>Current draft line total</value></data>
-  <data name="Preview" xml:space="preserve"><value>Review final order</value></data>
+  <data name="Reason" xml:space="preserve"><value>Reason for editing</value></data>
+  <data name="DraftTotal" xml:space="preserve"><value>Total including delivery before recalculation</value></data>
+  <data name="Preview" xml:space="preserve"><value>Calculate and review</value></data>
   <data name="PreviewStale" xml:space="preserve"><value>The draft changed after the preview. Review the final order again before saving.</value></data>
   <data name="CurrentTotal" xml:space="preserve"><value>Previous total:</value></data>
   <data name="NewTotal" xml:space="preserve"><value>New total:</value></data>
   <data name="DepositShortfall" xml:space="preserve"><value>Another €{0} is needed for the deposit. You can save the agreed change; dispatch will wait for payment or an authorized exception with a reason.</value></data>
   <data name="Overpaid" xml:space="preserve"><value>The change leaves an overpayment of €{0}. Payments remain recorded; settle the difference with a refund.</value></data>
-  <data name="Agreement" xml:space="preserve"><value>The customer has already agreed to the final goods, services, prices and total in store or by phone.</value></data>
-  <data name="Save" xml:space="preserve"><value>Save agreed order</value></data>
+  <data name="Agreement" xml:space="preserve"><value>The customer accepted the details, items, delivery and total.</value></data>
+  <data name="Save" xml:space="preserve"><value>Save changes</value></data>
   <data name="Saved" xml:space="preserve"><value>The agreed order change has been saved.</value></data>
   <data name="SearchError" xml:space="preserve"><value>Search failed. Please try again.</value></data>
   <data name="NoResults" xml:space="preserve"><value>No goods found.</value></data>
@@ -71,5 +71,24 @@
   <data name="Before" xml:space="preserve"><value>Before the change</value></data>
   <data name="After" xml:space="preserve"><value>After the change</value></data>
   <data name="Name" xml:space="preserve"><value>Goods or service</value></data>
-  <data name="Details" xml:space="preserve"><value>Line details</value></data>
-<data name="EditedAction" xml:space="preserve"><value>Updated by agreement</value></data></root>
+  <data name="Details" xml:space="preserve"><value>Review changes</value></data>
+<data name="EditedAction" xml:space="preserve"><value>Updated by agreement</value></data>  <data name="DeliveryMethod" xml:space="preserve"><value>Delivery method</value></data>
+  <data name="OfficeHelp" xml:space="preserve"><value>To load offices, enter the city and reason, leave the office blank and select Calculate.</value></data>
+  <data name="SavedOffice" xml:space="preserve"><value>Saved office</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>Unavailable, choose another</value></data>
+  <data name="Recipient" xml:space="preserve"><value>Recipient</value></data>
+  <data name="PhoneChannel" xml:space="preserve"><value>By phone</value></data>
+  <data name="StoreChannel" xml:space="preserve"><value>In store</value></data>
+  <data name="OnlineChannel" xml:space="preserve"><value>Online</value></data>
+  <data name="Channel" xml:space="preserve"><value>Channel</value></data>
+  <data name="GuestWarning" xml:space="preserve"><value>Changing email invalidates the previous guest link. Any linked account stays the same.</value></data>
+  <data name="DeliveryComment" xml:space="preserve"><value>Delivery instructions</value></data>
+  <data name="ItemsSubtotal" xml:space="preserve"><value>Total before delivery</value></data>
+  <data name="InvalidContact" xml:space="preserve"><value>Check the recipient and delivery details.</value></data>
+  <data name="ChooseOffice" xml:space="preserve"><value>Choose an office from the list and recalculate.</value></data>
+  <data name="AddressRequired" xml:space="preserve"><value>Enter a delivery address.</value></data>
+  <data name="Manufacture" xml:space="preserve"><value>Custom build</value></data>
+  <data name="Available" xml:space="preserve"><value>Available stock</value></data>
+  <data name="AvailabilityUnknown" xml:space="preserve"><value>unknown</value></data>
+  <data name="AgreementHelp" xml:space="preserve"><value>Review the calculated total first to enable this checkbox.</value></data>
+</root>

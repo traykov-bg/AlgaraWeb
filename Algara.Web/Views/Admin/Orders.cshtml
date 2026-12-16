@@ -1,88 +1,111 @@
 ﻿@model Algara.Web.ViewModels.Admin.AdminOrderListViewModel
 @using Algara.Data.Models
+@using Algara.Web.Services
+@using Algara.Web.Services.Checkout
+@using Algara.Web.Services.Scheduling
+@using Algara.Web.Services.Shipping
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Поръчки";
-
-    string StatusLabel(OrderStatus s) => s switch
-    {
-        OrderStatus.Pending   => "Чакаща",
-        OrderStatus.Confirmed => "Потвърдена",
-        OrderStatus.Shipped   => "Изпратена",
-        OrderStatus.Delivered => "Доставена",
-        OrderStatus.Cancelled => "Отказана",
-        _ => s.ToString()
-    };
-
-    string StatusBadge(OrderStatus s) => s switch
-    {
-        OrderStatus.Pending   => "bg-warning text-dark",
-        OrderStatus.Confirmed => "bg-primary",
-        OrderStatus.Shipped   => "bg-info text-dark",
-        OrderStatus.Delivered => "bg-success",
-        OrderStatus.Cancelled => "bg-secondary",
-        _ => "bg-light text-dark"
-    };
+    var filters = new Dictionary<string, string>();
+    if (Model.Search != null) filters["search"] = Model.Search;
+    if (Model.Delivery.HasValue) filters["delivery"] = Model.Delivery.Value.ToString();
+    if (Model.StatusFilter.HasValue) filters["status"] = Model.StatusFilter.Value.ToString();
+    var pager = new Algara.Web.ViewModels.Admin.ReportPager("Orders", Model.Page, Model.Pages, Model.Count, Model.PageSize, filters);
 }
-
-<a asp-action="OrderCreate" class="btn btn-primary mb-3" staff-permission="Orders.View,Orders.Create,Partners.View">Нова служебна поръчка</a>
-<form method="get" asp-action="Orders" class="d-flex gap-2 mb-3"><input type="hidden" name="status" value="@((int?)Model.StatusFilter)" /><input name="search" value="@Model.Search" class="form-control" style="max-width:32rem" aria-label="Търсене на поръчки" placeholder="Номер, име или телефон на получателя" /><button class="btn btn-outline-primary">Търси</button></form>
-<!-- Статус табове -->
-<ul class="nav nav-tabs mb-3">
-    <li class="nav-item">
-        <a class="nav-link @(Model.StatusFilter == null ? "active" : "")"
-           asp-action="Orders" asp-route-search="@Model.Search" staff-permission="Orders.View">Всички</a>
-    </li>
-    @foreach (OrderStatus s in Enum.GetValues<OrderStatus>())
-    {
-        <li class="nav-item">
-            <a class="nav-link @(Model.StatusFilter == s ? "active" : "")"
-               asp-action="Orders" asp-route-status="@((int)s)" asp-route-search="@Model.Search" staff-permission="Orders.View">@StatusLabel(s)</a>
-        </li>
-    }
-</ul>
-
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table table-hover table-sm mb-0 align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th>#</th>
-                    <th>Получател</th>
-                    <th class="text-center">Статус</th>
-                    <th class="text-end">Сума</th>
-                    <th>Дата</th>
-                    <th class="text-end">Действия</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var row in Model.Rows)
-                {
-                    <tr>
-                        <td class="text-muted small">@row.Order.N</td>
-                        <td>
-                            <div class="fw-semibold small">@row.UserDisplayName</div><div class="small">@row.Order.ContactPhone</div>
-                            <div class="text-muted" style="font-size:.75rem;">@row.UserEmail</div>
-                        </td>
-                        <td class="text-center">
-                            <span class="badge @StatusBadge(row.Order.Status)">@StatusLabel(row.Order.Status)</span>
-                        </td>
-                        <td class="text-end small">@row.Order.TotalAmount.ToString("N0") €</td>
-                        <td class="small text-muted">@row.Order.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
-                        <td class="text-end">
-                            <a asp-action="OrderDetail" asp-route-n="@row.Order.N"
-                               class="btn btn-xs btn-outline-primary" style="padding:.2rem .5rem;font-size:.78rem;" staff-permission="Orders.View">
-                                <i class="bi bi-eye"></i> Детайли
-                            </a>
-                            <a asp-action="OrderCopy" asp-route-n="@row.Order.N" class="btn btn-xs btn-outline-secondary" style="padding:.2rem .5rem;font-size:.78rem;" staff-permission="Orders.View,Orders.Create,Partners.View">Копирай</a>
-                        </td>
-                    </tr>
-                }
-                @if (!Model.Rows.Any())
-                {
-                    <tr><td colspan="6" class="text-center text-muted py-4">Няма поръчки.</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
+@section Styles { <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" /> }
+<header class="aw-heading">
+    <h1 class="admin-title">Поръчки</h1>
+    <a asp-action="OrderCreate" data-admin-open="wide" class="btn btn-primary" aria-label="Нова служебна поръчка" staff-permission="Orders.View,Orders.Create,Partners.View">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i><span class="aw-long">Нова служебна поръчка</span><span class="aw-short">Нова</span>
+    </a>
+</header>
+<form method="get" asp-action="Orders" class="aw-tools" data-work-filters>
+    <input type="hidden" name="status" value="@Model.StatusFilter" />
+    <input type="hidden" name="pageSize" value="@Model.PageSize" />
+    <input name="search" value="@Model.Search" class="form-control" type="search" maxlength="200" aria-label="Търсене на поръчки"
+           placeholder="Номер, име, град или телефон" title="Търсене по номер, име, град, телефон, имейл или товарителница" />
+    <select name="delivery" aria-label="Начин на доставка" class="form-select">
+        <option value="">Всяка доставка</option>
+        @foreach (var method in Enum.GetValues<DeliveryMethod>().OrderBy(m => m == DeliveryMethod.Pickup))
+        {
+            <option value="@method" selected="@(Model.Delivery == method)">@AdminOrderRead.Label(method)</option>
+        }
+    </select>
+    <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Търси</button>
+    <a class="aw-link" asp-action="Orders"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Изчисти</a>
+</form>
+<div data-work-results>
+    <nav class="op-tabs" aria-label="Статус на поръчката">
+        <a asp-action="Orders" asp-route-search="@Model.Search" asp-route-delivery="@Model.Delivery" asp-route-pageSize="@Model.PageSize" aria-current="@(Model.StatusFilter == null ? "page" : null)">Всички · @Model.Counts.Values.Sum()</a>
+        @foreach (var s in Enum.GetValues<OrderStatus>())
+        {
+            <a asp-action="Orders" asp-route-status="@s" asp-route-search="@Model.Search" asp-route-delivery="@Model.Delivery" asp-route-pageSize="@Model.PageSize"
+                aria-current="@(Model.StatusFilter == s ? "page" : null)">@AdminOrderRead.Status(s) · @Model.Counts.GetValueOrDefault(s)</a>
+        }
+    </nav>
+    <section class="aw-list" aria-label="Поръчки">
+        @if (Model.Count == 0)
+        {
+            <div class="p-4 text-center text-muted">Няма поръчки за избраните филтри.
+                <a class="aw-link" asp-action="Orders">Изчисти филтрите</a>
+            </div>
+        }
+        else
+        {
+            <div class="aw-line aw-titles" aria-hidden="true">
+                <span>Поръчка и получател</span><span>Доставка</span><span>Статус</span><span class="aw-price">Сума</span><i></i>
+            </div>
+            @foreach (var row in Model.Rows)
+            {
+                var order = row.Order;
+                var delivery = OrderSnapshotJson.Read(order.DeliverySnapshot);
+                var location = string.Join(" · ", new[] { delivery.Text("City"), VisitRules.NeedsAssembly(order) ? "Монтаж" : null }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                <a class="aw-line" asp-action="OrderDetail" asp-route-n="@order.N" data-admin-open="wide" data-admin-title="Поръчка № @order.N">
+                    <span class="aw-person">
+                        <span class="aw-covers">
+                            <partial name="_WorkPhoto" model="@(row.Preview.FirstOrDefault().ImageUrl ?? string.Empty)" />
+                            @if (row.Preview.Count > 1)
+                            {
+                                <partial name="_WorkPhoto" model="@(row.Preview[1].ImageUrl ?? string.Empty)" />
+                            }
+                        </span>
+                        <span>
+                            <b>№ @order.N · @row.UserDisplayName</b>
+                            <small class="aw-contents">
+                                <strong>@row.ItemCount @(row.ItemCount == 1 ? "артикул" : "артикула")</strong>
+                                @if (row.Preview.Count > 0)
+                                {
+                                    var names = string.Join(", ", row.Preview.Select(p => p.Name));
+                                    <span title="@names">@names</span>
+                                }
+                                @if (row.MoreItems > 0) { <span>+ още @row.MoreItems</span> }
+                            </small>
+                            <small>@order.CreatedAt.ToString("dd.MM.yyyy HH:mm") @if (!string.IsNullOrEmpty(order.ContactPhone)) { <text>· @order.ContactPhone</text> }</small>
+                        </span>
+                    </span>
+                    <span>@AdminOrderRead.Label(delivery.Method())<small>@location</small></span>
+                    <span>
+                        <span class="aw-tag @AdminOrderRead.Tone(order.Status)">@AdminOrderRead.Status(order.Status)</span>
+                        @if (order.Status == OrderStatus.Confirmed)
+                        {
+                            <small>@(OrderLifecycleService.WaitingForManufacture(order) ? "В изработка" : VisitRules.IsReady(order) ? "Готова за изпращане" : "Провери наличността")</small>
+                        }
+                        @if (!string.IsNullOrEmpty(order.WaybillNumber)) { <small>Товарителница № @order.WaybillNumber</small> }
+                    </span>
+                    <span class="aw-price">
+                        <b>@order.TotalAmount.ToString("N2") €</b>
+                        @if (row.Paid is decimal paid)
+                        {
+                            var balance = AdminOrderRead.Balance(order, paid, row.Tracked);
+                            <small>@balance.Label @if (balance.Amount is decimal due) { <span class="text-nowrap">@due.ToString("N2") €</span> }</small>
+                        }
+                    </span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            }
+            <partial name="_ReportPager" model="pager" />
+        }
+    </section>
 </div>
+<partial name="_WorkDialog" />

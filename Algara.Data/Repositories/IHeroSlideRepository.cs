@@ -10,4 +10,5 @@ public interface IHeroSlideRepository
     Task AddAsync(HeroSlide slide);
     Task UpdateAsync(HeroSlide slide);
     Task ToggleActiveAsync(int n);
+    Task<bool> MoveAsync(int n, int direction, int neighborN, CancellationToken cancellationToken);
 }
