@@ -20,7 +20,7 @@ function element(selector, dataset = {}, parent = null) {
     return item;
 }
 
-function openPage({ stored = null, scope = '/admin/partners?groupN=0', blocked = false,
+function openPage({ stored = null, scope = '/admin/partners?groupN=0', blocked = false, showAll = false,
     pagePartners = [[101, 2], [102, 4]], fetchResponse = null, canMoveGroups = true, canMovePartners = true } = {}) {
     let storage = stored;
     let redirect = null;
@@ -30,6 +30,7 @@ function openPage({ stored = null, scope = '/admin/partners?groupN=0', blocked =
         canMoveGroups: String(canMoveGroups), canMovePartners: String(canMovePartners) });
     const names = ['move-mode', 'move-submit', 'move-error', 'move-filters', 'move-summary', 'move-destination', 'move-storage-warning', 'move-filter-form', 'move-toggle-panel', 'move-reload'];
     for (const name of names) page.children[`[data-${name}]`] = element(`[data-${name}]`);
+    page.children['[data-show-all]'] = { checked: showAll };
     page.children['[name="__RequestVerificationToken"]'] = { value: 'csrf-test' };
     const groups = [[0, null], [1, 0], [2, 1], [3, 2], [4, 0]].map(([n, parent]) => {
         const row = element('[data-group]', { group: String(n), parent: parent === null ? '' : String(parent), rowVersion: `version-${n}`, groupName: `Group ${n}`, groupPath: `Root / Group ${n}` });
@@ -95,6 +96,21 @@ test('move mode is opt-in and freezes source navigation while keeping pagination
     let prevented = false;
     ui.control('filter-form').events.submit({ preventDefault: () => { prevented = true; } });
     assert.equal(prevented, true);
+});
+
+test('show all blocks stale move state and restores move controls when the tree returns', () => {
+    const previous = openPage();
+    previous.enable();
+    previous.selectPartner(101);
+    const ui = openPage({ stored: previous.stored(), showAll: true });
+    assert.equal(ui.control('mode').checked, false);
+    assert.equal(ui.control('mode').disabled, true);
+    assert.equal(ui.control('toggle-panel').hidden, true);
+    assert.equal(ui.stored(), null);
+    ui.page.children['[data-show-all]'].checked = false;
+    ui.page.events['client-refresh']();
+    assert.equal(ui.control('mode').disabled, false);
+    assert.equal(ui.control('toggle-panel').hidden, false);
 });
 
 test('target selection is distinct from source checkboxes and root is a valid target', () => {

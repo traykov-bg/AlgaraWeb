@@ -213,7 +213,7 @@ namespace Algara.Web.Controllers
             var shared = order.UserN != user.N;
             var query = new ProfileOrderQuery(orderSearch, orderFilter, orderPage);
             var siteName = order.PartnerN == null ? null : await _shopDb.Partners
-                .Where(p => p.N == order.PartnerN && p.Kind == PartnerKind.CompanySite)
+                .Where(p => p.N == order.PartnerN && p.CompanyPartnerN != null)
                 .Select(p => p.SiteName).FirstOrDefaultAsync(ct);
             var images = await ProfileOrderQuery.ImagesAsync(_shopDb, order.OrderItems.Where(i => !i.IsService)
                 .Select(i => (i.ProductN, i.VariantN)), Request.PathBase, ct);

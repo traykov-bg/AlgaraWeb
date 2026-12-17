@@ -18,7 +18,11 @@ function openTree({ selected = '0', stored = null, unavailableStorage = false } 
         };
         const link = {
             getAttribute: name => name === 'aria-current' && selected === id ? 'page' : null,
-            closest: selector => selector === '[data-tree-link]' ? link : row.closest(selector),
+            setAttribute(name) { if (name === 'aria-current') selected = id; },
+            removeAttribute(name) { if (name === 'aria-current' && selected === id) selected = null; },
+            closest: selector => selector === '.partner-tree-row' ? {
+                classList: { toggle: (_, value) => { row.selected = value; } }
+            } : selector === '[data-tree-link]' ? link : row.closest(selector),
             focus: () => { focused = id; }
         };
         const toggle = definition.some(([, p]) => p === id) ? {
@@ -54,6 +58,7 @@ function openTree({ selected = '0', stored = null, unavailableStorage = false } 
         visible: () => nodes.filter(node => !node.row.hidden).map(node => node.id),
         focused: () => focused,
         stored: () => storage,
+        reveal(id) { events['partner-reveal']({ detail: id }); },
         search(text) { filter.value = text; events.input(); return !empty.hidden; },
         collapse() { events.collapse(); },
         click(id) { events.click({ target: this.node(id).toggle }); },
@@ -80,6 +85,29 @@ test('the root starts open and nested branches can expand without navigating', (
 test('selecting a deep group reveals the complete ancestor path', () => {
     const page = openTree({ selected: '3', stored: '[]' });
     assert.deepEqual(page.visible(), ['0', '1', '2', '3', '4']);
+});
+
+test('following an owner selects its deep group, clears the group filter and opens its ancestors', () => {
+    const page = openTree({ selected: '4', stored: '[]' });
+    page.search('Група 4');
+    assert.deepEqual(page.visible(), ['0', '4']);
+    page.reveal('3');
+    assert.deepEqual(page.visible(), ['0', '1', '2', '3', '4']);
+    assert.equal(page.node('3').link.getAttribute('aria-current'), 'page');
+    assert.equal(page.node('3').row.selected, true);
+    assert.equal(page.node('4').link.getAttribute('aria-current'), null);
+    assert.equal(page.node('4').row.selected, false);
+    assert.equal(page.node('2').toggle.attributes['aria-expanded'], 'true');
+    assert.equal(page.node('2').toggle.disabled, false);
+});
+
+test('revealing a result opens its own group and its ancestors without changing stored preferences', () => {
+    const page = openTree({ stored: '[]' });
+    page.reveal('2');
+    assert.equal(page.node('2').toggle.attributes['aria-expanded'], 'true');
+    assert.equal(page.node('2').row.selected, true);
+    assert.deepEqual(page.visible(), ['0', '1', '2', '3', '4']);
+    assert.equal(page.stored(), '[]');
 });
 
 test('collapsing a branch hides all descendants but preserves nested expansion on reopen', () => {
@@ -150,12 +178,14 @@ test('pages without a partner tree are unaffected', () => {
 test('filter finds nested groups with their path and restores the original expansion', () => {
     const page = openTree({ stored: '[]' });
     assert.equal(page.search('  ПЛов  '), false);
+    assert.equal(page.tree.dataset.filtering, 'true');
     assert.deepEqual(page.visible(), ['0', '1', '2', '3']);
     page.key('3', 'ArrowLeft');
     assert.equal(page.focused(), '2');
     assert.equal(page.search('Варна'), true);
     assert.deepEqual(page.visible(), []);
     assert.equal(page.search(''), false);
+    assert.equal(page.tree.dataset.filtering, 'false');
     assert.deepEqual(page.visible(), ['0']);
     assert.equal(page.stored(), '[]');
 });

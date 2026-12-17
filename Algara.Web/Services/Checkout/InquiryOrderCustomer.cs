@@ -50,7 +50,7 @@ public sealed record InquiryOrderCustomer(int? UserN, string Account, IReadOnlyL
             var sites = await CustomerOrderAccess.SiteMemberships(db).Where(l => l.UserN == user.N)
                 .OrderBy(l => l.Partner.SiteName).ThenBy(l => l.PartnerN)
                 .Select(l => new { l.Partner.Code, l.RowVersion, Site = new CustomerSite(l.PartnerN,
-                    l.Partner.SiteName, l.Partner.Address.City, l.Partner.Address.Street, l.Partner.Address.Building) })
+                    l.Partner.SiteName, l.Partner.City, l.Partner.Address) })
                 .ToListAsync(ct);
             if (sites.Count > 0)
                 return new(userN, account, sites.Select(s =>

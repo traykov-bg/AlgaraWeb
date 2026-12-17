@@ -1,9 +1,16 @@
 ﻿@model Algara.Web.ViewModels.Admin.PartnerDetailsModel
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ClientSettingsResources> SettingsText
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Контрагент";
     var p = Model.Partner;
+    var canEdit = await StaffAccess.HasPermissionAsync(User, "Partners.Edit");
+    var canViewCompany = await StaffAccess.HasPermissionAsync(User, "Companies.View");
+    var canEditRecord = canEdit && (!p.IsCompany || (canViewCompany && await StaffAccess.HasPermissionAsync(User, "Companies.Edit")));
+    var owner = p.IsCompany ? p : p.Company;
+    var icon = p.IsCompany ? "building" : owner != null ? "shop" : "person";
+    var type = p.IsCompany ? "Фирма" : owner != null ? "Обект" : "Физическо лице";
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
@@ -11,48 +18,76 @@
 @section Scripts {
     <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
 }
-
-<div data-client-page="@ViewData["Title"]" class="client-details">
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-        <a data-cancel-client asp-action="Partners" asp-route-groupN="@p.GroupN" class="btn btn-sm btn-outline-secondary">Към контрагентите</a>
-        <a data-client-drawer asp-action="PartnerEdit" asp-route-n="@p.N" class="btn btn-primary ms-auto" staff-permission="Partners.View,Partners.Edit">Редакция</a>
-    </div>
-    <div class="card card-body mb-3">
-        <div class="d-flex flex-wrap gap-2 align-items-start">
-            <h2 class="h4 flex-grow-1">@p.DisplayName</h2>
-            <span class="client-status @(p.IsActive ? "is-active" : "")">@(p.IsActive ? "Активен" : "Неактивен")</span>
-        </div>
-        <p class="text-muted">@p.Code · @p.Group?.Name</p>
-        <dl>
-            @if (p.Company != null)
+<div data-client-page="@ViewData["Title"]" data-partner-page="@p.N" class="client-details partner-sheet">
+    <a data-cancel-client asp-action="Partners" asp-route-groupN="@p.GroupN" asp-route-partnerN="@p.N" class="partner-return"><i class="bi bi-arrow-left" aria-hidden="true"></i> Към контрагентите</a>
+    <header class="partner-sheet-header">
+        <div>
+            <div class="partner-meta"><i class="bi bi-@icon" aria-hidden="true"></i> @type · Код @p.Code@(!p.IsActive ? " · Неактивен" : "")</div>
+            <h2 tabindex="-1">@p.SiteName</h2>
+            @if (!p.IsCompany && owner != null)
             {
-                <dt>Фирма</dt><dd>@p.Company.DisplayName @p.Company.RegistrationNumber
-                    <a data-client-drawer asp-action="CompanyDetails" asp-route-n="@p.Company.N" staff-permission="Companies.View">Преглед</a>
-                </dd>
+                <a asp-action="Partners" asp-route-partnerN="@owner.N" class="partner-owner" data-partner-owner="@owner.N"><i class="bi bi-building" aria-hidden="true"></i> @owner.SiteName <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
             }
-            <dt>Лице за контакт</dt><dd>@(p.ContactPerson ?? "—")</dd>
-            <dt>Телефон</dt><dd>@(p.Phone ?? "—")</dd>
-            <dt>Имейл</dt><dd>@(p.Email ?? "—")</dd>
-            <dt>Основен адрес</dt><dd><partial name="_CatalogAddress" model="p.Address" /></dd>
-            <dt>Адрес за доставка</dt><dd><partial name="_CatalogAddress" model="p.DeliveryAddress" /></dd>
-        </dl>
-        @if (!string.IsNullOrWhiteSpace(p.Notes))
-        {
-            <div staff-permission="Partners.View,Partners.Edit"><h3 class="h6">Служебни бележки</h3><p class="client-notes">@p.Notes</p></div>
-        }
-        <div staff-permission="Partners.View,Users.EditProfile">
-            <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@p.N" class="client-card client-option"
-               data-client-drawer data-terms-trigger="@p.N" aria-haspopup="dialog">
-                <i class="bi bi-credit-card" aria-hidden="true"></i>
-                <span>
-                    <strong>@SettingsText["Title"]</strong>
-                    <partial name="_PartnerTermsSummary" model="p" />
-                </span>
-                <i class="bi bi-chevron-right" aria-hidden="true"></i>
-            </a>
-            <span class="text-success small" data-terms-feedback role="status"></span>
+            @if (owner != null && canViewCompany)
+            {
+                var registration = owner.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Регистрация" };
+                <div class="partner-registration">
+                    <span>@owner.CountryCode · @registration @owner.RegistrationNumber</span>
+                    @if (!string.IsNullOrEmpty(owner.VatNumber)) { <span>ДДС № @owner.VatNumber</span> }
+                </div>
+            }
         </div>
+        @if (p.IsActive)
+        {
+            <a asp-controller="Admin" asp-action="OrderCreate" asp-route-partnerN="@p.N" class="btn btn-primary" data-partner-order staff-permission="Orders.View,Orders.Create,Partners.View"><i class="bi bi-bag" aria-hidden="true"></i> Нова поръчка</a>
+        }
+    </header>
+    <div class="partner-sheet-tools">
+        <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@p.N"
+           data-client-drawer data-terms-trigger="@p.N" aria-haspopup="dialog" staff-permission="Partners.View,Users.EditProfile">
+            <i class="bi bi-credit-card" aria-hidden="true"></i>@SettingsText["Title"]
+        </a>
+        <partial name="_PartnerInvite" model="Model.Accounts" />
+        @if (p.IsCompany && p.IsActive)
+        {
+            <a asp-action="PartnerCreate" asp-route-companyPartnerN="@p.N" asp-route-groupN="@p.GroupN" data-partner-link staff-permission="Partners.View,Partners.Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нов обект</a>
+        }
     </div>
-    <partial name="_PartnerInvite" model="Model.Accounts" />
+    <span class="text-success small" data-terms-feedback role="status"></span>
+    @if (p.IsCompany && Model.Sites.Count != 0)
+    {
+        <section id="partner-sites" tabindex="-1" class="partner-related">
+            <h3>Обекти на фирмата · @Model.Sites.Count</h3>
+            @foreach (var site in Model.Sites)
+            {
+                <a asp-action="@(canEdit ? "PartnerEdit" : "PartnerDetails")" asp-route-n="@site.N" data-partner-link="@site.N" class="partner-profile">
+                    <i class="bi bi-shop" aria-hidden="true"></i>
+                    <span><strong>@site.SiteName</strong><small>@site.Code · @(site.Group?.Name ?? site.City)@(!site.IsActive ? " · Неактивен" : "")</small></span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            }
+        </section>
+    }
+    <dl class="partner-summary">
+        <dt>Група</dt><dd>@p.Group?.Name</dd>
+        <dt>МОЛ</dt><dd>@(p.ContactPerson ?? "—")</dd>
+        <dt>Телефон</dt><dd>@(p.Phone ?? "—")</dd>
+        <dt>Имейл</dt><dd>@(p.Email ?? "—")</dd>
+        <dt>Населено място</dt><dd>@(p.City ?? "—")</dd>
+        <dt>Адрес</dt><dd>@(p.Address ?? "—")</dd>
+        @if (canEditRecord && !string.IsNullOrWhiteSpace(p.Notes))
+        {
+            <dt>Служебни бележки</dt><dd class="client-notes">@p.Notes</dd>
+        }
+        <dt staff-permission="Partners.View,Users.EditProfile">Условия за плащане</dt>
+        <dd staff-permission="Partners.View,Users.EditProfile"><partial name="_PartnerTermsSummary" model="p" /></dd>
+    </dl>
+    @if (canEditRecord)
+    {
+        <div class="partner-sheet-actions">
+            <a asp-action="PartnerEdit" asp-route-n="@p.N" class="btn btn-primary" data-partner-link="@p.N">Редакция</a>
+        </div>
+    }
     <partial name="_PartnerAccounts" model="Model.Accounts" />
+    <partial name="_PartnerCatalogHistory" model="Model.Accounts" />
 </div>

@@ -76,14 +76,14 @@ public class PartnerCatalogTests
     [Theory]
     [InlineData("0")]
     [InlineData(" 0 ")]
-    public void ZeroPhoneIsAvailableForPartnersWithoutWeakeningCompanyPhoneValidation(string input)
+    public void ZeroPhoneAppliesToAllPartnersButNotToGeneralPhoneValidation(string input)
     {
         Assert.True(PartnerCatalogRules.TryPartnerPhone(input, out var phone));
         Assert.Equal("0", phone);
         Assert.False(PartnerCatalogRules.TryPhone(input, out _));
         Assert.Empty(Validate(new PartnerForm { SiteName = "Клиент на дребно", Code = "999999", Phone = input }));
-        Assert.Contains(Validate(new CompanyForm { Name = "Фирма", Phone = input }),
-            e => e.MemberNames.Contains(nameof(CompanyForm.Phone)));
+        Assert.Empty(Validate(new PartnerForm { SiteName = "Фирма ООД", IsCompany = true, CountryCode = "BG",
+            RegistrationType = "EIK", Phone = input }));
     }
 
     [Fact]
@@ -128,11 +128,11 @@ public class PartnerCatalogTests
     {
         var form = new PartnerForm { N = 12, SiteName = "Обект" };
         Assert.Empty(Validate(form));
-        form.CompanyN = 1;
+        form.CompanyPartnerN = 1;
         Assert.Empty(Validate(form));
-        form.CompanyN = 2;
+        form.CompanyPartnerN = 2;
         Assert.Empty(Validate(form));
-        form.CompanyN = null;
+        form.CompanyPartnerN = null;
         Assert.Empty(Validate(form));
     }
 
@@ -141,11 +141,17 @@ public class PartnerCatalogTests
     {
         var partner = new Partner
         {
-            Kind = PartnerKind.Person, SiteName = "Иван Петров – Варна",
-            FirstName = "Иван", MiddleName = "Георгиев", LastName = "Петров"
+            N = 5, SiteName = "Иван Петров – Варна"
         };
         Assert.Equal(partner.SiteName, partner.DisplayName);
-        partner.CompanyN = 5;
+        Assert.Equal(PartnerKind.Person, partner.Kind);
+        Assert.False(partner.IsCompany);
+        partner.CompanyPartnerN = 8;
+        Assert.False(partner.IsCompany);
+        Assert.Equal(PartnerKind.CompanySite, partner.Kind);
+        partner.CompanyPartnerN = 5;
+        Assert.True(partner.IsCompany);
+        Assert.Equal(PartnerKind.CompanySite, partner.Kind);
         Assert.Equal(partner.SiteName, partner.DisplayName);
     }
 
@@ -180,6 +186,22 @@ public class PartnerCatalogTests
         => Assert.Equal(new[] { 0, 1, 2, 3, 4 }, PartnerCatalogRules.Descendants(Groups(), 0).Order());
 
     [Fact]
+    public void TreeCountsIncludeEachGroupAndAllItsDescendantsExactlyOnce()
+    {
+        var counts = new Dictionary<int, int> { [0] = 3, [1] = 2, [3] = 5, [4] = 7 };
+        var rows = PartnerGroupRow.BuildTree(Groups().AsEnumerable().Reverse(), counts);
+        Assert.Equal(new[] { 17, 7, 5, 5, 7 }, rows.OrderBy(r => r.N).Select(r => r.Count));
+    }
+
+    [Fact]
+    public void TreeCountsPropagateFilteredMatchesOnlyToTheirAncestors()
+    {
+        var counts = new Dictionary<int, int> { [3] = 1 };
+        var rows = PartnerGroupRow.BuildTree(Groups(), counts);
+        Assert.Equal(new[] { 1, 1, 1, 1, 0 }, rows.OrderBy(r => r.N).Select(r => r.Count));
+    }
+
+    [Fact]
     public void ExistingCorruptCycleCannotHangTreeChecks()
     {
         var groups = Groups();
@@ -189,19 +211,68 @@ public class PartnerCatalogTests
     }
 
     [Fact]
-    public void DefaultCatalogScopeIsOnlyTheRootGroup()
+    public void CatalogStartsWithTheTreeAndNewPartnersStillDefaultToTheRootGroup()
     {
         var form = new PartnerForm();
         var model = new PartnerListModel();
         Assert.Equal(0, form.GroupN);
         Assert.Equal(0, new Partner().GroupN);
-        Assert.Equal(0, model.GroupN);
-        Assert.False(model.All);
+        Assert.Null(model.GroupN);
+        Assert.True(model.GroupsOnly);
+        Assert.Null(model.All);
+        Assert.False(model.ShowAll);
         Assert.False(model.IncludeChildren);
         var action = typeof(AdminController).GetMethod(nameof(AdminController.Partners))!;
-        Assert.Equal(0, action.GetParameters().Single(p => p.Name == "groupN").DefaultValue);
+        Assert.Null(action.GetParameters().Single(p => p.Name == "groupN").DefaultValue);
         Assert.Equal(false, action.GetParameters().Single(p => p.Name == "includeChildren").DefaultValue);
-        Assert.Equal(false, action.GetParameters().Single(p => p.Name == "all").DefaultValue);
+        Assert.Null(action.GetParameters().Single(p => p.Name == "all").DefaultValue);
+    }
+
+    [Theory]
+    [InlineData(null, true, false)]
+    [InlineData(true, true, true)]
+    [InlineData(false, false, false)]
+    public void PartnerSearchTemporarilyShowsAllUnlessTheSwitchWasSet(bool? choice, bool during, bool after)
+    {
+        var catalog = new PartnerListModel { GroupN = 0, Search = "Иван", All = choice, IncludeChildren = true };
+        Assert.Equal(during, catalog.ShowAll);
+        Assert.False(catalog.GroupsOnly);
+        catalog.Search = null;
+        Assert.Equal(after, catalog.ShowAll);
+        Assert.Equal(0, catalog.GroupN);
+        Assert.True(catalog.IncludeChildren);
+        Assert.False(catalog.GroupsOnly);
+    }
+
+    [Fact]
+    public void TurningOffShowAllDuringSearchWaitsForAGroupBeforeDisplayingRows()
+    {
+        var catalog = new PartnerListModel { Search = "др" };
+        Assert.True(catalog.ShowAll);
+        Assert.False(catalog.GroupsOnly);
+        catalog.All = false;
+        Assert.False(catalog.ShowAll);
+        Assert.True(catalog.GroupsOnly);
+        Assert.Equal("др", catalog.Search);
+        catalog.GroupN = 0;
+        Assert.False(catalog.GroupsOnly);
+        Assert.False(catalog.ShowAll);
+    }
+
+    [Fact]
+    public void OtherPartnerFiltersKeepOnlyTheTreeVisibleUntilAGroupIsSelected()
+    {
+        var catalog = new PartnerListModel { Kind = "site", Active = true, CompanyPartnerN = 8 };
+        Assert.False(catalog.ShowAll);
+        Assert.True(catalog.GroupsOnly);
+        catalog.Search = "обект";
+        Assert.True(catalog.ShowAll);
+        Assert.False(catalog.GroupsOnly);
+        catalog.Search = null;
+        Assert.False(catalog.ShowAll);
+        Assert.True(catalog.GroupsOnly);
+        catalog.GroupN = 7;
+        Assert.False(catalog.GroupsOnly);
     }
 
     [Fact]
@@ -221,7 +292,7 @@ public class PartnerCatalogTests
         Assert.Equal(400, partner.FindProperty(nameof(Partner.SiteName))!.GetMaxLength());
         Assert.Equal(400, partner.FindProperty(nameof(Partner.NormalizedSiteName))!.GetMaxLength());
         Assert.True(partner.FindProperty("RowVersion")!.IsConcurrencyToken);
-        Assert.True(model.FindEntityType(typeof(Company))!.FindProperty("RowVersion")!.IsConcurrencyToken);
+        Assert.DoesNotContain(model.GetEntityTypes(), t => t.GetTableName() == "Companies");
         Assert.True(model.FindEntityType(typeof(PartnerGroup))!.FindProperty("RowVersion")!.IsConcurrencyToken);
     }
 
@@ -232,8 +303,8 @@ public class PartnerCatalogTests
         var partner = db.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(Partner))!;
         Assert.False(partner.FindProperty(nameof(Partner.GroupN))!.IsNullable);
         Assert.True(partner.GetForeignKeys().Single(f => f.Properties.Any(p => p.Name == nameof(Partner.GroupN))).IsRequired);
-        Assert.True(partner.FindProperty(nameof(Partner.CompanyN))!.IsNullable);
-        Assert.False(partner.GetForeignKeys().Single(f => f.Properties.Any(p => p.Name == nameof(Partner.CompanyN))).IsRequired);
+        Assert.True(partner.FindProperty(nameof(Partner.CompanyPartnerN))!.IsNullable);
+        Assert.False(partner.GetForeignKeys().Single(f => f.Properties.Any(p => p.Name == nameof(Partner.CompanyPartnerN))).IsRequired);
         Assert.True(partner.FindProperty(nameof(Partner.Phone))!.IsNullable);
     }
 
@@ -243,7 +314,8 @@ public class PartnerCatalogTests
         Assert.Equal("Staff", typeof(AdminController).GetCustomAttribute<AuthorizeAttribute>()!.Policy);
         var names = new[] { "PartnerCreate", "PartnerEdit", "CompanyCreate", "CompanyEdit", "PartnerGroupCreate", "PartnerGroupEdit" };
         var methods = typeof(AdminController).GetMethods().Where(m => names.Contains(m.Name) && m.GetCustomAttribute<HttpPostAttribute>() != null).ToArray();
-        Assert.Equal(6, methods.Length);
+        Assert.Equal(4, methods.Length);
+        Assert.DoesNotContain(methods, m => m.Name.StartsWith("Company", StringComparison.Ordinal));
         foreach (var method in methods)
         {
             Assert.NotNull(method.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
@@ -255,6 +327,45 @@ public class PartnerCatalogTests
             if (method.Name.EndsWith("Edit", StringComparison.Ordinal))
                 Assert.NotNull(method.GetParameters().Single(p => p.Name == "n").GetCustomAttribute<FromRouteAttribute>());
         }
+    }
+
+    [Fact]
+    public void OneCatalogUsesExactly21ColumnsAndDirectCompanyForeignKey()
+    {
+        using var db = Context();
+        var model = db.GetService<IDesignTimeModel>().Model;
+        var entity = model.FindEntityType(typeof(Partner))!;
+        var table = model.GetRelationalModel().FindTable("Partners", null)!;
+        var names = new[] { "N", "Code", "Name", "NormalizedName", "CompanyPartnerN", "GroupN",
+            "Phone", "Email", "ContactPerson", "Notes", "DeferredPaymentDays", "DepositExempt", "IsActive",
+            "AllowAccountLinks", "RowVersion", "CountryCode", "RegistrationType", "RegistrationNumber",
+            "VatNumber", "City", "Address" };
+        Assert.Equal(names.Order(), table.Columns.Select(x => x.Name).Order());
+        var fk = Assert.Single(entity.GetForeignKeys(), f => f.PrincipalEntityType == entity);
+        Assert.Equal(nameof(Partner.CompanyPartnerN), Assert.Single(fk.Properties).Name);
+        Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior);
+        var index = Assert.Single(entity.GetIndexes(), i => i.Properties.Count == 3);
+        Assert.True(index.IsUnique);
+        Assert.Equal("[RegistrationNumber] IS NOT NULL", index.GetFilter());
+        Assert.Contains(entity.GetDeclaredTriggers(), t => t.ModelName == "TR_Partners_Titular");
+        Assert.Contains(entity.GetCheckConstraints(), c => c.Name == "CK_Partners_Registration");
+    }
+
+    [Theory]
+    [InlineData(true, 5, "BG", "EIK", false)]
+    [InlineData(true, 7, "BG", "EIK", false)]
+    [InlineData(false, 5, null, null, false)]
+    [InlineData(true, null, "БГ", "EIK", false)]
+    [InlineData(true, null, "BG", "unknown", false)]
+    [InlineData(true, null, "BG", "BULSTAT", true)]
+    [InlineData(true, null, "de", "FOREIGN", true)]
+    [InlineData(true, null, null, "EIK", false)]
+    [InlineData(false, 7, null, null, true)]
+    public void TitularAndSiteChoicesAreMutuallyExclusive(bool title, int? owner, string? country, string? type, bool valid)
+    {
+        var form = new PartnerForm { N = 5, SiteName = "Фирма", IsCompany = title, CompanyPartnerN = owner,
+            CountryCode = country, RegistrationType = type };
+        Assert.Equal(valid, Validate(form).Count == 0);
     }
 
     private static List<ValidationResult> Validate(object form)

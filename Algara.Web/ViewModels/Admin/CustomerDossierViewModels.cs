@@ -112,12 +112,17 @@ public sealed class CustomerPartnerViewModel
     public int N { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    public int? CompanyPartnerN { get; set; }
     public string? CompanyName { get; set; }
+    public string? CompanyLabel => CompanyPartnerN == N ? "Фирма" : CompanyName;
+    public string? RegistrationType { get; set; }
     public string? RegistrationNumber { get; set; }
+    public string? RegistrationLabel => string.IsNullOrWhiteSpace(RegistrationNumber) ? null :
+        (RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Рег. №" }) + " " + RegistrationNumber;
     public string? Phone { get; set; }
     public string? Email { get; set; }
     public string? City { get; set; }
-    public string? Street { get; set; }
+    public string? Address { get; set; }
     public bool IsActive { get; set; }
     public bool AllowAccountLinks { get; set; }
     public string RowVersion { get; set; } = string.Empty;
@@ -190,7 +195,7 @@ public sealed class CustomerLinkForm
     public string? Reason { get; set; }
 }
 
-public sealed record CustomerMembershipViewModel(CustomerPartnerViewModel Partner, PartnerKind Kind, string LinkVersion,
+public sealed record CustomerMembershipViewModel(CustomerPartnerViewModel Partner, string LinkVersion,
     bool CanViewSiteOrders, bool CanManageSiteOrderAccess);
 
 public sealed class StaffSiteAccessForm

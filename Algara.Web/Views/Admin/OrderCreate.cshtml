@@ -99,7 +99,7 @@
                 }
                 <div id="partner-picker" class="order-editor-search" data-partner-picker hidden="@(Model.Partner != null && string.IsNullOrWhiteSpace(Model.PartnerSearch))">
                     <label asp-for="PartnerSearch">@(Model.Partner == null ? "Контрагент" : "Изберете друг контрагент")</label>
-                    <input asp-for="PartnerSearch" maxlength="100" autocomplete="off" class="form-control" placeholder="Код или име · поне 3 знака"
+                    <input asp-for="PartnerSearch" maxlength="100" autocomplete="off" class="form-control" placeholder="Код, име или ЕИК · поне 3 знака"
                            data-search="partners" data-pick-partner="Изберете контрагент от резултатите." aria-controls="partner-results" aria-expanded="false" />
                     <div id="partner-results" class="oe-results" aria-live="polite" hidden></div>
                     <span asp-validation-for="PartnerSearch" class="text-danger"></span>

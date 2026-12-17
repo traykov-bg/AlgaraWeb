@@ -370,62 +370,111 @@
     .client-log-content .table > * > tr > * { padding-inline: 3px; }
     .client-log-content thead th:first-child { width: 27%; }
 }
-.client-toolbar { display: flex; justify-content: flex-end; gap: 12px; margin-bottom: 20px; }
-.client-toolbar:empty { display: none; }
-.client-companies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 278px), 1fr)); gap: 18px; }
-.client-company {
-    display: flex;
-    flex-direction: column;
-    position: relative;
-    border: 1px solid var(--admin-line);
-    border-radius: 15px;
-    padding: 21px;
+/* A partner sheet is shared by the directory, direct links and customer dossiers. */
+.partner-sheet {
+    container-type: inline-size;
     background: white;
+    border: 1px solid var(--admin-line);
+    border-radius: 13px;
+    padding: clamp(14px, 2vw, 22px);
+    font-size: 14px;
+    color: var(--admin-ink);
     overflow-wrap: anywhere;
 }
-.client-company:hover { border-color: #bb947a; }
-.client-company .bi-shop { color: var(--admin-accent); font-size: 25px; }
-.client-company h2 { margin: 17px 0 7px; font: 400 27px/1.1 var(--admin-serif); letter-spacing: -.032em; }
-.client-company .client-open { font-weight: inherit; }
-.client-company small { color: var(--admin-muted); margin-bottom: 22px; }
-.client-company-footer { display: flex; justify-content: space-between; color: var(--admin-accent); font-size: 14px; font-weight: 600; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--admin-line); }
-.client-company-footer a { position: relative; color: inherit; text-decoration: none; }
-.client-company-footer a:hover { text-decoration: underline; }
-.client-partner-layout { display: grid; grid-template-columns: clamp(265px, 28%, 340px) minmax(0, 1fr); align-items: start; gap: 20px; }
-.client-partner-view { container-type: inline-size; min-width: 0; overflow-wrap: anywhere; }
-.client-partner-view h2 { margin: 0; font-size: 22px; }
-.client-partner-view .client-filters { font-size: 14px; margin-bottom: 12px; }
-.client-partner-view .form-select { width: auto; max-width: min(100%, 230px); font-size: 14px; }
-.client-partner { display: flex; align-items: center; }
-.client-partner + .client-partner { border-top: 1px solid var(--admin-line); }
-.client-partner-link {
-    display: grid;
-    flex: 1;
-    grid-template-columns: 25px minmax(0, 1.3fr) minmax(0, 1fr) auto 16px;
+.partner-sheet [hidden] { display: none !important; }
+.partner-sheet :is(.partner-sheet-header, .partner-sheet-tools, .partner-sheet-actions) {
+    display: flex;
     align-items: center;
-    padding: 17px 15px;
-    gap: 11px;
-    color: var(--admin-ink);
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.partner-sheet-header { justify-content: space-between; }
+.partner-sheet-header > div { flex: 1 1 173px; min-width: 0; }
+.partner-sheet-header h2 { font-size: clamp(21px, 3.8cqw, 25px); letter-spacing: -.02em; margin: 0; font-weight: 600; }
+.partner-meta { color: var(--admin-accent); margin-bottom: 4px; font-size: 13px; font-weight: 500; }
+.partner-registration, .partner-fields small, .partner-profile small {
+    display: block;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--admin-muted);
+    margin-top: 4px;
+}
+.partner-registration span + span::before { content: ' · '; }
+.partner-sheet .btn { display: inline-flex; gap: 7px; align-items: center; justify-content: center; border-radius: 8px; padding: 8px 13px; font-size: 14px; font-weight: 600; }
+.partner-sheet .partner-sheet-tools {
+    margin-top: 12px;
+    gap: 4px 16px;
+    padding-block: 9px;
+    border-block: 1px solid var(--admin-line);
+}
+.partner-sheet-tools:empty { display: none; }
+.partner-sheet-tools a, .partner-reload, .partner-return, .partner-owner {
+    color: var(--admin-accent);
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    min-height: 28px;
+    font-size: 13px;
+    font-weight: 600;
     text-decoration: none;
-    font-size: 14px;
-    min-width: 0;
+    text-underline-offset: 3px;
 }
-.client-partner-link:hover { background: var(--admin-soft); color: var(--admin-ink); }
-.client-partner-link:focus-visible { outline-offset: -3px; }
-.client-partner-link strong { font-size: 16px; }
-.client-partner-link i { color: var(--admin-accent); font-size: 17px; }
-.client-partner-link small { display: block; font-size: 13px; margin-top: 4px; color: var(--admin-muted); }
-@container (max-width: 710px) {
-    .client-partner-link { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px 9px; padding: 15px 12px; }
-    .client-partner-link > span:nth-child(3) { grid-row: 2; grid-column: 2 / -1; }
-    .client-partner-link i:last-child { display: none; }
-    .client-partner-view .form-select { max-width: 100%; }
+.partner-sheet-tools a:hover, .partner-reload:hover, .partner-return:hover, .partner-owner { color: var(--admin-accent); text-decoration: underline; }
+.partner-sheet-tools i { font-size: 16px; }
+.partner-return { margin-bottom: 12px; }
+.partner-panel .partner-return { display: none; }
+.partner-owner { margin-top: 5px; font-size: 14px; }
+.partner-fields, .partner-split, .partner-legal {
+    display: grid;
+    gap: 10px 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
 }
-@container (max-width: 470px) {
-    .client-partner-link { grid-template-columns: 24px minmax(0, 1fr); }
-    .client-partner-link .client-status { grid-column: 2; justify-self: start; }
-    .client-partner-view .client-switch { gap: 0; }
-    .client-partner-view .client-switch label { padding-inline: 8px; }
+.partner-fields { padding-block: 13px; border-bottom: 1px solid var(--admin-line); }
+.partner-fields :is(.form-control, .form-select) { min-width: 0; width: 100%; margin-top: 4px; border-color: var(--admin-line); border-radius: 8px; min-height: 38px; font-size: 14px; }
+.partner-fields :is(.form-control, .form-select):focus { border-color: var(--admin-accent); box-shadow: 0 0 0 .15rem var(--admin-pale); }
+.partner-fields .input-validation-error { border-color: var(--bs-danger); }
+.partner-fields label { display: block; font-size: 13px; font-weight: 500; }
+.partner-split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); }
+.partner-fields .partner-check { display: flex; align-items: start; gap: 9px; font-size: 14px; cursor: pointer; }
+.partner-check input { flex: 0 0 16px; width: 16px; height: 16px; margin-top: 2px; }
+.partner-wide, .partner-split { grid-column: 1 / -1; }
+.partner-legal { background: var(--admin-soft); padding: 10px 12px; border-radius: 9px; }
+.partner-legal legend { float: left; font-size: 14px; font-weight: 600; margin: 0; }
+.partner-legal legend + div { clear: none; }
+.partner-sheet-actions { margin-top: 14px; }
+.partner-reload { margin-left: auto; }
+.partner-dirty { margin: 10px 0 0; font-size: 13px; color: var(--admin-accent); }
+.partner-section { border-top: 1px solid var(--admin-line); }
+.partner-section:first-of-type { margin-top: 16px; }
+.partner-section summary { cursor: pointer; padding: 13px 0; font-weight: 600; }
+.partner-section summary::marker { color: var(--admin-accent); }
+.partner-section:last-child:not([open]) summary { padding-bottom: 0; }
+.partner-profile {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    background: var(--admin-soft);
+    color: inherit;
+    text-decoration: none;
+    padding: 10px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+}
+.partner-profile > span { flex: 1; min-width: 0; }
+.partner-profile:hover { color: var(--admin-ink); background: var(--admin-pale); }
+.partner-related h3 { margin: 14px 0 8px; font-size: 16px; font-weight: 600; }
+.partner-summary { margin: 16px 0; }
+@container (max-width: 380px) {
+    .partner-fields, .partner-split, .partner-legal, .client-details .partner-summary { grid-template-columns: minmax(0, 1fr); }
+    .partner-sheet .partner-sheet-tools { display: grid; }
+    .partner-sheet-actions .btn { flex: 1 1 auto; }
+    .partner-reload { margin: 0; }
+    .partner-summary dd { padding-bottom: 7px; }
+}
+@media (pointer: coarse) {
+    .partner-sheet-tools a, .partner-reload, .partner-owner, .partner-sheet .btn, .partner-fields :is(.form-control, .form-select) { min-height: 44px; }
+    .partner-fields :is(.form-control, .form-select) { font-size: 16px; }
 }
 .client-details, .client-edit { max-width: 65rem; overflow-wrap: anywhere; }
 .client-details dl { display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr); gap: .5rem; }
@@ -491,8 +540,6 @@
     .client-fields { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.38fr); }
 }
 @media (max-width: 1100px) {
-    .client-partner-layout { grid-template-columns: minmax(0, 1fr); gap: 17px; }
-    .client-partner-layout .partner-tree { max-height: min(30dvh, 230px); }
     .client-tabs { gap: 0 14px; }
     .client-tabs button { font-size: 13px; gap: 4px; }
 }

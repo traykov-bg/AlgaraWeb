@@ -170,13 +170,13 @@
                 <div class="client-card">
                     <a data-client-drawer asp-controller="Admin" asp-action="PartnerDetails" asp-route-n="@partner.N" class="client-option" staff-permission="Partners.View">
                         <i class="bi bi-geo-alt" aria-hidden="true"></i>
-                        <span><strong>@partner.Name</strong><small>@string.Join(" · ", new[] { partner.Code, partner.CompanyName, partner.City }.Where(v => !string.IsNullOrWhiteSpace(v)))</small></span>
+                        <span><strong>@partner.Name</strong><small>@string.Join(" · ", new[] { partner.Code, partner.CompanyLabel, partner.City }.Where(v => !string.IsNullOrWhiteSpace(v)))</small></span>
                         <i class="bi bi-chevron-right" aria-hidden="true"></i>
                     </a>
                     @if (!partner.IsActive) { <span class="client-status">Неактивен</span> }
                     <p>@(membership.CanViewSiteOrders ? "Всички поръчки на обекта" : "Само собствени поръчки")@(membership.CanManageSiteOrderAccess ? " · Отговорник" : "")</p>
                     <div class="client-actions">
-                @if (membership.Kind == PartnerKind.CompanySite)
+                @if (partner.CompanyPartnerN.HasValue)
                 {
                     @if (Model.CanManageSiteMembershipAccess && partner.IsActive && partner.AllowAccountLinks)
                     {
@@ -254,7 +254,7 @@
                             <h4 class="h6">Потвърждение на точната връзка</h4>
                             <dl class="row mb-2">
                                 <dt class="col-md-3">Акаунт</dt><dd class="col-md-9">#@customer.N · @customer.UserName · @customerName<br />@customer.Email · @Text(customer.PhoneNumber)</dd>
-                                <dt class="col-md-3">Контрагент</dt><dd class="col-md-9"><strong>@selected.Code · @selected.Name</strong><br />@Address(selected.CompanyName, selected.RegistrationNumber, selected.City, selected.Street)<br />@Address(selected.Phone, selected.Email)</dd>
+                                <dt class="col-md-3">Контрагент</dt><dd class="col-md-9"><strong>@selected.Code · @selected.Name</strong><br />@Address(selected.CompanyLabel, selected.RegistrationLabel, selected.City, selected.Address)<br />@Address(selected.Phone, selected.Email)</dd>
                             </dl>
                             @if (!selected.AllowAccountLinks)
                             {

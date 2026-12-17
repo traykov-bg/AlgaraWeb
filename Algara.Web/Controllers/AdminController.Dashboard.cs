@@ -72,8 +72,6 @@ public partial class AdminController
             vm.Directory.Add(new("Categories", "Категории", await _shopDb.Categories.CountAsync(c => c.IsActive, ct), "Активни", "package"));
         if (vm.Directory.Count < spaces && await CanAsync("Users.View"))
             vm.Directory.Add(new("Users", "Потребители", await _identityDb.Users.CountAsync(ct), "В списъка", "users"));
-        if (vm.Directory.Count < spaces && await CanAsync("Companies.View"))
-            vm.Directory.Add(new("Companies", "Фирми", await _shopDb.Companies.CountAsync(ct), "В списъка", "users"));
         if (vm.Directory.Count < spaces && await CanAsync("Promotions.View"))
             vm.Directory.Add(new("Promotions", "Промоции", await _shopDb.Promotions.CountAsync(ct), "В списъка", "tag"));
         if (vm.Directory.Count < spaces && await CanAsync("Partners.View"))

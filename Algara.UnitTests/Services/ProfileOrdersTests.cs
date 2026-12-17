@@ -108,12 +108,14 @@ public sealed class ProfileOrdersTests
         Assert.Equal((0, 0, 0, 1, 1), query.Pages(new Dictionary<OrderStatus, int>()));
     }
 
-    [Fact]
-    public void SharedOrdersShowTheSiteAndItemsWithoutPrivateFields()
+    [Theory]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void SharedOrdersShowTheSiteAndItemsWithoutPrivateFields(int companyPartnerN)
     {
         var order = Example();
         var query = new ProfileOrderQuery(null, null, 1);
-        var sites = new[] { new Partner { N = 5, Kind = PartnerKind.CompanySite, SiteName = "Studio" } }.AsQueryable();
+        var sites = new[] { new Partner { N = 5, CompanyPartnerN = companyPartnerN, SiteName = "Studio" } }.AsQueryable();
         var row = Assert.Single(query.Rows(new[] { order }.AsQueryable(), sites, 10, 1));
         Assert.True(row.IsShared);
         Assert.False(row.IsCustom);

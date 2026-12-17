@@ -51,8 +51,7 @@ public sealed class RetailPartnerRegistryTests
         var inactive = Person(2, "Неактивен");
         inactive.IsActive = false;
         var site = Person(3, "Фирмен обект");
-        site.Kind = PartnerKind.CompanySite;
-        site.CompanyN = 8;
+        site.CompanyPartnerN = 8;
         using var db = Context(selected, [inactive, site, Person(4, "Личен"), Person(7, RetailPartnerRegistry.DefaultName)],
             [new() { PartnerN = 4, IsActive = true }]);
         Assert.Equal(7, Assert.Single(RetailPartnerRegistry.Eligible(db)).N);

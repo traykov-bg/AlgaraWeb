@@ -8,6 +8,7 @@
     const query = selector => page.querySelector(selector);
     const queryAll = selector => Array.from(page.querySelectorAll(selector));
     const mode = query('[data-move-mode]');
+    const showAll = query('[data-show-all]');
     const submit = query('[data-move-submit]');
     const error = query('[data-move-error]');
     const groups = queryAll('[data-group]').map(row => ({
@@ -57,7 +58,7 @@
 
     try {
         const saved = JSON.parse(sessionStorage.getItem(storageKey));
-        if (saved?.mode === true && saved.scope === scope && Array.isArray(saved.groups) && Array.isArray(saved.partners)
+        if (!showAll?.checked && saved?.mode === true && saved.scope === scope && Array.isArray(saved.groups) && Array.isArray(saved.partners)
             && saved.groups.length + saved.partners.length <= limit
             && saved.groups.every(item => validItem(item) && groupById.has(item.n))
             && saved.partners.every(item => validItem(item) && Number.isInteger(item.groupN))) {
@@ -99,7 +100,8 @@
         for (const item of queryAll('[data-move-only]')) item.hidden = !enabled;
         for (const item of queryAll('[data-move-source-actions]')) item.hidden = enabled;
         query('[data-move-filters]').disabled = enabled;
-        mode.disabled = busy;
+        query('[data-move-toggle-panel]').hidden = !!showAll?.checked;
+        mode.disabled = busy || !!showAll?.checked;
         for (const item of queryAll('[data-move-source-link]')) {
             if (enabled) item.setAttribute('aria-disabled', 'true');
             else item.removeAttribute('aria-disabled');
@@ -258,5 +260,4 @@
 
     normalizeSelection();
     render();
-    query('[data-move-toggle-panel]').hidden = false;
 })();

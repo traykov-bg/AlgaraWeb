@@ -3,7 +3,8 @@
 @using Algara.Identity.Authorization
 @inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @{
-    Layout = "_AdminLayout";
+    // Live search replaces only the directory and does not need navigation counts.
+    Layout = Context.Request.Headers["X-Algara-Directory"] == "results" ? null : "_AdminLayout";
     ViewData["Title"] = "Потребители";
     var canViewDossier = await StaffAccess.HasPermissionAsync(User, "Users.ViewDossier");
     var allRoles = ViewBag.AllRoles as List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? [];
@@ -126,4 +127,7 @@
 }
 <p class="client-result-count" role="status">@Model.Total @(Model.Total == 1 ? "потребител" : "потребители") · страница @Model.Page от @Model.TotalPages</p>
 </div>
-<partial name="_WorkDialog" />
+@if (Layout != null)
+{
+    <partial name="_WorkDialog" />
+}

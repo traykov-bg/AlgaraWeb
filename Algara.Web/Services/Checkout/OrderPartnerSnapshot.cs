@@ -5,15 +5,24 @@ using Algara.Data.Models;
 
 namespace Algara.Web.Services.Checkout;
 
-internal static class OrderPartnerSnapshot
+public static class OrderPartnerSnapshot
 {
     private static readonly JsonSerializerOptions Options = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
 
-    public static string Create(Partner partner) => JsonSerializer.Serialize(new
+    public static string Create(Partner partner)
     {
-        partner.Code, partner.SiteName, partner.Kind, partner.CompanyN,
-        CompanyName = partner.Company?.Name, LegalForm = partner.Company?.LegalForm,
-        RegistrationNumber = partner.Company?.RegistrationNumber, VatNumber = partner.Company?.VatNumber,
-        Version = Convert.ToBase64String(partner.RowVersion)
-    }, Options);
+        // CompanyN in older snapshots refers to the former Companies table and must never be
+        // interpreted as the id of a partner. The order itself always belongs to the selected site.
+        var company = partner.IsCompany ? partner : partner.Company;
+        if (company?.N != partner.CompanyPartnerN || company is { IsCompany: false })
+            throw new InvalidOperationException("The titular partner must be loaded when creating an order.");
+
+        return JsonSerializer.Serialize(new
+        {
+            partner.Code, partner.SiteName, partner.Kind, partner.CompanyPartnerN,
+            CompanyName = company?.SiteName, CountryCode = company?.CountryCode,
+            RegistrationType = company?.RegistrationType, RegistrationNumber = company?.RegistrationNumber,
+            VatNumber = company?.VatNumber, Version = Convert.ToBase64String(partner.RowVersion)
+        }, Options);
+    }
 }

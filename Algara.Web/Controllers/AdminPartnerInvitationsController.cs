@@ -96,8 +96,10 @@ public sealed class AdminPartnerInvitationsController(IdentityDbContext identity
     private async Task<PartnerInvitationPage?> LoadAsync(int n, int page = 1)
     {
         var ct = HttpContext.RequestAborted;
+        var retail = RetailPartnerRegistry.Assigned(shopDb);
         var partner = await shopDb.Partners.AsNoTracking().Where(p => p.N == n)
-            .Select(p => new { p.N, p.Code, p.SiteName, p.IsActive, p.RowVersion }).SingleOrDefaultAsync(ct);
+            .Select(p => new { p.N, p.Code, p.SiteName, p.IsActive, p.RowVersion, IsRetail = retail.Any(r => r.N == p.N) })
+            .SingleOrDefaultAsync(ct);
         if (partner == null) return null;
         page = Math.Clamp(page, 1, 100000);
         var rows = await identityDb.AccountEmailTokens.AsNoTracking()
@@ -116,7 +118,7 @@ public sealed class AdminPartnerInvitationsController(IdentityDbContext identity
         foreach (var row in rows.Take(20)) row.DeliveryState = statuses.FirstOrDefault(m => m.TokenId == row.Id)?.State;
         var vm = new PartnerInvitationPage
         {
-            PartnerN = n, PartnerName = partner.SiteName, PartnerCode = partner.Code, PartnerActive = partner.IsActive,
+            PartnerN = n, PartnerName = partner.SiteName, PartnerCode = partner.Code, PartnerActive = partner.IsActive, IsRetail = partner.IsRetail,
             Form = new PartnerInvitationForm { ExpectedPartnerVersion = Convert.ToBase64String(partner.RowVersion) },
             Page = page, HasMore = rows.Count > 20, Items = rows.Take(20).ToList()
         };

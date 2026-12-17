@@ -4,13 +4,13 @@
 }
 @if (Model.CanViewLinkedAccounts)
 {
-    <section class="card border-0 shadow-sm mt-3" style="max-width:65rem" aria-labelledby="linked-accounts-title">
-        <div class="card-header bg-white"><h2 id="linked-accounts-title" class="h6 mb-0">Свързани клиентски профили</h2></div>
-        <div class="card-body">
+    <details class="partner-section" aria-labelledby="linked-accounts-title" open="@(Model.LinkedAccountsPage > 1)">
+        <summary id="linked-accounts-title">Свързани клиентски профили@(Model.LinkedAccountsPage == 1 && !Model.HasMoreLinkedAccounts ? $" · {Model.LinkedAccounts.Count}" : "")</summary>
+        <div>
             <p class="small text-muted">Свързването се извършва от досието на конкретния акаунт след проверка на принадлежността и искането на клиента.</p>
             @foreach (var account in Model.LinkedAccounts)
             {
-                <a asp-controller="AdminCustomers" asp-action="Dossier" asp-route-n="@account.N" class="client-option client-card">
+                <a asp-controller="AdminCustomers" asp-action="Dossier" asp-route-n="@account.N" class="partner-profile">
                     <i class="bi bi-person" aria-hidden="true"></i>
                     <span>
                         <strong>@(string.IsNullOrWhiteSpace(account.DisplayName) ? account.UserName : account.DisplayName)</strong>
@@ -31,5 +31,5 @@
                 </nav>
             }
         </div>
-    </section>
+    </details>
 }

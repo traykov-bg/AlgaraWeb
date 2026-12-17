@@ -1,56 +1,162 @@
-﻿@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
-@{ var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Partners.Deactivate"); }
-@model Algara.Web.ViewModels.Admin.PartnerForm
+﻿@model Algara.Web.ViewModels.Admin.PartnerForm
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ClientSettingsResources> SettingsText
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = Model.N.HasValue ? "Редакция на контрагент" : "Нов контрагент";
+    var saved = Model.N.HasValue;
+    ViewData["Title"] = saved ? "Редакция на контрагент" : "Нов контрагент";
+    var canMove = !saved || await StaffAccess.HasPermissionAsync(User, "Partners.Move");
+    var canDeactivateCompany = await StaffAccess.HasPermissionAsync(User, "Companies.Deactivate");
+    var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Partners.Deactivate") && (!Model.WasCompany || canDeactivateCompany);
+    var locked = Model.WasCompany && (Model.HasSites || !Model.CanEditCompany || !canDeactivateCompany);
+    var canBeCompany = Model.WasCompany || Model.CanCreateCompany;
+    var type = Model.IsCompany ? "Фирма" : Model.CompanyPartnerN.HasValue ? "Обект" : "Физическо лице";
+    var icon = Model.IsCompany ? "building" : Model.CompanyPartnerN.HasValue ? "shop" : "person";
+    var registration = Model.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Регистрация" };
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
 }
 @section Scripts {
+    <script src="~/js/admin-partner-editor.js" asp-append-version="true"></script>
     <script src="~/js/admin-client-drawer.js" asp-append-version="true"></script>
 }
-<div data-client-page="@ViewData["Title"]" class="client-edit">
-<div class="card border-0 shadow-sm" style="max-width:65rem"><div class="card-body p-4">
-    <header class="algara-settings-toolbar flex-wrap">
-        <h1 class="h4 mb-0 client-heading">@ViewData["Title"]</h1>
-        @if (Model.N.HasValue)
+<div data-client-page="@ViewData["Title"]" data-partner-page="@Model.N" class="client-edit partner-sheet">
+    <header class="partner-sheet-header">
+        <div>
+            @if (saved)
+            {
+                <div class="partner-meta"><i class="bi bi-@icon" aria-hidden="true"></i> @type · Код @Model.Code@(!Model.IsActive ? " · Неактивен" : "")</div>
+            }
+            <h2 tabindex="-1">@(saved ? Model.SiteName : ViewData["Title"])</h2>
+            @if (saved && !Model.IsCompany && Model.CompanyPartnerN.HasValue)
+            {
+                <a asp-action="Partners" asp-route-partnerN="@Model.CompanyPartnerN" class="partner-owner" data-partner-owner="@Model.CompanyPartnerN"><i class="bi bi-building" aria-hidden="true"></i> @Model.CompanyName <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+            }
+            @if (Model.WasCompany && Model.IsCompany)
+            {
+                <div class="partner-registration">
+                    @if (!string.IsNullOrEmpty(Model.RegistrationNumber)) { <span>@registration @Model.RegistrationNumber</span> }
+                    @if (!string.IsNullOrEmpty(Model.VatNumber)) { <span>ДДС № @Model.VatNumber</span> }
+                </div>
+            }
+        </div>
+        @if (saved && Model.IsActive && ViewData.ModelState.IsValid)
         {
-            <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@Model.N" class="btn btn-sm btn-outline-secondary"
-               data-client-drawer data-terms-trigger="@Model.N" aria-haspopup="dialog" staff-permission="Partners.View,Users.EditProfile">
-                <i class="bi bi-credit-card me-1" aria-hidden="true"></i>@SettingsText["Title"]
-            </a>
-            <partial name="_PartnerInvite" model="Model" />
+            <a asp-controller="Admin" asp-action="OrderCreate" asp-route-partnerN="@Model.N" class="btn btn-primary" data-partner-order staff-permission="Orders.View,Orders.Create,Partners.View"><i class="bi bi-bag" aria-hidden="true"></i> Нова поръчка</a>
         }
     </header>
-    <span class="text-success small" data-terms-feedback role="status"></span>
-    <form asp-action="@(Model.N.HasValue ? "PartnerEdit" : "PartnerCreate")" asp-route-n="@Model.N" method="post" data-partner-edit>
-        <input asp-for="N" type="hidden" /><input asp-for="RowVersion" type="hidden" />
-        <div asp-validation-summary="All" class="alert alert-danger"></div>
-        <div class="row g-3">
-            <div class="col-12"><label asp-for="SiteName" class="form-label">Име на обекта *</label><input asp-for="SiteName" class="form-control" maxlength="400" required aria-describedby="partner-name-help" /><div id="partner-name-help" class="form-text">Уникално име за всеки контрагент — човек, фирмен обект или клиент на дребно.</div></div>
-            <div class="col-md-4"><label asp-for="Code" class="form-label">Код</label><input asp-for="Code" class="form-control" inputmode="numeric" maxlength="32" /><div class="form-text">При празно поле кодът се определя автоматично за нов запис. При редакция се запазва текущият.</div></div>
-            <div class="col-md-8">
-                @{ var canMove = !Model.N.HasValue || await StaffAccess.HasPermissionAsync(User, "Partners.Move"); }
-                @if (!canMove) { <input type="hidden" asp-for="GroupN" /> }
-                <label asp-for="GroupN" class="form-label">Група</label><select asp-for="GroupN" asp-items="Model.Groups" class="form-select" disabled="@(!canMove)"></select>
-            </div>
-            <div class="col-12"><label asp-for="CompanyN" class="form-label">Фирма</label><select asp-for="CompanyN" asp-items="Model.Companies" class="form-select" aria-describedby="partner-company-help"><option value="">Без фирма — физическо лице</option></select><div id="partner-company-help" class="form-text">Може да добавите, смените или премахнете фирмата по всяко време. Фирмените реквизити се поддържат във „Фирми“.</div></div>
-            <div class="col-md-6"><label asp-for="Phone" class="form-label">Телефон</label><input asp-for="Phone" class="form-control" type="tel" /><div class="form-text">Незадължителен. 0888… или +359888…; без номер оставете празно или въведете 0.</div></div>
-            <div class="col-md-6"><label asp-for="Email" class="form-label">Имейл</label><input asp-for="Email" class="form-control" type="email" /></div>
-            <div class="col-12"><label asp-for="ContactPerson" class="form-label">Лице за контакт</label><input asp-for="ContactPerson" class="form-control" /></div>
-            <div class="col-12"><fieldset class="border rounded p-3"><legend class="float-none w-auto px-2 fs-6">Основен адрес</legend>@Html.EditorFor(m => m.Address)</fieldset></div>
-            <div class="col-12"><details class="border rounded p-3"><summary class="fw-semibold mb-2">Отделен адрес за доставка (незадължителен)</summary>@Html.EditorFor(m => m.DeliveryAddress)</details></div>
-            <div class="col-12"><label asp-for="Notes" class="form-label">Служебни бележки</label><textarea asp-for="Notes" class="form-control" rows="3"></textarea></div>
-            <div class="col-12 form-check ms-2">@if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
-<input disabled="@(!canChangeActive)" asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label">Активен контрагент</label></div>
+    @if (saved)
+    {
+        <div class="partner-sheet-tools">
+            <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@Model.N"
+               data-client-drawer data-terms-trigger="@Model.N" aria-haspopup="dialog" staff-permission="Partners.View,Users.EditProfile">
+                <i class="bi bi-credit-card" aria-hidden="true"></i>@SettingsText["Title"]
+            </a>
+            <partial name="_PartnerInvite" model="Model" />
+            @if (Model.WasCompany && Model.HasSites)
+            {
+                <a asp-action="PartnerDetails" asp-route-n="@Model.N" asp-fragment="partner-sites" data-partner-link="@Model.N"><i class="bi bi-shop" aria-hidden="true"></i> Обекти на фирмата · @Model.SiteCount</a>
+            }
+            @if (Model.WasCompany && Model.IsActive)
+            {
+                <a asp-action="PartnerCreate" asp-route-companyPartnerN="@Model.N" asp-route-groupN="@Model.GroupN" data-partner-link staff-permission="Partners.View,Partners.Create"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нов обект</a>
+            }
         </div>
-        <div class="d-flex flex-wrap gap-2 mt-4"><button type="submit" class="btn btn-primary">Запиши</button><a data-cancel-client asp-action="Partners" asp-route-groupN="@Model.GroupN" class="btn btn-outline-secondary" staff-permission="Partners.View">Откажи</a>
-        @if (Model.N.HasValue) { <a data-client-drawer asp-action="PartnerEdit" asp-route-n="@Model.N" class="btn btn-outline-secondary" staff-permission="Partners.View,Partners.Edit">Презареди записаното</a> }</div>
+        <span class="text-success small" data-terms-feedback role="status"></span>
+    }
+    <form asp-action="@(saved ? "PartnerEdit" : "PartnerCreate")" asp-route-n="@Model.N" method="post" data-partner-edit autocomplete="off">
+        <input asp-for="N" type="hidden" /><input asp-for="RowVersion" type="hidden" />
+        <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+        <div class="partner-fields">
+            <div class="partner-wide">
+                <label asp-for="SiteName">Име на обекта *</label>
+                <input asp-for="SiteName" class="form-control" maxlength="400" required />
+            </div>
+            <div class="partner-split">
+                <div>
+                    <label asp-for="Code">Код</label>
+                    <input asp-for="Code" class="form-control" inputmode="numeric" pattern="[0-9]{1,32}" maxlength="32" placeholder="@(saved ? Model.Code : "Автоматичен")" />
+                </div>
+                <div>
+                    @if (!canMove) { <input type="hidden" name="GroupN" value="@Model.GroupN" /> }
+                    <label asp-for="GroupN">Група</label>
+                    <select asp-for="GroupN" asp-items="Model.Groups" class="form-select" disabled="@(!canMove)"></select>
+                </div>
+            </div>
+            <div class="partner-wide">
+                <label asp-for="CompanyPartnerN">Фирма</label>
+                @if (locked)
+                {
+                    <select id="CompanyPartnerN" disabled class="form-select"><option>Титуляр — този контрагент</option></select>
+                    <input type="hidden" name="IsCompany" value="true" />
+                    @if (Model.HasSites) { <small>Фирмата е титуляр на други обекти.</small> }
+                }
+                else
+                {
+                    <select asp-for="CompanyPartnerN" asp-items="Model.Companies" class="form-select" data-company-choice>
+                        <option value="">Без фирма — физическо лице</option>
+                    </select>
+                    @if (canBeCompany)
+                    {
+                        <label class="partner-check mt-2" data-titular-choice>
+                            <input asp-for="IsCompany" class="form-check-input" /> Титуляр — този контрагент
+                        </label>
+                    }
+                }
+            </div>
+            @if (canBeCompany)
+            {
+                <fieldset class="partner-legal partner-wide" data-company-fields>
+                    <legend class="partner-wide">Фирмени реквизити</legend>
+                    <div><label asp-for="CountryCode">Държава на регистрация *</label><input asp-for="CountryCode" maxlength="2" placeholder="BG" pattern="[A-Za-z]{2}" class="form-control" /></div>
+                    <div>
+                        <label asp-for="RegistrationType">Вид регистрация</label>
+                        <select asp-for="RegistrationType" class="form-select">
+                            <option value="EIK">ЕИК</option><option value="BULSTAT">БУЛСТАТ</option><option value="FOREIGN">Чуждестранен</option>
+                        </select>
+                    </div>
+                    <div><label asp-for="RegistrationNumber">Регистрационен номер</label><input asp-for="RegistrationNumber" maxlength="64" class="form-control" /></div>
+                    <div><label asp-for="VatNumber">ДДС номер</label><input asp-for="VatNumber" maxlength="64" class="form-control" /></div>
+                    <small class="partner-wide">Реквизитите важат за всички обекти на фирмата.</small>
+                </fieldset>
+                @if (Model.WasCompany && !locked)
+                {
+                    <label class="partner-check partner-wide text-danger" data-confirm-removal>
+                        <input asp-for="ConfirmCompanyRemoval" class="form-check-input" />
+                        При смяната ще отпаднат регистрационните данни на тази фирма. Потвърждавам промяната.
+                    </label>
+                }
+            }
+            <div><label asp-for="Phone">Телефон</label><input asp-for="Phone" class="form-control" type="tel" maxlength="50" /></div>
+            <div><label asp-for="Email">Имейл</label><input asp-for="Email" class="form-control" type="email" maxlength="256" /></div>
+            <div class="partner-wide"><label asp-for="ContactPerson">МОЛ</label><input asp-for="ContactPerson" class="form-control" maxlength="200" /></div>
+            <div class="partner-split">
+                <div><label asp-for="City">Населено място</label><input asp-for="City" class="form-control" maxlength="150" /></div>
+                <div><label asp-for="Address">Адрес</label><input asp-for="Address" class="form-control" maxlength="1500" /></div>
+            </div>
+            <div class="partner-wide"><label asp-for="Notes">Служебни бележки</label><textarea asp-for="Notes" class="form-control" maxlength="4000" rows="2"></textarea></div>
+            @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
+            else if (!canDeactivateCompany && canBeCompany)
+            {
+                <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" data-title-status disabled />
+            }
+            <label class="partner-check partner-wide"><input disabled="@(!canChangeActive)" asp-for="IsActive" class="form-check-input" /> Активен контрагент</label>
+        </div>
+        <div class="partner-sheet-actions">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i> Запиши</button>
+            @if (saved)
+            {
+                <a asp-action="PartnerDetails" asp-route-n="@Model.N" class="btn btn-outline-secondary" data-partner-link="@Model.N" data-discard-changes>Откажи</a>
+                <a asp-action="PartnerEdit" asp-route-n="@Model.N" class="partner-reload" data-partner-link="@Model.N" data-discard-changes><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Презареди записаното</a>
+            }
+            else
+            {
+                <a asp-action="Partners" asp-route-groupN="@Model.GroupN" class="btn btn-outline-secondary" data-partner-link data-discard-changes>Откажи</a>
+            }
+        </div>
+        <p hidden class="partner-dirty" role="status">Има незаписани промени.</p>
     </form>
-</div></div>
-<partial name="_PartnerCatalogHistory" model="Model" />
-<partial name="_PartnerAccounts" model="Model" />
+    <partial name="_PartnerAccounts" model="Model" />
+    <partial name="_PartnerCatalogHistory" model="Model" />
 </div>

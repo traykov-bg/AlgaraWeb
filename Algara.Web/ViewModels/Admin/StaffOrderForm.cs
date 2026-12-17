@@ -72,6 +72,14 @@ public sealed class StaffOrderForm
         if (!InquiryN.HasValue && activeIds.Count == 1) CustomerUserN ??= activeIds[0];
     }
 
+    public void FillSelectedContact()
+    {
+        if (InquiryN.HasValue || Customers.SingleOrDefault(c => c.N == CustomerUserN) is not { } selected) return;
+        ContactName = selected.ContactName ?? "";
+        Phone = selected.Phone ?? "";
+        Email = selected.Email;
+    }
+
     // Intermediate commands may run with empty required fields. Keep failed conversions
     // so an invalid service price never reappears as a valid free service.
     public void RefreshDraftState(ModelStateDictionary state, int? removedLine = null, int? removedService = null)

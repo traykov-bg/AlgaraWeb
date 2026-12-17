@@ -61,7 +61,7 @@ public sealed class ProfileOrderQuery
                 N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
                 IsShared = o.UserN != userN,
                 IsCustom = o.UserN == userN && o.InquiryN != null,
-                SiteName = partners.Where(p => p.N == o.PartnerN && p.Kind == PartnerKind.CompanySite)
+                SiteName = partners.Where(p => p.N == o.PartnerN && p.CompanyPartnerN != null)
                     .Select(p => p.SiteName).FirstOrDefault(),
                 ItemCount = o.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity),
                 LineCount = o.OrderItems.Count(i => !i.IsService),

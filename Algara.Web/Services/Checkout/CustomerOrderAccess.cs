@@ -5,9 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Checkout;
 
-public sealed record CustomerSite(int N, string Name, string? City, string? Street, string? Building)
+public sealed record CustomerSite(int N, string Name, string? City, string? Address)
 {
-    public string Label => string.Join(" · ", new[] { Name, City, Street, Building }
+    public string Label => string.Join(" · ", new[] { Name, City, Address }
         .Where(value => !string.IsNullOrWhiteSpace(value)));
 }
 
@@ -16,8 +16,9 @@ public static class CustomerOrderAccess
     public static Task<bool> IsStaffAsync(IdentityDbContext identity, int userN, CancellationToken ct) =>
         identity.StaffMemberships().AnyAsync(role => role.UserN == userN, ct);
 
+    // Both the titular partner and its sites qualify. Access always follows the exact linked PartnerN.
     public static IQueryable<PartnerAccountLink> SiteMemberships(ShopDbContext db) =>
-        db.ActivePartnerLinks().Where(link => link.Partner.Kind == PartnerKind.CompanySite &&
+        db.ActivePartnerLinks().Where(link => link.Partner.CompanyPartnerN != null &&
             link.Partner.IsActive && link.Partner.AllowAccountLinks);
 
     public static Task<List<CustomerSite>> SitesAsync(ShopDbContext db, int userN, CancellationToken ct,
@@ -25,7 +26,7 @@ public static class CustomerOrderAccess
         SiteMemberships(db).Where(link => link.UserN == userN && (!managedOnly || link.CanManageSiteOrderAccess))
             .OrderBy(link => link.Partner.SiteName).ThenBy(link => link.PartnerN)
             .Select(link => new CustomerSite(link.PartnerN, link.Partner.SiteName,
-                link.Partner.Address.City, link.Partner.Address.Street, link.Partner.Address.Building)).ToListAsync(ct);
+                link.Partner.City, link.Partner.Address)).ToListAsync(ct);
 
     public static Task<bool> HasSharedSiteOrdersAsync(ShopDbContext db, int userN, CancellationToken ct) =>
         SharedSites(db, SiteMemberships(db).Where(link => link.UserN == userN), userN).AnyAsync(ct);

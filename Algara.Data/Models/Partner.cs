@@ -8,23 +8,23 @@ public class Partner
 {
     public int N { get; set; }
     public string Code { get; set; } = string.Empty;
-    public PartnerKind Kind { get; set; }
-    public string? FirstName { get; set; }
-    public string? MiddleName { get; set; }
-    public string? LastName { get; set; }
     public string SiteName { get; set; } = string.Empty;
-    public string? NormalizedFirstName { get; set; }
-    public string? NormalizedLastName { get; set; }
     public string NormalizedSiteName { get; set; } = string.Empty;
-    public int? CompanyN { get; set; }
-    public Company? Company { get; set; }
+    // A company is also a site. Every site points directly to its titular partner.
+    public int? CompanyPartnerN { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Partner? Company { get; set; }
+    public string? CountryCode { get; set; }
+    public string? RegistrationType { get; set; }
+    public string? RegistrationNumber { get; set; }
+    public string? VatNumber { get; set; }
     public int GroupN { get; set; }
     public PartnerGroup? Group { get; set; }
     public string? Phone { get; set; }
     public string? Email { get; set; }
     public string? ContactPerson { get; set; }
-    public CatalogAddress Address { get; set; } = new();
-    public CatalogAddress DeliveryAddress { get; set; } = new();
+    public string? City { get; set; }
+    public string? Address { get; set; }
     public string? Notes { get; set; }
     public int DeferredPaymentDays { get; set; }
     public bool DepositExempt { get; set; }
@@ -35,4 +35,11 @@ public class Partner
 
     [NotMapped]
     public string DisplayName => SiteName;
+
+    [NotMapped]
+    public bool IsCompany => CompanyPartnerN == N;
+
+    // Preserve the historic order snapshot classification (both are orderable sites).
+    [NotMapped]
+    public PartnerKind Kind => CompanyPartnerN.HasValue ? PartnerKind.CompanySite : PartnerKind.Person;
 }

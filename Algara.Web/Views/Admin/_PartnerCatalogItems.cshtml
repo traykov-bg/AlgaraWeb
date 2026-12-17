@@ -1,0 +1,51 @@
+﻿@model Algara.Web.ViewModels.Admin.PartnerListModel
+@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
+@{
+    var canEdit = await StaffAccess.HasPermissionAsync(User, "Partners.Edit");
+    var canEditCompany = canEdit && await StaffAccess.HasPermissionAsync(User, "Companies.View") && await StaffAccess.HasPermissionAsync(User, "Companies.Edit");
+}
+@foreach (var p in Model.Items)
+{
+    var sites = p.IsCompany ? Model.Sites.GetValueOrDefault(p.N) : null;
+    var count = sites?.Count ?? 0;
+    var caption = p.IsCompany ? "Фирма" : p.Company?.SiteName ?? "Физическо лице";
+    if (count > 0) caption += $" · {count} " + (count == 1 ? "обект" : "обекта");
+    if (!p.IsActive) caption += " · Неактивен";
+    var icon = p.IsCompany ? "building" : p.CompanyPartnerN.HasValue ? "shop" : "person";
+    var edit = p.IsCompany ? canEditCompany : canEdit;
+    <article class="partner-item" data-partner-item="@p.N" data-owner="@(p.IsCompany ? null : p.CompanyPartnerN)">
+        <div class="partner-record" data-move-partner-row="@p.N" data-partner-group="@p.GroupN" data-row-version="@Convert.ToBase64String(p.RowVersion)" data-partner-name="@p.SiteName">
+            <span class="partner-move-column" data-move-only hidden><input staff-permission="Partners.Move" type="checkbox" class="form-check-input" data-move-partner="@p.N" aria-label="Маркирай @p.SiteName за преместване" /></span>
+            @if (count > 0)
+            {
+                <button type="button" class="partner-branches" data-sites-toggle="@p.N" hidden aria-expanded="false" aria-controls="partner-sites-@p.N" aria-label="Обекти на @p.SiteName"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+            }
+            <a asp-action="@(edit ? "PartnerEdit" : "PartnerDetails")" asp-route-n="@p.N" data-partner-link="@p.N" data-move-source-link class="partner-record-link" title="@p.Code · @p.SiteName">
+                <i class="bi bi-@icon" aria-hidden="true"></i>
+                <span class="partner-record-text">
+                    <strong>@p.SiteName</strong>
+                    <small>@caption</small>
+                    <span class="partner-move-included" data-move-partner-included hidden>С групата</span>
+                </span>
+                <i class="bi bi-check2" aria-hidden="true"></i>
+            </a>
+        </div>
+        @if (sites is { Count: > 0 })
+        {
+            <div class="partner-branches-list" id="partner-sites-@p.N" role="group" aria-label="Обекти на @p.SiteName" hidden>
+                @foreach (var site in sites)
+                {
+                    <a asp-action="@(canEdit ? "PartnerEdit" : "PartnerDetails")" asp-route-n="@site.N" data-partner-link="@site.N" data-site-active="@site.IsActive.ToString().ToLowerInvariant()" class="partner-record-link" title="@site.Code · @site.SiteName">
+                        <i class="bi bi-shop" aria-hidden="true"></i>
+                        <span class="partner-record-text">
+                            <strong>@site.SiteName</strong>
+                            @if (!site.IsActive) { <small>Неактивен</small> }
+                        </span>
+                        <i class="bi bi-check2" aria-hidden="true"></i>
+                    </a>
+                }
+            </div>
+        }
+    </article>
+}
+@if (Model.Items.Count == 0) { <p class="client-empty">Няма контрагенти за избраните условия.</p> }

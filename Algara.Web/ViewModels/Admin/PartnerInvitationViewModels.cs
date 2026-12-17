@@ -9,6 +9,8 @@ public sealed class PartnerInvitationPage
     public string PartnerName { get; set; } = string.Empty;
     public string PartnerCode { get; set; } = string.Empty;
     public bool PartnerActive { get; set; }
+    public bool IsRetail { get; set; }
+    public bool CanInvite => PartnerActive && !IsRetail;
     public PartnerInvitationForm Form { get; set; } = new();
     public List<PartnerInvitationRow> Items { get; set; } = [];
     public int Page { get; set; }

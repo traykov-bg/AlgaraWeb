@@ -42,14 +42,14 @@ public sealed class AdminCustomersController(
         var ct = HttpContext.RequestAborted;
         if (!await identityDb.Users.AnyAsync(u => u.N == n && u.IsActive, ct)) return NotFound();
         var links = await shopDb.ActivePartnerLinks().Where(link => link.UserN == n)
-            .Select(link => new { link.PartnerN, link.Partner.Kind }).ToListAsync(ct);
+            .Select(link => new { link.PartnerN, link.Partner.CompanyPartnerN }).ToListAsync(ct);
         var vm = new CustomerDossierViewModel
         {
             Customer = new CustomerProfileViewModel { N = n },
             PartnerSearch = partnerSearch?.Trim(),
             PartnerPage = Math.Clamp(partnerPage, 1, 100000)
         };
-        await LoadPartnerChoicesAsync(vm, links.Select(l => l.PartnerN).ToArray(), links.Any(l => l.Kind == PartnerKind.Person));
+        await LoadPartnerChoicesAsync(vm, links.Select(l => l.PartnerN).ToArray(), links.Any(l => l.CompanyPartnerN == null));
         return PartialView("~/Views/Admin/_CustomerPartnerChoices.cshtml", vm);
     }
 
@@ -488,7 +488,7 @@ public sealed class AdminCustomersController(
         if (vm.CanViewPartners)
         {
             var links = await shopDb.ActivePartnerLinks().AsNoTracking().Where(link => link.UserN == n)
-                .Select(link => new { link.PartnerN, link.RowVersion, link.Partner.Kind, link.CanViewSiteOrders, link.CanManageSiteOrderAccess })
+                .Select(link => new { link.PartnerN, link.RowVersion, link.CanViewSiteOrders, link.CanManageSiteOrderAccess })
                 .ToListAsync(ct);
             var partnerIds = links.Select(link => link.PartnerN).ToArray();
             var partners = await shopDb.Partners.AsNoTracking().Where(p => partnerIds.Contains(p.N))
@@ -497,13 +497,13 @@ public sealed class AdminCustomersController(
             vm.Memberships = partners.Select(partner =>
             {
                 var link = byPartner[partner.N];
-                return new CustomerMembershipViewModel(partner, link.Kind, Convert.ToBase64String(link.RowVersion),
+                return new CustomerMembershipViewModel(partner, Convert.ToBase64String(link.RowVersion),
                     link.CanViewSiteOrders, link.CanManageSiteOrderAccess);
             }).ToList();
 
             if (vm.CanManageLinks && vm.Customer.IsActive)
             {
-                var query = await LoadPartnerChoicesAsync(vm, partnerIds, links.Any(l => l.Kind == PartnerKind.Person));
+                var query = await LoadPartnerChoicesAsync(vm, partnerIds, partners.Any(p => p.CompanyPartnerN == null));
                 if (selectedPartnerN.HasValue)
                 {
                     vm.SelectedPartner = await query
@@ -557,19 +557,14 @@ public sealed class AdminCustomersController(
     private async Task<IQueryable<Partner>> LoadPartnerChoicesAsync(CustomerDossierViewModel vm, int[] partnerIds, bool hasPersonalLink)
     {
         const int pageSize = 4;
-        var query = shopDb.Partners.AsNoTracking().Where(p => p.IsActive && !partnerIds.Contains(p.N) &&
-            (p.Kind == PartnerKind.CompanySite || (p.Kind == PartnerKind.Person && !hasPersonalLink)));
+        var query = PartnerSelection.AvailableForLinking(shopDb, partnerIds, hasPersonalLink);
         var search = vm.PartnerSearch;
         string? code = null;
         if (!string.IsNullOrWhiteSpace(search))
         {
-            search = vm.PartnerSearch = search[..Math.Min(search.Length, 200)];
-            var key = PartnerCatalogRules.Key(search)!;
-            var identifier = PartnerCatalogRules.SearchIdentifier(search)!;
-            code = PartnerCatalogRules.SearchCode(search)!;
-            query = query.Where(p => p.Code.Contains(code) || p.NormalizedSiteName.Contains(key) ||
-                (p.Company != null && (p.Company.Name.Contains(search) ||
-                    (p.Company.NormalizedRegistrationNumber != null && p.Company.NormalizedRegistrationNumber.Contains(identifier)))));
+            if (search.Length > 200) search = vm.PartnerSearch = search[..(char.IsHighSurrogate(search[199]) ? 199 : 200)];
+            code = PartnerCatalogRules.SearchCode(search);
+            query = PartnerSelection.Matching(query, search);
         }
         var choices = await query.OrderByDescending(p => p.Code == code)
             .ThenBy(p => EF.Functions.Collate(p.SiteName, "Cyrillic_General_CI_AS")).ThenBy(p => p.N)
@@ -582,9 +577,11 @@ public sealed class AdminCustomersController(
 
     private static readonly Expression<Func<Partner, CustomerPartnerViewModel>> PartnerProjection = p => new CustomerPartnerViewModel
     {
-        N = p.N, Code = p.Code, Name = p.SiteName, CompanyName = p.Company == null ? null : p.Company.Name,
+        N = p.N, Code = p.Code, Name = p.SiteName, CompanyPartnerN = p.CompanyPartnerN,
+        CompanyName = p.Company == null || p.CompanyPartnerN == p.N ? null : p.Company.SiteName,
+        RegistrationType = p.Company == null ? null : p.Company.RegistrationType,
         RegistrationNumber = p.Company == null ? null : p.Company.RegistrationNumber,
-        Phone = p.Phone, Email = p.Email, City = p.Address.City, Street = p.Address.Street,
+        Phone = p.Phone, Email = p.Email, City = p.City, Address = p.Address,
         IsActive = p.IsActive, AllowAccountLinks = p.AllowAccountLinks, RowVersion = Convert.ToBase64String(p.RowVersion)
     };
 

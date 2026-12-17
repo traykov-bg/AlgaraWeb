@@ -4,6 +4,7 @@ using Algara.Data.Models;
 using Algara.Data.Repositories;
 using Algara.Identity.Authorization;
 using Algara.Web.Authorization;
+using Algara.Web.Services;
 using Algara.Web.Services.Cart;
 using Algara.Web.Services.Checkout;
 using Algara.Web.ViewModels.Admin;
@@ -14,10 +15,20 @@ namespace Algara.Web.Controllers;
 public partial class AdminController
 {
     [HttpGet("orders/create"), RequirePermission("Orders.View","Orders.Create","Partners.View")]
-    public async Task<IActionResult> OrderCreate([FromServices] CheckoutTokens tokens)
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> OrderCreate([FromServices] CheckoutTokens tokens, [FromQuery] int? partnerN = null)
     {
+        // An invalid or stale partner link must not start a retail order.
+        if (!ModelState.IsValid || partnerN is <= 0 || partnerN == null && ModelState.ContainsKey(nameof(partnerN)))
+            return BadRequest();
         var form=new StaffOrderForm { SubmissionToken=tokens.Issue(StaffOrderService.Owner(User)) };
-        await LoadStaffOrderAsync(form, initialize: true);
+        if (partnerN.HasValue) form.ChangePartner(partnerN.Value);
+        await LoadStaffOrderAsync(form, initialize: !partnerN.HasValue);
+        if (partnerN.HasValue)
+        {
+            if (form.Partner == null) return NotFound();
+            form.FillSelectedContact();
+        }
         return View(form);
     }
     [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
@@ -125,7 +136,7 @@ public partial class AdminController
             {
                 var message = inquiryCustomerId != null ? InquiryOrderCustomer.ChooseSite
                     : form.PartnerN > 0 ? "Изберете друг контрагент от резултатите или отменете смяната."
-                    : "Потърсете контрагент по код или име и го изберете от резултатите.";
+                    : "Потърсете контрагент по код, име или ЕИК и го изберете от резултатите.";
                 ModelState.Remove(nameof(form.PartnerN));
                 ModelState.AddModelError(nameof(form.PartnerN), message);
                 form.Error = message;
@@ -163,10 +174,7 @@ public partial class AdminController
         if (form.Quote == null || form.PreviewToken == null)
             form.Cart = await service.ReadCartAsync(form);
         await LoadStaffOrderAsync(form, inquiryCustomerId);
-        if (choosePartner && !form.InquiryN.HasValue && form.Customers.SingleOrDefault(c=>c.N==form.CustomerUserN) is {} selected)
-        {
-            form.ContactName=selected.ContactName??"";form.Phone=selected.Phone??"";form.Email=selected.Email;
-        }
+        if (choosePartner) form.FillSelectedContact();
         if (!form.Storefront) return View(form);
         form.PartnerSearch = form.ProductSearch = null;
         ModelState.Remove(nameof(form.PartnerSearch));
@@ -208,9 +216,14 @@ public partial class AdminController
         var ct=HttpContext.RequestAborted;
         if(kind=="partners")
         {
-            var matches=await _shopDb.Partners.AsNoTracking().Where(p=>p.IsActive&&(p.Code.Contains(q)||p.SiteName.Contains(q)))
-                .OrderBy(p=>p.Code).Take(20).Select(p=>new {p.N,p.Code,p.SiteName}).ToListAsync(ct);
-            return Json(matches.Select(p=>new {command="partner:"+p.N,label=p.Code+" — "+p.SiteName}));
+            var code = PartnerCatalogRules.SearchCode(q);
+            var matches = await PartnerSelection.Matching(_shopDb.Partners.AsNoTracking().Where(p => p.IsActive), q)
+                .OrderByDescending(p => p.Code == code).ThenByDescending(p => p.CompanyPartnerN == p.N)
+                .ThenBy(p => p.Code).Take(20)
+                .Select(p => new { p.N, p.Code, p.SiteName, CompanyName = p.Company != null && p.CompanyPartnerN != p.N ? p.Company.SiteName : null })
+                .ToListAsync(ct);
+            return Json(matches.Select(p => new { command = "partner:" + p.N,
+                label = p.Code + " — " + p.SiteName + (p.CompanyName == null ? "" : " · " + p.CompanyName) }));
         }
         if(kind!="products")return BadRequest();
         var ids=await _shopDb.Products.AsNoTracking().Where(p=>p.IsActive&&!p.IsStaffOnly&&!p.IsService&&(p.Name.Contains(q)||p.Sku.Contains(q)||p.Variants.Any(v=>v.Sku.Contains(q))))
@@ -280,7 +293,7 @@ public partial class AdminController
         var activeIds = await _identityDb.Users.Where(u => linkedIds.Contains(u.N) && u.IsActive).Select(u => u.N).ToListAsync(ct);
         form.ActiveAccountCount = activeIds.Count;
         var access=new StaffAccessService(_identityDb);
-        if(form.Partner is { AllowAccountLinks:true } && form.Partner.Kind!=PartnerKind.GeneralCustomer &&
+        if(form.Partner is { AllowAccountLinks:true } &&
             await access.HasPermissionAsync(User,PermissionCatalog.Users.View,ct)&&await access.HasPermissionAsync(User,PermissionCatalog.Users.ViewDossier,ct))
         {
             var actorId=User.FindFirstValue(ClaimTypes.NameIdentifier);

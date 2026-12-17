@@ -21,17 +21,33 @@
 
     // Opening a deep group from a link must reveal its path even when ancestors
     // were collapsed during an earlier visit. Keep other branches as they were.
-    let ancestor = nodes.find(node => node.link.getAttribute('aria-current') === 'page');
-    const visited = new Set();
-    while (ancestor?.parent && !visited.has(ancestor.parent)) {
-        visited.add(ancestor.parent);
-        expanded.add(ancestor.parent);
-        ancestor = byId.get(ancestor.parent);
+    function revealPath(node) {
+        const visited = new Set();
+        while (node?.parent && !visited.has(node.parent)) {
+            visited.add(node.parent);
+            expanded.add(node.parent);
+            node = byId.get(node.parent);
+        }
     }
+    revealPath(nodes.find(node => node.link.getAttribute('aria-current') === 'page'));
 
     const filter = document.querySelector('[data-group-search]');
     const empty = document.querySelector('[data-group-empty]');
     const collapse = document.querySelector('[data-group-collapse]');
+    tree.addEventListener('partner-reveal', event => {
+        const target = byId.get(event.detail);
+        if (!target) return;
+        if (filter) filter.value = '';
+        for (const node of nodes) {
+            const selected = node === target;
+            node.link.closest('.partner-tree-row').classList.toggle('is-selected', selected);
+            if (selected) node.link.setAttribute('aria-current', 'page');
+            else node.link.removeAttribute('aria-current');
+        }
+        revealPath(target);
+        if (target.toggle) expanded.add(target.id);
+        render();
+    });
     if (filter) {
         filter.hidden = false;
         filter.addEventListener('input', () => {
@@ -51,6 +67,7 @@
 
     function render() {
         const search = filter?.value?.trim().toLocaleLowerCase('bg-BG');
+        tree.dataset.filtering = String(Boolean(search));
         const matches = new Set();
         if (search) {
             for (const node of nodes) {

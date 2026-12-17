@@ -7,7 +7,7 @@
     var catalog = controller == "Admin" && (action.StartsWith("Product") || action.StartsWith("Cat") ||
         action.StartsWith("Fabric") || action.StartsWith("Color") || action.StartsWith("Promotion") || action.StartsWith("HeroSlide"));
     var clients = controller is "AdminCustomers" or "AdminPartnerInvitations" or "AdminPartnerPaymentTerms" ||
-        controller == "Admin" && (action.StartsWith("User") || action.StartsWith("Compan") || action.StartsWith("Partner"));
+        controller == "Admin" && (action.StartsWith("User") || action.StartsWith("Partner"));
     var settings = controller is "AdminPaymentSettings" or "AdminServiceProducts" or "AdminEmailSettings" or "AdminDeliverySettings";
     string? Current(bool selected) => selected ? "page" : null;
 }
@@ -65,8 +65,6 @@
             <div class="admin-nested">
                 <a asp-controller="Admin" asp-action="Users" staff-permission="Users.View" data-query="search"
                    aria-current="@Current(controller == "AdminCustomers" || clients && action.StartsWith("User"))">Потребители</a>
-                <a asp-controller="Admin" asp-action="Companies" staff-permission="Companies.View" data-query="search"
-                   aria-current="@Current(clients && action.StartsWith("Compan"))">Фирми</a>
                 <a asp-controller="Admin" asp-action="Partners" staff-permission="Partners.View" data-query="search"
                    aria-current="@Current(controller is "AdminPartnerInvitations" or "AdminPartnerPaymentTerms" || clients && action.StartsWith("Partner"))">Контрагенти</a>
             </div>

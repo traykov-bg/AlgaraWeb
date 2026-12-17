@@ -14,180 +14,158 @@ namespace Algara.Web.Controllers;
 
 public partial class AdminController
 {
+    // Bookmarks use the former Companies key space. A Partner with the same N may be unrelated.
     [HttpGet("companies")]
     [RequirePermission("Companies.View")]
-    public async Task<IActionResult> Companies(string? search = null, bool? active = null, int page = 1)
-    {
-        search = PartnerCatalogRules.Text(search);
-        var key = PartnerCatalogRules.SearchIdentifier(search);
-        var query = _shopDb.Companies.AsNoTracking();
-        if (active.HasValue) query = query.Where(c => c.IsActive == active);
-        if (search != null) query = query.Where(c => c.Name.Contains(search) ||
-            (c.LegalForm != null && c.LegalForm.Contains(search)) ||
-            (c.NormalizedRegistrationNumber != null && c.NormalizedRegistrationNumber.Contains(key!)) ||
-            (c.VatNumber != null && c.VatNumber.Contains(key!)) ||
-            (c.Email != null && c.Email.Contains(search)) || (c.Address.City != null && c.Address.City.Contains(search)));
-        var total = await query.CountAsync();
-        var pages = Math.Max(1, (int)Math.Ceiling(total / 20d));
-        page = Math.Clamp(page, 1, pages);
-        var model = new CompanyListModel
-        {
-            Search = search, Active = active, Page = page, TotalPages = pages, Total = total,
-            Items = await query.OrderByDescending(c => key != null && c.NormalizedRegistrationNumber == key)
-                .ThenBy(c => c.Name).ThenBy(c => c.N).Skip((page - 1) * 20).Take(20).ToListAsync()
-        };
-        if (await CanAsync("Partners.View"))
-        {
-            var ids = model.Items.Select(c => c.N).ToArray();
-            model.SiteCounts = await _shopDb.Partners.AsNoTracking()
-                .Where(p => p.CompanyN.HasValue && ids.Contains(p.CompanyN.Value))
-                .GroupBy(p => p.CompanyN!.Value)
-                .Select(g => new { N = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(c => c.N, c => c.Count, HttpContext.RequestAborted);
-        }
-        return View(model);
-    }
+    public IActionResult Companies(string? search = null, bool? active = null, int page = 1)
+        => RedirectToAction(nameof(Partners), new { search, active, page, kind = "firm", all = true });
 
     [HttpGet("companies/{n:int}")]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [RequirePermission("Companies.View")]
-    public async Task<IActionResult> CompanyDetails([FromRoute] int n)
-    {
-        var ct = HttpContext.RequestAborted;
-        var company = await _shopDb.Companies.AsNoTracking().SingleOrDefaultAsync(c => c.N == n, ct);
-        if (company == null) return NotFound();
-        if (!await CanAsync("Partners.View")) return View(new CompanyDetailsModel(company, [], 0));
-        var sites = _shopDb.Partners.AsNoTracking().Where(p => p.CompanyN == n);
-        var count = await sites.CountAsync(ct);
-        var first = await sites.OrderBy(p => p.SiteName).ThenBy(p => p.N).Take(5).ToListAsync(ct);
-        return View(new CompanyDetailsModel(company, first, count));
-    }
-
-    [HttpGet("companies/create")]
-    [RequirePermission("Companies.View", "Companies.Create")]
-    public IActionResult CompanyCreate() => View("CompanyEdit", new CompanyForm());
+    public Task<IActionResult> CompanyDetails([FromRoute] int n) => LegacyCompany(n, nameof(PartnerDetails));
 
     [HttpGet("companies/{n:int}/edit")]
     [RequirePermission("Companies.View", "Companies.Edit")]
-    public async Task<IActionResult> CompanyEdit([FromRoute] int n)
-    {
-        var c = await _shopDb.Companies.AsNoTracking().SingleOrDefaultAsync(c => c.N == n);
-        if (c == null) return NotFound();
-        var form = new CompanyForm
-        {
-            N = n, RowVersion = Convert.ToBase64String(c.RowVersion), Name = c.Name, LegalForm = c.LegalForm,
-            CountryCode = c.CountryCode, RegistrationType = c.RegistrationType, RegistrationNumber = c.RegistrationNumber,
-            IsVatRegistered = c.IsVatRegistered, VatNumber = c.VatNumber, Representative = c.Representative,
-            Phone = c.Phone, Email = c.Email, AccountingContact = c.AccountingContact, Address = c.Address,
-            CorrespondenceAddress = c.CorrespondenceAddress, Notes = c.Notes, IsActive = c.IsActive
-        };
-        await CatalogHistory(form, "Company");
-        return View(form);
-    }
+    public Task<IActionResult> CompanyEdit([FromRoute] int n) => LegacyCompany(n, nameof(PartnerEdit));
 
-    [HttpPost("companies/create"), ValidateAntiForgeryToken]
+    [HttpGet("companies/create")]
     [RequirePermission("Companies.View", "Companies.Create")]
-    public Task<IActionResult> CompanyCreate(CompanyForm form)
+    public IActionResult CompanyCreate() => RedirectToAction(nameof(PartnerCreate), new { isCompany = true });
+
+    private async Task<IActionResult> LegacyCompany(int companyN, string action)
+        => await MappedCompanyN(companyN) is int partnerN ? RedirectToAction(action, new { n = partnerN }) : NotFound();
+
+    private async Task<int?> MappedCompanyN(int companyN)
     {
-        form.N = null;
-        return SaveCompany(form);
+        var mapped = await _shopDb.PartnerCatalogChanges
+            .Where(c => c.EntityType == "CompanyMap" && c.EntityN == companyN)
+            .Select(c => c.AfterJson).SingleOrDefaultAsync(HttpContext.RequestAborted);
+        return int.TryParse(mapped, out var partnerN) ? partnerN : null;
     }
-
-    [HttpPost("companies/{n:int}/edit"), ValidateAntiForgeryToken]
-    [RequirePermission("Companies.View", "Companies.Edit")]
-    public Task<IActionResult> CompanyEdit([FromRoute] int n, CompanyForm form)
-        => form.N != n ? Task.FromResult<IActionResult>(BadRequest()) : SaveCompany(form);
-
-    private Task<IActionResult> SaveCompany(CompanyForm form) => SaveCatalog<Company, CompanyForm>(form,
-        "Company", "CompanyEdit", "Companies", "Name", async existing =>
-        {
-            var number = PartnerCatalogRules.Identifier(form.RegistrationNumber);
-            var country = form.CountryCode.Trim().ToUpperInvariant();
-            if (number != null && await _shopDb.Companies.AnyAsync(c => c.N != (form.N ?? 0) &&
-                c.CountryCode == country && c.RegistrationType == form.RegistrationType && c.NormalizedRegistrationNumber == number))
-                ModelState.AddModelError(nameof(form.RegistrationNumber), "Вече има фирма с този регистрационен номер, вид и държава. Проверете и неактивните фирми.");
-            return () =>
-            {
-                var c = existing ?? new Company();
-                c.Name = PartnerCatalogRules.Text(form.Name)!;
-                c.LegalForm = PartnerCatalogRules.Text(form.LegalForm);
-                c.CountryCode = country;
-                c.RegistrationType = form.RegistrationType;
-                c.RegistrationNumber = PartnerCatalogRules.Text(form.RegistrationNumber);
-                c.NormalizedRegistrationNumber = number;
-                c.IsVatRegistered = form.IsVatRegistered;
-                c.VatNumber = PartnerCatalogRules.Identifier(form.VatNumber);
-                c.Representative = PartnerCatalogRules.Text(form.Representative);
-                PartnerCatalogRules.TryPhone(form.Phone, out var phone);
-                c.Phone = phone;
-                c.Email = PartnerCatalogRules.Text(form.Email);
-                c.AccountingContact = PartnerCatalogRules.Text(form.AccountingContact);
-                CopyAddress(form.Address, c.Address);
-                CopyAddress(form.CorrespondenceAddress, c.CorrespondenceAddress);
-                c.Notes = form.Notes?.Trim();
-                c.IsActive = form.IsActive;
-                return c;
-            };
-        }, _ => Task.CompletedTask);
 
     [HttpGet("partners")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [RequirePermission("Partners.View")]
     public async Task<IActionResult> Partners(string? search = null, bool? active = null,
-        int? companyN = null, int groupN = 0, bool all = false, bool includeChildren = false, int page = 1)
+        int? companyN = null, int? groupN = null, bool? all = null, bool includeChildren = false, int page = 1,
+        string? kind = null, int? partnerN = null, int? companyPartnerN = null)
     {
+        if (companyN.HasValue)
+        {
+            if (companyPartnerN.HasValue) return BadRequest();
+            companyPartnerN = companyN == -1 ? -1 : await MappedCompanyN(companyN.Value);
+            if (!companyPartnerN.HasValue) return NotFound();
+        }
         search = PartnerCatalogRules.Text(search);
+        // A manual opt-out applies to this search only. Keep the group as the return destination.
+        if (search == null && all == false) all = null;
+        var catalog = new PartnerListModel
+        {
+            Search = search, All = all, Active = active, CompanyPartnerN = companyPartnerN, IncludeChildren = includeChildren,
+            Kind = kind, SelectedPartnerN = partnerN,
+            MoveSelectionKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty)))
+        };
         var key = PartnerCatalogRules.Key(search);
         var identifier = PartnerCatalogRules.SearchIdentifier(search);
         var code = PartnerCatalogRules.SearchCode(search);
-        if (groupN == 0 && !Request.Query.ContainsKey("groupN") && !Request.Query.ContainsKey("all")) all = true;
+        if (!groupN.HasValue && !catalog.ShowAll && partnerN is int selected)
+        {
+            // A direct link from a site follows its owner even if the owner has since moved.
+            groupN = await _shopDb.Partners.Where(p => p.N == selected)
+                .Select(p => (int?)p.GroupN).SingleOrDefaultAsync(HttpContext.RequestAborted);
+            if (!groupN.HasValue) return NotFound();
+        }
         PartnerCatalogRules.TryPartnerPhone(search, out var phone);
         var groups = await _shopDb.PartnerGroups.AsNoTracking().ToListAsync();
-        if (!all && !groups.Any(g => g.N == groupN)) return NotFound();
+        if (groupN.HasValue && !groups.Any(g => g.N == groupN))
+        {
+            if (!catalog.ShowAll) return NotFound();
+            groupN = null;
+        }
         var query = _shopDb.Partners.AsNoTracking();
         if (active.HasValue) query = query.Where(p => p.IsActive == active);
-        if (companyN == -1) query = query.Where(p => p.CompanyN == null);
-        else if (companyN.HasValue) query = query.Where(p => p.CompanyN == companyN);
-        if (!all)
+        if (companyPartnerN == -1) query = query.Where(p => p.CompanyPartnerN == null);
+        else if (companyPartnerN.HasValue) query = query.Where(p => p.CompanyPartnerN == companyPartnerN);
+        query = kind switch
         {
-            var ids = includeChildren ? PartnerCatalogRules.Descendants(groups, groupN) : [groupN];
-            query = query.Where(p => ids.Contains(p.GroupN));
-        }
+            "person" => query.Where(p => p.CompanyPartnerN == null),
+            "firm" => query.Where(p => p.CompanyPartnerN == p.N),
+            "site" => query.Where(p => p.CompanyPartnerN.HasValue && p.CompanyPartnerN != p.N),
+            _ => query
+        };
         if (search != null) query = query.Where(p => p.Code.Contains(code!) ||
             p.NormalizedSiteName.Contains(key!) ||
             (p.Phone != null && (p.Phone.Contains(search) || (phone != null && p.Phone == phone))) ||
             (p.Email != null && p.Email.Contains(search)) || (p.ContactPerson != null && p.ContactPerson.Contains(search)) ||
-            (p.Address.City != null && p.Address.City.Contains(search)) || (p.Address.Street != null && p.Address.Street.Contains(search)) ||
-            (p.Company != null && (p.Company.Name.Contains(search) ||
-                (p.Company.NormalizedRegistrationNumber != null && p.Company.NormalizedRegistrationNumber.Contains(identifier!)) ||
+            (p.City != null && p.City.Contains(search)) || (p.Address != null && p.Address.Contains(search)) ||
+            (p.Company != null && (p.Company.SiteName.Contains(search) ||
+                (p.Company.RegistrationNumber != null && p.Company.RegistrationNumber.Contains(identifier!)) ||
                 (p.Company.VatNumber != null && p.Company.VatNumber.Contains(identifier!)))));
-        var total = await query.CountAsync();
-        var pages = Math.Max(1, (int)Math.Ceiling(total / 20d));
-        page = Math.Clamp(page, 1, pages);
-        var counts = await _shopDb.Partners.GroupBy(p => p.GroupN).Select(g => new { N = g.Key, Count = g.Count() }).ToListAsync();
-        return View(new PartnerListModel
+        var directCounts = await query.GroupBy(p => p.GroupN).Select(g => new { N = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(c => c.N, c => c.Count);
+        if (!catalog.ShowAll && groupN is int group)
         {
-            MoveSelectionKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty))),
-            Search = search, All = all, Active = active, CompanyN = companyN, GroupN = groupN, IncludeChildren = includeChildren,
-            Page = page, TotalPages = pages, Total = total,
-            Items = await query.Include(p => p.Company).Include(p => p.Group)
-                .OrderByDescending(p => code != null && p.Code == code)
-                .ThenByDescending(p => identifier != null && p.Company != null && p.Company.NormalizedRegistrationNumber == identifier)
-                .ThenBy(p => EF.Functions.Collate(p.SiteName, "Cyrillic_General_CI_AS")).ThenBy(p => p.N)
-                .Skip((page - 1) * 20).Take(20).ToListAsync(),
-            Groups = GroupRows(groups, counts.ToDictionary(c => c.N, c => c.Count)),
-            Companies = await CompanyChoices()
-        });
+            var ids = includeChildren ? PartnerCatalogRules.Descendants(groups, group) : [group];
+            query = query.Where(p => ids.Contains(p.GroupN));
+        }
+        var total = await query.CountAsync();
+        const int pageSize = 20;
+        var pages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+        const string collation = "Cyrillic_General_CI_AS";
+        if (partnerN.HasValue && search == null)
+        {
+            // After a write, keep the selected partner visible even in a multi-page group.
+            var name = await query.Where(p => p.N == partnerN).Select(p => p.SiteName).SingleOrDefaultAsync();
+            if (name != null)
+            {
+                var before = await query.CountAsync(p => EF.Functions.Collate(p.SiteName, collation).CompareTo(name) < 0 ||
+                    (EF.Functions.Collate(p.SiteName, collation) == name && p.N < partnerN));
+                page = before / pageSize + 1;
+            }
+        }
+        page = Math.Clamp(page, 1, pages);
+        var items = await query.Include(p => p.Company)
+            .OrderByDescending(p => code != null && p.Code == code)
+            .ThenByDescending(p => identifier != null && p.Company != null && p.Company.RegistrationNumber == identifier)
+            .ThenBy(p => EF.Functions.Collate(p.SiteName, collation)).ThenBy(p => p.N)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        var companies = items.Where(p => p.IsCompany).Select(p => p.N).ToArray();
+        // Expansion is independent of the selected group. Only direct members count towards paging and moves.
+        List<Partner> sites = companies.Length == 0 ? [] : await SitesOf(companies).ToListAsync();
+        catalog.GroupN = groupN;
+        catalog.Page = page;
+        catalog.TotalPages = pages;
+        catalog.Total = total;
+        catalog.Items = items;
+        catalog.Sites = sites.GroupBy(p => p.CompanyPartnerN!.Value).ToDictionary(g => g.Key, g => g.ToList());
+        catalog.Groups = PartnerGroupRow.BuildTree(groups, directCounts);
+        catalog.Companies = await CompanyChoices();
+        return View(catalog);
     }
+
+    private IQueryable<Partner> SitesOf(int[] companies) => _shopDb.Partners.AsNoTracking()
+        .Where(p => p.CompanyPartnerN.HasValue && p.N != p.CompanyPartnerN && companies.Contains(p.CompanyPartnerN.Value))
+        .OrderBy(p => EF.Functions.Collate(p.SiteName, "Cyrillic_General_CI_AS")).ThenBy(p => p.N);
 
     [HttpGet("partners/create")]
     [RequirePermission("Partners.View", "Partners.Create")]
-    public async Task<IActionResult> PartnerCreate(int groupN = 0, int? companyN = null)
+    public async Task<IActionResult> PartnerCreate(int groupN = 0, int? companyN = null, bool isCompany = false, int? companyPartnerN = null)
     {
+        if (companyN.HasValue)
+        {
+            if (companyPartnerN.HasValue) return BadRequest();
+            companyPartnerN = await MappedCompanyN(companyN.Value);
+            if (!companyPartnerN.HasValue) return NotFound();
+        }
         if (!await _shopDb.PartnerGroups.AnyAsync(g => g.N == groupN)) return NotFound();
-        if (companyN.HasValue && !await _shopDb.Companies.AnyAsync(c => c.N == companyN && c.IsActive))
-            return NotFound();
-        var form = new PartnerForm { GroupN = groupN, CompanyN = companyN };
+        if (isCompany && !await CanCreateCompany()) return Forbid();
+        if (companyPartnerN.HasValue && (isCompany || !await _shopDb.Partners.AnyAsync(
+                p => p.N == companyPartnerN && p.CompanyPartnerN == p.N && p.IsActive))) return NotFound();
+        var form = new PartnerForm
+        {
+            GroupN = groupN, CompanyPartnerN = companyPartnerN, IsCompany = isCompany, CountryCode = "BG", RegistrationType = "EIK"
+        };
         await PartnerChoices(form);
         return View("PartnerEdit", form);
     }
@@ -202,7 +180,12 @@ public partial class AdminController
         if (partner == null) return NotFound();
         var accounts = new PartnerForm { N = n, LinkedAccountsPage = Math.Clamp(linkedPage, 1, 100000) };
         await PartnerAccounts(accounts);
-        return View(new PartnerDetailsModel(partner, accounts));
+        if (await CanAsync("Partners.Edit") && (!partner.IsCompany || await CanEditCompany()))
+            await CatalogHistory(accounts, "Partner");
+        return View(new PartnerDetailsModel(partner, accounts)
+        {
+            Sites = partner.IsCompany ? await SitesOf([partner.N]).Include(p => p.Group).ToListAsync(HttpContext.RequestAborted) : []
+        });
     }
 
     [HttpGet("partners/{n:int}/edit")]
@@ -211,11 +194,15 @@ public partial class AdminController
     {
         var p = await _shopDb.Partners.AsNoTracking().SingleOrDefaultAsync(p => p.N == n);
         if (p == null) return NotFound();
+        if (p.IsCompany && !await CanEditCompany()) return Forbid();
         var form = new PartnerForm
         {
             N = n, RowVersion = Convert.ToBase64String(p.RowVersion), Code = p.Code, SiteName = p.SiteName,
-            CompanyN = p.CompanyN, GroupN = p.GroupN, Phone = p.Phone, Email = p.Email, ContactPerson = p.ContactPerson,
-            Address = p.Address, DeliveryAddress = p.DeliveryAddress, Notes = p.Notes, IsActive = p.IsActive,
+            IsCompany = p.IsCompany, CompanyPartnerN = p.IsCompany ? null : p.CompanyPartnerN,
+            CountryCode = p.CountryCode ?? "BG", RegistrationType = p.RegistrationType ?? "EIK",
+            RegistrationNumber = p.RegistrationNumber, VatNumber = p.VatNumber,
+            GroupN = p.GroupN, Phone = p.Phone, Email = p.Email, ContactPerson = p.ContactPerson,
+            City = p.City, Address = p.Address, Notes = p.Notes, IsActive = p.IsActive,
             LinkedAccountsPage = Math.Clamp(linkedPage, 1, 100000)
         };
         await PartnerChoices(form);
@@ -241,9 +228,31 @@ public partial class AdminController
         {
             if (!await _shopDb.PartnerGroups.AnyAsync(g => g.N == form.GroupN))
                 ModelState.AddModelError(nameof(form.GroupN), "Групата не съществува.");
-            var existingCompanyN = existing?.CompanyN;
-            if (form.CompanyN.HasValue && !await _shopDb.Companies.AnyAsync(c => c.N == form.CompanyN && (c.IsActive || c.N == existingCompanyN)))
-                ModelState.AddModelError(nameof(form.CompanyN), "Изберете съществуваща активна фирма.");
+            var currentCompanyN = existing?.CompanyPartnerN;
+            if (form.CompanyPartnerN.HasValue && !await _shopDb.Partners.AnyAsync(
+                    c => c.N == form.CompanyPartnerN && c.CompanyPartnerN == c.N && (c.IsActive || c.N == currentCompanyN)))
+                ModelState.AddModelError(nameof(form.CompanyPartnerN), "Изберете съществуваща активна фирма титуляр.");
+            // Account linking takes the same catalog lock. Never transfer existing access to a new owner.
+            if (existing != null && currentCompanyN != (form.IsCompany ? existing.N : form.CompanyPartnerN) &&
+                await _shopDb.ActivePartnerLinks().AnyAsync(l => l.PartnerN == existing.N))
+                ModelState.AddModelError(nameof(form.CompanyPartnerN), "Първо прекратете връзките с профили, за да смените титуляря или вида на контрагента.");
+            if (existing != null && (form.IsCompany || form.CompanyPartnerN.HasValue) &&
+                await RetailPartnerRegistry.Assigned(_shopDb).AnyAsync(p => p.N == existing.N))
+                ModelState.AddModelError(nameof(form.CompanyPartnerN), "Първо сменете „Клиент на дребно“ в служебните регистри.");
+            if (existing?.IsCompany == true && !form.IsCompany)
+            {
+                if (await _shopDb.Partners.AnyAsync(p => p.CompanyPartnerN == existing.N && p.N != existing.N))
+                    ModelState.AddModelError(nameof(form.IsCompany), "Фирмата има обекти. Първо ги прехвърлете към друг титуляр.");
+                else if (!form.ConfirmCompanyRemoval)
+                    ModelState.AddModelError(nameof(form.ConfirmCompanyRemoval), "Потвърдете премахването на фирмените реквизити.");
+            }
+            if (form.IsCompany && PartnerCatalogRules.Identifier(form.RegistrationNumber) is string number)
+            {
+                var country = form.CountryCode!.ToUpperInvariant();
+                if (await _shopDb.Partners.AnyAsync(p => p.N != (form.N ?? 0) && p.CountryCode == country &&
+                    p.RegistrationType == form.RegistrationType && p.RegistrationNumber == number))
+                    ModelState.AddModelError(nameof(form.RegistrationNumber), "Вече има фирма с този регистрационен номер, вид и държава. Проверете и неактивните фирми.");
+            }
             var site = PartnerCatalogRules.Key(form.SiteName);
             PartnerCatalogRules.TryPartnerPhone(form.Phone, out var phone);
             if (await _shopDb.Partners.AnyAsync(p => p.N != (form.N ?? 0) && p.NormalizedSiteName == site))
@@ -264,16 +273,15 @@ public partial class AdminController
             {
                 var p = existing ?? new Partner();
                 p.Code = code!;
-                p.Kind = form.CompanyN.HasValue ? PartnerKind.CompanySite : PartnerKind.Person;
                 p.SiteName = PartnerCatalogRules.Text(form.SiteName)!;
                 p.NormalizedSiteName = site!;
-                p.CompanyN = form.CompanyN;
+                if (existing != null || !form.IsCompany) AssignCompany(p, form);
                 p.GroupN = form.GroupN;
                 p.Phone = phone;
                 p.Email = PartnerCatalogRules.Text(form.Email);
                 p.ContactPerson = PartnerCatalogRules.Text(form.ContactPerson);
-                CopyAddress(form.Address, p.Address);
-                CopyAddress(form.DeliveryAddress, p.DeliveryAddress);
+                p.City = PartnerCatalogRules.Text(form.City);
+                p.Address = PartnerCatalogRules.Text(form.Address);
                 p.Notes = form.Notes?.Trim();
                 p.IsActive = form.IsActive;
                 return p;
@@ -357,14 +365,21 @@ public partial class AdminController
                 await LockPartnerCatalog();
                 var existing = form.N.HasValue ? await _shopDb.Set<TEntity>().FindAsync(form.N.Value) : null;
                 if (form.N.HasValue && existing == null) return NotFound();
-                if (form is CompanyForm companyForm && companyForm.IsActive != ((existing as Company)?.IsActive ?? true) &&
-                    !await CanAsync("Companies.Deactivate")) return Forbid();
                 if (form is PartnerForm partnerForm)
                 {
-                    if (partnerForm.IsActive != ((existing as Partner)?.IsActive ?? true) &&
-                        !await CanAsync("Partners.Deactivate")) return Forbid();
-                    if (existing is Partner partner && partner.GroupN != partnerForm.GroupN &&
-                        !await CanAsync("Partners.Move")) return Forbid();
+                    var previous = existing as Partner;
+                    if (previous?.IsCompany == true)
+                    {
+                        if (!await CanEditCompany()) return Forbid();
+                        if (!partnerForm.IsCompany && !await CanAsync("Companies.Deactivate")) return Forbid();
+                    }
+                    else if (partnerForm.IsCompany && !await CanCreateCompany()) return Forbid();
+                    if (partnerForm.IsActive != (previous?.IsActive ?? true) &&
+                        (!await CanAsync("Partners.Deactivate") ||
+                         ((partnerForm.IsCompany || previous?.IsCompany == true) && !await CanAsync("Companies.Deactivate"))))
+                        return Forbid();
+                    if (previous != null && previous.GroupN != partnerForm.GroupN && !await CanAsync("Partners.Move"))
+                        return Forbid();
                 }
                 if (existing is PartnerGroup previousGroup && form is PartnerGroupForm groupForm &&
                     previousGroup.ParentN != groupForm.ParentN && !await CanAsync("PartnerGroups.Move")) return Forbid();
@@ -386,6 +401,12 @@ public partial class AdminController
                         if (existing == null) _shopDb.Add(entity);
                         else _shopDb.Entry(entity).Property(touchProperty).IsModified = true;
                         await _shopDb.SaveChangesAsync();
+                        // SQL Server allocates the identity on insert. Complete the self-link before auditing or committing.
+                        if (existing == null && entity is Partner created && form is PartnerForm { IsCompany: true } titular)
+                        {
+                            AssignCompany(created, titular);
+                            await _shopDb.SaveChangesAsync();
+                        }
                         var id = (int)_shopDb.Entry(entity).Property("N").CurrentValue!;
                         _shopDb.PartnerCatalogChanges.Add(new PartnerCatalogChange
                         {
@@ -397,7 +418,7 @@ public partial class AdminController
                         TempData["Success"] = "Промените са записани.";
                         return entity switch
                         {
-                            Partner partner => RedirectToAction(listAction, new { groupN = partner.GroupN }),
+                            Partner partner => RedirectToAction(listAction, new { groupN = partner.GroupN, partnerN = partner.N }),
                             PartnerGroup group => RedirectToAction(listAction, new { groupN = group.N }),
                             _ => RedirectToAction(listAction)
                         };
@@ -412,6 +433,10 @@ public partial class AdminController
             {
                 ModelState.AddModelError(string.Empty, "Вече съществува запис със същия код или идентифициращи данни. Проверете и неактивните записи.");
             }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 51039 or 547 })
+            {
+                ModelState.AddModelError(string.Empty, "Фирмената връзка е невалидна. Проверете титуляря и свързаните обекти.");
+            }
             catch (SqlException ex) when (ex.Number is 51002 or 1205)
             {
                 ModelState.AddModelError(string.Empty, "Картотеката е заета. Опитайте да запишете отново.");
@@ -420,6 +445,7 @@ public partial class AdminController
             _shopDb.ChangeTracker.Clear();
         }
         await choices(form);
+        if (form is PartnerForm { WasCompany: true, CanEditCompany: false }) return Forbid();
         await CatalogHistory(form, entityType);
         return View(editView, form);
     }
@@ -437,20 +463,51 @@ public partial class AdminController
 
     private async Task CatalogHistory(CatalogEditForm form, string type)
     {
-        if (form.N.HasValue) form.History = await _shopDb.PartnerCatalogChanges.AsNoTracking()
-            .Where(c => c.EntityType == type && c.EntityN == form.N).OrderByDescending(c => c.N).Take(10).ToListAsync();
+        if (!form.N.HasValue) return;
+        var id = form.N.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var legacy = type == "Partner" && await CanAsync("Companies.View")
+            ? await _shopDb.PartnerCatalogChanges.Where(c => c.EntityType == "CompanyMap" && c.AfterJson == id)
+                .Select(c => (int?)c.EntityN).SingleOrDefaultAsync()
+            : null;
+        form.History = await _shopDb.PartnerCatalogChanges.AsNoTracking()
+            .Where(c => (c.EntityType == type && c.EntityN == form.N) ||
+                        (legacy.HasValue && c.EntityType == "Company" && c.EntityN == legacy))
+            .OrderByDescending(c => c.N).Take(10).ToListAsync();
     }
 
-    private async Task<List<SelectListItem>> CompanyChoices() => await _shopDb.Companies.AsNoTracking()
-        .OrderBy(c => c.Name).ThenBy(c => c.N).Select(c => new SelectListItem
+    private async Task<bool> CanEditCompany() => await CanAsync("Companies.View") && await CanAsync("Companies.Edit");
+    private async Task<bool> CanCreateCompany() => await CanAsync("Companies.View") && await CanAsync("Companies.Create");
+
+    private async Task<List<SelectListItem>> CompanyChoices(int? exclude = null, int? selected = null, bool forEdit = false)
+    {
+        var choices = await _shopDb.Partners.AsNoTracking()
+            .Where(c => c.N == c.CompanyPartnerN && c.N != exclude)
+            .OrderBy(c => c.SiteName).ThenBy(c => c.N)
+            .Select(c => new { c.N, c.SiteName, c.RegistrationNumber, c.IsActive }).ToListAsync();
+        return choices.Select(c => new SelectListItem
         {
-            Value = c.N.ToString(), Text = c.Name + " " + c.LegalForm + " · " + (c.RegistrationNumber ?? "без рег. номер") + (c.IsActive ? "" : " (неактивна)")
-        }).ToListAsync();
+            Value = c.N.ToString(),
+            Disabled = forEdit && !c.IsActive && c.N != selected,
+            Text = c.SiteName + " · " + (c.RegistrationNumber ?? "без рег. номер") + (c.IsActive ? "" : " (неактивна)")
+        }).ToList();
+    }
 
     private async Task PartnerChoices(PartnerForm form)
     {
-        form.Companies = await CompanyChoices();
-        form.Groups = GroupRows(await _shopDb.PartnerGroups.AsNoTracking().ToListAsync())
+        if (form.N.HasValue)
+        {
+            form.WasCompany = await _shopDb.Partners.AnyAsync(p => p.N == form.N && p.CompanyPartnerN == p.N);
+            if (form.WasCompany)
+                form.SiteCount = await _shopDb.Partners.CountAsync(p => p.CompanyPartnerN == form.N && p.N != form.N);
+        }
+        if (form.CompanyPartnerN.HasValue)
+            form.CompanyName = await _shopDb.Partners.Where(p => p.N == form.CompanyPartnerN && p.CompanyPartnerN == p.N)
+                .Select(p => p.SiteName).SingleOrDefaultAsync();
+        form.CanEditCompany = await CanEditCompany();
+        form.CanCreateCompany = await CanCreateCompany() &&
+            (!form.N.HasValue || !await RetailPartnerRegistry.Assigned(_shopDb).AnyAsync(p => p.N == form.N));
+        form.Companies = await CompanyChoices(form.N, form.CompanyPartnerN, forEdit: true);
+        form.Groups = PartnerGroupRow.BuildTree(await _shopDb.PartnerGroups.AsNoTracking().ToListAsync())
             .Select(g => new SelectListItem(g.Path, g.N.ToString())).ToList();
         await PartnerAccounts(form);
     }
@@ -479,38 +536,16 @@ public partial class AdminController
     {
         var groups = await _shopDb.PartnerGroups.AsNoTracking().ToListAsync();
         var excluded = form.N.HasValue ? PartnerCatalogRules.Descendants(groups, form.N.Value) : [];
-        form.Parents = GroupRows(groups).Where(g => !excluded.Contains(g.N))
+        form.Parents = PartnerGroupRow.BuildTree(groups).Where(g => !excluded.Contains(g.N))
             .Select(g => new SelectListItem(g.Path, g.N.ToString())).ToList();
     }
 
-    private static List<PartnerGroupRow> GroupRows(List<PartnerGroup> groups, Dictionary<int, int>? counts = null)
+    private static void AssignCompany(Partner partner, PartnerForm form)
     {
-        var rows = new List<PartnerGroupRow>();
-        var children = groups.OrderBy(g => g.Name, StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("bg-BG"), true))
-            .ThenBy(g => g.N).ToLookup(g => g.ParentN);
-        var pending = new Stack<(PartnerGroup Group, string Prefix, int Depth)>(children[null].Reverse().Select(g => (g, "", 0)));
-        var visited = new HashSet<int>();
-        while (pending.TryPop(out var item))
-        {
-            if (!visited.Add(item.Group.N)) continue;
-            var path = item.Prefix + item.Group.Name;
-            rows.Add(new(item.Group.N, item.Group.Name, path, item.Depth, counts?.GetValueOrDefault(item.Group.N) ?? 0,
-                item.Group.ParentN, Convert.ToBase64String(item.Group.RowVersion)));
-            foreach (var child in children[item.Group.N].Reverse()) pending.Push((child, path + " / ", item.Depth + 1));
-        }
-        return rows;
-    }
-
-    private static void CopyAddress(CatalogAddress source, CatalogAddress target)
-    {
-        target.Country = PartnerCatalogRules.Text(source.Country);
-        target.PostalCode = PartnerCatalogRules.Text(source.PostalCode);
-        target.City = PartnerCatalogRules.Text(source.City);
-        target.Street = PartnerCatalogRules.Text(source.Street);
-        target.Building = PartnerCatalogRules.Text(source.Building);
-        target.Entrance = PartnerCatalogRules.Text(source.Entrance);
-        target.Floor = PartnerCatalogRules.Text(source.Floor);
-        target.Apartment = PartnerCatalogRules.Text(source.Apartment);
-        target.Details = PartnerCatalogRules.Text(source.Details);
+        partner.CompanyPartnerN = form.IsCompany ? partner.N : form.CompanyPartnerN;
+        partner.CountryCode = form.IsCompany ? form.CountryCode!.ToUpperInvariant() : null;
+        partner.RegistrationType = form.IsCompany ? form.RegistrationType : null;
+        partner.RegistrationNumber = form.IsCompany ? PartnerCatalogRules.Identifier(form.RegistrationNumber) : null;
+        partner.VatNumber = form.IsCompany ? PartnerCatalogRules.Identifier(form.VatNumber) : null;
     }
 }

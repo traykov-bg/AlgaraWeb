@@ -11,7 +11,7 @@
                class="client-choice" aria-current="@(choice.N == Model.SelectedPartner?.N ? "true" : "false")">
                 <span>
                     <strong>@choice.Name</strong> <span class="client-code">@choice.Code</span>
-                    <small>@Text(choice.City)@(!string.IsNullOrWhiteSpace(choice.CompanyName) ? $" · {choice.CompanyName}" : "")@(!string.IsNullOrWhiteSpace(choice.RegistrationNumber) ? $" · ЕИК {choice.RegistrationNumber}" : "")</small>
+                    <small>@string.Join(" · ", new[] { Text(choice.City), choice.CompanyLabel, choice.RegistrationLabel }.Where(v => !string.IsNullOrWhiteSpace(v)))</small>
                 </span>
                 <span class="client-action">Избери <i class="bi bi-chevron-right" aria-hidden="true"></i></span>
             </a>

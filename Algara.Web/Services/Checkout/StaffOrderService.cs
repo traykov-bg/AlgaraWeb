@@ -162,7 +162,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             if(!await access.HasPermissionAsync(actor,PermissionCatalog.Users.View,ct) || !await access.HasPermissionAsync(actor,PermissionCatalog.Users.ViewDossier,ct)) return Fail("Нямате право за избор на клиентски акаунт.");
             var target=await identity.Users.AsNoTracking().SingleOrDefaultAsync(u=>u.N==form.CustomerUserN&&u.IsActive,ct);
             var link=await db.ActivePartnerLinks().AsNoTracking().SingleOrDefaultAsync(l=>l.UserN==form.CustomerUserN&&l.PartnerN==partner.N,ct);
-            if(target==null || link==null || partner.Kind==PartnerKind.GeneralCustomer || !partner.AllowAccountLinks) return Fail("Акаунтът няма проверена връзка с този контрагент.");
+            if(target==null || link==null || !partner.AllowAccountLinks) return Fail("Акаунтът няма проверена връзка с този контрагент.");
             var actorRoles=await identity.UserRoles.Where(r=>r.User.Id==CheckoutService.Owner(actor)).Select(r=>r.Role.Name).ToListAsync(ct);
             var targetRoles=await identity.UserRoles.Where(r=>r.UserN==target.N).Select(r=>r.Role.Name).ToListAsync(ct);
             if(!StaffAccountManagementRules.CanManage(actorRoles,targetRoles)) return Fail("Нямате право да обслужвате този акаунт.");

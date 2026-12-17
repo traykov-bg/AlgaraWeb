@@ -3,14 +3,14 @@
     // Keep the native field and its selected value, including any inactive
     // company already assigned to this partner. Typing alone never reassigns it.
     function searchableChoices(scope) {
-        const selectors = '.client-edit select[name="GroupN"], .client-edit select[name="ParentN"], .client-edit select[name="CompanyN"]';
+        const selectors = '.client-edit select[name="GroupN"], .client-edit select[name="ParentN"], .client-edit [data-company-choice]';
         for (const select of scope.querySelectorAll(selectors)) {
             if (select.disabled || select.options.length < 8) continue;
             const search = document.createElement('input');
             search.className = 'form-control mb-2';
             search.type = 'search';
             search.autocomplete = 'off';
-            search.placeholder = select.name === 'CompanyN' ? 'Търси фирма по име или ЕИК' : 'Търси група по име или път';
+            search.placeholder = select.id === 'CompanyPartnerN' ? 'Търси фирма по име или ЕИК' : 'Търси група по име или път';
             search.setAttribute('aria-label', search.placeholder);
             search.setAttribute('aria-controls', select.id);
             select.before(search);
@@ -34,6 +34,7 @@
 
     searchableChoices(document);
     if (typeof HTMLDialogElement === 'undefined') return;
+    document.addEventListener('partner-editor-loaded', event => searchableChoices(event.target));
 
     const termsOwners = new WeakMap();
 
@@ -115,6 +116,7 @@
                 const accounts = link.closest('[aria-labelledby="linked-accounts-title"]');
                 const updated = content.querySelector('[aria-labelledby="linked-accounts-title"]');
                 if (!accounts || !updated) throw new Error('Missing accounts');
+                updated.open = true;
                 accounts.replaceWith(updated);
                 updated.scrollIntoView({ block: 'nearest' });
                 return;
