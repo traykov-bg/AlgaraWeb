@@ -1,0 +1,52 @@
+﻿@model SalesRegister
+@using Algara.Identity.Authorization
+@{
+    var warehouse = new WarehouseFilter { StoreN = Model.OperationStoreN };
+    var sales = new[]
+    {
+        ("Стокова разписка по поръчка", "file-earmark-text", PermissionCatalog.Orders.ChangeStatus, Url.Action("Orders")),
+        ("Директна продажба", "shop", PermissionCatalog.Orders.Create, Url.Action("Prepare", new { storeN = Model.OperationStoreN })),
+        ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Payments.Correct, Url.Action("Receipts"))
+    };
+}
+<div class="dropdown sale-operations">
+    <button class="btn btn-primary dropdown-toggle" type="button" id="document-operations"
+            data-bs-toggle="dropdown" aria-expanded="false" aria-controls="document-operations-list">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Операции
+    </button>
+    <nav id="document-operations-list" class="dropdown-menu dropdown-menu-end" aria-labelledby="document-operations">
+        <section>
+            <h2 class="dropdown-header">Продажби</h2>
+            @foreach (var (label, icon, permission, url) in sales)
+            {
+                <a class="dropdown-item @(!Model.SalesActive ? "disabled" : null)" staff-permission="@permission"
+                   href="@(Model.SalesActive ? url : null)" aria-disabled="@(!Model.SalesActive ? "true" : null)">
+                    <i class="bi bi-@icon" aria-hidden="true"></i>@label
+                </a>
+            }
+            @if (!Model.SalesActive)
+            {
+                <a class="dropdown-item sale-activation" asp-controller="AdminWarehouseReconciliation" asp-action="Index">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>Първо сверете наличностите
+                </a>
+            }
+        </section>
+        <section class="sale-warehouse">
+            <h2 class="dropdown-header">Склад</h2>
+            <a class="dropdown-item" asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="deliveries"
+               asp-route-operation="delivery" asp-route-storeN="@warehouse.StoreN">
+                <i class="bi bi-truck" aria-hidden="true"></i>Нова доставка
+            </a>
+            <partial name="_WarehouseOperationLinks" model="warehouse" />
+        </section>
+        <section>
+            <h2 class="dropdown-header">Преглед</h2>
+            <a class="dropdown-item" asp-controller="Admin" asp-action="Orders">
+                <i class="bi bi-bag" aria-hidden="true"></i>Към поръчките
+            </a>
+            <a class="dropdown-item" asp-controller="AdminPayments" asp-action="Register">
+                <i class="bi bi-credit-card" aria-hidden="true"></i>Регистър на плащанията
+            </a>
+        </section>
+    </nav>
+</div>

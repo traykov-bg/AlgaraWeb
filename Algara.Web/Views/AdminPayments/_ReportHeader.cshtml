@@ -2,6 +2,7 @@
 @inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @{
     var balances = ViewContext.RouteData.Values["action"]?.ToString() == "Index";
+    var register = ViewContext.RouteData.Values["action"]?.ToString() == "Register";
     bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
 }
 <header class="mn-top mn-header">
@@ -29,10 +30,23 @@
             <span aria-current="page">@(en ? "By order" : "По поръчки")</span>
             <a asp-action="Movements" asp-all-route-data="@Model.Other">@(en ? "Movements" : "Движения")</a>
         }
-        else
+        else if (!register)
         {
             <a asp-action="Index" asp-all-route-data="@Model.Other">@(en ? "By order" : "По поръчки")</a>
             <span aria-current="page">@(en ? "Movements" : "Движения")</span>
+        }
+        else
+        {
+            <a asp-action="Index">@(en ? "By order" : "По поръчки")</a>
+            <a asp-action="Movements">@(en ? "Movements" : "Движения")</a>
+        }
+        @if (register)
+        {
+            <span aria-current="page">@(en ? "Payment register" : "Общ регистър")</span>
+        }
+        else
+        {
+            <a asp-action="Register" staff-permission="Settings.Manage,Partners.View">@(en ? "Payment register" : "Общ регистър")</a>
         }
     </div>
     @if (balances)

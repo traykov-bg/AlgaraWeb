@@ -1,0 +1,158 @@
+﻿@model SalesPage
+@{
+    Layout = "_AdminLayout";
+    var input = Model.Input;
+    var credit = input.SourceDocumentN.HasValue;
+    var direct = !credit && !input.OrderN.HasValue;
+    var title = credit ? "Нова кредитна разписка" : direct ? "Директна продажба" : $"Стокова разписка по поръчка №{input.OrderN}";
+    ViewData["Title"] = title;
+    var back = credit ? Url.Action("Document", new { n = input.SourceDocumentN }) :
+        direct ? Url.Action("Index") : Url.Action("OrderDetail", "Admin", new { n = input.OrderN });
+    var preview = Model.Preview != null && !string.IsNullOrEmpty(Model.Token) && Model.Error == null;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title" tabindex="-1" id="sale-title">@title</h1>
+    <a class="aw-link" href="@back"><i class="bi bi-arrow-left"></i>@(credit ? "Към разписката" : direct ? "Документи" : "Към поръчката")</a>
+</header>
+@if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+@if (!Model.SalesActive)
+{
+    <partial name="_SalesInactive" />
+}
+else
+{
+    @if (preview)
+    {
+        <section data-sale-preview>
+            <p class="wh-note">
+                <strong>Преглед без номер.</strong>
+                @if (credit)
+                {
+                    @(input.ValueOnly ? "Стойността на продажбата ще намалее без промяна на наличностите." :
+                        $"В склада ще постъпят {input.Quantity} бр. Връщането на пари се записва отделно.")
+                }
+                else if (direct)
+                {
+                    <text>При издаване ще се създаде приключена поръчка и ще се изпишат стоките.</text>
+                    @if (input.Payment != "none")
+                    {
+                        <text> Плащане · @Model.Methods.FirstOrDefault(m => m.N == input.MethodN)?.Name</text>
+                    }
+                }
+                else
+                {
+                    <text>При издаване ще се изпишат стоките и поръчката ще се отбележи като „@(input.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена")“.</text>
+                }
+            </p>
+            <partial name="_Receipt" model="Model.Preview" />
+            <form method="post" asp-action="Issue" class="aw-actions justify-content-end mt-3">
+                <input type="hidden" name="token" value="@Model.Token" />
+                <button type="button" class="btn btn-outline-secondary" data-sale-edit>Назад</button>
+                <button type="submit" class="btn btn-primary">
+                    @(credit ? "Издай кредитна разписка" : "Издай стокова разписка")
+                </button>
+            </form>
+        </section>
+    }
+    <noscript><p class="alert alert-warning">Включете JavaScript, за да подготвите разписката.</p></noscript>
+    <form method="post" asp-action="Preview" autocomplete="off" data-sale-editor hidden="@preview">
+        <input type="hidden" name="CompanyN" value="@input.CompanyN" />
+        <input type="hidden" name="SubmissionId" value="@input.SubmissionId" />
+        @if (credit)
+        {
+            <partial name="_Credit" model="Model" />
+        }
+        else
+        {
+            <div class="sale-grid @(direct ? "sale-direct" : null)">
+                <section class="aw-panel">
+                    <header class="aw-head">
+                        <h2>@(direct ? "Каталог" : "Артикули и услуги")</h2>
+                        <span class="text-muted">@Model.Today.ToString("dd.MM.yyyy")</span>
+                    </header>
+                    <label class="sale-field">
+                        Склад на предаване
+                        <select name="StoreN" class="form-select" required>
+                            <option value="">Изберете склад</option>
+                            @foreach (var store in Model.Stores)
+                            {
+                                <option value="@store.N" selected="@(store.N == input.StoreN)">@store.Name</option>
+                            }
+                        </select>
+                    </label>
+                    @if (direct)
+                    {
+                        <label class="sale-field">Артикул или услуга
+                            <input class="form-control" type="search" data-sale-search maxlength="120" placeholder="Код, модел или вариант" />
+                        </label>
+                        <small class="text-muted">Свободни бройки в избрания склад. Цените са с ДДС.</small>
+                        <div class="sale-catalog" data-sale-catalog data-url="@Url.Action("Products")" aria-live="polite"></div>
+                    }
+                    else if (Model.Order is { } order)
+                    {
+                        <dl class="aw-labels">
+                            @foreach (var item in order.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N))
+                            {
+                                <div>
+                                    <dt>
+                                        <strong>@(item.ProductName ?? $"Артикул №{item.ProductN}")</strong>
+                                        <small class="d-block">@item.Sku @item.VariantName</small>
+                                        @if (item.ExecutionComment != null) { <small class="sale-spec">@item.ExecutionComment</small> }
+                                    </dt>
+                                    <dd>@item.Quantity × @item.UnitPrice.ToString("N2") €</dd>
+                                </div>
+                            }
+                        </dl>
+                        <div class="aw-total">Общо с ДДС<strong>@order.TotalAmount.ToString("N2") €</strong></div>
+                        <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@input.OrderN" class="aw-link mt-2">Сверяване и резервации</a>
+                    }
+                </section>
+                <section class="aw-panel">
+                    <header class="aw-head"><h2>@(direct ? "Стокова разписка" : "Предаване на поръчката")</h2></header>
+                    @if (direct)
+                    {
+                        <partial name="_Direct" model="Model" />
+                    }
+                    else
+                    {
+                        <input type="hidden" name="OrderN" value="@input.OrderN" />
+                        <input type="hidden" name="Version" value="@input.Version" />
+                        <p>@Model.PartnerName</p>
+                        <label class="sale-field">Статус при издаване
+                            <select class="form-select" name="Status">
+                                <option value="Delivered" selected="@(input.Status == OrderStatus.Delivered)">Доставена · получена от клиента днес</option>
+                                <option value="Shipped" selected="@(input.Status == OrderStatus.Shipped)">Изпратена · предадена на превозвача</option>
+                            </select>
+                        </label>
+                        <label class="sale-field">Товарителница (по избор)
+                            <input type="text" name="Waybill" class="form-control" value="@input.Waybill" maxlength="100" />
+                        </label>
+                        <p class="text-muted">Издаването използва вече записаните суми по поръчката.</p>
+                        <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@input.OrderN">Плащания по поръчката</a>
+                        <details class="mt-2" staff-permission="Payments.Override" open="@(!string.IsNullOrWhiteSpace(input.PaymentException))">
+                            <summary>Изключение при непълно плащане</summary>
+                            <label class="sale-field">Основание
+                                <textarea name="PaymentException" class="form-control" rows="2" maxlength="1000">@input.PaymentException</textarea>
+                            </label>
+                        </details>
+                    }
+                    <label class="sale-field">Забележка към разписката (по избор)
+                        <textarea name="Note" class="form-control" rows="2" maxlength="1000">@input.Note</textarea>
+                    </label>
+                </section>
+            </div>
+        }
+        <footer class="aw-actions justify-content-end mt-3">
+            <a href="@back" class="aw-link">Отказ</a>
+            <button type="submit" class="btn btn-primary" data-sale-review>Преглед на разписката</button>
+        </footer>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/admin-sales.js" asp-append-version="true" defer></script>
+}

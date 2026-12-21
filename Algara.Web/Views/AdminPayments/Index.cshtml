@@ -91,7 +91,9 @@ else
                     <small>@r.ProductName @(r.Lines > 1 ? $"+{r.Lines - 1}" : "")</small></span>
                 <span><span class="mn-chip mn-@state">@labels[state]</span>
                     <small>@(r.LastPaidOn?.ToString("dd.MM.yyyy")) @r.LastMethod</small></span>
-                <span data-label="@L("Общо", "Total")">@r.Total.ToString("N2") €</span>
+                <span data-label="@L("Общо", "Total")">@r.Total.ToString("N2") €
+                    @if (r.Credited > 0) { <small>@L("След кредит", "After credit") −@r.Credited.ToString("N2") €</small> }
+                </span>
                 <span data-label="@L("Платено", "Paid")">@r.Paid.ToString("N2") €</span>
                 <span data-label="@L("Остатък", "Balance")">
                     <strong class="@(state is "Overpaid" or "Overdue" or "RefundDue" ? "red" : state == "Paid" ? "green" : "")">@Math.Abs(balance).ToString("N2") €</strong>

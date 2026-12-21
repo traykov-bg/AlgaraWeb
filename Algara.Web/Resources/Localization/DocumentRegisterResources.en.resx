@@ -105,4 +105,5 @@
   <data name="InvalidSeries" xml:space="preserve"><value>Choose a series that has not been used yet.</value></data>
   <data name="SaveFailed" xml:space="preserve"><value>Could not save your changes. Reload the page and try again.</value></data>
   <data name="MissingCounter" xml:space="preserve"><value>A counter is missing. Restore the last used number from a backup before issuing documents in this series.</value></data>
+  <data name="WarehouseOrdersOpen" xml:space="preserve"><value>Complete confirmed orders and pending reservations with the current company before changing the stock owner.</value></data>
 </root>

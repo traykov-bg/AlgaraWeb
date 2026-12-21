@@ -281,6 +281,10 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<decimal>("DepositAtIssue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
                     b.Property<int>("Direction")
                         .HasColumnType("int");
 
@@ -289,6 +293,10 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<int>("DocumentTypeN")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("DueAtIssue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<DateOnly?>("DueOn")
                         .HasColumnType("date");
@@ -315,6 +323,10 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<int?>("OrderN")
                         .HasColumnType("int");
+
+                    b.Property<decimal>("PaidAtIssue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<int?>("PartnerN")
                         .HasColumnType("int");
@@ -356,10 +368,10 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasKey("N");
 
-                    b.HasIndex("OrderN");
-
                     b.HasIndex("SubmissionId")
                         .IsUnique();
+
+                    b.HasIndex("OrderN", "DocumentTypeN");
 
                     b.HasIndex("SourceDocumentN", "DocumentTypeN")
                         .IsUnique()
@@ -376,6 +388,10 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("StoreN", "PostedOn", "N");
 
+                    b.HasIndex(new[] { "OrderN" }, "UX_Sale_Order")
+                        .IsUnique()
+                        .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL");
+
                     b.ToTable("Documents", null, t =>
                         {
                             t.HasCheckConstraint("CK_Documents_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount]");
@@ -383,6 +399,8 @@ namespace Algara.Web.ShopMigrations
                             t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] <> 3 OR [PartnerN] IS NOT NULL");
 
                             t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_Documents_Sale", "[DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL)))");
                         });
                 });
 
@@ -440,6 +458,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("DocumentN")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsService")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(800)
@@ -454,8 +475,15 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<string>("Sku")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<int?>("SourceDocumentItemN")
                         .HasColumnType("int");
+
+                    b.Property<string>("Specification")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Unit")
                         .IsRequired()
@@ -467,6 +495,9 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("decimal(18,6)");
 
                     b.Property<bool>("UnitPriceIncludesVat")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ValueOnly")
                         .HasColumnType("bit");
 
                     b.Property<int?>("VariantN")
@@ -1133,6 +1164,12 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<decimal>("CreditedAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<int?>("DeferredPaymentDays")
                         .HasColumnType("int");
 
@@ -1243,6 +1280,8 @@ namespace Algara.Web.ShopMigrations
 
                     b.ToTable("Orders", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Orders_Credits", "[CreditedAmount] >= 0 AND ([CreditedAmount] = 0 OR [CreditedAmount] <= [TotalAmount])");
+
                             t.HasCheckConstraint("CK_Orders_DepositPercent", "[DepositPercent] IS NULL OR [DepositPercent] BETWEEN 0 AND 100");
 
                             t.HasCheckConstraint("CK_Orders_PaymentDays", "[DeferredPaymentDays] IS NULL OR [DeferredPaymentDays] BETWEEN 0 AND 3650");
@@ -2834,6 +2873,28 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.WarehouseActivation", b =>
+                {
+                    b.Property<int>("CompanyN")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ActivatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ReconciliationJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("CompanyN");
+
+                    b.ToTable("WarehouseActivations");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.CatalogColor", b =>
                 {
                     b.HasOne("Algara.Data.Models.Fabric", "Fabric")
@@ -3447,6 +3508,17 @@ namespace Algara.Web.ShopMigrations
                         .IsRequired();
 
                     b.Navigation("Document");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.WarehouseActivation", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Partner", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Company");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.Category", b =>

@@ -15,6 +15,9 @@ public partial class ShopDbContext
 
     private static void ConfigureWarehouse(ModelBuilder model)
     {
+        model.Entity<Order>().Property(o => o.CreditedAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+        model.Entity<Order>().ToTable("Orders", t => t.HasCheckConstraint("CK_Orders_Credits",
+            "[CreditedAmount] >= 0 AND ([CreditedAmount] = 0 OR [CreditedAmount] <= [TotalAmount])"));
         model.Entity<StoreStock>(b =>
         {
             b.HasKey(s => s.N);
@@ -55,6 +58,12 @@ public partial class ShopDbContext
             b.Property(d => d.NetAmount).HasPrecision(19, 2);
             b.Property(d => d.VatAmount).HasPrecision(19, 2);
             b.Property(d => d.TotalAmount).HasPrecision(19, 2);
+            b.Property(d => d.PaidAtIssue).HasPrecision(19, 2);
+            b.Property(d => d.DueAtIssue).HasPrecision(19, 2);
+            b.Property(d => d.DepositAtIssue).HasPrecision(19, 2);
+            b.HasIndex(d => d.OrderN, "UX_Sale_Order").IsUnique()
+                .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL");
+            b.HasIndex(d => new { d.OrderN, d.DocumentTypeN });
             b.Property(d => d.RowVersion).IsRowVersion();
             b.HasIndex(d => d.SubmissionId).IsUnique();
             b.HasIndex(d => new { d.SourceDocumentN, d.DocumentTypeN }).IsUnique()
@@ -68,6 +77,7 @@ public partial class ShopDbContext
                 t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
                 t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] <> 3 OR [PartnerN] IS NOT NULL");
                 t.HasCheckConstraint("CK_Documents_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount]");
+                t.HasCheckConstraint("CK_Documents_Sale", "[DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL)))");
             });
         });
         model.Entity<DocumentItem>(b =>
@@ -81,6 +91,7 @@ public partial class ShopDbContext
             b.HasIndex(i => i.OrderItemN);
             b.HasIndex(i => new { i.ProductN, i.VariantN, i.DocumentN });
             b.Property(i => i.Name).HasMaxLength(800);
+            b.Property(i => i.Sku).HasMaxLength(64);
             b.Property(i => i.Unit).HasMaxLength(20);
             b.Property(i => i.UnitPrice).HasPrecision(18, 6);
             b.Property(i => i.Discount).HasPrecision(5, 2);

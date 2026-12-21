@@ -121,9 +121,8 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
             };
             foreach (var line in snapshot.Lines)
             {
-                var stock = line.Variant?.StockQuantity ?? line.Product!.StockQuantity ?? 0;
-                var reserved = await new StockReservationReader(db, clock).ReservedAsync(line.Entry.ProductN, line.Entry.VariantN);
-                var quantity = Math.Min(line.Entry.Quantity, Math.Max(0, stock - reserved));
+                var stock = await new StockReservationReader(db, clock).ReadAsync(line.Entry.ProductN, line.Entry.VariantN);
+                var quantity = Math.Min(line.Entry.Quantity, stock.Free(line.Variant == null ? line.Product!.StockQuantity : line.Variant.StockQuantity));
                 order.OrderItems.Add(new OrderItem { ProductN = line.Entry.ProductN, VariantN = line.Entry.VariantN, Quantity = line.Entry.Quantity,
                     UnitPrice = line.UnitPrice!.Value, ProductName = line.Name, VariantName = line.VariantName, Sku = line.Sku,
                     ReservedQuantity = quantity, RequiresManufacturing = quantity < line.Entry.Quantity });

@@ -51,6 +51,9 @@
 
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
         public decimal TotalAmount { get; set; }
+        public decimal CreditedAmount { get; set; }
+        [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+        public decimal AmountDue => TotalAmount - CreditedAmount;
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime? UpdatedAt { get; set; }
 

@@ -157,6 +157,12 @@ public sealed class VisitSchedulingService(ShopDbContext db, TimeProvider clock)
 
     public async Task<bool> GoodsReadyAsync(Order order, CancellationToken ct)
     {
+        if (order.Status == OrderStatus.Confirmed && await WarehouseAvailability.ActiveCompanyAsync(db, ct) != null)
+        {
+            var held = await Warehouse.WarehouseReservations.ReservedByLineAsync(db, order.N, ct);
+            return order.OrderItems.Where(i => !i.IsService).All(i => held.GetValueOrDefault(i.N) >= i.Quantity &&
+                (!i.IndividualManufacture || i.ReadyQuantity >= i.Quantity));
+        }
         if (VisitRules.IsReady(order)) return true;
         if (order.OrderItems.Any(i => !i.IsService && i.IndividualManufacture && i.ReadyQuantity < i.Quantity)) return false;
 

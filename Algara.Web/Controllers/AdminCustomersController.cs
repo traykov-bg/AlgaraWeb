@@ -476,7 +476,7 @@ public sealed class AdminCustomersController(
             var orders = await ownOrders.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N)
                 .Skip((vm.OrderPage - 1) * 10).Take(11).Select(o => new CustomerOrderViewModel
                 {
-                    N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt,
+                    N = o.N, Status = o.Status, TotalAmount = o.TotalAmount - o.CreditedAmount, CreatedAt = o.CreatedAt,
                     FirstProductName = o.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N)
                         .Select(i => i.ProductName).FirstOrDefault()
                 }).ToListAsync(ct);

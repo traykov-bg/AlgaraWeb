@@ -1,0 +1,12 @@
+﻿@model Algara.Web.ViewModels.Admin.WarehouseFilter
+@foreach (var (value, label, icon) in new[] {
+    ("opening", "Начално салдо", "box"), ("production", "Вход от производство", "tools"),
+    ("transfer", "Прехвърляне", "arrow-left-right"), ("inventory", "Инвентаризация", "clipboard-check"),
+    ("scrap", "Брак", "box-arrow-up")
+})
+{
+    <a class="dropdown-item" asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()"
+       asp-route-operation="@value" aria-current="@(Model.Operation == value ? "true" : null)">
+        <i class="bi bi-@icon" aria-hidden="true"></i>@label
+    </a>
+}

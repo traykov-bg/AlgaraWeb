@@ -550,19 +550,50 @@ namespace Algara.Web.Controllers
                 paid = await _shopDb.OrderPayments.AsNoTracking().Where(p => ids.Contains(p.OrderN))
                     .GroupBy(p => p.OrderN).Select(g => new { N = g.Key, Total = g.Sum(p => p.Amount) })
                     .ToDictionaryAsync(p => p.N, p => p.Total, ct);
+            var countsByOrder = new Dictionary<int, int>();
+            if (paid != null && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
+                countsByOrder = await _shopDb.Documents.Where(d => d.OrderN.HasValue && ids.Contains(d.OrderN.Value) &&
+                        _shopDb.OwnCompanyRegisters.Any(r => r.CompanyN == d.Store.Partner.CompanyPartnerN && r.CompanyN != null))
+                    .GroupBy(d => d.OrderN!.Value).Select(g => new { N = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.N, x => x.Count, ct);
+            // Read the page's actual warehouse holds together, including individual
+            // products. A complete reservation split between stores still needs transfer.
+            var confirmed = orders.Where(o => o.Status == OrderStatus.Confirmed).ToList();
+            var salesActive = confirmed.Count > 0 && await WarehouseAvailability.ActiveCompanyAsync(_shopDb, ct) != null;
+            var readyInStore = new HashSet<int>();
+            var needsTransfer = new HashSet<int>();
+            if (salesActive)
+            {
+                var confirmedIds = confirmed.Select(o => o.N).ToArray();
+                var holds = await _shopDb.StoreReservations.Where(r => confirmedIds.Contains(r.OrderItem.OrderN))
+                    .Select(r => new { r.OrderItem.OrderN, r.OrderItemN, r.StoreStock.StoreN, r.Quantity })
+                    .ToListAsync(ct);
+                var byOrder = holds.ToLookup(h => h.OrderN);
+                var byItem = holds.ToLookup(h => h.OrderItemN);
+                foreach (var order in confirmed)
+                {
+                    if (byOrder[order.N].Select(h => h.StoreN).Distinct().Skip(1).Any())
+                        needsTransfer.Add(order.N);
+                    else if (order.OrderItems.Where(i => !i.IsService).All(i => byItem[i.N].Sum(h => h.Quantity) >= i.Quantity))
+                        readyInStore.Add(order.N);
+                }
+            }
             var rows = orders.Select(o => new AdminOrderRowViewModel
             {
                 Order           = o,
+                DocumentCount   = countsByOrder.GetValueOrDefault(o.N),
+                ReadyInStore    = readyInStore.Contains(o.N),
+                NeedsTransfer   = needsTransfer.Contains(o.N),
                 Preview         = previews[o.N],
                 Paid            = paid?.GetValueOrDefault(o.N),
-                Tracked         = o.DepositPercent.HasValue || paid?.ContainsKey(o.N) == true,
+                Tracked         = o.CreditedAmount > 0 || o.DepositPercent.HasValue || paid?.ContainsKey(o.N) == true,
                 UserDisplayName = o.ContactName ?? (userMap.TryGetValue(o.UserN ?? 0, out var u) ? (u.DisplayName ?? u.UserName) : $"#{o.UserN}"),
                 UserEmail       = o.ContactEmail ?? (userMap.TryGetValue(o.UserN ?? 0, out var u2) ? u2.Email : string.Empty),
             });
 
             return View(new AdminOrderListViewModel
             {
-                Rows = rows, StatusFilter = status, Search = search, Counts = counts, Delivery = delivery,
+                Rows = rows, StatusFilter = status, Search = search, Counts = counts, Delivery = delivery, SalesActive = salesActive,
                 Page = page, Pages = pages, PageSize = pageSize, Count = count
             });
         }
@@ -618,13 +649,22 @@ namespace Algara.Web.Controllers
             var canChange = await CanAsync("Orders.ChangeStatus") && vm.AllStatuses.Any(s => s != order.Status);
             vm.CanChange = canChange;
             var canViewPayments = await CanAsync("Payments.View");
+            vm.SalesActive = await WarehouseAvailability.ActiveCompanyAsync(shop, HttpContext.RequestAborted) != null;
+            if (canViewPayments && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
+                vm.Documents = await (from document in shop.Documents
+                    join type in shop.DocumentTypes on document.DocumentTypeN equals type.N
+                    where document.OrderN == n && shop.OwnCompanyRegisters.Any(r => r.CompanyN != null &&
+                        r.CompanyN == document.Store.Partner.CompanyPartnerN)
+                    orderby document.CreatedAtUtc, document.N
+                    select new WarehouseOption(document.N, type.Name + " №" + document.Number + " · " +
+                        document.Store.Partner.SiteName)).ToListAsync(HttpContext.RequestAborted);
             if (canChange || canViewPayments)
             {
                 var (preview, paid, exempt, days) = await OrderPaymentPreviewAsync(order);
                 if (canViewPayments)
                 {
                     vm.Paid = paid;
-                    vm.Tracked = order.DepositPercent.HasValue || paid != 0m ||
+                    vm.Tracked = order.CreditedAmount > 0m || order.DepositPercent.HasValue || paid != 0m ||
                         await shop.OrderPayments.AnyAsync(p => p.OrderN == n, HttpContext.RequestAborted);
                     vm.RequiredDeposit = PaymentRules.Deposit(preview, exempt);
                 }
@@ -648,7 +688,7 @@ namespace Algara.Web.Controllers
             // Calculate missing legacy terms on a detached preview; viewing an order must not freeze them.
             var preview = new Order
             {
-                Status = order.Status, TotalAmount = order.TotalAmount, DepositPercent = order.DepositPercent,
+                Status = order.Status, TotalAmount = order.TotalAmount, CreditedAmount = order.CreditedAmount, DepositPercent = order.DepositPercent,
                 DepositRequired = order.DepositRequired, DepositRecheckRequired = order.DepositRecheckRequired,
                 DeliverySnapshot = order.DeliverySnapshot, OrderItems = order.OrderItems
             };

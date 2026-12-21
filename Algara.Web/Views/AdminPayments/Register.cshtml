@@ -1,0 +1,144 @@
+﻿@model Algara.Web.ViewModels.Admin.PaymentRegister
+@using Algara.Web.Localization
+@using Algara.Web.ViewModels.Admin
+@inject Microsoft.Extensions.Localization.IStringLocalizer<PaymentMovementText> Text
+@{
+    Layout = "_AdminLayout";
+    bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    string L(string bg, string english) => en ? english : bg;
+    ViewData["Title"] = L("Общ регистър на плащанията", "Payment register");
+    string KindName(PaymentRegisterKind kind) => kind == PaymentRegisterKind.Supplier
+        ? L("Към доставчик", "Supplier payment") : Text[PaymentMovementText.KindKey((PaymentEntryKind)kind)].Value;
+    var kinds = Enum.GetValues<PaymentRegisterKind>().Select(k => new SelectListItem(KindName(k), k.ToString(), k == Model.Filter.Kind));
+    var methods = Model.Methods.Select(m => new SelectListItem(
+        PaymentMovementText.MethodName(m) + (m.IsActive ? "" : $" ({Text["Inactive"]})"), m.N.ToString(), m.N == Model.Filter.MethodN));
+    var tabs = new PaymentTabs(false, null, Model.Pager);
+}
+<partial name="_WorkDialog" />
+<script src="~/js/admin-money.js" asp-append-version="true" defer></script>
+<section class="mn">
+    <partial name="_ReportHeader" model="tabs" />
+    <form asp-action="Register" method="get" class="mn-filters" id="mn-filters">
+        <div>
+            <label for="Search">@L("Търсене", "Search")</label>
+            @Html.TextBox("Search", Model.Filter.Search, new { type = "search", maxlength = "200", @class = "form-control", placeholder = L("Име, №, място или бележка", "Name, no., place or note") })
+        </div>
+        <div>
+            <label for="Kind">@Text["Kind"]</label>
+            @Html.DropDownList("Kind", kinds, Text["All"], new { @class = "form-select" })
+        </div>
+        <div>
+            <label for="MethodN">@Text["Method"]</label>
+            @Html.DropDownList("MethodN", methods, Text["All"], new { @class = "form-select" })
+        </div>
+        <div>
+            <label for="PartnerN">@L("№ контрагент", "Partner ID")</label>
+            @Html.TextBox("PartnerN", Model.Filter.PartnerN, new { type = "number", min = "1", @class = "form-control" })
+        </div>
+        <div>
+            <label for="From">@Text["From"]</label>
+            @Html.TextBox("From", Model.Filter.From?.ToString("yyyy-MM-dd"), new { type = "date", @class = "form-control" })
+        </div>
+        <div>
+            <label for="To">@Text["To"]</label>
+            @Html.TextBox("To", Model.Filter.To?.ToString("yyyy-MM-dd"), new { type = "date", @class = "form-control" })
+        </div>
+        @if (Model.Filter.OrderN is int order)
+        {
+            <div>
+                <label for="OrderN">@Text["Order"]</label>
+                <input type="number" min="1" class="form-control" id="OrderN" name="OrderN" value="@order" />
+            </div>
+        }
+        @if (Model.Filter.DocumentN is int document)
+        {
+            <div>
+                <label for="DocumentN">@L("Документ (ID)", "Document ID")</label>
+                <input type="number" min="1" class="form-control" id="DocumentN" name="DocumentN" value="@document" />
+            </div>
+        }
+        <div class="mn-actions">
+            <button type="submit" class="btn btn-primary" data-money-apply>@Text["Apply"]</button>
+            <a asp-action="Register" asp-route-pageSize="@Model.Pager.PageSize" class="mn-link"><i class="bi bi-arrow-counterclockwise"></i> @Text["Clear"]</a>
+        </div>
+    </form>
+    <div data-money-results aria-live="polite">
+        <div asp-validation-summary="All" class="text-danger"></div>
+        @if (Model.Company == null)
+        {
+            <p class="mn-note">@L("Изберете фирма в „Служебни регистри“, за да видите и плащанията по документи.", "Select a company in Registers to see document payments too.")</p>
+        }
+        @if (ViewData.ModelState.IsValid && Model.Rows.Count == 0)
+        {
+            <p class="mn-empty">@Text["Empty"]</p>
+        }
+        else if (Model.Rows.Count > 0)
+        {
+            <dl class="mn-stats">
+                <div><dt>@L("Нетно движение", "Net movement")</dt><dd>@Model.Totals.Net.ToString("N2") €</dd></div>
+                <div><dt>@L("Клиенти, нетно", "Net customer payments")</dt><dd>@Model.Totals.Customer.ToString("N2") €</dd></div>
+                <div><dt>@L("Към доставчици", "Supplier payments")</dt><dd>@Model.Totals.Supplier.ToString("N2") €</dd></div>
+                <div><dt>@Text["TotalAllocation"]</dt><dd>@Model.Totals.Transfers @L("записа", "entries")</dd></div>
+            </dl>
+            <section class="mn-report mn-table mn-moves">
+                <partial name="_MoneyPager" model="Model.Pager" />
+                <p class="mn-intro">
+                    @if (Model.Company != null)
+                    {
+                        <strong>@Model.Company</strong><text> · @L("Включени са и поръчките без разписка.", "Orders without a receipt are included.") </text>
+                    }
+                    @Text["TotalsExplanation"]
+                </p>
+                <div class="mn-line mn-labels" aria-hidden="true">
+                    <span>@Text["PaidOn"]</span><span>@L("Основание и контрагент", "Source and partner")</span><span>@Text["Kind"]</span>
+                    <span>@Text["Method"] · @Text["Location"]</span><span>@Text["Amount"]</span>
+                </div>
+                @foreach (var row in Model.Rows)
+                {
+                    var supplier = row.Kind == PaymentRegisterKind.Supplier;
+                    var allocation = row.Kind == PaymentRegisterKind.Allocation;
+                    <div class="mn-line">
+                        <span>@row.PaidOn.ToString("dd.MM.yyyy")<small>@Text["Entry"] № @row.N</small></span>
+                        <span>
+                            @if (row.OrderN is int orderN)
+                            {
+                                <a class="mn-primary" data-admin-open="drawer" asp-action="Order" asp-route-n="@orderN">@L("Поръчка", "Order") № @orderN</a>
+                            }
+                            @if (row.DocumentN is int documentN)
+                            {
+                                <a class="mn-related" asp-controller="@(supplier ? "AdminWarehouse" : "AdminSales")" asp-action="Document" asp-route-n="@documentN">
+                                    @(supplier ? L("Доставка", "Delivery") : L("Разписка", "Receipt")) № @row.Number
+                                </a>
+                                <small>@row.Store</small>
+                            }
+                            <small>@row.Party</small>
+                        </span>
+                        <span>
+                            <strong>@KindName(row.Kind)</strong>
+                            @if (row.ReversesN is { } original) { <small>@Text["OriginalEntry"] № @original</small> }
+                            @if (row.RelatedOrderN is { } related)
+                            {
+                                <a class="mn-related" data-admin-open="drawer" asp-action="Order" asp-route-n="@related">@Text["RelatedOrder"] № @related</a>
+                            }
+                            <small>@row.Note</small>
+                            <small>@Text["Staff"] · @row.Actor</small>
+                            @if (row.HasAttachment)
+                            {
+                                <a class="mn-related" asp-action="PreviewDocument" asp-route-n="@row.OrderN" asp-route-paymentN="@row.N" target="_blank" rel="noopener noreferrer">
+                                    <i class="bi bi-paperclip" aria-hidden="true"></i> @L("Документ за плащането", "Payment document")
+                                </a>
+                            }
+                        </span>
+                        <span>@row.Method<small>@row.Location</small></span>
+                        <span><strong class="@(allocation ? "" : row.Amount < 0 ? "red" : "green")">@(row.Amount > 0 ? "+" : "")@row.Amount.ToString("N2") €</strong></span>
+                        <i class="bi bi-chevron-right ic" aria-hidden="true"></i>
+                    </div>
+                }
+                @if (Model.Pager.Pages > 1)
+                {
+                    @await Html.PartialAsync("_MoneyPager", Model.Pager, new ViewDataDictionary(ViewData) { ["Bottom"] = true })
+                }
+            </section>
+        }
+    </div>
+</section>

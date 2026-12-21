@@ -44,7 +44,7 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
   var paid=o.Payments.Sum(p=>p.Amount);
   string methodName; int? methodN;
   if(f.Kind==PaymentEntryKind.Receipt) {
-   if(o.Status==OrderStatus.Cancelled || amount>o.TotalAmount-paid) return "Сумата надвишава остатъка или поръчката е отказана. / Amount exceeds balance or order is cancelled.";
+   if(o.Status==OrderStatus.Cancelled || amount>o.AmountDue-paid) return "Сумата надвишава остатъка или поръчката е отказана. / Amount exceeds balance or order is cancelled.";
    var method=await db.PaymentMethods.SingleOrDefaultAsync(m=>m.N==f.MethodN && m.IsActive,ct);
    if(method==null)return "Изберете активен начин на плащане. / Select an active payment method.";
    methodName=method.Name;methodN=method.N;
@@ -54,7 +54,7 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
    if(original==null) return "Изберете допустим оригинален запис. / Select an eligible original entry.";
    if(amount>Math.Abs(original.Amount)-o.Payments.Where(p=>p.ReversesN==original.N).Sum(p=>Math.Abs(p.Amount))) return "Обратният запис надвишава наличната сума. / Reversal exceeds available amount.";
    amount=f.Kind==PaymentEntryKind.Correction && original.Amount<0?amount:-amount;
-   if(amount<0 && -amount>paid || amount>0 && o.Status!=OrderStatus.Cancelled && amount>o.TotalAmount-paid) return "Корекцията надвишава остатъка. / Correction exceeds balance.";
+   if(amount<0 && -amount>paid || amount>0 && o.Status!=OrderStatus.Cancelled && amount>o.AmountDue-paid) return "Корекцията надвишава остатъка. / Correction exceeds balance.";
    methodName=original.MethodName;methodN=original.MethodN;
    if(f.Kind==PaymentEntryKind.Refund) {
     var refundMethod=await db.PaymentMethods.SingleOrDefaultAsync(m=>m.N==f.MethodN && m.IsActive,ct);

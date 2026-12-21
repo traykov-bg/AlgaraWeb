@@ -47,6 +47,7 @@
 <data name="Product" xml:space="preserve"><value>Продукт №{0}</value></data>
 <data name="Service" xml:space="preserve"><value>Услуга</value></data>
 <data name="Total" xml:space="preserve"><value>Общо</value></data>
+<data name="Credited" xml:space="preserve"><value>По кредитни разписки</value></data>
 <data name="Spec" xml:space="preserve"><value>Договорена изработка</value></data>
 <data name="Terms" xml:space="preserve"><value>Срок и условия</value></data>
 <data name="Inquiry" xml:space="preserve"><value>Запитване №{0}</value></data>

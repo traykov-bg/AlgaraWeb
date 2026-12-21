@@ -27,6 +27,8 @@ internal sealed class ProductAdminTestContext : ShopDbContext
         Fabrics = CreateSet(fabrics ?? []);
         CatalogColors = CreateSet(colors ?? []);
         ProductVariants = CreateSet(products.SelectMany(p => p.Variants));
+        WarehouseActivations = CreateSet<WarehouseActivation>([]);
+        OwnCompanyRegisters = CreateSet<OwnCompanyRegister>([]);
         ServiceProductRegisters = CreateSet(ServiceRegisters);
     }
 

@@ -9,7 +9,7 @@
     var order = Model.Order;
     ViewData["Title"] = $"Поръчка № {order.N}";
     var planDate = ViewData["PlanDate"] as DateOnly?;
-    var channel = order.CreationChannel switch { "Phone" => "По телефон", null => "Сайт", _ => "На място" };
+    var channel = order.CreationChannel switch { "Phone" => "По телефон", "DirectSale" => "Директна продажба", null => "Сайт", _ => "На място" };
     var delivery = OrderSnapshotJson.Read(order.DeliverySnapshot);
     var partner = OrderSnapshotJson.Read(order.PartnerSnapshot);
     var office = delivery.Field("Office");
@@ -132,19 +132,54 @@
                     <p class="mb-0">@AdminOrderRead.Status(order.Status) · Само преглед</p>
                 }
             </section>
+            <section class="aw-panel" staff-permission="Settings.Manage,Partners.View,Orders.View,Payments.View">
+                <header class="aw-head">
+                    <h2>Документи по поръчката</h2>
+                    <a asp-controller="AdminSales" asp-action="Index" asp-route-orderN="@order.N" class="aw-link">Регистър</a>
+                </header>
+                @foreach (var entry in Model.Documents)
+                {
+                    <div><a asp-controller="AdminSales" asp-action="Document" asp-route-n="@entry.N" class="aw-link">
+                        <i class="bi bi-file-earmark-text" aria-hidden="true"></i>@entry.Name
+                    </a></div>
+                }
+                @if (order.Status == OrderStatus.Confirmed)
+                {
+                    @if (Model.SalesActive)
+                    {
+                        <p>Преди предаване съберете всички изделия в един склад. Разписката изписва бройките при издаване.</p>
+                        <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSales" asp-action="Prepare"
+                           asp-route-orderN="@order.N" staff-permission="Orders.ChangeStatus">Преглед и издаване</a>
+                    }
+                    else
+                    {
+                        <p class="mb-1">Издаването започва след сверяване на складовите наличности.</p>
+                        <a class="aw-link" asp-controller="AdminWarehouseReconciliation" asp-action="Index">Сверяване и резервации</a>
+                    }
+                }
+                else if (Model.Documents.Count == 0)
+                {
+                    <p class="text-muted mb-0">@(order.Status == OrderStatus.Pending ? "Първо потвърдете поръчката." : "Няма издадени разписки.")</p>
+                }
+            </section>
             @if (Model.Paid is decimal paid)
             {
                 var balance = AdminOrderRead.Balance(order, paid, Model.Tracked);
                 <section class="aw-panel">
                     <header class="aw-head"><h2>Плащания</h2></header>
                     <dl class="aw-labels">
-                        @if (Model.RequiredDeposit > 0 && order.Status != OrderStatus.Cancelled)
+                        @if (Model.RequiredDeposit > 0 && order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
                         {
                             <div><dt>Капаро @if (order.DepositPercent.HasValue) { <text>· @order.DepositPercent.Value.ToString("0.##")%</text> }</dt><dd>@Model.RequiredDeposit.Value.ToString("N2") €</dd></div>
                         }
                         @if (order.DepositExempt == true) { <div><dt>Капаро</dt><dd>Освободена</dd></div> }
                         @if (order.DeferredPaymentDays > 0) { <div><dt>Отсрочка</dt><dd>@order.DeferredPaymentDays дни</dd></div> }
                         @if (order.PaymentDueOn.HasValue) { <div><dt>Падеж</dt><dd>@order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</dd></div> }
+                        @if (order.CreditedAmount > 0)
+                        {
+                            <div><dt>Кредитни разписки</dt><dd>−@order.CreditedAmount.ToString("N2") €</dd></div>
+                            <div><dt>След корекциите</dt><dd>@order.AmountDue.ToString("N2") €</dd></div>
+                        }
                         @if (Model.Tracked) { <div><dt>Платено</dt><dd>@paid.ToString("N2") €</dd></div> }
                         @if (balance.Amount is decimal due) { <div><dt>@balance.Label</dt><dd><strong>@due.ToString("N2") €</strong></dd></div> }
                         else { <div><dt>Състояние</dt><dd>@balance.Label</dd></div> }

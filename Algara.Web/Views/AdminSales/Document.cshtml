@@ -1,0 +1,85 @@
+﻿@model SalesDocumentPage
+@{
+    Layout = "_AdminLayout";
+    var d = Model.Document;
+    var credit = d.DocumentTypeN == DocumentType.Credit;
+    ViewData["Title"] = $"{(credit ? "Кредитна" : "Стокова")} разписка №{d.Number}";
+    var origin = new Dictionary<string, string>();
+    foreach (var key in new[] { "q", "typeN", "storeN", "orderN", "from", "to", "page", "pageSize" })
+        if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
+    var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="Index" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left"></i>Документи</a>
+        @if (d.OrderN.HasValue)
+        {
+            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@d.OrderN" class="btn btn-outline-secondary">Поръчка №@d.OrderN</a>
+        }
+        @if (!credit && Model.CanCredit)
+        {
+            <a asp-action="Credit" asp-route-n="@d.N" class="btn btn-outline-primary" staff-permission="Payments.Correct">
+                <i class="bi bi-arrow-return-left"></i>Кредитна разписка
+            </a>
+        }
+        <button type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer"></i>Печат / PDF</button>
+    </div>
+</header>
+@if (TempData["SaleSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+<section class="aw-panel mb-3">
+    <header class="aw-head">
+        <h2>Плащания към момента</h2>
+        <div class="aw-actions">
+            <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@d.OrderN" class="aw-link">Регистър на плащанията</a>
+            @if (d.OrderN.HasValue)
+            {
+                <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@d.OrderN" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-credit-card"></i>Плащания по поръчката
+                </a>
+            }
+        </div>
+    </header>
+    <div class="aw-actions sale-balance">
+        @if (Model.Credited > 0) { <span>Кредитирано <b>@Model.Credited.ToString("N2") €</b></span> }
+        <span>Платено <b>@Model.Paid.ToString("N2") €</b></span>
+        <strong class="aw-tag @(Model.Due == 0 ? "good" : null)">
+            @(Model.Due == 0 ? "Изплатено" : Model.Due < 0 ? $"За връщане {Math.Abs(Model.Due):N2} €" : $"За доплащане {Model.Due:N2} €")
+        </strong>
+    </div>
+    <p class="text-muted mt-2 mb-0">При печат се запазват сумите към издаването.@if (credit) { <text> Връщането на пари се записва отделно.</text> }</p>
+    @if (Model.Related.Count > 0)
+    {
+        <div class="aw-foot">
+            <strong>Свързани документи</strong>
+            @foreach (var other in Model.Related)
+            {
+                var relatedRoute = new Dictionary<string, string>(origin) { ["n"] = other.N.ToString(CultureInfo.InvariantCulture) };
+                <a class="aw-link" asp-action="Document" asp-all-route-data="@relatedRoute">@other.Name <i class="bi bi-arrow-up-right"></i></a>
+            }
+        </div>
+    }
+</section>
+<partial name="_Receipt" model="Model" />
+<details class="wh-panel wh-detail">
+    <summary>История на документа · @d.History.Count</summary>
+    <ul class="wh-history">
+        @foreach (var item in d.History)
+        {
+            <li>
+                <time>@TimeZoneInfo.ConvertTimeFromUtc(item.CreatedAtUtc, timeZone).ToString("dd.MM.yyyy HH:mm")</time>
+                @(item.Action switch { "Issued" or "Posted" => "Издаване", "Credit" or "Credited" => "Кредитна разписка", _ => item.Action }) · @item.ActorName
+            </li>
+        }
+    </ul>
+</details>
+@section Scripts {
+    <script src="~/js/admin-sales.js" asp-append-version="true" defer></script>
+}

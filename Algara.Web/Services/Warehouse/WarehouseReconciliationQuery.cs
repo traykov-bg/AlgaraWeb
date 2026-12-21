@@ -34,6 +34,7 @@ public sealed class WarehouseReconciliationQuery(ShopDbContext db, DateTime now)
         {
             g.Key.ProductN, g.Key.VariantN,
             Open = g.Sum(i => (long)i.Quantity),
+            Pending = g.Sum(i => i.Order.Status == OrderStatus.Pending ? (long)i.ReservedQuantity : 0L),
             Held = g.Sum(i => i.ReservedQuantity > i.DeductedQuantity ? (long)i.ReservedQuantity - i.DeductedQuantity : 0L),
             Deducted = g.Sum(i => (long)i.DeductedQuantity),
             Ready = g.Sum(i => (long)i.ReadyQuantity)
@@ -42,6 +43,7 @@ public sealed class WarehouseReconciliationQuery(ShopDbContext db, DateTime now)
         {
             g.Key.ProductN, g.Key.VariantN,
             Physical = g.Sum(s => (long)s.Quantity),
+            Site = g.Sum(s => s.Store.IncludeInAvailability && s.Store.Partner.IsActive ? (long)s.Quantity - s.ReservedQuantity : 0L),
             Reserved = g.Sum(s => (long)s.ReservedQuantity)
         });
         var rows =
@@ -61,6 +63,7 @@ public sealed class WarehouseReconciliationQuery(ShopDbContext db, DateTime now)
                 Sku = EF.Functions.Collate(v.Sku, SkuCollation) ?? p.Sku,
                 Variant = v.Color.Name,
                 Catalog = key.VariantN.HasValue ? v.StockQuantity : p.StockQuantity,
+                Site = (long?)s.Site ?? 0L, Pending = (long?)h.Pending ?? 0L,
                 Open = (long?)h.Open ?? 0L, Held = (long?)h.Held ?? 0L,
                 Deducted = (long?)h.Deducted ?? 0L, Ready = (long?)h.Ready ?? 0L,
                 Physical = (long?)s.Physical, Reserved = (long?)s.Reserved ?? 0L
@@ -73,8 +76,10 @@ public sealed class WarehouseReconciliationQuery(ShopDbContext db, DateTime now)
         }
         rows = model.State switch
         {
-            "missing" => rows.Where(r => !r.Physical.HasValue || !r.Catalog.HasValue),
+            "missing" => rows.Where(r => !r.Physical.HasValue || !model.Active && !r.Catalog.HasValue),
             "open" => rows.Where(r => r.Open > 0),
+            "difference" when model.Active => rows.Where(r => !r.Physical.HasValue || r.Pending > r.Site ||
+                r.Held - r.Pending + r.Ready != r.Reserved),
             "difference" => rows.Where(r => !r.Physical.HasValue || !r.Catalog.HasValue ||
                 (r.Catalog > r.Held ? (long)r.Catalog.GetValueOrDefault() - r.Held : 0L) != r.Physical - r.Reserved ||
                 r.Held + r.Deducted + r.Ready != r.Reserved),
@@ -95,7 +100,7 @@ public sealed class WarehouseReconciliationQuery(ShopDbContext db, DateTime now)
         model.Positions = await rows.OrderBy(r => r.Name).ThenBy(r => r.ProductN).ThenBy(r => r.VariantN)
             .Skip((model.Page - 1) * model.Size).Take(model.Size)
             .Select(r => new ReconciliationPosition(r.ProductN, r.VariantN, r.Sku, r.Name, r.Variant,
-                r.Catalog, r.Held, r.Deducted, r.Ready, r.Open, r.Physical, r.Reserved)).ToListAsync(ct);
+                r.Catalog, r.Held, r.Deducted, r.Ready, r.Open, r.Physical, r.Reserved, model.Active, r.Pending, r.Site)).ToListAsync(ct);
     }
 
     public async Task LoadLinesAsync(WarehouseReconciliation model, CancellationToken ct)

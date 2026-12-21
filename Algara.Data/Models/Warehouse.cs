@@ -54,6 +54,10 @@ public sealed class Document
     public decimal NetAmount { get; set; }
     public decimal VatAmount { get; set; }
     public decimal TotalAmount { get; set; }
+    // Frozen at issue. Subsequent payments and credits affect only the current balance.
+    public decimal PaidAtIssue { get; set; }
+    public decimal DueAtIssue { get; set; }
+    public decimal DepositAtIssue { get; set; }
     public Store Store { get; set; } = null!;
     public Partner? Partner { get; set; }
     public Document? SourceDocument { get; set; }
@@ -73,6 +77,16 @@ public sealed class DocumentItem
     public int? OrderItemN { get; set; }
     public int? SourceDocumentItemN { get; set; }
     public string Name { get; set; } = "";
+    public string? Sku { get; set; }
+    public string? Specification { get; set; }
+    public bool IsService { get; set; }
+    public bool ValueOnly { get; set; }
+    // The order stores unit prices to cents. A prorated return can carry fractional cents.
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal SaleUnitPrice => Discount == 0 ? UnitPrice :
+        decimal.Round(UnitPrice * (100m - Discount) / 100m, 2, MidpointRounding.AwayFromZero);
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public decimal SaleLineTotal => decimal.Round(SaleUnitPrice * Quantity, 2, MidpointRounding.AwayFromZero);
     public string Unit { get; set; } = "";
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }

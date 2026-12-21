@@ -126,6 +126,7 @@ public sealed class WarehouseStockRow
     public string? Variant { get; init; }
     public long Quantity { get; init; }
     public long Reserved { get; init; }
+    public int? ActiveSiteFree { get; set; }
     public List<WarehouseBalance> Stores { get; set; } = [];
     public long SiteAvailability(IReadOnlySet<int> enabledStores) =>
         Stores.Where(s => enabledStores.Contains(s.StoreN)).Sum(s => (long)s.Quantity - s.Reserved);

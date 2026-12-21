@@ -30,16 +30,16 @@ public sealed record OrderStatusPaymentNotice(string Message, string ReasonLabel
             var action = target == OrderStatus.Shipped ? "изпращане" : "предаване";
             message = $"След договорената промяна на поръчката минималното капаро е {(order.DepositPercent ?? 50m).ToString("0.##", culture)}% — {Money(deposit)}. Отчетени като платени: {Money(paid)}. Остават за капаро: {Money(deposit - paid)}. Преди {action} трябва да е покрито изискуемото капаро.";
             label = $"Причина за {action} на променената поръчка без достатъчно капаро";
-            if (target == OrderStatus.Delivered && deferredDays <= 0 && paid < order.TotalAmount)
-                message += $" За предаването няма отложено плащане; общият неплатен остатък е {Money(order.TotalAmount - paid)}.";
+            if (target == OrderStatus.Delivered && deferredDays <= 0 && paid < order.AmountDue)
+                message += $" За предаването няма отложено плащане; общият неплатен остатък е {Money(order.AmountDue - paid)}.";
             message += canOverride
                 ? " Отчетете доплащането или въведете причина за изключение (до 1000 знака)."
                 : " Нямате право за изключение. Отчетете необходимото плащане или се обърнете към служител с право за изключение.";
         }
         else if (target == OrderStatus.Delivered)
         {
-            if (deferredDays > 0 || paid >= order.TotalAmount) return null;
-            message = $"Не е отчетено плащане на остатъка от {Money(order.TotalAmount - paid)}. За тази поръчка няма отложено плащане.";
+            if (deferredDays > 0 || paid >= order.AmountDue) return null;
+            message = $"Не е отчетено плащане на остатъка от {Money(order.AmountDue - paid)}. За тази поръчка няма отложено плащане.";
             label = "Причина за предаване без пълно доплащане";
             message += canOverride
                 ? " Отчетете доплащането или въведете причина за предаване на поръчката без пълно доплащане (до 1000 знака)."

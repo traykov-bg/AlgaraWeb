@@ -9,6 +9,7 @@ namespace Algara.Web.Services.Checkout;
 public sealed class OrderStock
 {
     private readonly Dictionary<(int Product, int? Variant), int> adjustments = [];
+    private Dictionary<(int Product, int? Variant), int>? warehouse;
 
     public static async Task<OrderStock> LoadAsync(ShopDbContext db, IEnumerable<int> products, int? editingOrder,
         DateTime now, CancellationToken ct)
@@ -16,6 +17,22 @@ public sealed class OrderStock
         var result = new OrderStock();
         var ids = products.Distinct().ToArray();
         if (ids.Length == 0) return result;
+        if (await WarehouseAvailability.ActiveCompanyAsync(db, ct) is int companyN)
+        {
+            result.warehouse = await WarehouseAvailability.FreeAsync(db, companyN, ids, now, ct, editingOrder);
+            if (editingOrder.HasValue)
+            {
+                var existing = await db.StoreReservations.Where(r => r.OrderItem.OrderN == editingOrder &&
+                        !r.OrderItem.IndividualManufacture && ids.Contains(r.OrderItem.ProductN))
+                    .Select(r => new { r.OrderItem.ProductN, r.OrderItem.VariantN, r.Quantity }).ToListAsync(ct);
+                foreach (var row in existing)
+                {
+                    var key = (row.ProductN, row.VariantN);
+                    result.warehouse[key] = (int)Math.Min(int.MaxValue, (long)result.warehouse.GetValueOrDefault(key) + row.Quantity);
+                }
+            }
+            return result;
+        }
         var rows = await db.OrderItems.AsNoTracking().Where(i => !i.IsService && ids.Contains(i.ProductN) &&
             (i.Order.Status == OrderStatus.Confirmed ||
              i.Order.Status == OrderStatus.Pending && (i.Order.ExpiresAtUtc == null || i.Order.ExpiresAtUtc > now ||
@@ -33,6 +50,7 @@ public sealed class OrderStock
         if (product == null) return null;
         if (product.OptionKind == ProductOptionKind.None && variantN.HasValue) return null;
         if (product.OptionKind != ProductOptionKind.None && !variantN.HasValue) return null;
+        if (warehouse != null) return warehouse.GetValueOrDefault((product.N, variantN));
         var stock = variantN.HasValue ? product.Variants.SingleOrDefault(v => v.N == variantN)?.StockQuantity : product.StockQuantity;
         return stock.HasValue ? Math.Max(0, stock.Value + adjustments.GetValueOrDefault((product.N, variantN))) : null;
     }

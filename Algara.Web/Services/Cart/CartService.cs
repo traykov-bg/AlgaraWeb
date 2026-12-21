@@ -23,7 +23,7 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
                 product = await products.GetByNAsync(entry.ProductN);
                 loaded[entry.ProductN] = product;
             }
-            lines.Add(Evaluate(entry, product, now, reservations == null ? 0 : await reservations.ReservedAsync(entry.ProductN, entry.VariantN)));
+            lines.Add(await EvaluateAsync(entry, product, now));
         }
         return new CartSnapshot { Lines = lines };
     }
@@ -37,7 +37,7 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
         var combinedQuantity = quantity + (existing < 0 ? 0 : entries[existing].Quantity);
         if (combinedQuantity > MaxQuantity) return new(CartLineIssue.InvalidQuantity);
         var entry = new CartEntry(productN, variantN, combinedQuantity);
-        var line = Evaluate(entry, productN > 0 ? await products.GetByNAsync(productN) : null, clock.GetLocalNow().DateTime, reservations == null ? 0 : await reservations.ReservedAsync(productN, variantN));
+        var line = await EvaluateAsync(entry, productN > 0 ? await products.GetByNAsync(productN) : null, clock.GetLocalNow().DateTime);
         if (line.Issue != CartLineIssue.None) return new(line.Issue);
         if (existing < 0) entries.Add(entry); else entries[existing] = entry;
         store.Write(entries);
@@ -51,7 +51,7 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
         var existing = entries.FindIndex(entry => entry.ProductN == productN && entry.VariantN == variantN);
         if (existing < 0) return new(CartLineIssue.MissingLine);
         var entry = new CartEntry(productN, variantN, quantity);
-        var line = Evaluate(entry, await products.GetByNAsync(productN), clock.GetLocalNow().DateTime, reservations == null ? 0 : await reservations.ReservedAsync(productN, variantN));
+        var line = await EvaluateAsync(entry, await products.GetByNAsync(productN), clock.GetLocalNow().DateTime);
         if (line.Issue != CartLineIssue.None) return new(line.Issue);
         entries[existing] = entry;
         store.Write(entries);
@@ -86,7 +86,13 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
         return new(CartLineIssue.None);
     }
 
-    public static CartLine Evaluate(CartEntry entry, Product? product, DateTime now, int reserved = 0)
+    private async Task<CartLine> EvaluateAsync(CartEntry entry, Product? product, DateTime now)
+    {
+        var availability = reservations == null ? default : await reservations.ReadAsync(entry.ProductN, entry.VariantN);
+        return Evaluate(entry, product, now, availability.Reserved, availability.WarehouseFree);
+    }
+
+    public static CartLine Evaluate(CartEntry entry, Product? product, DateTime now, int reserved = 0, int? warehouseFree = null)
     {
         CartLine Invalid(CartLineIssue issue) => new() { Entry = entry, Product = product, Issue = issue };
         if (entry.Quantity is < 1 or > MaxQuantity) return Invalid(CartLineIssue.InvalidQuantity);
@@ -104,8 +110,8 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
         }
         var price = variant == null ? product.GetDiscountedPrice(now) : product.GetVariantPrice(variant, now);
         if (price <= 0 || price > 99_999_999m) return Invalid(CartLineIssue.InvalidPrice);
-        var stock = variant?.StockQuantity ?? (variant == null ? product.StockQuantity : null);
-        if (stock.HasValue) stock = Math.Max(0, stock.Value - reserved);
+        var catalog = variant == null ? product.StockQuantity : variant.StockQuantity;
+        var stock = warehouseFree ?? (catalog.HasValue ? Math.Max(0, catalog.Value - reserved) : (int?)null);
         var issue = stock switch
         {
             null or < 0 => CartLineIssue.UnknownStock,

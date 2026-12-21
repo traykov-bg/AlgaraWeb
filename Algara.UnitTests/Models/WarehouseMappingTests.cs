@@ -37,7 +37,7 @@ public sealed class WarehouseMappingTests
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
         var model = db.GetService<IDesignTimeModel>().Model;
         foreach (var type in new[] { typeof(Document), typeof(DocumentItem), typeof(DocumentHistory),
-            typeof(StockMovement), typeof(SupplierPayment), typeof(StoreStock), typeof(StoreReservation) })
+            typeof(StockMovement), typeof(SupplierPayment), typeof(StoreStock), typeof(StoreReservation), typeof(WarehouseActivation) })
         {
             var entity = model.FindEntityType(type)!;
             Assert.Empty(entity.GetSeedData());
@@ -48,11 +48,18 @@ public sealed class WarehouseMappingTests
                 i.Properties.Select(p => p.Name).SequenceEqual(["SubmissionId"]));
         var lines = model.FindEntityType(typeof(DocumentItem))!;
         Assert.Equal("TR_DocumentItems_Totals", Assert.Single(lines.GetDeclaredTriggers()).ModelName);
-        Assert.DoesNotContain(lines.GetProperties(), p => p.Name is "VatAmount" or "NetAmount" or "TotalAmount" or "DiscountAmount" or "Sku");
+        Assert.DoesNotContain(lines.GetProperties(), p => p.Name is "VatAmount" or "NetAmount" or "TotalAmount" or "DiscountAmount");
+        // A reprint must keep its original SKU even after catalogue maintenance.
+        Assert.Equal(64, lines.FindProperty(nameof(DocumentItem.Sku))!.GetMaxLength());
+        var sale = model.FindEntityType(typeof(Document))!;
+        Assert.Contains(sale.GetIndexes(), i => i.IsUnique && i.Properties.Count == 1 && i.Properties[0].Name == nameof(Document.OrderN) &&
+            i.GetFilter() == "[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL");
     }
 
     [Theory]
     [InlineData(typeof(AdminWarehouseController), nameof(AdminWarehouseController.Post))]
+    [InlineData(typeof(AdminSalesController), nameof(AdminSalesController.Issue))]
+    [InlineData(typeof(AdminSalesController), nameof(AdminSalesController.Preview))]
     [InlineData(typeof(AdminWarehouseController), nameof(AdminWarehouseController.Pay))]
     [InlineData(typeof(AdminWarehouseController), nameof(AdminWarehouseController.Reference))]
     [InlineData(typeof(AdminWarehouseReconciliationController), nameof(AdminWarehouseReconciliationController.Reserve))]

@@ -128,6 +128,7 @@ public sealed class WarehouseReconciliationTests
     [InlineData(nameof(AdminWarehouseReconciliationController.Index))]
     [InlineData(nameof(AdminWarehouseReconciliationController.Reserve))]
     [InlineData(nameof(AdminWarehouseReconciliationController.Release))]
+    [InlineData(nameof(AdminWarehouseReconciliationController.Activate))]
     public void ReconciliationUsesIndependentPermissionsAndCsrfProtection(string action)
     {
         var controller = typeof(AdminWarehouseReconciliationController);

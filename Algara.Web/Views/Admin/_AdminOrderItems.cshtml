@@ -35,6 +35,7 @@
                     OrderStatus.Cancelled => "Освободени резервации",
                     OrderStatus.Shipped => $"Изпратени · {item.Quantity} бр.",
                     OrderStatus.Delivered => $"Доставени · {item.Quantity} бр.",
+                    OrderStatus.Confirmed when Model.SalesActive => $"Запазени · {item.ReservedQuantity} от {item.Quantity}",
                     _ => $"Приспаднати · {item.DeductedQuantity} от {item.Quantity}"
                 };
                 <small>@state @if (item.RequiresManufacturing) { <text>· За изработка при поръчване</text> }</small>

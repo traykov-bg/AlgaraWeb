@@ -90,7 +90,10 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   }
   if(moved.Count==0 || retained.Count==0) return Fail("И двете поръчки трябва да съдържат поне един артикул.");
   var warehouseHeld = await WarehouseReservations.ReservedByLineAsync(db, order.N, ct);
-  if(goods.Any(i => i.Quantity - form.Quantities.GetValueOrDefault(i.N) < warehouseHeld.GetValueOrDefault(i.N)))
+  var activeWarehouse = await WarehouseCutover.ActiveCompanyAsync(db, ct) != null;
+  if(activeWarehouse && goods.Any(i => form.Quantities.GetValueOrDefault(i.N) > warehouseHeld.GetValueOrDefault(i.N)))
+   return Fail("Първо запазете отделяните бройки в склада от „Сверяване“.");
+  if(!activeWarehouse && goods.Any(i => i.Quantity - form.Quantities.GetValueOrDefault(i.N) < warehouseHeld.GetValueOrDefault(i.N)))
    return Fail("Първо освободете складовата резервация за отделяните бройки от „Сверяване“.");
   var leftCart=new CartSnapshot{Lines=retained};var rightCart=new CartSnapshot{Lines=moved};
   async Task<DeliveryQuoteResult> Quote(CartSnapshot cart, SplitDestination destination)
@@ -149,7 +152,9 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   foreach(var item in goods)
   {
    var quantity=form.Quantities.GetValueOrDefault(item.N);if(quantity==0)continue;
-   child.OrderItems.Add(OrderSplitQuantities.Transfer(item,quantity));
+   var separated = OrderSplitQuantities.Transfer(item,quantity);
+   child.OrderItems.Add(separated);
+   if(activeWarehouse) await WarehouseReservations.SplitAsync(db, item, separated, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, ct);
    if(item.Quantity==0){db.OrderItems.Remove(item);order.OrderItems.Remove(item);}
   }
   foreach(var service in allocation) {

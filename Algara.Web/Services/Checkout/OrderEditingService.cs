@@ -164,7 +164,10 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         if (errors.Count > 0) { form.PreviewToken = null; return errors; }
         if (!await WarehouseReservations.CanEditAsync(db, order, candidates.Select(c => c.Target), ct))
             return Fail("WarehouseReservation");
-        var stockChanges = await AllocateStockAsync(order, candidates, errors, now, ct);
+        var companyN = await WarehouseCutover.ActiveCompanyAsync(db, ct);
+        var stockChanges = companyN.HasValue
+            ? await AllocateWarehouseAsync(companyN.Value, order, candidates, errors, now, ct)
+            : await AllocateStockAsync(order, candidates, errors, now, ct);
         if (errors.Count > 0) { form.PreviewToken = null; return errors; }
         var cart = new CartSnapshot { Lines = candidates.Where(c => !c.Target.IsService).Select(c => new CartLine
         { Entry = new(c.Target.ProductN, c.Target.VariantN, c.Target.Quantity), Product = c.Product, Variant = c.Variant,
@@ -281,7 +284,37 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
                 Reason = form.Reason.Trim(), CustomerAgreedAtUtc = now, order.InquiryOfferN, order.DepositRecheckRequired }, JsonOptions) });
         await db.SaveChangesAsync(ct);
         if (order.TotalAmount != total) throw new InvalidOperationException("The saved order total differs from the agreed line total.");
+        if (companyN.HasValue && order.Status == OrderStatus.Confirmed)
+        {
+            if (!await WarehouseReservations.AllocateAsync(db, companyN.Value, order, false,
+                    actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, ct)) return Fail("Changed");
+            await db.SaveChangesAsync(ct);
+        }
         await tx.CommitAsync(ct);
+        return [];
+    }
+
+    private async Task<List<StockChange>> AllocateWarehouseAsync(int companyN, Order order, List<Candidate> candidates,
+        List<OrderEditError> errors, DateTime now, CancellationToken ct)
+    {
+        var ids = candidates.Select(c => c.Target.ProductN).Distinct().ToArray();
+        var free = await WarehouseAvailability.FreeAsync(db, companyN, ids, now, ct, order.N);
+        var held = await WarehouseReservations.ReservedByLineAsync(db, order.N, ct);
+        foreach (var row in candidates.Where(c => !c.Target.IsService))
+        {
+            var line = row.Target;
+            if (line.IndividualManufacture) { line.RequiresManufacturing = true; continue; }
+            var key = (line.ProductN, line.VariantN);
+            var existing = checked((int)held.GetValueOrDefault(line.N));
+            var available = free.GetValueOrDefault(key);
+            var added = Math.Min(line.Quantity - existing, available);
+            line.ReservedQuantity = existing + added;
+            line.RequiresManufacturing = line.ReservedQuantity < line.Quantity;
+            free[key] = available - added;
+            if (line.RequiresManufacturing && !row.Product.IsUpholstered &&
+                !order.OrderItems.Any(i => i.N == line.N && i.RequiresManufacturing))
+                errors.Add(new($"Lines[{row.Index}].Quantity", "InsufficientStock"));
+        }
         return [];
     }
 

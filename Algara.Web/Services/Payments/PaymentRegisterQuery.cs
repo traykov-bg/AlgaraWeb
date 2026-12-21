@@ -1,0 +1,73 @@
+﻿using Algara.Data.Data;
+using Algara.Data.Models;
+using Algara.Web.ViewModels.Admin;
+using Microsoft.EntityFrameworkCore;
+
+namespace Algara.Web.Services.Payments;
+
+public static class PaymentRegisterQuery
+{
+    public static IQueryable<PaymentRegisterRow> Rows(ShopDbContext db, int? companyN)
+    {
+        // Only the original sale can join an order. Its credits affect the balance,
+        // never the number or value of the payments already recorded.
+        var sales = db.Documents.Where(d => d.DocumentTypeN == DocumentType.Sale);
+        var customer =
+            from p in db.OrderPayments.AsNoTracking()
+            join d in sales on p.OrderN equals d.OrderN into receipts
+            from d in receipts.DefaultIfEmpty()
+            where d == null || companyN.HasValue && d.Store.Partner.CompanyPartnerN == companyN
+            select new PaymentRegisterRow
+            {
+                N = p.N, OrderN = p.OrderN, DocumentN = d == null ? null : d.N,
+                Number = d == null ? null : d.Number, Store = d == null ? null : d.Store.Partner.SiteName,
+                Party = p.Order.ContactName, PartnerN = p.Order.PartnerN, PaidOn = p.PaidOn,
+                Kind = (PaymentRegisterKind)p.Kind, Amount = p.Amount, MethodN = p.MethodN,
+                Method = p.MethodName, Location = p.Location, Actor = p.ActorName, Note = p.Note,
+                ReversesN = p.ReversesN, RelatedOrderN = p.RelatedOrderN,
+                HasAttachment = db.OrderPaymentDocuments.Any(file => file.OrderPaymentN == p.N)
+            };
+        if (companyN == null) return customer;
+
+        // SupplierPayments stores a positive amount paid to the supplier.
+        // Sign it once here. Keep each source's original key, including collisions.
+        var supplier = db.SupplierPayments.AsNoTracking()
+            .Where(p => p.Document.DocumentTypeN == DocumentType.Delivery &&
+                p.Document.Store.Partner.CompanyPartnerN == companyN)
+            .Select(p => new PaymentRegisterRow
+            {
+                N = p.N, OrderN = null, DocumentN = p.DocumentN, Number = p.Document.Number,
+                Store = p.Document.Store.Partner.SiteName, Party = p.Document.Partner!.SiteName,
+                PartnerN = p.Document.PartnerN, PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Supplier,
+                Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
+                Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
+            });
+        return customer.Concat(supplier);
+    }
+
+    public static IQueryable<PaymentRegisterRow> Filter(IQueryable<PaymentRegisterRow> rows, PaymentRegisterFilter filter)
+    {
+        if (filter.Kind is { } kind) rows = rows.Where(p => p.Kind == kind);
+        if (filter.From is { } from) rows = rows.Where(p => p.PaidOn >= from);
+        if (filter.To is { } to) rows = rows.Where(p => p.PaidOn <= to);
+        if (filter.MethodN is { } method) rows = rows.Where(p => p.MethodN == method);
+        if (filter.PartnerN is { } partner) rows = rows.Where(p => p.PartnerN == partner);
+        if (filter.OrderN is { } order) rows = rows.Where(p => p.OrderN == order);
+        if (filter.DocumentN is { } document) rows = rows.Where(p => p.DocumentN == document);
+        if (filter.Search?.Trim() is { Length: > 0 } search)
+        {
+            int.TryParse(search.TrimStart('#', '№'), out var n);
+            rows = rows.Where(p => p.OrderN == n || p.Number != null && p.Number.Contains(search)
+                || p.Party != null && p.Party.Contains(search) || p.Location != null && p.Location.Contains(search)
+                || p.Store != null && p.Store.Contains(search) || p.Note != null && p.Note.Contains(search));
+        }
+        return rows;
+    }
+
+    public static IQueryable<PaymentRegisterSubtotal> Subtotals(IQueryable<PaymentRegisterRow> rows) =>
+        rows.GroupBy(r => r.Kind).Select(g => new PaymentRegisterSubtotal(g.Key, g.Count(), g.Sum(r => r.Amount)));
+
+    public static IQueryable<PaymentRegisterRow> Page(IQueryable<PaymentRegisterRow> rows, int page, int pageSize) =>
+        rows.OrderByDescending(r => r.PaidOn).ThenByDescending(r => r.N).ThenBy(r => r.Kind)
+            .Skip((page - 1) * pageSize).Take(pageSize);
+}

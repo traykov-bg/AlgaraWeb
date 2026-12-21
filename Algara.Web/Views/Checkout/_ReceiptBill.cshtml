@@ -88,9 +88,13 @@
                 <strong>@(free ? C["FreeShipping"].Value : $"{order.DeliveryAmount:N2} €")</strong>
             </div>
         }
+        @if (order.CreditedAmount > 0)
+        {
+            <div class="rxSum"><span>@P["Credited"]</span><strong>−@order.CreditedAmount.ToString("N2") €</strong></div>
+        }
         <div class="rxSum rxGrand">
             <span>@(order.Status == OrderStatus.Cancelled ? C["OrderValue"] : S["Total"])</span>
-            <strong>@order.TotalAmount.ToString("N2") €</strong>
+            <strong>@order.AmountDue.ToString("N2") €</strong>
         </div>
     </div>
     @if (pending)

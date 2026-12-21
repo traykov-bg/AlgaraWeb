@@ -33,7 +33,7 @@ public static class PaymentRules
   return partnerN.HasValue ? await db.CustomerPartners().SingleOrDefaultAsync(p=>p.N==partnerN && p.IsActive,ct) : null;
  }
  public static string State(Order o, decimal paid, DateOnly today) =>
-     State(o.Status, o.TotalAmount, paid, o.PaymentDueOn, today);
+     State(o.Status, o.AmountDue, paid, o.PaymentDueOn, today);
  public static string State(OrderStatus status, decimal total, decimal paid, DateOnly? due, DateOnly today) =>
      status == OrderStatus.Cancelled ? paid > 0 ? "RefundDue" : "Cancelled"
      : paid > total ? "Overpaid"

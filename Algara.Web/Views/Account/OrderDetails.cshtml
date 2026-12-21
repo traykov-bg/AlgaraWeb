@@ -88,7 +88,11 @@
                     {
                         <div class="prLine"><span>@T["Delivery"]</span><strong>@order.DeliveryAmount.ToString("N2") €</strong></div>
                     }
-                    <div class="prLine prGrand"><span>@T["Total"]</span><strong>@order.TotalAmount.ToString("N2") €</strong></div>
+                    @if (order.CreditedAmount > 0)
+                    {
+                        <div class="prLine"><span>@T["Credited"]</span><strong>−@order.CreditedAmount.ToString("N2") €</strong></div>
+                    }
+                    <div class="prLine prGrand"><span>@T["Total"]</span><strong>@order.AmountDue.ToString("N2") €</strong></div>
                     @if (!Model.IsShared && order.InquiryN.HasValue)
                     {
                         <section class="prSpec">

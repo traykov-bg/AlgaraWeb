@@ -22,8 +22,8 @@ public sealed partial class StaffOrderService
                 var entry = form.Lines[i];
                 var product = await repository.GetByNAsync(entry.ProductN);
                 var custom = form.Specifications[i].IndividualManufacture;
-                var reserved = custom ? 0 : await reservations.ReservedAsync(entry.ProductN, entry.VariantN);
-                staffLines.Add(EvaluateStaffLine(entry, product, now, reserved, custom));
+                var stock = custom ? default : await reservations.ReadAsync(entry.ProductN, entry.VariantN);
+                staffLines.Add(EvaluateStaffLine(entry, product, now, stock.Reserved, custom, stock.WarehouseFree));
             }
             return new() { Lines = staffLines };
         }
@@ -46,9 +46,9 @@ public sealed partial class StaffOrderService
         return new() { Lines=lines };
     }
 
-    public static CartLine EvaluateStaffLine(CartEntry entry, Product? product, DateTime now, int reserved, bool custom)
+    public static CartLine EvaluateStaffLine(CartEntry entry, Product? product, DateTime now, int reserved, bool custom, int? warehouseFree = null)
     {
-        var standard = CartService.Evaluate(entry, product, now, reserved);
+        var standard = CartService.Evaluate(entry, product, now, reserved, warehouseFree);
         // A separately specified build consumes no warehouse stock. The exact product,
         // variant, catalogue price and quantity must still be valid for the staff sale.
         if (!custom || standard.Issue is not (CartLineIssue.None or CartLineIssue.UnknownStock or

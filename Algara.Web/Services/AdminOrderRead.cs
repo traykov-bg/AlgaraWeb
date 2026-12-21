@@ -87,8 +87,8 @@ public static class AdminOrderRead
     {
         if (!tracked) return ("Без история", null);
         var cancelled = order.Status == OrderStatus.Cancelled;
-        var due = (cancelled ? 0 : order.TotalAmount) - paid;
+        var due = (cancelled ? 0 : order.AmountDue) - paid;
         if (due == 0) return (cancelled ? "Няма остатък" : "Платена", null);
-        return (due > 0 ? "Остатък" : cancelled ? "За връщане" : "Надплатено", Math.Abs(due));
+        return (due > 0 ? "Остатък" : cancelled || order.CreditedAmount > 0 ? "За връщане" : "Надплатено", Math.Abs(due));
     }
 }

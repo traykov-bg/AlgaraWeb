@@ -1,0 +1,116 @@
+﻿@model SalesRegister
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Документи";
+    var f = Model.Filter;
+    var filters = new Dictionary<string, string>();
+    if (f.Q != null) filters["q"] = f.Q;
+    if (f.OrderN.HasValue) filters["orderN"] = f.OrderN.Value.ToString();
+    if (f.TypeN.HasValue) filters["typeN"] = f.TypeN.Value.ToString();
+    if (f.StoreN.HasValue) filters["storeN"] = f.StoreN.Value.ToString();
+    if (f.From.HasValue) filters["from"] = f.From.Value.ToString("yyyy-MM-dd");
+    if (f.To.HasValue) filters["to"] = f.To.Value.ToString("yyyy-MM-dd");
+    var pager = new ReportPager("Index", f.Page, Model.Pages, Model.Count, f.PageSize, filters);
+    var origin = new Dictionary<string, string>(filters) { ["page"] = f.Page.ToString(), ["pageSize"] = f.PageSize.ToString() };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="wh-head">
+    <div><h1 class="admin-title">Документи</h1><span class="wh-company">@Model.CompanyName</span></div>
+    <partial name="_Operations" model="Model" />
+</header>
+@if (!Model.SalesActive)
+{
+    <partial name="_SalesInactive" />
+}
+<form asp-action="Index" method="get" class="wh-filters">
+    <input type="hidden" name="pageSize" value="@f.PageSize" />
+    <div class="wh-search">
+        <label for="q">Търсене</label>
+        <input id="q" name="q" type="search" value="@f.Q" class="form-control" maxlength="120" placeholder="Номер на документ или контрагент" />
+    </div>
+    <div>
+        <label for="typeN">Вид документ</label>
+        <select id="typeN" name="typeN" class="form-select">
+            <option value="">Всички</option>
+            @foreach (var type in Model.Types) { <option value="@type.N" selected="@(type.N == f.TypeN)">@type.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label for="storeN">Склад</label>
+        <select name="storeN" id="storeN" class="form-select">
+            <option value="">Всички</option>
+            @foreach (var store in Model.Stores) { <option value="@store.N" selected="@(store.N == f.StoreN)">@store.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label for="orderN">Поръчка №</label>
+        <input name="orderN" id="orderN" type="number" min="1" value="@f.OrderN" class="form-control" />
+    </div>
+    <div>
+        <label for="from">От дата</label>
+        <input name="from" id="from" type="date" value="@f.From?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div>
+        <label for="to">До дата</label>
+        <input name="to" id="to" type="date" value="@f.To?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="wh-actions">
+        <button type="submit" class="btn btn-primary">Филтрирай</button>
+        <a asp-action="Index" asp-route-pageSize="@f.PageSize">Изчисти</a>
+    </div>
+</form>
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+@if (Model.Count == 0)
+{
+    <div class="wh-empty wh-panel">
+        <h2>Няма документи по избраните условия</h2>
+        @if (f.OrderN.HasValue)
+        {
+            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@f.OrderN">Към поръчка №@f.OrderN</a>
+        }
+        else { <a asp-action="Index">Изчисти филтрите</a> }
+    </div>
+}
+else
+{
+    <section class="wh-panel" aria-label="Регистър на документите">
+        <div class="wh-count">
+            <strong>Документи · @Model.Count</strong>
+            <small>Номерацията е отделна за всеки склад и посока.</small>
+        </div>
+        <table class="wh-table">
+            <thead><tr><th>Документ</th><th>Склад и посока</th><th>Контрагент</th><th>Поръчка</th><th class="text-end">Сума</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                var sale = row.TypeN is DocumentType.Sale or DocumentType.Credit;
+                var detailRoute = sale ? new Dictionary<string, string>(origin) : new Dictionary<string, string>();
+                detailRoute["n"] = row.N.ToString(CultureInfo.InvariantCulture);
+                var total = row.TypeN == DocumentType.Credit ? -row.Total : row.Total;
+                <tr>
+                    <td>
+                        <a asp-controller="@(sale ? "AdminSales" : "AdminWarehouse")" asp-action="Document"
+                           asp-all-route-data="@detailRoute">@row.Type №@row.Number</a>
+                        <small>@row.Date.ToString("dd.MM.yyyy")</small>
+                    </td>
+                    <td data-label="Склад">@row.Store<small>@(row.Direction == DocumentDirection.Incoming ? "Входящ" : "Изходящ")</small></td>
+                    <td data-label="Контрагент">@(row.Partner ?? "—")</td>
+                    <td data-label="Поръчка">
+                        @if (row.OrderN.HasValue)
+                        {
+                            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">№@row.OrderN</a>
+                        }
+                        else { <text>—</text> }
+                    </td>
+                    <td data-label="Сума" class="text-end"><strong class="@(total < 0 ? "wh-negative" : null)">@total.ToString("N2") €</strong></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <partial name="_ReportPager" model="pager" />
+    </section>
+}

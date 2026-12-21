@@ -1,0 +1,112 @@
+﻿@model SalesSources
+@{
+    Layout = "_AdminLayout";
+    var credit = Model.Credit;
+    var action = credit ? "Receipts" : "Orders";
+    var title = credit ? "Кредитна разписка" : "Стокова разписка по поръчка";
+    ViewData["Title"] = title;
+    var filters = new Dictionary<string, string>();
+    if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
+    var pager = new ReportPager(action, Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
+        Model.Count, Model.PageSize, filters);
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@title</h1>
+    <a class="aw-link" asp-action="Index"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
+</header>
+<p>@(credit ? "Изберете стоковата разписка, по която връщате стока или намалявате стойността." :
+    "Изберете потвърдена поръчка, за която още няма издадена стокова разписка.")</p>
+<form asp-action="@action" method="get" class="aw-tools" role="search">
+    <input type="hidden" name="pageSize" value="@Model.PageSize" />
+    <input name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
+           aria-label="@(credit ? "Търсене на стокова разписка" : "Търсене на поръчка")"
+           placeholder="@(credit ? "№ на разписка или поръчка, клиент, артикул" : "№ на поръчка, клиент, телефон, артикул")" />
+    <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Търси</button>
+    @if (!string.IsNullOrEmpty(Model.Search))
+    {
+        <a class="aw-link" asp-action="@action" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+    }
+</form>
+@if (Model.Count == 0)
+{
+    <div class="wh-empty wh-panel">
+        @if (!string.IsNullOrEmpty(Model.Search))
+        {
+            <h2>Няма съвпадения</h2>
+            <a asp-action="@action" asp-route-pageSize="@Model.PageSize">Покажи всички</a>
+        }
+        else if (credit)
+        {
+            <h2>Няма стокови разписки за кредитиране</h2>
+            <p>Тук се показват продажбите с оставаща стойност или бройки за връщане.</p>
+            <a asp-action="Index" asp-route-typeN="@DocumentType.Sale">Всички стокови разписки</a>
+        }
+        else
+        {
+            <h2>Няма потвърдени поръчки без стокова разписка</h2>
+            <a asp-controller="Admin" asp-action="Orders">Към поръчките</a>
+        }
+    </div>
+}
+else
+{
+    <section class="wh-panel" aria-label="@(credit ? "Стокови разписки" : "Потвърдени поръчки")">
+        <table class="wh-table">
+            <thead>
+                <tr>
+                    <th>@(credit ? "Стокова разписка" : "Поръчка")</th>
+                    <th>Клиент</th>
+                    @if (credit) { <th>Склад</th> }
+                    <th class="text-end">Сума</th>
+                    <th class="text-end">Действие</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td>
+                        @if (credit)
+                        {
+                            <a asp-action="Document" asp-route-n="@row.ReceiptN">Стокова разписка №@row.Number</a>
+                            <small>Поръчка №@row.OrderN</small>
+                        }
+                        else
+                        {
+                            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a>
+                        }
+                        <small>@row.Date.ToString("dd.MM.yyyy")</small>
+                    </td>
+                    <td data-label="Клиент">
+                        @(row.Customer ?? "—")
+                        @if (row.Phone != null) { <small>@row.Phone</small> }
+                    </td>
+                    @if (credit) { <td data-label="Склад">@row.Store</td> }
+                    <td data-label="Сума" class="text-end"><strong>@row.Total.ToString("N2") €</strong></td>
+                    <td class="text-end">
+                        @if (credit)
+                        {
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Credit" asp-route-n="@row.ReceiptN"
+                               aria-label="Избери разписка №@row.Number от @row.Store">Избери</a>
+                        }
+                        else if (row.InProduction)
+                        {
+                            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">В изработка</a>
+                        }
+                        else
+                        {
+                            <a class="btn btn-sm btn-outline-primary" asp-action="Prepare" asp-route-orderN="@row.OrderN"
+                               aria-label="Избери поръчка №@row.OrderN">Избери</a>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <partial name="_ReportPager" model="pager" />
+    </section>
+}

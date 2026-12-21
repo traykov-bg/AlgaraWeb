@@ -4,6 +4,8 @@ namespace Algara.Web.ViewModels.Admin
 {
     public class AdminOrderDetailViewModel
     {
+        public List<WarehouseOption> Documents { get; set; } = [];
+        public bool SalesActive { get; set; }
         public Dictionary<OrderStatus, Algara.Web.Services.Payments.OrderStatusPaymentNotice> PaymentNotices { get; set; } = [];
         public bool CanOverridePayment { get; set; }
         public bool CanChange { get; set; }

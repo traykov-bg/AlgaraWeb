@@ -33,6 +33,10 @@
            aria-current="@Current(controller is "AdminSchedule" or "AdminScheduleTeams")" title="@ScheduleText["Title"]">
             <partial name="_AdminIcon" model="@("calendar")" /><span>График</span>
         </a>
+        <a class="admin-item" asp-controller="AdminSales" asp-action="Index" staff-permission="Settings.Manage,Partners.View,Orders.View,Payments.View"
+           aria-current="@Current(controller == "AdminSales")" title="Документи" data-query="q">
+            <partial name="_AdminIcon" model="@("documents")" /><span>Документи</span>
+        </a>
         <a class="admin-item" asp-controller="AdminPayments" asp-action="Index" staff-permission="Payments.View,Orders.View"
            aria-current="@Current(controller == "AdminPayments")" title="Плащания" data-query="search">
             <partial name="_AdminIcon" model="@("card")" /><span>Плащания</span>

@@ -16,7 +16,7 @@
     var canRecordPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Record");
     var canCorrectPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Correct");
     var cancelled = order.Status == OrderStatus.Cancelled;
-    var balance = (cancelled ? 0m : order.TotalAmount) - Model.Paid;
+    var balance = (cancelled ? 0m : order.AmountDue) - Model.Paid;
     var canAddReceipt = canRecordPayment && !cancelled && balance > 0;
     var used = order.Payments.Where(p => p.ReversesN.HasValue).GroupBy(p => p.ReversesN!.Value)
         .ToDictionary(g => g.Key, g => g.Sum(p => Math.Abs(p.Amount)));
@@ -54,8 +54,16 @@
         </a>
     </div>
     <small>@string.Join(" · ", order.OrderItems.OrderBy(i => i.N).Select(i => $"{i.ProductName} × {i.Quantity}"))</small>
+    @if (order.CreditedAmount > 0)
+    {
+        <p class="mn-note">
+            @L("Първоначална стойност", "Original total") @order.TotalAmount.ToString("N2") € ·
+            @L("Кредитни разписки", "Credits") −@order.CreditedAmount.ToString("N2") €.
+            @L("Върнатите пари се записват отделно.", "Refunds are recorded separately.")
+        </p>
+    }
     <dl class="mn-stats">
-        <div><dt>@L("Общо", "Total")</dt><dd>@order.TotalAmount.ToString("N2") €</dd></div>
+        <div><dt>@L("Общо", "Total")</dt><dd>@order.AmountDue.ToString("N2") €</dd></div>
         <div><dt>@L("Нетно платено", "Net paid")</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
         <div><dt>@(balance < 0 ? L("За връщане", "Refund due") : L("Остатък", "Balance"))</dt><dd>@Math.Abs(balance).ToString("N2") €</dd></div>
         <div><dt>@L("Капаро", "Deposit")</dt><dd>@((cancelled ? 0m : Model.RequiredDeposit).ToString("N2")) €</dd></div>
@@ -69,7 +77,7 @@
     {
         <p class="mn-note">@L("Историческите плащания и договорни условия не са въведени автоматично.", "Previous payments and contractual terms were not inferred.")</p>
     }
-    @if (!cancelled && Model.RequiredDeposit > Model.Paid)
+    @if (order.Status is OrderStatus.Pending or OrderStatus.Confirmed && Model.RequiredDeposit > Model.Paid)
     {
         <small>@L("Остатък до капарото", "Remaining deposit") · @((Model.RequiredDeposit - Model.Paid).ToString("N2")) €</small>
     }

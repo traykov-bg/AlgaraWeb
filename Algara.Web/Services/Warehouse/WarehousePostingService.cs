@@ -6,6 +6,7 @@ using Algara.Data.Models;
 using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Services.Payments;
+using Algara.Web.Services.Checkout;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -13,10 +14,12 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Algara.Web.Services.Warehouse;
 
-public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvider clock, DocumentNumberAllocator numbers)
+public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvider clock, DocumentNumberAllocator numbers,
+    OrderLifecycleService? lifecycle = null)
 {
     private sealed class Rejected(string message) : Exception(message);
-    private sealed record Posting(Partner Company, string ActorId, string ActorName, DateTime Now, DateOnly Today);
+    private sealed record Posting(Partner Company, string ActorId, string ActorName, DateTime Now, DateOnly Today,
+        IdentityDbContext Identity);
     private const string Stale = "Данните са променени. Презаредете и проверете стойностите.";
     private const string Duplicate = "Вече има доставка от този доставчик със същия номер за избраната фирма.";
     private const string Reused = "Тази заявка вече е обработена. Проверете записания документ.";
@@ -110,7 +113,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
     }
 
     private async Task<(int DocumentN, string? Error)> WriteAsync(int companyN, ClaimsPrincipal actor, CancellationToken ct,
-        Func<Posting, Task<Document>> action, bool orders = false, bool payment = false)
+        Func<Posting, Task<Document>> action, bool orders = false, bool payment = false, string? salePermission = null)
     {
         try
         {
@@ -132,6 +135,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                 !await permissions.HasPermissionAsync(actor, PermissionCatalog.Partners.View, ct) ||
                 !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct) ||
                 orders && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct) ||
+                salePermission != null && !await permissions.HasPermissionAsync(actor, salePermission, ct) ||
                 payment && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.Record, ct))
                 throw new Rejected("Нямате право за тази операция.");
 
@@ -142,13 +146,14 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                 r.CompanyN == companyN && r.Company!.IsActive && r.Company.CompanyPartnerN == companyN)
                 .Select(r => r.Company).SingleOrDefaultAsync(ct)
                 ?? throw new Rejected("Собствената фирма е променена или не е активна. Презаредете страницата.");
-            var document = await action(new Posting(company, actorId, actorName, clock.GetUtcNow().UtcDateTime, PaymentRules.Today(clock)));
+            var document = await action(new Posting(company, actorId, actorName, clock.GetUtcNow().UtcDateTime, PaymentRules.Today(clock), identity));
 
             // The database computes totals from the stored lines. Verify at the same precision
             // as the stock ledger before committing the documents and their numbers.
             var documents = db.ChangeTracker.Entries<Document>().Where(e => e.State == EntityState.Added)
                 .Select(e => e.Entity).ToList();
             await db.SaveChangesAsync(ct);
+            if (identity.ChangeTracker.HasChanges()) await identity.SaveChangesAsync(ct);
             foreach (var created in documents)
             {
                 var amounts = WarehouseValuation.Calculate(created.Items);

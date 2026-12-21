@@ -54,7 +54,8 @@
                 </table>
                 <div class="wh-count">
                     <small>Свободни във всички складове · @article.Stores.Sum(s => (long)s.Quantity - s.Reserved) бр.</small>
-                    <small>За сайта (преглед) · @article.SiteAvailability(enabledStores) бр.</small>
+                    @if (article.ActiveSiteFree.HasValue) { <small>За сайта · @article.ActiveSiteFree бр.</small> }
+                    else { <small>За сайта (преглед) · @article.SiteAvailability(enabledStores) бр.</small> }
                     <a asp-action="Index" asp-route-tab="moves" asp-route-productN="@article.ProductN" asp-route-variantN="@article.VariantN" asp-route-allDates="true">Движения на артикула <i class="bi bi-arrow-right"></i></a>
                 </div>
             </div>

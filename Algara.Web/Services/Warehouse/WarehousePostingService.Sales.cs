@@ -1,0 +1,247 @@
+﻿using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Algara.Data.Data;
+using Algara.Data.Models;
+using Algara.Identity.Authorization;
+using Algara.Web.Services.Checkout;
+using Algara.Web.Services.Payments;
+using Algara.Web.ViewModels.Admin;
+using Microsoft.EntityFrameworkCore;
+
+namespace Algara.Web.Services.Warehouse;
+
+public sealed partial class WarehousePostingService
+{
+    private sealed record Draft(Document Document, Order Order, PaymentMethod? Method = null, Document? Source = null)
+    {
+        public decimal Credited => Order.CreditedAmount + (Source == null ? 0 : Document.TotalAmount);
+        public string Fingerprint(SaleInput input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            input, Order.RowVersion, OrderPartner = Order.PartnerSnapshot, Document.IssuerSnapshot, Document.PartnerSnapshot,
+            Document.DocumentDate, Document.TotalAmount, Document.PaidAtIssue, Document.DueAtIssue,
+            Document.DepositAtIssue, Document.DueOn, Method = Method?.Name, Source = Source?.Number,
+            Lines = Document.Items.Select(i => new { i.Name, i.Specification, i.Sku, i.ProductN, i.VariantN,
+                i.Quantity, i.UnitPrice, i.Discount, i.IsService, i.OrderItemN, i.SourceDocumentItemN })
+        })));
+    }
+
+    public static string SalePermission(SaleInput input) => input.SourceDocumentN.HasValue
+        ? PermissionCatalog.Payments.Correct
+        : input.OrderN.HasValue ? PermissionCatalog.Orders.ChangeStatus : PermissionCatalog.Orders.Create;
+
+    public static bool RecordsPayment(SaleInput input) =>
+        input.SourceDocumentN == null && input.OrderN == null && input.Payment != "none";
+
+    public async Task<(SalesDocumentPage? Page, string? Fingerprint, string? Error)> PreviewAsync(
+        SaleInput input, CancellationToken ct)
+    {
+        try
+        {
+            var company = await new SalesQueries(db, clock).CompanyAsync(ct);
+            if (company == null || company.N != input.CompanyN) throw new Rejected(Stale);
+            var draft = await PrepareSaleAsync(input, company, clock.GetUtcNow().UtcDateTime, ct);
+            var d = draft.Document;
+            return (SalesQueries.Describe(d, d.PaidAtIssue, d.DueAtIssue, draft.Credited, draft.Source?.Number),
+                draft.Fingerprint(input), null);
+        }
+        catch (Rejected e) { return (null, null, e.Message); }
+    }
+
+    public Task<(int DocumentN, string? Error)> IssueAsync(SaleInput input, string fingerprint,
+        ClaimsPrincipal actor, CancellationToken ct) =>
+        WriteAsync(input.CompanyN, actor, ct, async p =>
+        {
+            var existing = await db.Documents.Include(d => d.History)
+                .SingleOrDefaultAsync(d => d.SubmissionId == input.SubmissionId, ct);
+            if (existing != null)
+            {
+                if (existing.CreatedById != p.ActorId || existing.StoreN != input.StoreN ||
+                    !existing.History.Any(h => h.Action == "Issued" &&
+                        JsonSerializer.Deserialize<PostedDetails>(h.Details!)?.Request == fingerprint))
+                    throw new Rejected(Reused);
+                return existing;
+            }
+            var draft = await PrepareSaleAsync(input, p.Company, p.Now, ct);
+            if (draft.Fingerprint(input) != fingerprint) throw new Rejected(Stale);
+            var (d, order, method, source) = draft;
+            d.CreatedAtUtc = d.UpdatedAtUtc = p.Now;
+            d.CreatedById = p.ActorId;
+            d.CreatedByName = p.ActorName;
+            if (source != null)
+            {
+                await ApplyCreditAsync(draft, p, ct);
+            }
+            else
+            {
+                if (input.OrderN == null)
+                {
+                    order.CreatedByStaffId = p.ActorId;
+                    order.CreatedAt = p.Now;
+                    order.ConfirmedAtUtc = p.Now;
+                    if (method != null)
+                        order.Payments.Add(new OrderPayment
+                        {
+                            SubmissionId = input.SubmissionId, Kind = PaymentEntryKind.Receipt, Amount = d.PaidAtIssue,
+                            MethodN = method.N, MethodName = method.Name, PaidOn = p.Today, RecordedAtUtc = p.Now,
+                            ActorId = p.ActorId, ActorName = p.ActorName, Location = "Магазин"
+                        });
+                    db.Orders.Add(order);
+                    // The order trigger generates the totals and the line keys. Nothing commits here.
+                    await db.SaveChangesAsync(ct);
+                    if (order.TotalAmount != d.TotalAmount) throw new Rejected(Stale);
+                    d.OrderN = order.N;
+                    foreach (var (line, row) in d.Items.Zip(order.OrderItems)) line.OrderItemN = row.N;
+                }
+                else if (lifecycle == null || !await lifecycle.ApplyAsync(p.Identity, true, order.N, input.Status,
+                    input.Version, actor, ct, input.Waybill, paymentException: input.PaymentException,
+                    deliveredOn: input.Status == OrderStatus.Delivered ? p.Today : null))
+                    throw new Rejected("Проверете готовността, плащанията и условията за предаване на поръчката.");
+                WithdrawSale(d);
+            }
+            await AssignNumbersAsync(d, null, null, ct);
+            Record(p, d, "Issued", new PostedDetails(fingerprint, d.Number, false));
+            db.Documents.Add(d);
+            db.Set<OrderEvent>().Add(new OrderEvent
+            {
+                OrderN = order.N, OccurredAtUtc = p.Now, ActorId = p.ActorId,
+                Status = input.OrderN.HasValue ? input.Status : order.Status,
+                Action = source != null ? "CreditIssued" : input.OrderN == null ? "DirectSale" : "ReceiptIssued",
+                Details = JsonSerializer.Serialize(new { d.StoreN, d.Number, d.TotalAmount, d.SubmissionId, d.PaidAtIssue,
+                    Method = method?.Name, Source = source?.Number, input.ValueOnly })
+            });
+            return d;
+        }, orders: true, payment: RecordsPayment(input), salePermission: SalePermission(input));
+
+    private async Task<Draft> PrepareSaleAsync(SaleInput input, Partner company, DateTime now, CancellationToken ct)
+    {
+        if (input.SubmissionId == Guid.Empty || input.CompanyN != company.N || input.Note?.Length > 1000 ||
+            input.PaymentException?.Length > 1000 || input.Lines.Count > 100 || input.Waybill?.Length > 100 ||
+            input.Waybill?.Any(char.IsControl) == true || input.OrderN.HasValue && input.SourceDocumentN.HasValue)
+            throw new Rejected("Проверете данните за разписката.");
+        if (await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N)
+            throw new Rejected("Преди издаване завършете сверяването и включете складовите наличности.");
+        var site = await StoreAsync(input.StoreN, company.N, ct);
+        var today = PaymentRules.Today(clock);
+        var doc = new Document
+        {
+            DocumentTypeN = input.SourceDocumentN == null ? DocumentType.Sale : DocumentType.Credit,
+            StoreN = input.StoreN, Direction = DocumentDirection.Outgoing, PricesIncludeVat = true, Note = input.Note?.Trim(),
+            DocumentDate = today, PostedOn = today, SubmissionId = input.SubmissionId,
+            IssuerSnapshot = Snapshot(company, site), SourceDocumentN = input.SourceDocumentN, OrderN = input.OrderN
+        };
+        Draft draft;
+        if (input.SourceDocumentN != null) draft = await CreditAsync(input, doc, ct);
+        else if (input.OrderN != null) draft = await FromOrderAsync(input, doc, ct);
+        else draft = await DirectAsync(input, doc, now, ct);
+        var order = draft.Order;
+        foreach (var item in doc.Items) item.Document = doc;
+        var amounts = WarehouseValuation.Calculate(doc.Items);
+        doc.TotalAmount = amounts.Total;
+        doc.NetAmount = amounts.Net;
+        doc.VatAmount = amounts.Vat;
+        if (doc.Items.Count == 0 || draft.Source == null && doc.TotalAmount != order.TotalAmount ||
+            doc.Items.Any(i => i.Quantity <= 0 || i.Name.Length > 800))
+            throw new Rejected("Стойността или редовете не съвпадат с поръчката. Проверете и услугите.");
+        if (order.N > 0) doc.PaidAtIssue = await db.OrderPayments.Where(p => p.OrderN == order.N).SumAsync(p => p.Amount, ct);
+        doc.DepositAtIssue = SaleRules.DepositPaid(order, doc.PaidAtIssue);
+        doc.DueAtIssue = order.TotalAmount - draft.Credited - doc.PaidAtIssue;
+        if (draft.Source == null)
+            await CheckStockAsync(doc, company.N, now, ct);
+        return draft;
+    }
+
+    private async Task<Draft> FromOrderAsync(SaleInput input, Document doc, CancellationToken ct)
+    {
+        // A legacy order may not yet have frozen payment terms. Prepare a detached copy
+        // so the lifecycle still records the actual terms and status change at issuance.
+        var order = await db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == input.OrderN, ct);
+        if (order == null || order.Status != OrderStatus.Confirmed || Convert.ToBase64String(order.RowVersion) != input.Version ||
+            input.Status is not (OrderStatus.Delivered or OrderStatus.Shipped) ||
+            await db.Documents.AnyAsync(d => d.OrderN == order.N && d.DocumentTypeN == DocumentType.Sale, ct))
+            throw new Rejected("Проверете поръчката. Нужна е потвърдена поръчка без вече издадена разписка.");
+        if (OrderLifecycleService.WaitingForManufacture(order))
+            throw new Rejected("Първо отбележете готовността на индивидуалните изделия.");
+        if (order.PartnerN is int partnerN)
+        {
+            var partner = await db.CustomerPartners().Include(p => p.Company).SingleOrDefaultAsync(p => p.N == partnerN, ct)
+                ?? throw new Rejected("Проверете контрагента по поръчката.");
+            doc.PartnerN = partner.N;
+            doc.PartnerSnapshot = Snapshot(partner.Company ?? partner, partner);
+        }
+        else doc.PartnerSnapshot = JsonSerializer.Serialize(new { SiteName = order.ContactName ?? $"Клиент по поръчка №{order.N}" });
+        if (input.Status == OrderStatus.Delivered)
+        {
+            if (order.DepositPercent == null) await PaymentRules.InitializeAsync(db, order, ct);
+            if (!order.DeferredPaymentDays.HasValue)
+            {
+                var terms = await PaymentRules.PartnerAsync(db, order, ct);
+                order.DeferredPaymentDays = terms?.DeferredPaymentDays ?? 0;
+                order.DepositExempt = terms?.DepositExempt ?? false;
+            }
+            doc.DueOn = doc.DocumentDate.AddDays(order.DeferredPaymentDays.Value);
+        }
+        foreach (var row in order.OrderItems.OrderBy(i => i.N))
+        {
+            var item = ReceiptItem(row);
+            // Retain an exact discount only if it reproduces the agreed unit price.
+            if (row.CatalogUnitPrice is decimal gross && gross > row.UnitPrice && row.UnitPrice >= 0)
+            {
+                var discount = decimal.Round(100m * (gross - row.UnitPrice) / gross, 2, MidpointRounding.AwayFromZero);
+                if (decimal.Round(gross * (100m - discount) / 100m, 2, MidpointRounding.AwayFromZero) == row.UnitPrice)
+                {
+                    item.UnitPrice = gross;
+                    item.Discount = discount;
+                }
+            }
+            doc.Items.Add(item);
+        }
+        return new(doc, order);
+    }
+
+    private static DocumentItem ReceiptItem(OrderItem row) => new()
+    {
+        OrderItemN = row.N == 0 ? null : row.N, ProductN = row.ProductN, VariantN = row.VariantN,
+        IsService = row.IsService, Quantity = row.Quantity, Unit = "бр.", UnitPrice = row.UnitPrice,
+        Sku = row.Sku, Specification = row.ExecutionComment, UnitPriceIncludesVat = true, VatRate = 20,
+        Name = string.Join(" · ", new[] { row.ProductName ?? $"Артикул №{row.ProductN}", row.VariantName }
+            .Where(s => !string.IsNullOrWhiteSpace(s)))
+    };
+
+    private async Task CheckStockAsync(Document doc, int companyN, DateTime now, CancellationToken ct)
+    {
+        var goods = doc.Items.Where(i => !i.IsService).ToList();
+        var ids = goods.Select(i => i.ProductN).Distinct().ToArray();
+        var positions = await db.StoreStocks.Where(s => s.StoreN == doc.StoreN && ids.Contains(s.ProductN))
+            .ToDictionaryAsync(s => (s.ProductN, s.VariantN), ct);
+        var holds = doc.OrderN == null ? [] : await db.StoreReservations.Include(r => r.StoreStock)
+            .Where(r => r.OrderItem.OrderN == doc.OrderN).ToListAsync(ct);
+        if (holds.Any(r => r.StoreStock.StoreN != doc.StoreN || !goods.Any(i => i.OrderItemN == r.OrderItemN &&
+            i.ProductN == r.StoreStock.ProductN && i.VariantN == r.StoreStock.VariantN && i.Quantity >= r.Quantity)))
+            throw new Rejected("Първо прехвърлете всички запазени бройки в склада на предаване.");
+        var included = await db.Stores.AnyAsync(s => s.N == doc.StoreN && s.IncludeInAvailability, ct);
+        var free = included ? await WarehouseAvailability.FreeAsync(db, companyN, ids, now, ct) : null;
+        foreach (var group in goods.GroupBy(i => (i.ProductN, i.VariantN)))
+        {
+            if (!positions.TryGetValue(group.Key, out var stock) ||
+                !SaleRules.CanSell(stock.Quantity, stock.ReservedQuantity,
+                    holds.Where(r => r.StoreStockN == stock.N).Sum(r => r.Quantity),
+                    free?.GetValueOrDefault(group.Key) ?? int.MaxValue, group.Sum(i => (long)i.Quantity)))
+                throw new Rejected($"Няма достатъчна наличност в избрания склад за „{group.First().Name}“. Проверете резервациите.");
+        }
+    }
+
+    private void WithdrawSale(Document doc)
+    {
+        // CheckStockAsync tracked these exact rows under the posting transaction. By now
+        // the lifecycle has released only this order's holds, including transferred units.
+        var positions = db.StoreStocks.Local.ToDictionary(s => (s.StoreN, s.ProductN, s.VariantN));
+        foreach (var item in doc.Items.Where(i => !i.IsService))
+        {
+            var stock = positions[(doc.StoreN, item.ProductN, item.VariantN)];
+            if (stock.Quantity - stock.ReservedQuantity < item.Quantity) throw new Rejected(Stale);
+            var basis = WarehouseValuation.Withdraw(stock, item.Quantity, null);
+            Move(stock, item, -item.Quantity, -basis.CarryingValue);
+        }
+    }
+}

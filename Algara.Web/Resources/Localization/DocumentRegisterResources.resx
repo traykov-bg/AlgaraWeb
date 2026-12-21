@@ -105,4 +105,5 @@
   <data name="InvalidSeries" xml:space="preserve"><value>Изберете поредица, за която все още няма използван номер.</value></data>
   <data name="SaveFailed" xml:space="preserve"><value>Промяната не беше записана. Презаредете страницата и опитайте отново.</value></data>
   <data name="MissingCounter" xml:space="preserve"><value>Липсва брояч. Възстановете последния използван номер от архива, преди да издавате документи от тази поредица.</value></data>
+  <data name="WarehouseOrdersOpen" xml:space="preserve"><value>Има потвърдени поръчки или чакащи резервации. Приключете ги при текущата фирма, преди да смените титуляра на складовите наличности.</value></data>
 </root>

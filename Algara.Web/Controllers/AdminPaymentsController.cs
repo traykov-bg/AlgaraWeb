@@ -33,8 +33,9 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(to.HasValue) q=q.Where(o=>o.PaymentDueOn<=to);
   var rows=q.Select(o=>new PaymentReportRow
   {
-   N = o.N, Tracked = o.DepositPercent != null || o.Payments.Any(), ContactName = o.ContactName,
-   ContactPhone = o.ContactPhone, PartnerN = o.PartnerN, Status = o.Status, Total = o.TotalAmount,
+   N = o.N, Tracked = o.DepositPercent != null || o.CreditedAmount > 0 || o.Payments.Any(), ContactName = o.ContactName,
+   ContactPhone = o.ContactPhone, PartnerN = o.PartnerN, Status = o.Status, Total = o.TotalAmount - o.CreditedAmount,
+   Credited = o.CreditedAmount,
    Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m, Due = o.PaymentDueOn, Delivered = o.DeliveredOn,
    ProductName = o.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N).Select(i => i.ProductName).FirstOrDefault(),
    Lines = o.OrderItems.Count(),
@@ -74,7 +75,7 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(o==null)return false; f.Order=o;f.Methods=await db.PaymentMethods.AsNoTracking().Where(m=>m.IsActive).OrderBy(m=>m.Name).ToListAsync();f.Paid=o.Payments.Sum(p=>p.Amount);
   f.Documents=await db.OrderPaymentDocuments.AsNoTracking().Where(d=>d.OrderPayment.OrderN==n)
    .Select(d=>new {d.OrderPaymentN,d.FileName}).ToDictionaryAsync(d=>d.OrderPaymentN,d=>d.FileName,HttpContext.RequestAborted);
-  f.Tracked = o.DepositPercent.HasValue || o.Payments.Count > 0;
+  f.Tracked = o.DepositPercent.HasValue || o.CreditedAmount > 0 || o.Payments.Count > 0;
   var partner=o.DepositExempt.HasValue?null:await PaymentRules.PartnerAsync(db,o,HttpContext.RequestAborted);
   if(o.DepositPercent==null) {o.DepositPercent=await db.PaymentPolicies.Select(p=>p.DepositPercent).SingleAsync();o.DepositRequired=PaymentRules.RequiresDeposit(o);}
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;
@@ -103,11 +104,11 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(!await Fill(n,f))return NotFound();
   if(f.Kind is not (PaymentEntryKind.Receipt or PaymentEntryKind.Correction or PaymentEntryKind.Refund)) ModelState.AddModelError(nameof(f.Kind),"Невалидно действие. / Invalid action.");
   if(f.Kind!=PaymentEntryKind.Correction && !f.Methods.Any(m=>m.N==f.MethodN)) ModelState.AddModelError(nameof(f.MethodN),"Изберете активен начин. / Select an active method.");
-  if(f.Kind==PaymentEntryKind.Receipt && amount>f.Order.TotalAmount-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава остатъка. / Amount exceeds balance.");
+  if(f.Kind==PaymentEntryKind.Receipt && amount>f.Order.AmountDue-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава остатъка. / Amount exceeds balance.");
   if(f.Kind is PaymentEntryKind.Correction or PaymentEntryKind.Refund) {
    var original=f.Order.Payments.SingleOrDefault(p=>p.N==f.ReversesN && PaymentRules.CanReverse(f.Kind,p));
    if(original==null) ModelState.AddModelError(nameof(f.ReversesN),"Изберете допустим оригинален запис. / Select an eligible original entry.");
-   else if(amount>Math.Abs(original.Amount)-f.Order.Payments.Where(p=>p.ReversesN==original.N).Sum(p=>Math.Abs(p.Amount)) || (f.Kind==PaymentEntryKind.Refund || original.Amount>0) && amount>f.Paid || f.Kind==PaymentEntryKind.Correction && original.Amount<0 && f.Order.Status!=OrderStatus.Cancelled && amount>f.Order.TotalAmount-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава наличното за връщане или корекция. / Amount exceeds reversible balance.");
+   else if(amount>Math.Abs(original.Amount)-f.Order.Payments.Where(p=>p.ReversesN==original.N).Sum(p=>Math.Abs(p.Amount)) || (f.Kind==PaymentEntryKind.Refund || original.Amount>0) && amount>f.Paid || f.Kind==PaymentEntryKind.Correction && original.Amount<0 && f.Order.Status!=OrderStatus.Cancelled && amount>f.Order.AmountDue-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава наличното за връщане или корекция. / Amount exceeds reversible balance.");
   }
   if(ModelState.IsValid) {
    PreparedPrivateDocument? document=null;

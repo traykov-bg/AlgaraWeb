@@ -1,0 +1,44 @@
+﻿@model SalesPage
+@{
+    var input = Model.Input;
+}
+<input type="hidden" name="SourceDocumentN" value="@input.SourceDocumentN" />
+<input type="hidden" name="StoreN" value="@input.StoreN" />
+<section class="aw-panel sale-credit">
+    <header class="aw-head">
+        <h2>Към стокова разписка №@Model.SourceNumber</h2>
+        <span class="text-muted">@Model.Today.ToString("dd.MM.yyyy")</span>
+    </header>
+    <p>@Model.PartnerName · @Model.Stores.FirstOrDefault(s => s.N == input.StoreN)?.Name</p>
+    <label class="sale-field">Артикул или услуга
+        <select name="SourceDocumentItemN" class="form-select" required>
+            @foreach (var option in Model.CreditOptions)
+            {
+                <option value="@option.N" selected="@(input.SourceDocumentItemN == option.N)"
+                        data-count="@option.Quantity" data-total="@option.Amount.ToString(CultureInfo.InvariantCulture)"
+                        data-service="@(option.IsService ? "true" : "false")">
+                    @option.Name · @(option.IsService ? "Услуга" : $"{option.Quantity} бр.") · @option.Amount.ToString("N2") €
+                </option>
+            }
+        </select>
+    </label>
+    <div class="sale-fields">
+        <label class="sale-field">Вид корекция
+            <select name="ValueOnly" class="form-select">
+                <option value="false" selected="@(!input.ValueOnly)">Връщане на стока</option>
+                <option value="true" selected="@input.ValueOnly">Намаление само на стойността</option>
+            </select>
+        </label>
+        <label class="sale-field">Върнати бройки
+            <input name="Quantity" class="form-control" type="number" min="1" value="@(input.Quantity ?? 1)" required />
+        </label>
+        <label class="sale-field">Намаление с ДДС (€)
+            <input name="CreditAmount" class="form-control" type="number" min="0.01" step="0.01" value="@input.CreditAmount?.ToString(CultureInfo.InvariantCulture)" required />
+        </label>
+    </div>
+    <label class="sale-field">Основание
+        <textarea name="Note" class="form-control" maxlength="1000" rows="3" required>@input.Note</textarea>
+    </label>
+    <p class="text-muted mb-0" data-credit-effect></p>
+    <div class="aw-total">Кредит с ДДС<strong data-credit-total aria-live="polite"></strong></div>
+</section>

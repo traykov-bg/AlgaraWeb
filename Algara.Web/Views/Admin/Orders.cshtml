@@ -16,9 +16,12 @@
 @section Styles { <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" /> }
 <header class="aw-heading">
     <h1 class="admin-title">Поръчки</h1>
-    <a asp-action="OrderCreate" data-admin-open="wide" class="btn btn-primary" aria-label="Нова служебна поръчка" staff-permission="Orders.View,Orders.Create,Partners.View">
-        <i class="bi bi-plus-lg" aria-hidden="true"></i><span class="aw-long">Нова служебна поръчка</span><span class="aw-short">Нова</span>
-    </a>
+    <div class="aw-actions">
+        <partial name="_DirectSale" model="@((int?)null)" />
+        <a asp-action="OrderCreate" data-admin-open="wide" class="btn btn-primary" aria-label="Нова служебна поръчка" staff-permission="Orders.View,Orders.Create,Partners.View">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i><span class="aw-long">Нова служебна поръчка</span><span class="aw-short">Нова</span>
+        </a>
+    </div>
 </header>
 <form method="get" asp-action="Orders" class="aw-tools" data-work-filters>
     <input type="hidden" name="status" value="@Model.StatusFilter" />
@@ -87,17 +90,24 @@
                     <span>@AdminOrderRead.Label(delivery.Method())<small>@location</small></span>
                     <span>
                         <span class="aw-tag @AdminOrderRead.Tone(order.Status)">@AdminOrderRead.Status(order.Status)</span>
+                        @if (order.CreationChannel == "DirectSale") { <small>Директна продажба</small> }
+                        <small staff-permission="Settings.Manage,Partners.View,Orders.View,Payments.View">
+                            <i class="bi bi-file-earmark-text" aria-hidden="true"></i> Документи · @row.DocumentCount
+                        </small>
                         @if (order.Status == OrderStatus.Confirmed)
                         {
-                            <small>@(OrderLifecycleService.WaitingForManufacture(order) ? "В изработка" : VisitRules.IsReady(order) ? "Готова за изпращане" : "Провери наличността")</small>
+                            var ready = Model.SalesActive ? row.ReadyInStore : VisitRules.IsReady(order);
+                            <small>@(OrderLifecycleService.WaitingForManufacture(order) ? "В изработка" :
+                                row.NeedsTransfer ? "Нужно е прехвърляне" : ready ? "Готова за изпращане" : "Провери наличността")</small>
                         }
                         @if (!string.IsNullOrEmpty(order.WaybillNumber)) { <small>Товарителница № @order.WaybillNumber</small> }
                     </span>
                     <span class="aw-price">
-                        <b>@order.TotalAmount.ToString("N2") €</b>
+                        <b>@(row.Paid.HasValue ? order.AmountDue.ToString("N2") : order.TotalAmount.ToString("N2")) €</b>
                         @if (row.Paid is decimal paid)
                         {
                             var balance = AdminOrderRead.Balance(order, paid, row.Tracked);
+                            @if (order.CreditedAmount > 0) { <small>Кредитирано @order.CreditedAmount.ToString("N2") €</small> }
                             <small>@balance.Label @if (balance.Amount is decimal due) { <span class="text-nowrap">@due.ToString("N2") €</span> }</small>
                         }
                     </span>

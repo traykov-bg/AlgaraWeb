@@ -37,21 +37,33 @@ namespace Algara.Data.Repositories
                 .AsSplitQuery();
 
         public async Task<IEnumerable<Product>> GetAllAsync()
-            => await PublicCatalog()
+        {
+            var products = await PublicCatalog()
                 .Include(p => p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Take(1))
                 .OrderBy(p => p.Name)
                 .ThenBy(p => p.N)
                 .ToListAsync();
+            await WarehouseAvailability.ApplyToCatalogAsync(_context, products, DateTime.UtcNow);
+            return products;
+        }
 
-        public Task<Product?> GetPublicDetailAsync(int n)
-            => PublicCatalog().Include(p => p.Images).FirstOrDefaultAsync(p => p.N == n);
+        public async Task<Product?> GetPublicDetailAsync(int n)
+        {
+            var product = await PublicCatalog().Include(p => p.Images).FirstOrDefaultAsync(p => p.N == n);
+            if (product != null) await WarehouseAvailability.ApplyToCatalogAsync(_context, [product], DateTime.UtcNow);
+            return product;
+        }
 
         public async Task<IReadOnlyList<Product>> GetFeaturedAsync()
-            => await WithPromotions(_context.Products.AsNoTracking().Include(p => p.Category))
+        {
+            var products = await WithPromotions(_context.Products.AsNoTracking().Include(p => p.Category))
                 .Where(p => p.IsFeatured && p.IsActive && !p.IsStaffOnly && !p.IsService)
                 .OrderByDescending(p => p.CreatedAt)
                 .ThenByDescending(p => p.N)
                 .ToListAsync();
+            await WarehouseAvailability.ApplyToCatalogAsync(_context, products, DateTime.UtcNow);
+            return products;
+        }
 
         public Task<string?> GetPublicFabricImageAsync()
             // Mirror Product.IsSelectableVariant for fabric options and read only the chosen URL.

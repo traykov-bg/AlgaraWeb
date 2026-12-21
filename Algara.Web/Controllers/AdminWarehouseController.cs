@@ -1,4 +1,5 @@
 ﻿using Algara.Identity.Authorization;
+using Algara.Data.Models;
 using Algara.Web.Authorization;
 using Algara.Web.Services.Payments;
 using Algara.Web.Services.Warehouse;
@@ -50,6 +51,8 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
     {
         var page = await queries.DocumentAsync(n, ct);
         if (page == null) return NotFound();
+        if (page.Document.DocumentTypeN is DocumentType.Sale or DocumentType.Credit)
+            return RedirectToAction(nameof(Document), "AdminSales", new { n });
         page.Origin = ListOrigin(filter);
         return View(page);
     }
@@ -129,7 +132,7 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
             return SavedDocument(input.DocumentN, filter);
         }
         var page = await queries.DocumentAsync(input.DocumentN, ct);
-        if (page == null || page.CompanyN != input.CompanyN) return NotFound();
+        if (page == null || page.CompanyN != input.CompanyN || page.Document.DocumentTypeN != DocumentType.Delivery) return NotFound();
         page.Error = error;
         page.Payment = input;
         page.Origin = ListOrigin(filter);
@@ -146,7 +149,7 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
             return SavedDocument(input.DocumentN, filter);
         }
         var page = await queries.DocumentAsync(input.DocumentN, ct);
-        if (page == null || page.CompanyN != input.CompanyN) return NotFound();
+        if (page == null || page.CompanyN != input.CompanyN || page.Document.DocumentTypeN != DocumentType.Delivery) return NotFound();
         page.Error = error;
         ModelState.Remove(nameof(SupplierReferenceInput.Version));
         page.Reference.Number = input.Number;

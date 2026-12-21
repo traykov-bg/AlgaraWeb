@@ -233,9 +233,9 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             var line=pair.line;
             var agreed=acceptedOffer==null?null:form.AgreedLines[pair.index];
             var specification = form.Specifications.ElementAtOrDefault(pair.index);
-            var stock=(line.Variant==null?line.Product!.StockQuantity:line.Variant.StockQuantity)??0;
-            var reserved=await new StockReservationReader(db,clock).ReservedAsync(line.Entry.ProductN,line.Entry.VariantN);
-            var quantity=line.IndividualManufacture?0:Math.Min(line.Entry.Quantity,Math.Max(0,stock-reserved-order.OrderItems.Where(i=>i.ProductN==line.Entry.ProductN&&i.VariantN==line.Entry.VariantN).Sum(i=>i.ReservedQuantity)));
+            var stock=await new StockReservationReader(db,clock).ReadAsync(line.Entry.ProductN,line.Entry.VariantN);
+            var free=stock.Free(line.Variant==null?line.Product!.StockQuantity:line.Variant.StockQuantity);
+            var quantity=line.IndividualManufacture?0:Math.Min(line.Entry.Quantity,Math.Max(0,free-order.OrderItems.Where(i=>i.ProductN==line.Entry.ProductN&&i.VariantN==line.Entry.VariantN).Sum(i=>i.ReservedQuantity)));
             order.OrderItems.Add(new OrderItem { ProductN=line.Entry.ProductN,VariantN=line.Entry.VariantN,Quantity=line.Entry.Quantity,
                 UnitPrice=line.UnitPrice!.Value,ProductName=agreed?.Name??line.Name,VariantName=agreed?.VariantName??line.VariantName,Sku=agreed?.Sku??line.Sku,
                 CatalogUnitPrice=agreed?.CatalogUnitPrice ?? (line.IndividualManufacture ? line.UnitPrice : null),

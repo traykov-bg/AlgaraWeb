@@ -44,7 +44,62 @@
     <p class="wh-note">Изберете активна собствена фирма в <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers">„Служебни регистри“</a>.</p>
     return;
 }
-<p class="wh-note"><strong>Пробно сверяване.</strong> Резервациите тук запазват бройки само в складовете. До преминаването към изписване със стокова разписка сайтът и поръчките ползват досегашните наличности.</p>
+@if (Model.Active)
+{
+    <p class="wh-note"><strong>Изписване със стокова разписка.</strong> Сайтът предлага свободните бройки от включените складове след резервите за чакащите поръчки. Потвърждението запазва стоката в склад. Разписката я изписва при предаване или изпращане.</p>
+}
+else
+{
+    <p class="wh-note"><strong>Пробно сверяване.</strong> Резервациите тук запазват бройки само в складовете. До преминаването към изписване със стокова разписка сайтът и поръчките ползват досегашните наличности.</p>
+}
+@if (Model.Review is { } review)
+{
+    <details class="wh-panel recon-panel">
+        <summary><strong>Включване на складовите наличности и разписките</strong></summary>
+        <h2>Проверка за @Model.CompanyName</h2>
+        <p>Проверката обхваща всички активни складове и поръчки независимо от филтрите.</p>
+        <p>Физически налични @review.Physical бр. · Запазени в склад @review.Reserved бр. · По чакащи поръчки @review.Pending бр. · Вече приспаднати от каталога @review.LegacyDeducted бр.</p>
+        @if (review.Error != null) { <p class="alert alert-warning">@review.Error</p> }
+        @if (review.MissingOrders.Length > 0)
+        {
+            <p>Първо сверете запазените, приспаднатите и готовите бройки по поръчки</p>
+            <div class="wh-actions">
+                @foreach (var n in review.MissingOrders)
+                {
+                    <a asp-action="Index" asp-route-orderN="@n">№@n</a>
+                }
+            </div>
+        }
+        @if (review.Since.HasValue)
+        {
+            <p>Изпратени и предадени поръчки за проверка от @review.Since.Value.ToString("dd.MM.yyyy") г. · @review.Handoffs.Length</p>
+            <div class="wh-actions">
+                @foreach (var n in review.Handoffs)
+                {
+                    <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@n" data-admin-open="wide">№@n</a>
+                }
+            </div>
+        }
+        @if (review.CanActivate)
+        {
+            <p>При разлики проверете артикулите и отразете физическите количества с инвентаризация. Невъведените артикули ще имат нулева наличност за сайта.</p>
+            <form method="post" asp-action="Activate" class="d-grid gap-2">
+                <input type="hidden" name="CompanyN" value="@Model.CompanyN" />
+                <input type="hidden" name="CompanyVersion" value="@Model.CompanyVersion" />
+                <input type="hidden" name="ReviewVersion" value="@review.Version" />
+                <label><input type="checkbox" name="CountsChecked" value="true" required /> Сверих физическите количества, резервите и вече приспаднатите бройки.</label>
+                <label><input type="checkbox" name="HandoffsChecked" value="true" required /> Проверих предаванията след началните салда и отразих разликите в складовете.</label>
+                <label>Резултат от сверяването и причини за разликите
+                    <textarea class="form-control" name="Note" rows="2" required maxlength="500"></textarea>
+                </label>
+                <div class="wh-actions">
+                    <button class="btn btn-primary" type="submit">Включи наличностите и разписките</button>
+                    <small>Еднократно за тази фирма. Промяната влиза в сила веднага.</small>
+                </div>
+            </form>
+        }
+    </details>
+}
 <form method="get" asp-action="Index" class="wh-filters">
     <div class="wh-search">
         <label for="recon-name">Артикул, вариант или код</label>
@@ -89,16 +144,23 @@ else if (!Model.ShowLines)
         <div><dt>Запазени в склад</dt><dd>@Model.Reserved бр.</dd></div>
         <div><dt>Свободни в склад</dt><dd>@(Model.Physical - Model.Reserved) бр.</dd></div>
         <div><dt>По отворени поръчки</dt><dd>@Model.Open бр.</dd></div>
-        <div><dt>Вече приспаднати</dt><dd>@Model.Deducted бр.</dd></div>
+        @if (!Model.Active) { <div><dt>Вече приспаднати</dt><dd>@Model.Deducted бр.</dd></div> }
     </dl>
     <section class="wh-panel recon-panel">
         <h2>Сайт и складове</h2>
-        <p>„Сайт“ показва свободните бройки след действащите резервации. Вече приспаднатите са намалили каталога при потвърждение. Сверете ги с физическите бройки, преди да приемете, че са предадени.</p>
-        <p>В „За запазване“ събираме действащите резерви, приспаднатите бройки и готовите индивидуални изделия за отворените поръчки. Знакът „—“ означава, че няма въведена стойност.</p>
+        @if (Model.Active)
+        {
+            <p>„За запазване“ включва бройките по потвърдени поръчки и готовите индивидуални изделия. Чакащите поръчки ползват общ резерв до потвърждение.</p>
+        }
+        else
+        {
+            <p>„Сайт“ показва свободните бройки след действащите резервации. Вече приспаднатите са намалили каталога при потвърждение. Сверете ги с физическите бройки, преди да приемете, че са предадени.</p>
+            <p>В „За запазване“ събираме действащите резерви, приспаднатите бройки и готовите индивидуални изделия за отворените поръчки. Знакът „—“ означава, че няма въведена стойност.</p>
+        }
         <table class="wh-table">
             <thead>
                 <tr>
-                    <th>Артикул</th><th>Сайт</th><th>Приспаднати</th><th>За запазване</th>
+                    <th>Артикул</th><th>Сайт</th><th>@(Model.Active ? "Чакащи" : "Приспаднати")</th><th>За запазване</th>
                     <th>Физически</th><th>Запазени</th><th>Свободни</th><th>Сверяване</th>
                 </tr>
             </thead>
@@ -118,7 +180,7 @@ else if (!Model.ShowLines)
                             }
                         </td>
                         <td data-label="Сайт">@(item.CatalogFree?.ToString() ?? "—")</td>
-                        <td data-label="Приспаднати">@item.Deducted</td>
+                        <td data-label="@(Model.Active ? "Чакащи" : "Приспаднати")">@(Model.Active ? item.Pending : item.Deducted)</td>
                         <td data-label="За запазване">@item.ExpectedHeld</td>
                         <td data-label="Физически">@(item.Physical?.ToString() ?? "—")</td>
                         <td data-label="Запазени">@item.Reserved</td>
@@ -134,7 +196,7 @@ else if (!Model.ShowLines)
 }
 else
 {
-    <p class="wh-note">Можете да запазвате бройки за потвърдени поръчки. При отказ, изпращане или предаване резервът се освобождава. До включване на стоковите разписки сверявайте оставащото физическо количество отделно.</p>
+    <p class="wh-note">Можете да запазвате бройки за потвърдени поръчки. При отказ, изпращане или предаване резервът се освобождава.</p>
     @foreach (var line in Model.Lines)
     {
         var stocks = Model.Stocks.Where(s => s.ProductN == line.ProductN && s.VariantN == line.VariantN).ToList();
@@ -151,6 +213,10 @@ else
                 @if (line.Individual)
                 {
                     <span>Индивидуална изработка · Готови @line.Ready бр.</span>
+                }
+                else if (Model.Active)
+                {
+                    <span>@(line.Status == OrderStatus.Confirmed ? "Запазени за поръчката" : "Общ резерв") @line.Reserved бр.</span>
                 }
                 else
                 {

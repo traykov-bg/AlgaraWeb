@@ -25,7 +25,7 @@
             <div class="col-md-4">
                 <div class="algara-order-stat">
                     <span class="text-muted small">Обща сума</span>
-                    <strong>@Model.Order.TotalAmount.ToString("N2") €</strong>
+                    <strong>@Model.Order.AmountDue.ToString("N2") €</strong>
                 </div>
             </div>
             <div class="col-md-4">
@@ -76,9 +76,16 @@
                     }
                 </tbody>
                 <tfoot>
+                    @if (Model.Order.CreditedAmount > 0)
+                    {
+                        <tr>
+                            <td colspan="3" class="text-end">По кредитни разписки</td>
+                            <td class="text-end">−@Model.Order.CreditedAmount.ToString("N2") €</td>
+                        </tr>
+                    }
                     <tr>
                         <td colspan="3" class="text-end fw-semibold">Общо:</td>
-                        <td class="text-end fw-bold">@Model.Order.TotalAmount.ToString("N2") €</td>
+                        <td class="text-end fw-bold">@Model.Order.AmountDue.ToString("N2") €</td>
                     </tr>
                 </tfoot>
             </table>

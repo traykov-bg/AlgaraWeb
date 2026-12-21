@@ -67,6 +67,12 @@ public sealed class DocumentRegisterService(ShopDbContext db, TimeProvider clock
         => WriteAsync(form.CompanyN, form.Version, actor, ct, async (register, company, audit) =>
         {
             if (register.CompanyN == company.N) return null;
+            // Orders do not carry a stock owner. Never move an open order from a
+            // warehouse ledger to catalogue deductions or to another company's stock.
+            if (await db.WarehouseActivations.AnyAsync(a => a.CompanyN == company.N || a.CompanyN == register.CompanyN, ct) &&
+                (await db.Orders.AnyAsync(o => o.Status == OrderStatus.Confirmed, ct) ||
+                 await WarehouseAvailability.Pending(db, clock.GetUtcNow().UtcDateTime).AnyAsync(ct)))
+                return new("CompanyN", "WarehouseOrdersOpen");
             var existing = await db.InvoiceNumbers.Where(c => c.CompanyN == company.N).Select(c => c.N).ToListAsync(ct);
             if (existing.Count == 0 && !await db.PartnerCatalogChanges.AnyAsync(
                     c => c.EntityType == "OwnCompany" && c.EntityN == company.N, ct))

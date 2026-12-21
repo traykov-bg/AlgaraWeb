@@ -58,7 +58,7 @@ public sealed class ProfileOrderQuery
             .Skip((page - 1) * PageSize).Take(PageSize)
             .Select(o => new ProfileOrderRowViewModel
             {
-                N = o.N, Status = o.Status, TotalAmount = o.TotalAmount, CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
+                N = o.N, Status = o.Status, TotalAmount = o.TotalAmount - o.CreditedAmount, CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
                 IsShared = o.UserN != userN,
                 IsCustom = o.UserN == userN && o.InquiryN != null,
                 SiteName = partners.Where(p => p.N == o.PartnerN && p.CompanyPartnerN != null)

@@ -79,17 +79,20 @@ public partial class AdminController
         return View(vm);
     }
 
-    private Task<List<DashboardOrder>> DashboardOrdersAsync(OrderStatus status, CancellationToken ct)
+    private async Task<List<DashboardOrder>> DashboardOrdersAsync(OrderStatus status, CancellationToken ct)
     {
+        var warehouse = status == OrderStatus.Confirmed &&
+            await Algara.Web.Services.Warehouse.WarehouseCutover.ActiveCompanyAsync(_shopDb, ct) != null;
         var rows = _shopDb.Orders.AsNoTracking().Where(o => o.Status == status);
         var sorted = status == OrderStatus.Confirmed
             ? rows.OrderBy(o => o.CreatedAt).ThenBy(o => o.N)
             : rows.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N);
-        return sorted.Take(5).Select(o => new DashboardOrder(o.N, o.ContactName,
+        return await sorted.Take(5).Select(o => new DashboardOrder(o.N, o.ContactName,
             o.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N).Select(i => i.ProductName ?? i.Product.Name).FirstOrDefault(),
             o.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N).Select(i => (int?)i.ProductN).FirstOrDefault(),
             o.CreatedAt, o.TotalAmount,
-            !o.OrderItems.Any(i => !i.IsService && (i.IndividualManufacture ? i.ReadyQuantity < i.Quantity : i.DeductedQuantity < i.Quantity)),
+            !o.OrderItems.Any(i => !i.IsService && (i.IndividualManufacture ? i.ReadyQuantity < i.Quantity :
+                warehouse ? i.ReservedQuantity < i.Quantity : i.DeductedQuantity < i.Quantity)),
             o.OrderItems.Any(i => !i.IsService && i.IndividualManufacture && i.ReadyQuantity < i.Quantity))).ToListAsync(ct);
     }
 }

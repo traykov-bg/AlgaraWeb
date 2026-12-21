@@ -26,6 +26,8 @@ public enum DocumentDirection { Incoming = 1, Outgoing = 2 }
 
 public sealed class DocumentType
 {
+    public const int Sale = 1;
+    public const int Credit = 2;
     public const int Delivery = 3;
     public const int TransferOut = 5;
     public const int TransferIn = 6;

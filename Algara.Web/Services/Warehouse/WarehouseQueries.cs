@@ -251,7 +251,13 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         page.Summary.Add(("Свободни", $"{totals.Qty - totals.Reserved:N0} бр."));
         page.Stocks = await rows.OrderBy(r => r.Name).ThenBy(r => r.ProductN).ThenBy(r => r.VariantN)
             .Skip(page.Skip).Take(f.PageSize).ToListAsync(ct);
-        var balances = (await BalancesAsync(page.CompanyN, page.Stocks.Select(r => r.ProductN).Distinct().ToArray(), ct))
+        var productIds = page.Stocks.Select(r => r.ProductN).Distinct().ToArray();
+        if (await WarehouseCutover.ActiveCompanyAsync(db, ct) == page.CompanyN)
+        {
+            var free = await WarehouseAvailability.FreeAsync(db, page.CompanyN, productIds, clock.GetUtcNow().UtcDateTime, ct);
+            foreach (var row in page.Stocks) row.ActiveSiteFree = free.GetValueOrDefault((row.ProductN, row.VariantN));
+        }
+        var balances = (await BalancesAsync(page.CompanyN, productIds, ct))
             .ToLookup(b => (b.ProductN, b.VariantN));
         foreach (var row in page.Stocks) row.Stores = balances[(row.ProductN, row.VariantN)].ToList();
     }

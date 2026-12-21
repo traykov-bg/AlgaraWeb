@@ -28,7 +28,9 @@ public static class WarehouseValuation
                 line.UnitPrice < 0 || line.Quantity <= 0)
                 throw new ArgumentOutOfRangeException(nameof(lines));
 
-            var discounted = line.UnitPrice * line.Quantity * (100m - line.Discount) / 100m;
+            var discounted = line.Document?.DocumentTypeN is DocumentType.Sale or DocumentType.Credit
+                ? line.SaleLineTotal
+                : line.UnitPrice * line.Quantity * (100m - line.Discount) / 100m;
             var net = discounted * (line.UnitPriceIncludesVat && line.VatRate == 20m ? 5 : 6);
             netSixths += net;
             grossFifths += discounted * (!line.UnitPriceIncludesVat && line.VatRate == 20m ? 6 : 5);
