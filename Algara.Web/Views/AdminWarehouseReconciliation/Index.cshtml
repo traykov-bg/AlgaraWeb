@@ -1,0 +1,207 @@
+﻿@model Algara.Web.ViewModels.Admin.WarehouseReconciliation
+@using Algara.Web.Services
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Сверяване и резервации";
+    string? PageUrl(int page) => Url.Action("Index", new { page, Model.Q, Model.State, Model.OrderN, Model.ProductN, Model.VariantN, Model.Size });
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-reconciliation.css" asp-append-version="true" />
+}
+<header class="wh-head">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    @if (Model.CompanyN.HasValue)
+    {
+        var context = new Algara.Web.ViewModels.Admin.WarehouseFilter
+        {
+            Tab = "reconcile", Q = Model.Q, State = Model.State, Page = Model.Page, PageSize = Model.Size,
+            OrderN = Model.OrderN, ProductN = Model.ProductN, VariantN = Model.VariantN
+        };
+        <div staff-permission="Payments.View">
+            <partial name="~/Views/AdminWarehouse/_WarehouseActions.cshtml" model="context" />
+        </div>
+    }
+    <div class="wh-actions">
+        @if (Model.CompanyN.HasValue) { <span>@Model.CompanyName</span> }
+        @if (Model.ShowLines)
+        {
+            <a asp-action="Index" asp-route-q="@Model.Q" asp-route-state="@Model.State" asp-route-size="@Model.Size" class="btn btn-outline-secondary">Всички артикули</a>
+        }
+    </div>
+</header>
+<partial name="~/Views/AdminWarehouse/_WarehouseTabs.cshtml" model="@("reconcile")" />
+@if (TempData["WarehouseReservationError"] is string error)
+{
+    <p class="alert alert-danger" role="alert">@error</p>
+}
+@if (TempData["WarehouseReservationSaved"] is string saved)
+{
+    <p class="alert alert-success" role="status">@saved</p>
+}
+@if (Model.CompanyN == null)
+{
+    <p class="wh-note">Изберете активна собствена фирма в <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers">„Служебни регистри“</a>.</p>
+    return;
+}
+<p class="wh-note"><strong>Пробно сверяване.</strong> Резервациите тук запазват бройки само в складовете. До преминаването към изписване със стокова разписка сайтът и поръчките ползват досегашните наличности.</p>
+<form method="get" asp-action="Index" class="wh-filters">
+    <div class="wh-search">
+        <label for="recon-name">Артикул, вариант или код</label>
+        <input id="recon-name" class="form-control" name="q" value="@Model.Q" maxlength="150" />
+    </div>
+    <div>
+        <label for="recon-condition">Покажи</label>
+        <select id="recon-condition" class="form-select" name="state">
+            <option value="">Всички артикули</option>
+            <option value="difference" selected="@(Model.State == "difference")">Разминавания</option>
+            <option value="open" selected="@(Model.State == "open")">С отворени поръчки</option>
+            <option value="missing" selected="@(Model.State == "missing")">Липсващи данни</option>
+        </select>
+    </div>
+    <div>
+        <label for="recon-order">Или отвори поръчка №</label>
+        <input id="recon-order" class="form-control" name="orderN" type="number" min="1" value="@Model.OrderN" />
+    </div>
+    <div>
+        <label for="recon-size">Редове</label>
+        <select id="recon-size" class="form-select" name="size">
+            @foreach (var n in new[] { 10, 20, 50 })
+            {
+                <option value="@n" selected="@(Model.Size == n)">@n</option>
+            }
+        </select>
+    </div>
+    <div class="wh-actions">
+        <button class="btn btn-primary" type="submit">Покажи</button>
+        <a asp-action="Index">Изчисти</a>
+    </div>
+</form>
+@if (Model.Count == 0)
+{
+    <p class="wh-note">@(Model.ShowLines ? "Няма отворени редове за тази поръчка или артикул. Проверете номера и статуса." : "Няма артикули за избраните филтри.")</p>
+}
+else if (!Model.ShowLines)
+{
+    <dl class="wh-summary">
+        <div><dt>Позиции</dt><dd>@Model.Count</dd></div>
+        <div><dt>Физически налични</dt><dd>@Model.Physical бр.</dd></div>
+        <div><dt>Запазени в склад</dt><dd>@Model.Reserved бр.</dd></div>
+        <div><dt>Свободни в склад</dt><dd>@(Model.Physical - Model.Reserved) бр.</dd></div>
+        <div><dt>По отворени поръчки</dt><dd>@Model.Open бр.</dd></div>
+        <div><dt>Вече приспаднати</dt><dd>@Model.Deducted бр.</dd></div>
+    </dl>
+    <section class="wh-panel recon-panel">
+        <h2>Сайт и складове</h2>
+        <p>„Сайт“ показва свободните бройки след действащите резервации. Вече приспаднатите са намалили каталога при потвърждение. Сверете ги с физическите бройки, преди да приемете, че са предадени.</p>
+        <p>В „За запазване“ събираме действащите резерви, приспаднатите бройки и готовите индивидуални изделия за отворените поръчки. Знакът „—“ означава, че няма въведена стойност.</p>
+        <table class="wh-table">
+            <thead>
+                <tr>
+                    <th>Артикул</th><th>Сайт</th><th>Приспаднати</th><th>За запазване</th>
+                    <th>Физически</th><th>Запазени</th><th>Свободни</th><th>Сверяване</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Positions)
+                {
+                    <tr>
+                        <td>
+                            <strong>@item.Name</strong>
+                            <small>@item.Sku @item.Variant</small>
+                            @if (item.Open > 0)
+                            {
+                                <a asp-action="Index" asp-route-productN="@item.ProductN" asp-route-variantN="@item.VariantN"
+                                   asp-route-q="@Model.Q" asp-route-state="@Model.State" asp-route-size="@Model.Size">
+                                    По поръчки · @item.Open бр.
+                                </a>
+                            }
+                        </td>
+                        <td data-label="Сайт">@(item.CatalogFree?.ToString() ?? "—")</td>
+                        <td data-label="Приспаднати">@item.Deducted</td>
+                        <td data-label="За запазване">@item.ExpectedHeld</td>
+                        <td data-label="Физически">@(item.Physical?.ToString() ?? "—")</td>
+                        <td data-label="Запазени">@item.Reserved</td>
+                        <td data-label="Свободни">@(item.WarehouseFree?.ToString() ?? "—")</td>
+                        <td data-label="Сверяване">
+                            <span class="wh-state @(item.Matches ? "good" : "warn")">@(item.Matches ? "Съвпада" : item.Catalog == null || item.Physical == null ? "Липсват данни" : "Разлика")</span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+}
+else
+{
+    <p class="wh-note">Можете да запазвате бройки за потвърдени поръчки. При отказ, изпращане или предаване резервът се освобождава. До включване на стоковите разписки сверявайте оставащото физическо количество отделно.</p>
+    @foreach (var line in Model.Lines)
+    {
+        var stocks = Model.Stocks.Where(s => s.ProductN == line.ProductN && s.VariantN == line.VariantN).ToList();
+        var legacyHeld = Math.Max(0, line.Reserved - line.Deducted);
+        var remaining = Math.Max(0, line.Quantity - legacyHeld - line.Deducted - line.Ready);
+        <section class="wh-panel recon-panel">
+            <div class="wh-actions">
+                <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@line.OrderN" data-admin-open="wide">Поръчка №@line.OrderN</a>
+                <span class="wh-state">@AdminOrderRead.Status(line.Status)</span>
+            </div>
+            <h2>@line.Name @line.Variant <small>@line.Sku · ред №@line.N</small></h2>
+            <p>Поръчани @line.Quantity бр. · Запазени в склад @line.Allocated бр. · Без склад @line.Remaining бр.</p>
+            <p>
+                @if (line.Individual)
+                {
+                    <span>Индивидуална изработка · Готови @line.Ready бр.</span>
+                }
+                else
+                {
+                    <span>Действащ резерв в сайта @legacyHeld бр. · Приспаднати @line.Deducted бр.</span>
+                }
+                @if (remaining > 0) { <span> · Очакват се още @remaining бр.</span> }
+            </p>
+            @if (line.OtherCompanyAllocated > 0)
+            {
+                <p class="wh-note">Допълнително запазени извън тези складове · @line.OtherCompanyAllocated бр. Проверете избраната фирма.</p>
+            }
+            @if (stocks.Count == 0)
+            {
+                <p class="mb-0">Няма въведена наличност за този артикул и вариант в складовете на фирмата.</p>
+            }
+            @foreach (var stock in stocks)
+            {
+                var held = line.Allocations.GetValueOrDefault(stock.N);
+                <div class="recon-stock">
+                    <div><strong>@stock.Store</strong><small>@stock.Free свободни · @held за този ред</small></div>
+                    @if (line.Status == OrderStatus.Confirmed)
+                    {
+                        @foreach (var release in new[] { false, true })
+                        {
+                            var max = release ? held : Math.Min(line.Remaining, stock.Free);
+                            if (max == 0) continue;
+                            <form asp-action="@(release ? "Release" : "Reserve")" method="post" class="recon-action">
+                                <input name="CompanyN" value="@Model.CompanyN" type="hidden" />
+                                <input name="CompanyVersion" value="@Model.CompanyVersion" type="hidden" />
+                                <input name="StoreStockN" value="@stock.N" type="hidden" />
+                                <input name="StockVersion" value="@Convert.ToBase64String(stock.Version)" type="hidden" />
+                                <input name="OrderItemN" value="@line.N" type="hidden" />
+                                <input name="OrderVersion" value="@Convert.ToBase64String(line.OrderVersion)" type="hidden" />
+                                <label>
+                                    <span class="visually-hidden">Количество за @stock.Store · ред №@line.N</span>
+                                    <input type="number" name="Quantity" class="form-control" min="1" max="@max" value="@max" required />
+                                </label>
+                                <button type="submit" class="btn @(release ? "btn-outline-secondary" : "btn-primary")">@(release ? "Освободи" : "Запази")</button>
+                            </form>
+                        }
+                    }
+                </div>
+            }
+        </section>
+    }
+}
+@if (Model.PageCount > 1)
+{
+    <nav class="wh-actions justify-content-center my-3" aria-label="Страници на сверяването">
+        @if (Model.Page > 1) { <a href="@PageUrl(Model.Page - 1)">Предишна</a> }
+        <span>Страница @Model.Page от @Model.PageCount · @Model.Count реда</span>
+        @if (Model.Page < Model.PageCount) { <a href="@PageUrl(Model.Page + 1)">Следваща</a> }
+    </nav>
+}

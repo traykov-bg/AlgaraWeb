@@ -30,7 +30,7 @@ public static class PaymentRules
  {
   var partnerN=o.PartnerN;
   if(!partnerN.HasValue && o.UserN.HasValue) partnerN=await db.UnambiguousPartnerAsync(o.UserN.Value,ct);
-  return partnerN.HasValue ? await db.Partners.SingleOrDefaultAsync(p=>p.N==partnerN && p.IsActive,ct) : null;
+  return partnerN.HasValue ? await db.CustomerPartners().SingleOrDefaultAsync(p=>p.N==partnerN && p.IsActive,ct) : null;
  }
  public static string State(Order o, decimal paid, DateOnly today) =>
      State(o.Status, o.TotalAmount, paid, o.PaymentDueOn, today);

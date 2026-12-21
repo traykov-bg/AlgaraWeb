@@ -91,4 +91,5 @@
   <data name="Available" xml:space="preserve"><value>Свободна наличност</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>неизвестна</value></data>
   <data name="AgreementHelp" xml:space="preserve"><value>Отметката се активира след „Изчисли и прегледай“, когато крайната сума е известна.</value></data>
+  <data name="WarehouseReservation" xml:space="preserve"><value>Има запазени бройки в склад. Преди да промените или премахнете този ред, освободете съответната резервация от „Сверяване“.</value></data>
 </root>

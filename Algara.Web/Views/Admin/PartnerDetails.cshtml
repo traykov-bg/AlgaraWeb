@@ -10,7 +10,7 @@
     var canEditRecord = canEdit && (!p.IsCompany || (canViewCompany && await StaffAccess.HasPermissionAsync(User, "Companies.Edit")));
     var owner = p.IsCompany ? p : p.Company;
     var icon = p.IsCompany ? "building" : owner != null ? "shop" : "person";
-    var type = p.IsCompany ? "Фирма" : owner != null ? "Обект" : "Физическо лице";
+    var type = Model.Accounts.IsStore ? "Склад" : p.IsCompany ? "Фирма" : owner != null ? "Обект" : "Физическо лице";
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
@@ -37,16 +37,19 @@
                 </div>
             }
         </div>
-        @if (p.IsActive)
+        @if (p.IsActive && !Model.Accounts.IsStore)
         {
             <a asp-controller="Admin" asp-action="OrderCreate" asp-route-partnerN="@p.N" class="btn btn-primary" data-partner-order staff-permission="Orders.View,Orders.Create,Partners.View"><i class="bi bi-bag" aria-hidden="true"></i> Нова поръчка</a>
         }
     </header>
     <div class="partner-sheet-tools">
-        <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@p.N"
-           data-client-drawer data-terms-trigger="@p.N" aria-haspopup="dialog" staff-permission="Partners.View,Users.EditProfile">
-            <i class="bi bi-credit-card" aria-hidden="true"></i>@SettingsText["Title"]
-        </a>
+        @if (!Model.Accounts.IsStore)
+        {
+            <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@p.N"
+               data-client-drawer data-terms-trigger="@p.N" aria-haspopup="dialog" staff-permission="Partners.View,Users.EditProfile">
+                <i class="bi bi-credit-card" aria-hidden="true"></i>@SettingsText["Title"]
+            </a>
+        }
         <partial name="_PartnerInvite" model="Model.Accounts" />
         @if (p.IsCompany && p.IsActive)
         {
@@ -79,8 +82,11 @@
         {
             <dt>Служебни бележки</dt><dd class="client-notes">@p.Notes</dd>
         }
-        <dt staff-permission="Partners.View,Users.EditProfile">Условия за плащане</dt>
-        <dd staff-permission="Partners.View,Users.EditProfile"><partial name="_PartnerTermsSummary" model="p" /></dd>
+        @if (!Model.Accounts.IsStore)
+        {
+            <dt staff-permission="Partners.View,Users.EditProfile">Условия за плащане</dt>
+            <dd staff-permission="Partners.View,Users.EditProfile"><partial name="_PartnerTermsSummary" model="p" /></dd>
+        }
     </dl>
     @if (canEditRecord)
     {

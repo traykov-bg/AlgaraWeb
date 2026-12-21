@@ -1,0 +1,10 @@
+﻿@model WarehousePage
+<div class="wh-picker" data-wh-supplier data-url="@Url.Action("Suppliers")">
+    <label for="wh-supplier">Доставчик</label>
+    <input type="hidden" name="PartnerN" value="@Model.Supplier?.N" />
+    <input type="search" id="wh-supplier" value="@(Model.Supplier == null ? null : $"{Model.Supplier.Name} · {Model.Supplier.Code}")"
+           class="form-control" placeholder="Име, код или ЕИК" autocomplete="off" maxlength="500" required="@(Model.Filter.Operation == "delivery")"
+           aria-controls="wh-partner-list" />
+    <div class="wh-options" id="wh-partner-list" role="group" aria-label="Изберете доставчик" hidden></div>
+    <small role="status"></small>
+</div>

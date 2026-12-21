@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="PageTitle" xml:space="preserve"><value>Служебни регистри</value></data>
+  <data name="Jump" xml:space="preserve"><value>Фирма, складове и номерация</value></data>
+  <data name="Saved" xml:space="preserve"><value>Настройките за документите са записани.</value></data>
+  <data name="SaveUnconfirmed" xml:space="preserve"><value>Няма потвърждение за записа. Проверете данните, преди да опитате отново.</value></data>
+  <data name="Saving" xml:space="preserve"><value>Записване…</value></data>
+  <data name="CompanyDrafts" xml:space="preserve"><value>Преди да смените фирмата, запазете или отменете промените по складовете и номерацията на фактурите.</value></data>
+  <data name="InlineInvalid" xml:space="preserve"><value>Проверете въведените стойности и опитайте отново.</value></data>
+  <data name="OwnCompany" xml:space="preserve"><value>Собствена фирма</value></data>
+  <data name="CompanyHelp" xml:space="preserve"><value>Изберете фирма от партньорите, за да настроите складовете и номерацията на документите.</value></data>
+  <data name="Partners" xml:space="preserve"><value>Партньори</value></data>
+  <data name="Eik" xml:space="preserve"><value>ЕИК</value></data>
+  <data name="PartnerCode" xml:space="preserve"><value>Код</value></data>
+  <data name="SelectCompany" xml:space="preserve"><value>Избери фирма</value></data>
+  <data name="ChangeCompany" xml:space="preserve"><value>Смени фирмата</value></data>
+  <data name="EmptySearch" xml:space="preserve"><value>Няма намерени активни фирми. Проверете името или ЕИК.</value></data>
+  <data name="SearchError" xml:space="preserve"><value>Търсенето е недостъпно. Опитайте отново.</value></data>
+  <data name="SearchCount" xml:space="preserve"><value>Намерени фирми</value></data>
+  <data name="Selected" xml:space="preserve"><value>Избрана фирма</value></data>
+  <data name="SearchCompany" xml:space="preserve"><value>Име или ЕИК на фирмата</value></data>
+  <data name="SearchHint" xml:space="preserve"><value>Въведете поне два знака и изберете фирма титуляр от резултатите.</value></data>
+  <data name="SearchScript" xml:space="preserve"><value>Включете JavaScript в браузъра, за да потърсите фирма.</value></data>
+  <data name="SaveCompany" xml:space="preserve"><value>Запази фирмата</value></data>
+  <data name="Stores" xml:space="preserve"><value>Складове и стокови документи</value></data>
+  <data name="StoreHelp" xml:space="preserve"><value>Всеки склад има отделна номерация за входящите и за изходящите стокови документи.</value></data>
+  <data name="AvailabilityHelp" xml:space="preserve"><value>Само включените складове участват в изчислението на наличността за сайта. До преминаването към складовите данни сайтът показва досегашните количества.</value></data>
+  <data name="StoreSettings" xml:space="preserve"><value>Вид и наличност за сайта</value></data>
+  <data name="StoreType" xml:space="preserve"><value>Вид на склада</value></data>
+  <data name="StoreTypeWarehouse" xml:space="preserve"><value>Склад</value></data>
+  <data name="StoreTypeShop" xml:space="preserve"><value>Магазин</value></data>
+  <data name="StoreTypeProduction" xml:space="preserve"><value>Производствен цех</value></data>
+  <data name="IncludeInAvailability" xml:space="preserve"><value>Включи в наличността за сайта</value></data>
+  <data name="AvailabilityIncluded" xml:space="preserve"><value>Участва в наличността за сайта</value></data>
+  <data name="AvailabilityExcluded" xml:space="preserve"><value>Не участва в наличността за сайта</value></data>
+  <data name="Yes" xml:space="preserve"><value>Да</value></data>
+  <data name="No" xml:space="preserve"><value>Не</value></data>
+  <data name="EditStore" xml:space="preserve"><value>Промени настройките на „{0}“</value></data>
+  <data name="SaveStore" xml:space="preserve"><value>Запази промените</value></data>
+  <data name="NoStores" xml:space="preserve"><value>Тази фирма все още няма складове.</value></data>
+  <data name="Store" xml:space="preserve"><value>Склад</value></data>
+  <data name="LastIn" xml:space="preserve"><value>Последен входящ №</value></data>
+  <data name="LastOut" xml:space="preserve"><value>Последен изходящ №</value></data>
+  <data name="NewStore" xml:space="preserve"><value>Нов склад</value></data>
+  <data name="NewStoreHelp" xml:space="preserve"><value>Складът ще се добави като обект на „{0}“. Системата ще му даде код автоматично.</value></data>
+  <data name="StoreName" xml:space="preserve"><value>Име на склада</value></data>
+  <data name="City" xml:space="preserve"><value>Населено място (по избор)</value></data>
+  <data name="Address" xml:space="preserve"><value>Адрес (по избор)</value></data>
+  <data name="CreateStore" xml:space="preserve"><value>Създай склад</value></data>
+  <data name="InvoiceNumbers" xml:space="preserve"><value>Номерация на фактурните документи</value></data>
+  <data name="InvoiceNumberHelp" xml:space="preserve"><value>Поредиците са общи за всички складове на фирмата. Входящите документи получават автоматичен номер само ако липсва номер от доставчика.</value></data>
+  <data name="Series" xml:space="preserve"><value>Поредица</value></data>
+  <data name="Series1" xml:space="preserve"><value>Фактури, авансови фактури и известия</value></data>
+  <data name="Series2" xml:space="preserve"><value>Проформа фактури</value></data>
+  <data name="Series3" xml:space="preserve"><value>Отчети за продажбите</value></data>
+  <data name="Series4" xml:space="preserve"><value>Входящи фактури и известия</value></data>
+  <data name="LastNumber" xml:space="preserve"><value>Последен №</value></data>
+  <data name="NextNumber" xml:space="preserve"><value>Следващ №</value></data>
+  <data name="Exhausted" xml:space="preserve"><value>Поредицата е изчерпана</value></data>
+  <data name="ContinueSeries" xml:space="preserve"><value>Продължи съществуваща номерация</value></data>
+  <data name="ContinueHelp" xml:space="preserve"><value>Ако „{0}“ вече има документи по тази поредица в друга система, сверете последния използван номер. Може да го зададете само веднъж, преди първото автоматично номериране.</value></data>
+  <data name="SelectSeries" xml:space="preserve"><value>Изберете поредица</value></data>
+  <data name="PreviousNumber" xml:space="preserve"><value>Последен използван номер</value></data>
+  <data name="SaveNumber" xml:space="preserve"><value>Запази последния номер</value></data>
+  <data name="Types" xml:space="preserve"><value>Видове документи и посока</value></data>
+  <data name="DocumentTypes" xml:space="preserve"><value>Стокови документи</value></data>
+  <data name="InvoiceTypes" xml:space="preserve"><value>Фактурни документи</value></data>
+  <data name="Incoming" xml:space="preserve"><value>Входящ</value></data>
+  <data name="Outgoing" xml:space="preserve"><value>Изходящ</value></data>
+  <data name="DocumentType1" xml:space="preserve"><value>Стокова разписка</value></data>
+  <data name="DocumentType2" xml:space="preserve"><value>Кредитна разписка</value></data>
+  <data name="DocumentType3" xml:space="preserve"><value>Доставка</value></data>
+  <data name="DocumentType4" xml:space="preserve"><value>Връщане към доставчик</value></data>
+  <data name="DocumentType5" xml:space="preserve"><value>Прехвърляне от склад</value></data>
+  <data name="DocumentType6" xml:space="preserve"><value>Прехвърляне в склад</value></data>
+  <data name="DocumentType7" xml:space="preserve"><value>Вход от производство</value></data>
+  <data name="DocumentType8" xml:space="preserve"><value>Брак</value></data>
+  <data name="DocumentType9" xml:space="preserve"><value>Инвентаризация – излишък</value></data>
+  <data name="DocumentType10" xml:space="preserve"><value>Инвентаризация – липса</value></data>
+  <data name="DocumentType11" xml:space="preserve"><value>Начални наличности</value></data>
+  <data name="InvoiceType1" xml:space="preserve"><value>Фактура</value></data>
+  <data name="InvoiceType2" xml:space="preserve"><value>Кредитно известие</value></data>
+  <data name="InvoiceType3" xml:space="preserve"><value>Дебитно известие</value></data>
+  <data name="InvoiceType4" xml:space="preserve"><value>Авансова фактура</value></data>
+  <data name="InvoiceType5" xml:space="preserve"><value>Проформа фактура</value></data>
+  <data name="InvoiceType6" xml:space="preserve"><value>Отчет за продажбите</value></data>
+  <data name="InvoiceType7" xml:space="preserve"><value>Входяща фактура</value></data>
+  <data name="InvoiceType8" xml:space="preserve"><value>Входящо кредитно известие</value></data>
+  <data name="InvoiceType9" xml:space="preserve"><value>Входящо дебитно известие</value></data>
+  <data name="InvalidCompany" xml:space="preserve"><value>Изберете активна фирма титуляр от резултатите.</value></data>
+  <data name="StaleRegister" xml:space="preserve"><value>Настройките са променени. Презаредете страницата и проверете избраната фирма.</value></data>
+  <data name="InvalidStoreName" xml:space="preserve"><value>Въведете име на склада до 400 знака.</value></data>
+  <data name="InvalidStoreType" xml:space="preserve"><value>Изберете склад, магазин или производствен цех.</value></data>
+  <data name="InvalidStoreSettings" xml:space="preserve"><value>Проверете вида на склада и дали да участва в наличността за сайта.</value></data>
+  <data name="StaleStore" xml:space="preserve"><value>Складът е променен или вече не е достъпен. Прегледайте актуалните настройки, преди да опитате отново.</value></data>
+  <data name="DuplicateStore" xml:space="preserve"><value>Вече има партньор или обект с това име. Изберете друго име за склада.</value></data>
+  <data name="UnavailableCompany" xml:space="preserve"><value>Избраната фирма вече не е достъпна. Изберете активна фирма титуляр.</value></data>
+  <data name="InvalidStoreAddress" xml:space="preserve"><value>Проверете населеното място и адреса. Допустими са до 150 знака за населено място и до 1500 за адрес.</value></data>
+  <data name="InvalidInitialNumber" xml:space="preserve"><value>Въведете положителен цял номер в допустимия диапазон за поредицата. За издаваните фактури и известия той е до 10 цифри.</value></data>
+  <data name="SeriesAlreadyStarted" xml:space="preserve"><value>Поредицата вече е започната. Проверете последния номер в таблицата.</value></data>
+  <data name="InvalidSeries" xml:space="preserve"><value>Изберете поредица, за която все още няма използван номер.</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>Промяната не беше записана. Презаредете страницата и опитайте отново.</value></data>
+  <data name="MissingCounter" xml:space="preserve"><value>Липсва брояч. Възстановете последния използван номер от архива, преди да издавате документи от тази поредица.</value></data>
+</root>

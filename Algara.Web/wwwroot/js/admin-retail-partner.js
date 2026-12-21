@@ -1,4 +1,6 @@
-﻿(() => {
+﻿(function initRetail(event) {
+    if (!event) document.addEventListener('admin:registers-updated', initRetail);
+    else if (event.detail !== 'retail') return;
     const form = document.querySelector('[data-retail-partner]');
     if (!form) return;
     const field = form.querySelector('[data-retail-code]');

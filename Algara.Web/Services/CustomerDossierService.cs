@@ -65,10 +65,10 @@ public sealed partial class CustomerDossierService(ShopDbContext shop)
                     return CustomerDossierResult.Reject("Връзката е променена. Презаредете досието.");
                 if (link?.IsActive == true)
                     return CustomerDossierResult.Reject("Акаунтът вече е свързан с този контрагент.");
-                var partner = await shop.Partners.SingleOrDefaultAsync(p => p.N == partnerN, cancellationToken);
+                var partner = await shop.CustomerPartners().SingleOrDefaultAsync(p => p.N == partnerN, cancellationToken);
                 if (partner != null) await shop.Entry(partner).ReloadAsync(cancellationToken);
                 if (partner == null || !partner.IsActive)
-                    return CustomerDossierResult.Reject("Избраният контрагент не съществува или не е активен.");
+                    return CustomerDossierResult.Reject("Избраният контрагент не е достъпен за свързване с клиентски акаунт.");
                 if (await RetailPartnerRegistry.Assigned(shop).AnyAsync(p => p.N == partnerN, cancellationToken))
                     return CustomerDossierResult.Reject("Общ контрагент за различни купувачи не може да се свързва.");
                 if (partner.CompanyPartnerN == null && await shop.ActivePartnerLinks().AnyAsync(

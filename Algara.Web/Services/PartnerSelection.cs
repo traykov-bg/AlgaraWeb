@@ -9,7 +9,7 @@ public static class PartnerSelection
     public static IQueryable<Partner> AvailableForLinking(ShopDbContext db, int[] linkedIds, bool hasPersonalLink)
     {
         var retail = RetailPartnerRegistry.Assigned(db);
-        return db.Partners.AsNoTracking().Where(p => p.IsActive && !linkedIds.Contains(p.N) &&
+        return db.CustomerPartners().AsNoTracking().Where(p => p.IsActive && !linkedIds.Contains(p.N) &&
             !retail.Any(r => r.N == p.N) && (p.CompanyPartnerN != null || !hasPersonalLink));
     }
 

@@ -387,10 +387,10 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
 
     private async Task<Partner?> LoadPartnerAsync(int n, CancellationToken cancellationToken)
     {
-        // A pending invitation may predate the site's designation as the shared retail partner.
+        // A pending invitation may predate a site's designation for internal or shared retail use.
         // Recheck on issue, renewal and acceptance, even when the partner's own version did not change.
         var retail = RetailPartnerRegistry.Assigned(shop);
-        var partner = await shop.Partners.SingleOrDefaultAsync(p => p.N == n && !retail.Any(r => r.N == p.N), cancellationToken);
+        var partner = await shop.CustomerPartners().SingleOrDefaultAsync(p => p.N == n && !retail.Any(r => r.N == p.N), cancellationToken);
         if (partner != null) await shop.Entry(partner).ReloadAsync(cancellationToken);
         return partner;
     }

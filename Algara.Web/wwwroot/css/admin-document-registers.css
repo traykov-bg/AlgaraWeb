@@ -1,0 +1,103 @@
+﻿.register-jump {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: fit-content;
+    margin: -10px 0 15px auto;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--admin-accent);
+    text-underline-offset: 3px;
+}
+.register-jump:not(:hover) { text-decoration: none; }
+.register-jump:hover { color: var(--admin-accent); }
+.document-registers { scroll-margin-block-start: 16px; }
+.register-company {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 20px;
+}
+.register-company i {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    background: var(--admin-soft);
+    color: var(--admin-accent);
+    border-radius: 12px;
+    font-size: 20px;
+}
+.register-company strong { font-size: 17px; }
+.register-action {
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--admin-line);
+}
+.register-action summary {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    gap: 9px;
+    min-height: 36px;
+    list-style: none;
+    font-size: 15px;
+    color: var(--admin-accent);
+    font-weight: 600;
+    cursor: pointer;
+}
+.register-action summary::-webkit-details-marker { display: none; }
+.register-action[open] summary .bi { transform: rotate(90deg); }
+.register-action [data-own-company] { max-width: 40rem; }
+.register-action [data-own-company] .cfg-grid { margin-top: 8px; }
+.register-action .list-group-item { overflow-wrap: anywhere; }
+.register-action [role="status"]:not(:empty) { font-weight: 600; color: var(--admin-ink); }
+.register-table { width: 100%; margin-top: 16px; font-variant-numeric: tabular-nums; }
+.register-table :is(th,td) { text-align: end; padding: 11px 14px; }
+.register-table th { font-weight: 600; }
+.register-table th:first-child { text-align: start; width: 46%; }
+.register-table thead th { background: var(--admin-soft); font-size: 13px; }
+.register-table thead th:first-child { border-radius: 8px 0 0 8px; }
+.register-table thead th:last-child { border-radius: 0 8px 8px 0; }
+.register-table tbody tr + tr { border-top: 1px solid var(--admin-line); }
+.register-table + .register-action { margin-top: 0; }
+.register-stores th:first-child { width: 32%; }
+.register-stores .register-store-settings { text-align: start; width: 34%; }
+.register-store-settings .register-action { padding: 0; margin: 0; border: 0; }
+.register-store-settings label { display: block; margin: 10px 0 4px; font-weight: 600; }
+.register-store-settings .form-select { width: 100%; }
+.register-stores [open] form { max-width: 20rem; }
+.register-types {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    column-gap: 36px;
+    border-top: 1px solid var(--admin-line);
+    margin-top: 12px;
+}
+.register-types ul { padding: 0; margin: 10px 0 0; list-style: none; }
+.register-types li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 10px 0;
+}
+.register-types li + li { border-top: 1px solid var(--admin-line); }
+.register-types li > div { flex: 1 1 135px; }
+.document-registers small { font-size: 13px; font-weight: 400; margin-top: 2px; }
+.document-registers small:empty { display: none; }
+.register-direction { font-size: 13px; color: var(--admin-accent); }
+.register-direction.incoming { color: #32674f; }
+
+@media (max-width: 700px) {
+    .register-table, .register-table :is(tbody,tr,th) { display: block; }
+    .register-table thead { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden; }
+    .register-table tbody tr { padding-block: 8px; }
+    .register-table tbody th:first-child { width: 100%; padding: 3px 0; }
+    .register-table td { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+    .register-table td::before { content: attr(data-label); color: var(--admin-muted); text-align: start; }
+    .register-stores .register-store-settings { display: block; width: 100%; margin-block: 4px; }
+    .register-stores .register-store-settings::before { content: none; }
+}

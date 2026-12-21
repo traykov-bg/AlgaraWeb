@@ -7,10 +7,10 @@
     ViewData["Title"] = saved ? "Редакция на контрагент" : "Нов контрагент";
     var canMove = !saved || await StaffAccess.HasPermissionAsync(User, "Partners.Move");
     var canDeactivateCompany = await StaffAccess.HasPermissionAsync(User, "Companies.Deactivate");
-    var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Partners.Deactivate") && (!Model.WasCompany || canDeactivateCompany);
-    var locked = Model.WasCompany && (Model.HasSites || !Model.CanEditCompany || !canDeactivateCompany);
+    var canChangeActive = !Model.IsStore && !Model.IsOwnCompany && await StaffAccess.HasPermissionAsync(User, "Partners.Deactivate") && (!Model.WasCompany || canDeactivateCompany);
+    var locked = Model.WasCompany && (Model.IsOwnCompany || Model.HasSites || !Model.CanEditCompany || !canDeactivateCompany);
     var canBeCompany = Model.WasCompany || Model.CanCreateCompany;
-    var type = Model.IsCompany ? "Фирма" : Model.CompanyPartnerN.HasValue ? "Обект" : "Физическо лице";
+    var type = Model.IsStore ? "Склад" : Model.IsCompany ? "Фирма" : Model.CompanyPartnerN.HasValue ? "Обект" : "Физическо лице";
     var icon = Model.IsCompany ? "building" : Model.CompanyPartnerN.HasValue ? "shop" : "person";
     var registration = Model.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Регистрация" };
 }
@@ -41,12 +41,12 @@
                 </div>
             }
         </div>
-        @if (saved && Model.IsActive && ViewData.ModelState.IsValid)
+        @if (saved && !Model.IsStore && Model.IsActive && ViewData.ModelState.IsValid)
         {
             <a asp-controller="Admin" asp-action="OrderCreate" asp-route-partnerN="@Model.N" class="btn btn-primary" data-partner-order staff-permission="Orders.View,Orders.Create,Partners.View"><i class="bi bi-bag" aria-hidden="true"></i> Нова поръчка</a>
         }
     </header>
-    @if (saved)
+    @if (saved && !Model.IsStore)
     {
         <div class="partner-sheet-tools">
             <a asp-controller="AdminPartnerPaymentTerms" asp-action="Index" asp-route-n="@Model.N"
@@ -86,11 +86,18 @@
             </div>
             <div class="partner-wide">
                 <label asp-for="CompanyPartnerN">Фирма</label>
-                @if (locked)
+                @if (Model.IsStore)
+                {
+                    <select id="CompanyPartnerN" disabled class="form-select"><option>@Model.CompanyName</option></select>
+                    <input type="hidden" name="CompanyPartnerN" value="@Model.CompanyPartnerN" />
+                    <small>Вътрешен склад на фирмата.</small>
+                }
+                else if (locked)
                 {
                     <select id="CompanyPartnerN" disabled class="form-select"><option>Титуляр — този контрагент</option></select>
                     <input type="hidden" name="IsCompany" value="true" />
-                    @if (Model.HasSites) { <small>Фирмата е титуляр на други обекти.</small> }
+                    @if (Model.IsOwnCompany) { <small>Собствена фирма в „Служебни регистри“.</small> }
+                    else if (Model.HasSites) { <small>Фирмата е титуляр на други обекти.</small> }
                 }
                 else
                 {

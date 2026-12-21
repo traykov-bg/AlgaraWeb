@@ -1,0 +1,151 @@
+﻿@model WarehousePage
+@{
+    var tab = Model.Filter.Tab;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+    string Signed(decimal amount) => amount.ToString("+#,##0.00;-#,##0.00;0.00") + " €";
+}
+@if (tab == "stock")
+{
+    var enabledStores = Model.Stores.Where(s => s.IncludeInAvailability).Select(s => s.N).ToHashSet();
+    <div class="wh-stock-line wh-labels"><span>Артикул и вариант</span><span>Налични</span><span>Запазени</span><span>Свободни</span></div>
+    @foreach (var article in Model.Stocks)
+    {
+        <details class="wh-stock" name="warehouse-stock">
+            <summary class="wh-stock-line">
+                <span><strong>@article.Name</strong><small>@article.Sku @(article.Variant != null ? " · " + article.Variant : "")</small></span>
+                <span><small>Налични</small>@article.Quantity</span>
+                <span><small>Запазени</small>@article.Reserved</span>
+                <span><small>Свободни</small><strong>@(article.Quantity - article.Reserved)</strong></span>
+                <i class="bi bi-chevron-down" aria-hidden="true"></i>
+            </summary>
+            <div class="wh-breakdown">
+                <table class="wh-table">
+                    <thead><tr><th>Склад</th><th>Налични</th><th>Запазени</th><th>Свободни</th><th>Средна себест.</th><th>Стойност</th><th>Операция</th></tr></thead>
+                    <tbody>
+                    @foreach (var store in Model.Stores)
+                    {
+                        var stock = article.Stores.FirstOrDefault(b => b.StoreN == store.N);
+                        var quantity = stock?.Quantity ?? 0;
+                        var reserved = stock?.Reserved ?? 0;
+                        <tr>
+                            <td><a asp-action="Index" asp-route-tab="moves" asp-route-productN="@article.ProductN" asp-route-variantN="@article.VariantN"
+                                   asp-route-storeN="@store.N" asp-route-allDates="true" title="Движения на артикула в @store.Name">@store.Name <i class="bi bi-arrow-up-right"></i></a>
+                                @if (!store.IncludeInAvailability) { <small>Изключен от наличността за сайта</small> }
+                            </td>
+                            <td data-label="Налични">@quantity</td>
+                            <td data-label="Запазени">@reserved</td>
+                            <td data-label="Свободни">@(quantity - reserved)</td>
+                            <td data-label="Средна себест.">@(quantity > 0 ? Euro(stock!.Value / quantity) : "—")</td>
+                            <td data-label="Стойност">@Euro(stock?.Value ?? 0)</td>
+                            <td data-label="Операция">
+                                <span class="wh-stock-actions">
+                                    @if (quantity > 0 && Model.Stores.Count > 1)
+                                    {
+                                        <a asp-action="Index" asp-all-route-data="@Model.Filter.Routes()" asp-route-operation="transfer" asp-route-productN="@article.ProductN" asp-route-variantN="@article.VariantN"
+                                           asp-route-selectedStoreN="@store.N">Прехвърли</a>
+                                    }
+                                    <a asp-action="Index" asp-all-route-data="@Model.Filter.Routes()" asp-route-operation="inventory" asp-route-productN="@article.ProductN" asp-route-variantN="@article.VariantN"
+                                       asp-route-selectedStoreN="@store.N">Преброй</a>
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+                <div class="wh-count">
+                    <small>Свободни във всички складове · @article.Stores.Sum(s => (long)s.Quantity - s.Reserved) бр.</small>
+                    <small>За сайта (преглед) · @article.SiteAvailability(enabledStores) бр.</small>
+                    <a asp-action="Index" asp-route-tab="moves" asp-route-productN="@article.ProductN" asp-route-variantN="@article.VariantN" asp-route-allDates="true">Движения на артикула <i class="bi bi-arrow-right"></i></a>
+                </div>
+            </div>
+        </details>
+    }
+}
+else if (tab == "moves")
+{
+    <table class="wh-table">
+        <thead><tr><th>Документ</th><th>Склад</th><th>Артикул</th><th>Промяна</th><th>Стойност</th><th>Остават</th><th>Средна цена</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Movements)
+        {
+            <tr>
+                <td><a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@row.DocumentN">@row.Type №@row.Number</a><small>@row.PostedOn.ToString("dd.MM.yyyy")</small></td>
+                <td data-label="Склад">@row.Store</td>
+                <td data-label="Артикул">@row.Name<small>@row.Sku</small></td>
+                <td data-label="Промяна"><span class="wh-state @(row.Quantity > 0 ? "good" : "")">@row.Quantity.ToString("+0;-0;0") бр.</span></td>
+                <td data-label="Стойност">
+                    @Signed(row.Value)
+                    @if (row.Revaluation != 0) { <small>Преоценка @Signed(row.Revaluation)</small> }
+                </td>
+                <td data-label="Остават">@row.QuantityAfter</td>
+                <td data-label="Средна цена">@(row.QuantityAfter == 0 ? "—" : Euro(row.StockValueAfter / row.QuantityAfter))</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+else if (tab is "deliveries" or "debts")
+{
+    var due = tab == "debts";
+    <table class="wh-table">
+        <thead><tr>
+            <th>Документ</th><th>Доставчик</th>
+            @if (due) { <th>Падеж</th><th>Общо</th><th>Платено</th><th>Остатък</th><th></th> }
+            else { <th>Склад</th><th>Артикули</th><th>Без ДДС</th><th>Общо с ДДС</th><th>Плащане</th> }
+        </tr></thead>
+        <tbody>
+        @foreach (var bill in Model.Bills)
+        {
+            var paid = bill.Balance <= 0;
+            var late = !paid && bill.DueOn < Model.Today;
+            var status = paid ? "Платено" : late ? "Просрочено" : bill.Paid > 0 ? "Частично платено" : "Неплатено";
+            <tr>
+                <td>
+                    <a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@bill.N">Доставка №@bill.Number</a>
+                    <small>@bill.PostedOn.ToString("dd.MM.yyyy") @(bill.Internal ? " · служебен №" : "")</small>
+                </td>
+                <td data-label="Доставчик">@bill.Supplier</td>
+                @if (due)
+                {
+                    <td data-label="Падеж">@bill.DueOn?.ToString("dd.MM.yyyy")<small><span class="wh-state @(paid ? "good" : late ? "warn" : "")">@status</span></small></td>
+                    <td data-label="Общо">@Euro(bill.Total)</td>
+                    <td data-label="Платено">@Euro(bill.Paid)</td>
+                    <td data-label="Остатък"><strong>@Euro(bill.Balance)</strong></td>
+                    <td>
+                        @if (!paid)
+                        {
+                            <a class="btn btn-outline-primary" asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@bill.N" asp-fragment="payment" staff-permission="Payments.Record">Плащане</a>
+                        }
+                    </td>
+                }
+                else
+                {
+                    <td data-label="Склад">@bill.Store</td>
+                    <td data-label="Артикули">@bill.FirstItem @if (bill.Lines > 1) { <small>Още @(bill.Lines - 1)</small> }</td>
+                    <td data-label="Без ДДС">@Euro(bill.Net)</td>
+                    <td data-label="Общо с ДДС">@Euro(bill.Total)</td>
+                    <td data-label="Плащане"><span class="wh-state @(paid ? "good" : late ? "warn" : "")">@status</span></td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+else
+{
+    <table class="wh-table">
+        <thead><tr><th>Документ</th><th>Доставчик</th><th>Дата на плащане</th><th>Начин на плащане</th><th>Сума</th></tr></thead>
+        <tbody>
+        @foreach (var row in Model.Payments)
+        {
+            <tr>
+                <td><a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@row.DocumentN">Доставка №@row.Number</a></td>
+                <td data-label="Доставчик">@row.Supplier</td>
+                <td data-label="Дата на плащане">@row.PaidOn.ToString("dd.MM.yyyy")</td>
+                <td data-label="Начин">@row.Method</td>
+                <td data-label="Сума"><strong>@Euro(row.Amount)</strong></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}

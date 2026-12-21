@@ -1,0 +1,127 @@
+﻿namespace Algara.Data.Models;
+
+public sealed class StoreStock
+{
+    public int N { get; set; }
+    public int StoreN { get; set; }
+    public int ProductN { get; set; }
+    public int Quantity { get; set; }
+    public int ReservedQuantity { get; set; }
+    public int? VariantN { get; set; }
+    public decimal StockValue { get; set; }
+    public Store Store { get; set; } = null!;
+    public Product Product { get; set; } = null!;
+    public ProductVariant? Variant { get; set; }
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class StoreReservation
+{
+    public long N { get; set; }
+    public int StoreStockN { get; set; }
+    public int OrderItemN { get; set; }
+    public int Quantity { get; set; }
+    public StoreStock StoreStock { get; set; } = null!;
+    public OrderItem OrderItem { get; set; } = null!;
+    public DateTime CreatedAtUtc { get; set; }
+    public string ActorId { get; set; } = "";
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class Document
+{
+    public int N { get; set; }
+    public int StoreN { get; set; }
+    public int DocumentTypeN { get; set; }
+    public int? PartnerN { get; set; }
+    public int? OrderN { get; set; }
+    public int? SourceDocumentN { get; set; }
+    public DocumentDirection Direction { get; set; }
+    public string Number { get; set; } = "";
+    public string IssuerSnapshot { get; set; } = "";
+    public string CreatedById { get; set; } = "";
+    public string CreatedByName { get; set; } = "";
+    public string? PartnerSnapshot { get; set; }
+    public string? Note { get; set; }
+    public bool IsSupplierNumber { get; set; }
+    public bool PricesIncludeVat { get; set; }
+    public DateOnly DocumentDate { get; set; }
+    public DateOnly PostedOn { get; set; }
+    public DateOnly? DueOn { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime UpdatedAtUtc { get; set; }
+    public Guid SubmissionId { get; set; }
+    public decimal NetAmount { get; set; }
+    public decimal VatAmount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public Store Store { get; set; } = null!;
+    public Partner? Partner { get; set; }
+    public Document? SourceDocument { get; set; }
+    public List<DocumentItem> Items { get; set; } = [];
+    public List<DocumentHistory> History { get; set; } = [];
+    public List<SupplierPayment> SupplierPayments { get; set; } = [];
+    public byte[] RowVersion { get; set; } = [];
+}
+
+public sealed class DocumentItem
+{
+    public int N { get; set; }
+    public int DocumentN { get; set; }
+    public int ProductN { get; set; }
+    public int Quantity { get; set; }
+    public int? VariantN { get; set; }
+    public int? OrderItemN { get; set; }
+    public int? SourceDocumentItemN { get; set; }
+    public string Name { get; set; } = "";
+    public string Unit { get; set; } = "";
+    public decimal UnitPrice { get; set; }
+    public decimal Discount { get; set; }
+    public decimal VatRate { get; set; }
+    public bool UnitPriceIncludesVat { get; set; }
+    public Document Document { get; set; } = null!;
+    public Product Product { get; set; } = null!;
+    public ProductVariant? Variant { get; set; }
+    public DocumentItem? SourceDocumentItem { get; set; }
+}
+
+public sealed class DocumentHistory
+{
+    public long N { get; set; }
+    public int DocumentN { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public string ActorId { get; set; } = "";
+    public string ActorName { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string? Details { get; set; }
+    public Document Document { get; set; } = null!;
+}
+
+public sealed class StockMovement
+{
+    public long N { get; set; }
+    public int StoreStockN { get; set; }
+    public int DocumentItemN { get; set; }
+    public int Quantity { get; set; }
+    public int QuantityAfter { get; set; }
+    public decimal Value { get; set; }
+    public decimal StockValueAfter { get; set; }
+    public decimal Revaluation { get; set; }
+    public StoreStock StoreStock { get; set; } = null!;
+    public DocumentItem DocumentItem { get; set; } = null!;
+}
+
+public sealed class SupplierPayment
+{
+    public long N { get; set; }
+    public int DocumentN { get; set; }
+    public int MethodN { get; set; }
+    public Guid SubmissionId { get; set; }
+    public decimal Amount { get; set; }
+    public DateOnly PaidOn { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public string ActorId { get; set; } = "";
+    public string ActorName { get; set; } = "";
+    public string MethodName { get; set; } = "";
+    public string? Note { get; set; }
+    public Document Document { get; set; } = null!;
+}

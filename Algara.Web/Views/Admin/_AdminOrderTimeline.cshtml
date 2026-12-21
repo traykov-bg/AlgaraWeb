@@ -27,6 +27,8 @@
             var action = entry.Action switch
             {
                 "ManufactureReady" => "Готовност на изделие", "OrderEdited" => E["EditedAction"].Value,
+                "WarehouseReserved" => "Складова резервация", "WarehouseMoved" => "Преместена резервация",
+                "WarehouseReleased" => "Освободена резервация",
                 "StaffCreated" => "Служебно създадена", "Submitted" => "Подадена", "StatusChanged" => "Промяна на статус",
                 "Expired" => "Изтекъл срок", "ClaimedByVerifiedOwner" => "Свързана с профил", "WaybillUpdated" => "Обновена товарителница",
                 "PaymentRecorded" => "Платежен запис", "PaymentDocumentAttached" => "Прикачен платежен документ",
@@ -52,6 +54,15 @@
                 @if (entry.Action == "ManufactureReady")
                 {
                     <p>Готови @details.Field("Ready") бр. · @details.Text("Note")</p>
+                }
+                @if (entry.Action is "WarehouseReserved" or "WarehouseReleased" or "WarehouseMoved")
+                {
+                    <p>Ред №@details.Field("ItemN") · @details.Field("Quantity") бр. · Склад №@details.Field("StoreN")
+                        @if (entry.Action == "WarehouseMoved")
+                        {
+                            <span>→ склад №@details.Field("Destination")</span>
+                        }
+                    </p>
                 }
             </li>
         }

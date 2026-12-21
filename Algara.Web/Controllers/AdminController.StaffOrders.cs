@@ -217,7 +217,7 @@ public partial class AdminController
         if(kind=="partners")
         {
             var code = PartnerCatalogRules.SearchCode(q);
-            var matches = await PartnerSelection.Matching(_shopDb.Partners.AsNoTracking().Where(p => p.IsActive), q)
+            var matches = await PartnerSelection.Matching(_shopDb.CustomerPartners().AsNoTracking().Where(p => p.IsActive), q)
                 .OrderByDescending(p => p.Code == code).ThenByDescending(p => p.CompanyPartnerN == p.N)
                 .ThenBy(p => p.Code).Take(20)
                 .Select(p => new { p.N, p.Code, p.SiteName, CompanyName = p.Company != null && p.CompanyPartnerN != p.N ? p.Company.SiteName : null })
@@ -281,7 +281,7 @@ public partial class AdminController
             form.PartnerN = form.Partner?.N ?? 0;
             return;
         }
-        form.Partner=await _shopDb.Partners.AsNoTracking().SingleOrDefaultAsync(p=>p.N==form.PartnerN&&p.IsActive,ct);
+        form.Partner=await _shopDb.CustomerPartners().AsNoTracking().SingleOrDefaultAsync(p=>p.N==form.PartnerN&&p.IsActive,ct);
         if (form.Partner == null)
         {
             if (form.PartnerN > 0) form.Error ??= "Контрагентът не е активен или липсва. Изберете друг от резултатите.";

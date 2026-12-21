@@ -175,7 +175,7 @@ public sealed class AdminPaymentSettingsController(ShopDbContext db,PaymentServi
 public sealed class AdminPartnerPaymentTermsController(ShopDbContext db,PaymentService service) : Controller
 {
  [HttpGet("")]
- public async Task<IActionResult> Index(int n) {var p=await db.Partners.AsNoTracking().SingleOrDefaultAsync(p=>p.N==n);return p==null?NotFound():View(new PartnerPaymentForm{N=n,Name=p.SiteName,Version=Convert.ToBase64String(p.RowVersion),DepositExempt=p.DepositExempt,DeferredPaymentDays=p.DeferredPaymentDays});}
+ public async Task<IActionResult> Index(int n) {var p=await db.CustomerPartners().AsNoTracking().SingleOrDefaultAsync(p=>p.N==n);return p==null?NotFound():View(new PartnerPaymentForm{N=n,Name=p.SiteName,Version=Convert.ToBase64String(p.RowVersion),DepositExempt=p.DepositExempt,DeferredPaymentDays=p.DeferredPaymentDays});}
  [HttpPost(""),ValidateAntiForgeryToken]
  public async Task<IActionResult> Index([FromRoute] int n,PartnerPaymentForm f,[FromForm] bool popup=false) {
   if(n!=f.N)return BadRequest();
@@ -184,7 +184,7 @@ public sealed class AdminPartnerPaymentTermsController(ShopDbContext db,PaymentS
     await using var identity=new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(db.Database.GetDbConnection()).Options);
     await identity.Database.UseTransactionAsync(db.Database.CurrentTransaction!.GetDbTransaction());
     if(!await new StaffAccessService(identity).HasPermissionAsync(User,PermissionCatalog.Partners.View))return "Нямате право за преглед на контрагента. / Permission denied.";
-    var p=await db.Partners.SingleOrDefaultAsync(p=>p.N==n);
+    var p=await db.CustomerPartners().SingleOrDefaultAsync(p=>p.N==n);
     if(p==null || Convert.ToBase64String(p.RowVersion)!=f.Version)return "Контрагентът е променен. Презаредете. / Reload changed partner.";
     var before=JsonSerializer.Serialize(new{p.DepositExempt,p.DeferredPaymentDays});p.DepositExempt=f.DepositExempt;p.DeferredPaymentDays=f.DeferredPaymentDays;
     db.PartnerCatalogChanges.Add(new PartnerCatalogChange{EntityType="Partner",EntityN=n,ActorId=User.FindFirstValue(ClaimTypes.NameIdentifier)!,ActorName=User.Identity?.Name??"",CreatedAtUtc=DateTime.UtcNow,BeforeJson=before,AfterJson=JsonSerializer.Serialize(new{p.DepositExempt,p.DeferredPaymentDays})});return null;
@@ -199,6 +199,8 @@ public sealed class AdminPartnerPaymentTermsController(ShopDbContext db,PaymentS
    }
    ModelState.AddModelError("",error);
   }
-  f.Name=await db.Partners.Where(p=>p.N==n).Select(p=>p.SiteName).SingleOrDefaultAsync()??"";return View(f);
+  var name=await db.CustomerPartners().Where(p=>p.N==n).Select(p=>p.SiteName).SingleOrDefaultAsync();
+  if(name==null)return NotFound();
+  f.Name=name;return View(f);
  }
 }

@@ -147,7 +147,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             var selected = customer.Partners.Single(p => p.N == form.PartnerN);
             if (selected.LinkVersion != null) linkVersion = Convert.ToBase64String(selected.LinkVersion);
         }
-        var partner=await db.Partners.AsNoTracking().Include(p=>p.Company).SingleOrDefaultAsync(p=>p.N==form.PartnerN&&p.IsActive,ct);
+        var partner=await db.CustomerPartners().AsNoTracking().Include(p=>p.Company).SingleOrDefaultAsync(p=>p.N==form.PartnerN&&p.IsActive,ct);
         if(partner==null) return Fail("Изберете активен контрагент.");
         if (inquiry?.CustomerId == null)
         {

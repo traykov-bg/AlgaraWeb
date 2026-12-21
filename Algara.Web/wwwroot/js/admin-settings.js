@@ -1,19 +1,22 @@
 ﻿(() => {
-    const forms = [...document.querySelectorAll('.admin-main form[method="post"]')];
-    const fields = forms.flatMap(form => [...form.querySelectorAll('input:not([type="hidden"]), select, textarea')]);
+    const forms = () => document.querySelectorAll('.admin-main form[method="post"]');
+    const fields = form => [...form.querySelectorAll('input:not([type="hidden"]), select, textarea')];
     const value = field => ['checkbox', 'radio'].includes(field.type) ? field.checked : field.value;
-    const initial = new Map(fields.map(field => [field, value(field)]));
-    const changed = field => value(field) !== initial.get(field);
+    const initial = new WeakMap();
+    const dirty = form => fields(form).some(field => initial.has(field) && value(field) !== initial.get(field));
     let submitting = null;
-    for (const form of forms) {
+    function watch(form) {
+        if (initial.has(form)) return;
+        initial.set(form, true);
+        for (const field of fields(form)) initial.set(field, value(field));
         if (form.hasAttribute('data-smtp-settings')) {
             const check = document.querySelector('[data-smtp-check]');
             const hint = document.querySelector('[data-smtp-hint]');
             const disabled = check.disabled, message = hint.textContent;
             const update = () => {
-                const dirty = fields.some(field => field.form === form && changed(field));
-                check.disabled = disabled || dirty;
-                hint.textContent = dirty ? 'Запазете промените преди проверка.' : message;
+                const modified = dirty(form);
+                check.disabled = disabled || modified;
+                hint.textContent = modified ? 'Запазете промените преди проверка.' : message;
             };
             form.addEventListener('input', update);
             form.addEventListener('change', update);
@@ -39,17 +42,19 @@
             const section = event.target.closest('.cfg-ship');
             if (section) section.open = true;
         }, true);
-    }
-    // Each payment method is saved independently. A submit must not silently discard another edited row.
-    for (const form of forms) {
+        // A native submit must not silently discard another edited row.
         form.addEventListener('submit', event => {
             if (event.defaultPrevented) return;
             submitting = form;
             setTimeout(() => { submitting = null; }, 0);
         });
     }
+    // A successful inline save replaces only the saved forms. Never reset a neighbouring draft.
+    const init = () => { for (const form of forms()) watch(form); };
+    init();
+    window.algaraSettings = { init, dirty };
     window.addEventListener('beforeunload', event => {
-        if (fields.some(field => field.form !== submitting && changed(field))) {
+        if ([...forms()].some(form => form !== submitting && dirty(form))) {
             event.preventDefault();
             event.returnValue = true;
         }

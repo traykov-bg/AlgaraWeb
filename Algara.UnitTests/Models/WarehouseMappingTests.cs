@@ -1,0 +1,89 @@
+﻿using System.Reflection;
+using Algara.Data.Data;
+using Algara.Data.Models;
+using Algara.Identity.Authorization;
+using Algara.Web.Authorization;
+using Algara.Web.Controllers;
+using Algara.Web.ViewModels.Admin;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+
+namespace Algara.UnitTests.Models;
+
+public sealed class WarehouseMappingTests
+{
+    [Fact]
+    public void StockWithNoVariantAlsoHasOneRowPerStoreAndProduct()
+    {
+        using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
+        var model = db.GetService<IDesignTimeModel>().Model;
+        var stock = model.FindEntityType(typeof(StoreStock))!;
+        var index = Assert.Single(stock.GetIndexes(), i => i.IsUnique);
+        Assert.Equal(new[] { "StoreN", "ProductN", "VariantN" }, index.Properties.Select(p => p.Name));
+        Assert.Null(index.GetFilter());
+        Assert.True(stock.FindProperty("RowVersion")!.IsConcurrencyToken);
+        var reservation = model.FindEntityType(typeof(StoreReservation))!;
+        Assert.Contains(reservation.GetForeignKeys(), k => k.PrincipalEntityType.ClrType == typeof(OrderItem) &&
+            k.IsRequired && k.DeleteBehavior == DeleteBehavior.Restrict);
+        Assert.Contains(reservation.GetIndexes(), i => i.IsUnique &&
+            i.Properties.Select(p => p.Name).SequenceEqual(["StoreStockN", "OrderItemN"]));
+    }
+
+    [Fact]
+    public void NoSampleTransactionsAndNoCascadingHistoryLoss()
+    {
+        using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
+        var model = db.GetService<IDesignTimeModel>().Model;
+        foreach (var type in new[] { typeof(Document), typeof(DocumentItem), typeof(DocumentHistory),
+            typeof(StockMovement), typeof(SupplierPayment), typeof(StoreStock), typeof(StoreReservation) })
+        {
+            var entity = model.FindEntityType(type)!;
+            Assert.Empty(entity.GetSeedData());
+            Assert.All(entity.GetForeignKeys(), k => Assert.Equal(DeleteBehavior.Restrict, k.DeleteBehavior));
+        }
+        foreach (var type in new[] { typeof(Document), typeof(SupplierPayment) })
+            Assert.Contains(model.FindEntityType(type)!.GetIndexes(), i => i.IsUnique &&
+                i.Properties.Select(p => p.Name).SequenceEqual(["SubmissionId"]));
+        var lines = model.FindEntityType(typeof(DocumentItem))!;
+        Assert.Equal("TR_DocumentItems_Totals", Assert.Single(lines.GetDeclaredTriggers()).ModelName);
+        Assert.DoesNotContain(lines.GetProperties(), p => p.Name is "VatAmount" or "NetAmount" or "TotalAmount" or "DiscountAmount" or "Sku");
+    }
+
+    [Theory]
+    [InlineData(typeof(AdminWarehouseController), nameof(AdminWarehouseController.Post))]
+    [InlineData(typeof(AdminWarehouseController), nameof(AdminWarehouseController.Pay))]
+    [InlineData(typeof(AdminWarehouseController), nameof(AdminWarehouseController.Reference))]
+    [InlineData(typeof(AdminWarehouseReconciliationController), nameof(AdminWarehouseReconciliationController.Reserve))]
+    [InlineData(typeof(AdminWarehouseReconciliationController), nameof(AdminWarehouseReconciliationController.Release))]
+    public void ChangingStockRequiresAuthorisedPost(Type controller, string action)
+    {
+        var method = controller.GetMethod(action)!;
+        var permissions = controller.GetCustomAttributes<RequirePermissionAttribute>()
+            .Concat(method.GetCustomAttributes<RequirePermissionAttribute>()).SelectMany(a => a.Permissions).ToArray();
+        Assert.Contains(PermissionCatalog.Settings.Manage, permissions);
+        Assert.Contains(PermissionCatalog.Partners.View, permissions);
+        Assert.Contains(controller == typeof(AdminWarehouseController)
+            ? PermissionCatalog.Payments.View : PermissionCatalog.Orders.View, permissions);
+        if (action == nameof(AdminWarehouseController.Pay))
+            Assert.Contains(PermissionCatalog.Payments.Record, permissions);
+        Assert.NotNull(method.GetCustomAttribute<HttpPostAttribute>());
+        Assert.NotNull(method.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
+    }
+
+    [Fact]
+    public void MovementsDefaultToLastThirtyDaysButArticleHistoryIncludesOlderDocuments()
+    {
+        var today = new DateOnly(2026, 12, 20);
+        var filter = new WarehouseFilter { Tab = "moves", PageSize = 100000 };
+        filter.Normalize(today);
+        Assert.Equal(20, filter.PageSize);
+        Assert.Equal(today.AddDays(-29), filter.From);
+        Assert.Equal(today, filter.To);
+        var history = new WarehouseFilter { Tab = "moves", ProductN = 101 };
+        history.Normalize(today);
+        Assert.Null(history.From);
+        Assert.Null(history.To);
+    }
+}

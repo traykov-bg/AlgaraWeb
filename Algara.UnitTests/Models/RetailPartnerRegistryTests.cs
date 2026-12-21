@@ -72,6 +72,7 @@ public sealed class RetailPartnerRegistryTests
         new(new DbContextOptions<ShopDbContext>())
         {
             Partners = StaffAccessTestContext.CreateSet(partners),
+            Stores = StaffAccessTestContext.CreateSet<Store>([]),
             PartnerAccountLinks = StaffAccessTestContext.CreateSet(links ?? []),
             RetailPartnerRegisters = StaffAccessTestContext.CreateSet<RetailPartnerRegister>([new() { PartnerN = selected }])
         };

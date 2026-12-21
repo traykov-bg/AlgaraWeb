@@ -1,5 +1,6 @@
 ﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> ServiceProductText
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.SchedulingResources> ScheduleText
+@inject Algara.Identity.Authorization.StaffAccessService NavigationAccess
 @model Algara.Web.ViewModels.Admin.AdminTaskCounts
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString();
@@ -36,6 +37,20 @@
            aria-current="@Current(controller == "AdminPayments")" title="Плащания" data-query="search">
             <partial name="_AdminIcon" model="@("card")" /><span>Плащания</span>
         </a>
+        @if (await NavigationAccess.HasPermissionAsync(User, "Payments.View", Context.RequestAborted))
+        {
+            <a class="admin-item" asp-controller="AdminWarehouse" asp-action="Index" staff-permission="Settings.Manage,Partners.View"
+               aria-current="@Current(controller is "AdminWarehouse" or "AdminWarehouseReconciliation")" title="Склад" data-query="q">
+                <partial name="_AdminIcon" model="@("truck")" /><span>Склад</span>
+            </a>
+        }
+        else
+        {
+            <a class="admin-item" asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage,Partners.View,Orders.View"
+               aria-current="@Current(controller == "AdminWarehouseReconciliation")" title="Сверяване и резервации">
+                <partial name="_AdminIcon" model="@("truck")" /><span>Сверяване</span>
+            </a>
+        }
     </div>
     <div class="admin-nav-set">
         <div class="admin-caption">Управление</div>

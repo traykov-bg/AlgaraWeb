@@ -97,7 +97,7 @@ public sealed class AdminPartnerInvitationsController(IdentityDbContext identity
     {
         var ct = HttpContext.RequestAborted;
         var retail = RetailPartnerRegistry.Assigned(shopDb);
-        var partner = await shopDb.Partners.AsNoTracking().Where(p => p.N == n)
+        var partner = await shopDb.CustomerPartners().AsNoTracking().Where(p => p.N == n)
             .Select(p => new { p.N, p.Code, p.SiteName, p.IsActive, p.RowVersion, IsRetail = retail.Any(r => r.N == p.N) })
             .SingleOrDefaultAsync(ct);
         if (partner == null) return null;

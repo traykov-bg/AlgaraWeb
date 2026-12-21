@@ -1,0 +1,42 @@
+﻿@model Algara.Web.ViewModels.Admin.ServiceProductSettingsForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> T
+<form method="post" asp-action="Index" class="cfg" data-register-form="services" data-service-assignments="@T["DuplicateService"]">
+    <input asp-for="DeliveryVersion" type="hidden" />
+    <input asp-for="AssemblyVersion" type="hidden" />
+    <input asp-for="AdditionalVersion" type="hidden" />
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+    <section class="cfg-panel" aria-labelledby="service-register-title">
+        <header class="cfg-head">
+            <div>
+                <h2 id="service-register-title">@T["Assignments"]</h2>
+                <p>@T["AssignmentHelp"]</p>
+            </div>
+            <a staff-permission="Products.View" asp-controller="Admin" asp-action="Products" class="btn btn-outline-secondary"><i aria-hidden="true" class="bi bi-box-seam me-2"></i>@T["Products"]</a>
+        </header>
+        <div class="cfg-grid">
+            <div>
+                <label asp-for="DeliveryProductN">@T["Delivery"]</label>
+                <select asp-for="DeliveryProductN" asp-items="Model.Products" class="form-select" aria-describedby="delivery-register-help"><option value="">@T["Unassigned"]</option></select>
+                <span asp-validation-for="DeliveryProductN" class="text-danger"></span>
+                <small id="delivery-register-help">@T["DeliveryHelp"]</small>
+            </div>
+            <div>
+                <label asp-for="AssemblyProductN">@T["Assembly"]</label>
+                <select asp-for="AssemblyProductN" asp-items="Model.Products" class="form-select" aria-describedby="assembly-register-help"><option value="">@T["Unassigned"]</option></select>
+                <span asp-validation-for="AssemblyProductN" class="text-danger"></span>
+                <small id="assembly-register-help">@T["AssemblyHelp"]</small>
+            </div>
+            <div>
+                <label asp-for="AdditionalProductN">@T["Additional"]</label>
+                <select asp-for="AdditionalProductN" asp-items="Model.Products" class="form-select" aria-describedby="additional-register-help"><option value="">@T["Unassigned"]</option></select>
+                <span asp-validation-for="AdditionalProductN" class="text-danger"></span>
+                <small id="additional-register-help">@T["AdditionalHelp"]</small>
+            </div>
+        </div>
+        <div class="cfg-note"><i aria-hidden="true" class="bi bi-info-circle"></i>@T["EmptyHelp"]</div>
+        <footer class="cfg-foot">
+            <button type="submit" class="btn btn-primary">@T["Save"]</button>
+            <a staff-permission="Products.Create" asp-controller="Admin" asp-action="ProductCreate" asp-route-service="true" class="btn btn-outline-secondary">@T["CreateService"]</a>
+        </footer>
+    </section>
+</form>

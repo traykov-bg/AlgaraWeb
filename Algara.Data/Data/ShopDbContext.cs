@@ -27,6 +27,8 @@ namespace Algara.Data.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             ConfigurePartnerCatalog(modelBuilder);
+            ConfigureDocumentRegisters(modelBuilder);
+            ConfigureWarehouse(modelBuilder);
             ConfigurePayments(modelBuilder);
             ConfigureServiceProducts(modelBuilder);
             ConfigureOrderLines(modelBuilder);

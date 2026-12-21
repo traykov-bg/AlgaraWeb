@@ -1,0 +1,132 @@
+﻿@model WarehouseDocumentPage
+@{
+    Layout = "_AdminLayout";
+    var d = Model.Document;
+    var delivery = d.DocumentTypeN == DocumentType.Delivery;
+    var origin = Model.Origin ?? new WarehouseFilter { Tab = delivery ? "deliveries" : "moves" };
+    var routes = Model.Origin?.Routes();
+    var title = $"{Model.Type} №{d.Number}";
+    ViewData["Title"] = title;
+    var amounts = WarehouseValuation.Calculate(d.Items);
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+    string ActionName(string code) => code switch
+    {
+        "Posted" => "Заведен документ", "TransferReceived" => "Прието прехвърляне", "TransferReversed" => "Обратно прехвърляне",
+        "SupplierPayment" => "Плащане към доставчик", "SupplierNumber" => "Добавен номер от доставчик", _ => code
+    };
+    var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+}
+<header class="wh-head">
+    <div><h1 class="admin-title">@title</h1><span class="wh-company">@Model.CompanyName · @Model.StoreName</span></div>
+    <div class="wh-actions">
+        <a class="btn btn-outline-primary" asp-controller="@origin.ListController" asp-action="Index" asp-all-route-data="@origin.Routes(true)">
+            <i class="bi bi-arrow-left"></i> @(Model.Origin != null ? "Към списъка" : delivery ? "Доставки" : "Движения")
+        </a>
+        <partial name="_WarehouseActions" model="origin" />
+    </div>
+</header>
+<partial name="_WarehouseTabs" model="origin.Tab" />
+@if (TempData["WarehouseSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+@if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+<section class="wh-panel wh-paper">
+    <dl class="wh-info">
+        @if (Model.PartnerName != null)
+        {
+            <div><dt>@(delivery ? "Доставчик" : d.DocumentTypeN == DocumentType.TransferOut ? "Към склад" : "От склад")</dt><dd>@Model.PartnerName</dd></div>
+        }
+        <div><dt>Дата на документа</dt><dd>@d.DocumentDate.ToString("dd.MM.yyyy")</dd></div>
+        <div><dt>Дата на движение</dt><dd>@d.PostedOn.ToString("dd.MM.yyyy")</dd></div>
+        @if (delivery)
+        {
+            <div><dt>Падеж</dt><dd>@d.DueOn?.ToString("dd.MM.yyyy")</dd></div>
+            <div><dt>Вид на номера</dt><dd>@(d.IsSupplierNumber ? "От доставчика" : "Служебен")</dd></div>
+        }
+        @if (d.OrderN.HasValue)
+        {
+            <div staff-permission="Orders.View"><dt>Поръчка</dt><dd><a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@d.OrderN">№@d.OrderN</a></dd></div>
+        }
+        <div><dt>Записал</dt><dd>@d.CreatedByName</dd></div>
+    </dl>
+    @if (Model.Related.Count > 0)
+    {
+        <div class="wh-related">
+            <strong>Свързани документи</strong>
+            @foreach (var linked in Model.Related)
+            {
+                <a asp-action="Document" asp-all-route-data="@routes" asp-route-n="@linked.N">@linked.Name <i class="bi bi-arrow-up-right"></i></a>
+            }
+        </div>
+    }
+    <table class="wh-table">
+        <thead><tr><th>Артикул и вариант</th><th>Брой</th><th>Ед. цена</th>@if (delivery) { <th>Отстъпка</th> }<th>Стойност без ДДС</th></tr></thead>
+        <tbody>
+        @for (int i = 0; i < d.Items.Count; i++)
+        {
+            var line = d.Items[i];
+            <tr>
+                <td>@line.Name</td>
+                <td data-label="Брой">@line.Quantity @line.Unit</td>
+                <td data-label="Ед. цена">
+                    @line.UnitPrice.ToString("#,##0.00####") €
+                    @if (delivery) { <small>@(line.UnitPriceIncludesVat ? "с ДДС" : "без ДДС")</small> }
+                </td>
+                @if (delivery) { <td data-label="Отстъпка">@line.Discount.ToString("0.##")%</td> }
+                <td data-label="Стойност без ДДС"><strong>@Euro(amounts.NetByLine[i])</strong></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="wh-balance">
+        @if (delivery) { <span>Без ДДС @Euro(d.NetAmount)</span><span>ДДС @Euro(d.VatAmount)</span> }
+        <strong>Общо @Euro(d.TotalAmount)</strong>
+    </div>
+    @if (Model.Revaluation != 0m)
+    {
+        <p class="wh-note">Преоценка в склада на изписване · <strong>@Model.Revaluation.ToString("+0.00####;-0.00####") €</strong> за прехвърлените бройки.</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(d.Note)) { <p class="wh-comment">@d.Note</p> }
+</section>
+@if (Model.ReturnTransfer is { } reverse)
+{
+    var line = reverse.Lines.Single();
+    <details class="wh-panel wh-detail" staff-permission="@(line.OrderItemN.HasValue ? "Orders.View" : "Settings.Manage")">
+        <summary>Обратно прехвърляне</summary>
+        <form method="post" asp-action="Post" asp-all-route-data="@routes">
+            <p>Връщате @line.Quantity бр. от „@d.Partner?.SiteName“ в „@d.Store.Partner.SiteName“ по текущата средна себестойност. Двете нови движения ще се свържат с този документ.</p>
+            <input type="hidden" name="SourceDocumentN" value="@d.N" />
+            <input type="hidden" name="CompanyN" value="@Model.CompanyN" />
+            <input type="hidden" name="SubmissionId" value="@reverse.SubmissionId" />
+            <input type="hidden" name="Operation" value="transfer" />
+            <input type="hidden" name="StoreN" value="@reverse.StoreN" />
+            <input type="hidden" name="DestinationStoreN" value="@reverse.DestinationStoreN" />
+            <input type="hidden" name="Lines[0].ProductN" value="@line.ProductN" />
+            <input type="hidden" name="Lines[0].VariantN" value="@line.VariantN" />
+            <input type="hidden" name="Lines[0].OrderItemN" value="@line.OrderItemN" />
+            <input type="hidden" name="Lines[0].Quantity" value="@line.Quantity" />
+            <input type="hidden" name="Lines[0].Version" value="@line.Version" />
+            <label for="wh-reason">Основание</label>
+            <textarea name="Note" id="wh-reason" class="form-control mb-3" rows="2" maxlength="2000" required></textarea>
+            <button type="submit" class="btn btn-primary">Запиши обратното прехвърляне</button>
+        </form>
+    </details>
+}
+@if (delivery)
+{
+    <partial name="_Payments" model="Model" />
+}
+<details class="wh-panel wh-detail">
+    <summary>История на документа · @d.History.Count</summary>
+    <ul class="wh-history">
+        @foreach (var history in d.History)
+        {
+            <li><time>@TimeZoneInfo.ConvertTimeFromUtc(history.CreatedAtUtc, timeZone).ToString("dd.MM.yyyy HH:mm")</time> @ActionName(history.Action) · @history.ActorName</li>
+        }
+    </ul>
+</details>

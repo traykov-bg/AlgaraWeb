@@ -1,0 +1,84 @@
+﻿@model WarehouseDocumentPage
+@{
+    var d = Model.Document;
+    var payment = Model.Payment;
+    var reference = Model.Reference;
+}
+@if (!d.IsSupplierNumber)
+{
+    <details class="wh-panel wh-detail" open="@(reference.Number != null)">
+        <summary>Добави номер от доставчика</summary>
+        <form class="wh-fields" method="post" asp-action="Reference" asp-all-route-data="@Model.Origin?.Routes()">
+            <input type="hidden" name="DocumentN" value="@d.N" />
+            <input type="hidden" name="CompanyN" value="@Model.CompanyN" />
+            <input type="hidden" name="Version" value="@reference.Version" />
+            <div>
+                <label for="wh-reference">Получен номер</label>
+                <input class="form-control" id="wh-reference" name="Number" value="@reference.Number" maxlength="64" required />
+            </div>
+            <div class="wh-actions"><button class="btn btn-primary" type="submit">Запиши номера</button></div>
+        </form>
+    </details>
+}
+<dl class="wh-summary">
+    <div><dt>Задължение</dt><dd>@d.TotalAmount.ToString("N2") €</dd></div>
+    <div><dt>Платено</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
+    <div><dt>Остатък</dt><dd>@Model.Balance.ToString("N2") €</dd></div>
+</dl>
+@if (Model.Balance > 0)
+{
+    <section class="wh-panel wh-operation" id="payment" staff-permission="Payments.Record">
+        <h2>Плащане към доставчика</h2>
+        @if (Model.Methods.Count == 0)
+        {
+            <p>Първо добавете активен начин на плащане в <a asp-controller="AdminPaymentSettings" asp-action="Index">Настройки</a>.</p>
+        }
+        else
+        {
+            <form asp-action="Pay" asp-all-route-data="@Model.Origin?.Routes()" method="post" class="wh-fields">
+                <input type="hidden" name="CompanyN" value="@Model.CompanyN" />
+                <input type="hidden" name="DocumentN" value="@d.N" />
+                <input type="hidden" name="SubmissionId" value="@payment.SubmissionId" />
+                <div>
+                    <label for="wh-paid">Дата</label>
+                    <input class="form-control" id="wh-paid" type="date" name="PaidOn" min="@d.DocumentDate.ToString("yyyy-MM-dd")" max="@Model.Today.ToString("yyyy-MM-dd")" value="@payment.PaidOn?.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div>
+                    <label for="wh-method">Начин на плащане</label>
+                    <select class="form-select" id="wh-method" name="MethodN" required>
+                        <option value="">Изберете</option>
+                        @foreach (var method in Model.Methods) { <option value="@method.N" selected="@(method.N == payment.MethodN)">@method.Name</option> }
+                    </select>
+                </div>
+                <div>
+                    <label for="wh-sum">Сума (€)</label>
+                    <input id="wh-sum" name="Amount" class="form-control" value="@payment.Amount.ToString("0.00")" inputmode="decimal" maxlength="16" required />
+                </div>
+                <div>
+                    <label for="wh-payment-note">Бележка (по избор)</label>
+                    <input id="wh-payment-note" name="Note" class="form-control" maxlength="2000" value="@payment.Note" />
+                </div>
+                <div class="wh-actions"><button type="submit" class="btn btn-primary">Запиши плащане</button></div>
+            </form>
+        }
+    </section>
+}
+@if (d.SupplierPayments.Count > 0)
+{
+    <section class="wh-panel">
+        <div class="wh-count"><strong>Изходящи плащания</strong></div>
+        <table class="wh-table">
+            <thead><tr><th>Дата</th><th>Начин на плащане</th><th>Сума</th><th>Служител</th><th>Бележка</th></tr></thead>
+            <tbody>
+            @foreach (var p in d.SupplierPayments)
+            {
+                <tr>
+                    <td>@p.PaidOn.ToString("dd.MM.yyyy")</td><td data-label="Начин">@p.MethodName</td>
+                    <td data-label="Сума">@p.Amount.ToString("N2") €</td><td data-label="Служител">@p.ActorName</td>
+                    <td data-label="Бележка">@p.Note</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}

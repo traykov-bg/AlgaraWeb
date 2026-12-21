@@ -1,0 +1,46 @@
+﻿@model Algara.Web.ViewModels.Admin.ServiceProductSettingsForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ServiceProductResources> T
+@if (Model.Retail != null)
+{
+    <form method="post" asp-action="RetailPartner" class="cfg mt-3" id="retail-partner" data-register-form="retail" data-retail-partner
+          data-search-url="@Url.Action("RetailPartnerSearch")" data-empty="@T["RetailEmpty"]" data-error="@T["RetailError"]" data-count="@T["RetailCount"]">
+        <input asp-for="Retail.Version" type="hidden" />
+        <section class="cfg-panel" aria-labelledby="retail-title">
+            <header class="cfg-head">
+                <div>
+                    <h2 id="retail-title">@T["RetailTitle"]</h2>
+                    <p>@T["RetailHelp"]</p>
+                </div>
+                <a asp-controller="Admin" asp-action="Partners" class="btn btn-outline-secondary">
+                    <i aria-hidden="true" class="bi bi-people me-2"></i>@T["RetailPartners"]
+                </a>
+            </header>
+            <div class="cfg-grid">
+                <div>
+                    <label asp-for="Retail.Code">@T["RetailSearch"]</label>
+                    <input asp-for="Retail.Code" class="form-control" type="search" required maxlength="100" autocomplete="off"
+                           data-retail-code aria-controls="retail-results" aria-describedby="retail-hint retail-error" />
+                    <span asp-validation-for="Retail.Code" id="retail-error" class="text-danger"></span>
+                    <p data-retail-status role="status"></p>
+                    <div class="list-group mt-2" id="retail-results" hidden></div>
+                    <small id="retail-hint">@T["RetailHint"]</small>
+                </div>
+                <div>
+                    <strong>@T["RetailCurrent"]</strong>
+                    @if (Model.Retail.CurrentCode != null)
+                    {
+                        <p>@Model.Retail.CurrentCode · @Model.Retail.CurrentName</p>
+                        @if (Model.Retail.ByName) { <small>@T["RetailDefault"]</small> }
+                    }
+                    else
+                    {
+                        <p>@T["RetailMissing"]</p>
+                    }
+                </div>
+            </div>
+            <footer class="cfg-foot">
+                <button type="submit" class="btn btn-primary">@T["Save"]</button>
+            </footer>
+        </section>
+    </form>
+}

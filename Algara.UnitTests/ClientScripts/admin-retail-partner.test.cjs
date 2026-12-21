@@ -28,7 +28,7 @@ function fixture(fetch) {
         querySelector: key => ({ '[data-retail-code]': field, '#retail-results': list, '[data-retail-status]': status })[key]
     });
     vm.runInNewContext(source, {
-        document: { querySelector: () => form, createElement: control }, fetch, AbortController,
+        document: { querySelector: () => form, createElement: control, addEventListener() {} }, fetch, AbortController,
         clearTimeout: () => { timer = null; }, setTimeout: fn => { timer = fn; }
     });
     return {

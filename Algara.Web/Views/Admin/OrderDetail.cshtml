@@ -39,6 +39,13 @@
             <small>@order.CreatedAt.ToString("dd.MM.yyyy HH:mm") · @channel</small>
         </div>
         <div class="aw-actions">
+            @if (OrderEditingService.CanEdit(order))
+            {
+                <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@order.N"
+                   staff-permission="Orders.View,Partners.View,Settings.Manage" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-boxes" aria-hidden="true"></i>Складови резервации
+                </a>
+            }
             @if (OrderEditingService.CanEdit(order) && string.IsNullOrEmpty(order.WaybillNumber))
             {
                 <a asp-controller="AdminOrderEditing" asp-action="Index" asp-route-n="@order.N" staff-permission="Orders.View,Orders.Edit"

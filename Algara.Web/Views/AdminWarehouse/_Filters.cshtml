@@ -1,0 +1,81 @@
+﻿@model WarehousePage
+@{
+    var f = Model.Filter;
+    var states = f.Tab == "stock"
+        ? new[] { ("all","Всички"), ("free","Свободни"), ("held","С резервации"), ("zero","Без свободни") }
+        : new[] { ("all","Всички"), ("open","С остатък"), ("late","Просрочени"), ("none","Неплатени"), ("partial","Частично платени"), ("paid","Платени") };
+    var dates = f.Tab switch { "debts" => "Падеж", "outgoing" => "Плащане", "deliveries" => "Приемане", _ => "Движения" };
+}
+<form id="wh-filters" class="wh-filters" asp-action="Index" method="get">
+    <input type="hidden" name="tab" value="@f.Tab" />
+    @if (f.Tab == "moves")
+    {
+        <input type="hidden" name="allDates" value="true" />
+        @if (f.ProductN.HasValue)
+        {
+            <input type="hidden" name="productN" value="@f.ProductN" />
+            <input type="hidden" name="variantN" value="@f.VariantN" />
+            <div class="wh-span"><a asp-action="Index" asp-route-tab="moves" asp-route-allDates="true"><i class="bi bi-x-circle"></i> Само избраният артикул · покажи всички</a></div>
+        }
+    }
+    <div class="wh-search">
+        <label for="wh-q">Търсене</label>
+        <input class="form-control" type="search" name="q" value="@f.Q" id="wh-q" maxlength="120"
+               placeholder="@(f.Tab == "stock" ? "Артикул, вариант, код" : f.Tab == "moves" ? "Артикул, Код 301 или №51" : "Доставчик, № документ, артикул")" />
+    </div>
+    <div>
+        <label for="wh-store">Склад</label>
+        <select id="wh-store" class="form-select" name="storeN">
+            <option value="">Всички</option>
+            @foreach (var store in Model.Stores) { <option value="@store.N" selected="@(store.N == f.StoreN)">@store.Name</option> }
+        </select>
+    </div>
+    @if (f.Tab is "stock" or "debts" or "deliveries")
+    {
+        <div>
+            <label for="wh-state">@(f.Tab == "stock" ? "Наличност" : "Плащане")</label>
+            <select id="wh-state" class="form-select" name="state">
+                @foreach (var (code, state) in states) { <option value="@code" selected="@(code == f.State)">@state</option> }
+            </select>
+        </div>
+    }
+    @if (f.Tab is "moves" or "outgoing")
+    {
+        var moves = f.Tab == "moves";
+        <div>
+            <label for="wh-type">@(moves ? "Вид документ" : "Начин на плащане")</label>
+            <select id="wh-type" class="form-select" name="@(moves ? "typeN" : "methodN")">
+                <option value="">Всички</option>
+                @foreach (var item in moves ? Model.Types : Model.Methods)
+                {
+                    <option value="@item.N" selected="@(item.N == (moves ? f.TypeN : f.MethodN))">@item.Name</option>
+                }
+            </select>
+        </div>
+    }
+    @if (f.Tab is "outgoing" or "deliveries" or "debts")
+    {
+        <partial name="_Supplier" model="Model" />
+    }
+    @if (f.Tab != "stock")
+    {
+        <div>
+            <label for="wh-from">@dates от</label>
+            <input id="wh-from" class="form-control" type="date" name="from" value="@f.From?.ToString("yyyy-MM-dd")" />
+        </div>
+        <div>
+            <label for="wh-to">@dates до</label>
+            <input id="wh-to" class="form-control" type="date" name="to" value="@f.To?.ToString("yyyy-MM-dd")" />
+        </div>
+    }
+    <div>
+        <label for="wh-size">Редове на страница</label>
+        <select class="form-select" id="wh-size" name="pageSize">
+            @foreach (var size in new[] { 10, 20, 50 }) { <option value="@size" selected="@(size == f.PageSize)">@size</option> }
+        </select>
+    </div>
+    <div class="wh-actions">
+        <button class="btn btn-primary" type="submit">Филтрирай</button>
+        <a asp-action="Index" asp-route-tab="@f.Tab" asp-route-pageSize="@f.PageSize">Изчисти</a>
+    </div>
+</form>

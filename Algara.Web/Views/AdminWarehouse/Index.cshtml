@@ -1,0 +1,101 @@
+﻿@model WarehousePage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Склад";
+    var f = Model.Filter;
+    var active = Model.CompanyN > 0 && Model.Stores.Count > 0;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+}
+<header class="wh-head">
+    <div>
+        <h1 class="admin-title">Склад</h1>
+        @if (Model.CompanyName != null) { <span class="wh-company">@Model.CompanyName</span> }
+    </div>
+    @if (active)
+    {
+        <partial name="_WarehouseActions" model="f" />
+    }
+</header>
+<partial name="_WarehouseTabs" model="f.Tab" />
+@if (TempData["WarehouseSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+@if (Model.Error == WarehousePostingService.InventoryMatches)
+{
+    <p class="alert alert-info" role="status">@Model.Error</p>
+}
+else if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+@if (!active)
+{
+    <div class="wh-empty wh-panel">
+        <h2>@(Model.CompanyN == 0 ? "Изберете собствена фирма" : "Създайте склад към избраната фирма")</h2>
+        <p>Първо настройте фирмата и складовете, за да започнете да завеждате наличности.</p>
+        <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers" class="btn btn-primary">Служебни регистри</a>
+    </div>
+}
+else
+{
+    <p class="wh-note"><i class="bi bi-info-circle"></i> Складовите операции се записват. До приключване на сверяването наличностите в онлайн магазина остават отделни.</p>
+    @if (f.Operation != null)
+    {
+        <partial name="_Operation" model="Model" />
+    }
+    else
+    {
+        <partial name="_Filters" model="Model" />
+        @if (Model.Count == 0)
+        {
+            <div class="wh-empty wh-panel">
+                <h2>Няма записи по избраните условия</h2>
+                @if (f.Tab == "stock")
+                {
+                    <p>След първото завеждане на артикул тук ще виждате количествата за всеки склад.</p>
+                    <a class="btn btn-outline-primary" asp-action="Index" asp-all-route-data="@f.Routes()" asp-route-operation="opening">Начално салдо</a>
+                }
+            </div>
+        }
+        else
+        {
+            <dl class="wh-summary">
+                @foreach (var (label, value) in Model.Summary)
+                {
+                    <div><dt>@label</dt><dd>@value</dd></div>
+                }
+            </dl>
+            <section class="wh-panel" aria-label="Резултати">
+                <div class="wh-count">
+                    <span><strong>@(Model.Skip + 1)–@Math.Min(Model.Skip + f.PageSize, Model.Count)</strong> от @Model.Count</span>
+                    <small>Сумите и количествата са за всички резултати.</small>
+                </div>
+                <partial name="_Results" model="Model" />
+                @if (Model.Pages > 1)
+                {
+                    <nav class="wh-pages" aria-label="Страници">
+                        <span>Страница @f.Page от @Model.Pages</span>
+                        <div class="wh-actions">
+                            @if (f.Page > 1)
+                            {
+                                <button form="wh-filters" name="page" value="@(f.Page - 1)" aria-label="Предишна страница"><i class="bi bi-chevron-left"></i></button>
+                            }
+                            @for (int i = Math.Max(1, f.Page - 2); i <= Math.Min(Model.Pages, f.Page + 2); i++)
+                            {
+                                <button form="wh-filters" name="page" value="@i" aria-current="@(i == f.Page ? "page" : null)">@i</button>
+                            }
+                            @if (f.Page < Model.Pages)
+                            {
+                                <button form="wh-filters" name="page" value="@(f.Page + 1)" aria-label="Следваща страница"><i class="bi bi-chevron-right"></i></button>
+                            }
+                        </div>
+                    </nav>
+                }
+            </section>
+        }
+    }
+}
+@section Scripts {
+    <script src="~/js/admin-warehouse.js" asp-append-version="true" defer></script>
+}

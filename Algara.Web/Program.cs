@@ -117,6 +117,10 @@ try
     builder.Services.AddScoped<Algara.Web.Services.Inquiries.InquiryService>();
     builder.Services.AddScoped<Algara.Web.Services.ClientTimeDisplay>();
     builder.Services.AddScoped<Algara.Web.Services.ServiceProductSettingsService>();
+    builder.Services.AddScoped<Algara.Web.Services.DocumentRegisterService>();
+    builder.Services.AddScoped<DocumentNumberAllocator>();
+    builder.Services.AddScoped<Algara.Web.Services.Warehouse.WarehouseQueries>();
+    builder.Services.AddScoped<Algara.Web.Services.Warehouse.WarehousePostingService>();
     builder.Services.AddScoped<Algara.Web.Services.Inquiries.InquiryFiles>();
     builder.Services.AddScoped<Algara.Web.Services.ProductImageStorage>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.GuestOrderLinkService>();

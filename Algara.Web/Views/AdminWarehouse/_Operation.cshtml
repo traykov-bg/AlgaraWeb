@@ -1,0 +1,192 @@
+﻿@model WarehousePage
+@{
+    var input = Model.Draft;
+    var operation = input.Operation;
+    var delivery = operation == "delivery";
+    var inventory = operation == "inventory";
+    var transfer = operation == "transfer";
+    var single = operation is "transfer" or "scrap";
+    var reason = inventory || operation == "scrap" || input.SourceDocumentN.HasValue;
+    var (title, help, button) = operation switch {
+        "delivery" => ("Нова доставка", "Въведете данните от документа на доставчика. Задължението се открива при приемане.", "Приеми доставката"),
+        "production" => ("Вход от производство", "Въведете себестойността на готовата мебел. При избор на поръчка бройките се запазват за нея.", "Приеми от производство"),
+        "transfer" when input.SourceDocumentN.HasValue => ("Обратно прехвърляне", "Складовете и количеството следват първоначалното прехвърляне. Проверете причината.", "Потвърди обратния трансфер"),
+        "transfer" => ("Прехвърляне", "Изходът и входът се записват заедно. При преместване на запазени бройки изберете съответната поръчка.", "Прехвърли"),
+        "inventory" => ("Инвентаризация", "Добавете артикули поотделно или заредете всички с движение в склада. Променете предварително попълнените количества според преброяването. За излишъците и липсите се създават отделни свързани документи.", "Запиши разликите"),
+        "scrap" => ("Брак", "Изписват се свободни бройки по средна себестойност. Посочете причината за брака.", "Изпиши брак"),
+        _ => ("Начално салдо", "Въведете физическите количества и себестойността към началната дата. Включете и запазените бройки.", "Заведи начално салдо")
+    };
+    var date = Model.Today.ToString("yyyy-MM-dd");
+    var needPrice = !single && !inventory;
+}
+@if (transfer && Model.Stores.Count < 2)
+{
+    <p class="wh-note">За прехвърляне са нужни поне два склада на фирмата.</p>
+    <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers">Към служебните регистри</a>
+    return;
+}
+<form asp-action="Post" asp-all-route-data="@Model.Filter.Routes()" method="post" class="wh-panel wh-operation" data-operation="@operation" data-wh-post>
+    <input type="hidden" name="SubmissionId" value="@input.SubmissionId" />
+    <input type="hidden" name="CompanyN" value="@Model.CompanyN" />
+    <input type="hidden" name="Operation" value="@operation" />
+    @if (input.SourceDocumentN.HasValue)
+    {
+        <input type="hidden" name="SourceDocumentN" value="@input.SourceDocumentN" />
+    }
+    <header class="wh-title">
+        <h2>@title</h2>
+        <a asp-controller="@Model.Filter.ListController" asp-action="Index" asp-all-route-data="@Model.Filter.Routes(true)" aria-label="Затвори формуляра"><i class="bi bi-x-lg"></i></a>
+    </header>
+    <p>@help</p>
+    <div class="wh-fields">
+        @if (delivery)
+        {
+            <partial name="_Supplier" model="Model" />
+        }
+        <div>
+            <label for="wh-store">@(transfer ? "От склад" : "Склад")</label>
+            <select id="wh-store" name="StoreN" required class="form-select">
+                <option value="">Изберете склад</option>
+                @foreach (var store in Model.Stores)
+                {
+                    <option value="@store.N" selected="@(store.N == input.StoreN)">@store.Name</option>
+                }
+            </select>
+        </div>
+        @if (transfer)
+        {
+            <div>
+                <label for="wh-destination">Към склад</label>
+                <select id="wh-destination" name="DestinationStoreN" required class="form-select">
+                    <option value="">Изберете склад</option>
+                    @foreach (var store in Model.Stores)
+                    {
+                        <option value="@store.N" selected="@(store.N == input.DestinationStoreN)">@store.Name</option>
+                    }
+                </select>
+            </div>
+        }
+        @if (delivery)
+        {
+            <div>
+                <label for="wh-number">№ при доставчика</label>
+                <input id="wh-number" name="Number" value="@input.Number" maxlength="64" class="form-control" placeholder="По избор" />
+                <small>При празно поле се присвоява служебен номер.</small>
+            </div>
+        }
+        @if (delivery || operation == "opening")
+        {
+            <div>
+                <label for="wh-date">@(delivery ? "Дата на документа" : "Начална дата")</label>
+                <input id="wh-date" type="date" name="DocumentDate" value="@input.DocumentDate?.ToString("yyyy-MM-dd")" class="form-control" min="2000-01-01" max="@date" required />
+            </div>
+        }
+        @if (delivery)
+        {
+            <div>
+                <label for="wh-due">Падеж</label>
+                <input id="wh-due" type="date" name="DueOn" value="@input.DueOn?.ToString("yyyy-MM-dd")" class="form-control" required />
+            </div>
+            <div>
+                <label for="wh-basis">Единични цени</label>
+                <select id="wh-basis" name="PricesIncludeVat" class="form-select">
+                    <option value="false" selected="@(!input.PricesIncludeVat)">Без ДДС</option>
+                    <option value="true" selected="@input.PricesIncludeVat">С ДДС</option>
+                </select>
+            </div>
+        }
+    </div>
+    <section class="wh-items" aria-label="Артикули">
+        @if (inventory)
+        {
+            <input type="hidden" name="InventoryLines" />
+            <div class="wh-actions">
+                <button class="btn btn-outline-primary" type="button" data-wh-load-stock data-url="@Url.Action("InventoryProducts")" disabled="@(input.StoreN <= 0)">
+                    <i class="bi bi-boxes" aria-hidden="true"></i> Зареди всички артикули с движение
+                </button>
+                <small data-wh-load-status role="status">@(input.StoreN <= 0 ? "Първо изберете склад." : "Включват се и артикулите с нулева наличност.")</small>
+            </div>
+        }
+        <div class="wh-catalog">
+            <div class="wh-picker" data-wh-products data-url="@Url.Action("Products")">
+                <label for="wh-find">@(single ? "Изберете артикул" : "Добави от каталога")</label>
+                <input id="wh-find" type="search" class="form-control" placeholder="Име, код, цвят или дамаска" autocomplete="off" maxlength="120" aria-controls="wh-product-list" />
+                <div class="wh-options" id="wh-product-list" role="group" aria-label="Артикули и варианти" hidden></div>
+                <small role="status"></small>
+            </div>
+            <a asp-action="ProductCreate" asp-controller="Admin" staff-permission="Products.View,Products.Create,Products.ChangePrice" target="_blank" rel="noopener">
+                Нов артикул <i class="bi bi-box-arrow-up-right"></i>
+            </a>
+        </div>
+        <noscript><p class="alert alert-warning">Включете JavaScript, за да избирате артикули и да преглеждате сумите.</p></noscript>
+        @if (inventory)
+        {
+            <label for="wh-filter-count">Търсене в добавените редове</label>
+            <input id="wh-filter-count" data-wh-filter class="form-control" type="search" placeholder="Име, код или вариант" autocomplete="off" />
+        }
+        <div data-wh-lines></div>
+        <p data-wh-empty class="wh-hint">Потърсете артикул и изберете конкретния вариант от списъка.</p>
+        <p data-wh-preview class="wh-note" role="status" hidden></p>
+        <template data-wh-template>
+            <div class="wh-product">
+                <input type="hidden" data-key="ProductN" />
+                <input type="hidden" data-key="VariantN" />
+                <input type="hidden" data-key="Version" />
+                <div class="wh-description">
+                    <strong data-name></strong>
+                    <small data-sku></small>
+                    <small data-available></small>
+                    <button class="wh-text" type="button" data-replace>Смени артикул</button>
+                </div>
+                <label>
+                    @(inventory ? "Преброени" : "Брой")
+                    <input data-key="Quantity" class="form-control" type="number" step="1" min="@(inventory ? 0 : 1)" max="@(inventory ? 1000000 : 9999)" required />
+                </label>
+                @if (operation != "scrap")
+                {
+                    <label>
+                        <span data-price-label>@(delivery ? "Ед. цена" : "Себест. за бр.")</span> (€)
+                        <input data-price class="form-control" type="text" inputmode="decimal" maxlength="16" required="@needPrice" placeholder="@(needPrice ? "" : "Средна цена")" autocomplete="off" />
+                        <input data-key="UnitPrice" type="hidden" />
+                        <input data-key="UnitPriceIncludesVat" type="hidden" />
+                    </label>
+                }
+                @if (delivery)
+                {
+                    <label>
+                        Отстъпка (%)
+                        <input class="form-control" data-key="Discount" inputmode="decimal" type="text" required maxlength="6" autocomplete="off" />
+                    </label>
+                }
+                <div class="wh-amount"><small>@(delivery ? "Сума с ДДС" : "Стойност")</small><strong data-total></strong></div>
+                <button type="button" class="wh-remove" data-remove aria-label="Премахни ред"><i class="bi bi-trash3"></i></button>
+                @if (operation is "production" or "transfer")
+                {
+                    <div class="wh-picker wh-order" data-wh-order data-url="@Url.Action("OrderLines")" staff-permission="Orders.View">
+                        <input type="hidden" data-key="OrderItemN" />
+                        <input class="form-control" type="search" inputmode="numeric" placeholder="№ поръчка (по избор)" aria-label="Изберете ред от поръчка" autocomplete="off" />
+                        <div class="wh-options" role="group" aria-label="Редове на поръчката" hidden></div>
+                        <small role="status"></small>
+                    </div>
+                }
+            </div>
+        </template>
+    </section>
+    @if (delivery)
+    {
+        <dl class="wh-summary" aria-live="polite">
+            <div><dt>Стойност за склада</dt><dd data-net>0,00 €</dd></div>
+            <div><dt>ДДС 20%</dt><dd data-vat>0,00 €</dd></div>
+            <div><dt>Задължение</dt><dd data-gross>0,00 €</dd></div>
+        </dl>
+    }
+    <div class="wh-end">
+        <label for="wh-note">@(reason ? "Основание" : transfer ? "Основание при преоценка" : "Бележка (по избор)")</label>
+        <textarea name="Note" class="form-control" id="wh-note" rows="2" maxlength="2000" required="@reason">@input.Note</textarea>
+    </div>
+    <footer class="wh-actions">
+        <a asp-controller="@Model.Filter.ListController" asp-action="Index" asp-all-route-data="@Model.Filter.Routes(true)">Отказ</a>
+        <button type="submit" class="btn btn-primary" disabled>@button</button>
+    </footer>
+    <script type="application/json" data-wh-initial>@Json.Serialize(new { lines = input.Lines, products = Model.Products })</script>
+</form>

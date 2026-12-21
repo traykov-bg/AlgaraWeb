@@ -179,6 +179,7 @@ public partial class AdminController
             .SingleOrDefaultAsync(p => p.N == n, HttpContext.RequestAborted);
         if (partner == null) return NotFound();
         var accounts = new PartnerForm { N = n, LinkedAccountsPage = Math.Clamp(linkedPage, 1, 100000) };
+        await LoadPartnerRoles(accounts);
         await PartnerAccounts(accounts);
         if (await CanAsync("Partners.Edit") && (!partner.IsCompany || await CanEditCompany()))
             await CatalogHistory(accounts, "Partner");
@@ -229,19 +230,31 @@ public partial class AdminController
             if (!await _shopDb.PartnerGroups.AnyAsync(g => g.N == form.GroupN))
                 ModelState.AddModelError(nameof(form.GroupN), "Групата не съществува.");
             var currentCompanyN = existing?.CompanyPartnerN;
+            var changedOwner = existing != null && currentCompanyN != (form.IsCompany ? existing.N : form.CompanyPartnerN);
+            if (existing != null && (changedOwner || existing.IsActive != form.IsActive))
+            {
+                // Recheck under the catalog lock, even if the form predates the register change.
+                await LoadPartnerRoles(form);
+                if (form.IsStore)
+                    ModelState.AddModelError(string.Empty, "Фирмата и активността на склад не могат да се променят от „Контрагенти“.");
+                if (form.IsOwnCompany && (!form.IsCompany || !form.IsActive))
+                    ModelState.AddModelError(string.Empty, "Избраната собствена фирма трябва да остане активен титуляр. Първо сменете фирмата в „Служебни регистри“.");
+            }
             if (form.CompanyPartnerN.HasValue && !await _shopDb.Partners.AnyAsync(
                     c => c.N == form.CompanyPartnerN && c.CompanyPartnerN == c.N && (c.IsActive || c.N == currentCompanyN)))
                 ModelState.AddModelError(nameof(form.CompanyPartnerN), "Изберете съществуваща активна фирма титуляр.");
             // Account linking takes the same catalog lock. Never transfer existing access to a new owner.
-            if (existing != null && currentCompanyN != (form.IsCompany ? existing.N : form.CompanyPartnerN) &&
+            if (existing != null && changedOwner &&
                 await _shopDb.ActivePartnerLinks().AnyAsync(l => l.PartnerN == existing.N))
                 ModelState.AddModelError(nameof(form.CompanyPartnerN), "Първо прекратете връзките с профили, за да смените титуляря или вида на контрагента.");
             if (existing != null && (form.IsCompany || form.CompanyPartnerN.HasValue) &&
                 await RetailPartnerRegistry.Assigned(_shopDb).AnyAsync(p => p.N == existing.N))
                 ModelState.AddModelError(nameof(form.CompanyPartnerN), "Първо сменете „Клиент на дребно“ в служебните регистри.");
-            if (existing?.IsCompany == true && !form.IsCompany)
+            if (existing?.IsCompany == true && !form.IsCompany && !form.IsOwnCompany)
             {
-                if (await _shopDb.Partners.AnyAsync(p => p.CompanyPartnerN == existing.N && p.N != existing.N))
+                if (await _shopDb.InvoiceNumbers.AnyAsync(c => c.CompanyN == existing.N))
+                    ModelState.AddModelError(nameof(form.IsCompany), "За тази фирма има запазена номерация на документи и тя трябва да остане титуляр.");
+                else if (await _shopDb.Partners.AnyAsync(p => p.CompanyPartnerN == existing.N && p.N != existing.N))
                     ModelState.AddModelError(nameof(form.IsCompany), "Фирмата има обекти. Първо ги прехвърлете към друг титуляр.");
                 else if (!form.ConfirmCompanyRemoval)
                     ModelState.AddModelError(nameof(form.ConfirmCompanyRemoval), "Потвърдете премахването на фирмените реквизити.");
@@ -262,13 +275,7 @@ public partial class AdminController
             if (!string.IsNullOrEmpty(code) && await _shopDb.Partners.AnyAsync(p => p.N != (form.N ?? 0) && p.Code == code))
                 ModelState.AddModelError(nameof(form.Code), "Вече има контрагент с този код.");
             if (ModelState.IsValid && string.IsNullOrEmpty(code))
-            {
-                do
-                {
-                    var numbers = await _shopDb.Database.SqlQueryRaw<long>("SELECT NEXT VALUE FOR [PartnerCodeNumbers] AS [Value]").ToListAsync();
-                    code = numbers.Single().ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
-                } while (await _shopDb.Partners.AnyAsync(p => p.Code == code));
-            }
+                code = await PartnerCodes.NextAsync(_shopDb, HttpContext.RequestAborted);
             return () =>
             {
                 var p = existing ?? new Partner();
@@ -492,11 +499,24 @@ public partial class AdminController
         }).ToList();
     }
 
+    private async Task LoadPartnerRoles(PartnerForm form)
+    {
+        var role = await _shopDb.Partners.Where(p => p.N == form.N).Select(p => new
+        {
+            IsCompany = p.CompanyPartnerN == p.N,
+            IsStore = _shopDb.Stores.Any(s => s.N == p.N),
+            IsOwnCompany = _shopDb.OwnCompanyRegisters.Any(r => r.CompanyN == p.N)
+        }).SingleOrDefaultAsync(HttpContext.RequestAborted);
+        form.WasCompany = role?.IsCompany == true;
+        form.IsStore = role?.IsStore == true;
+        form.IsOwnCompany = role?.IsOwnCompany == true;
+    }
+
     private async Task PartnerChoices(PartnerForm form)
     {
         if (form.N.HasValue)
         {
-            form.WasCompany = await _shopDb.Partners.AnyAsync(p => p.N == form.N && p.CompanyPartnerN == p.N);
+            await LoadPartnerRoles(form);
             if (form.WasCompany)
                 form.SiteCount = await _shopDb.Partners.CountAsync(p => p.CompanyPartnerN == form.N && p.N != form.N);
         }
@@ -504,7 +524,7 @@ public partial class AdminController
             form.CompanyName = await _shopDb.Partners.Where(p => p.N == form.CompanyPartnerN && p.CompanyPartnerN == p.N)
                 .Select(p => p.SiteName).SingleOrDefaultAsync();
         form.CanEditCompany = await CanEditCompany();
-        form.CanCreateCompany = await CanCreateCompany() &&
+        form.CanCreateCompany = !form.IsStore && await CanCreateCompany() &&
             (!form.N.HasValue || !await RetailPartnerRegistry.Assigned(_shopDb).AnyAsync(p => p.N == form.N));
         form.Companies = await CompanyChoices(form.N, form.CompanyPartnerN, forEdit: true);
         form.Groups = PartnerGroupRow.BuildTree(await _shopDb.PartnerGroups.AsNoTracking().ToListAsync())
@@ -514,7 +534,7 @@ public partial class AdminController
 
     private async Task PartnerAccounts(PartnerForm form)
     {
-        form.CanViewLinkedAccounts = form.N.HasValue && await CanAsync("Users.View") && await CanAsync("Users.ViewDossier");
+        form.CanViewLinkedAccounts = form.N.HasValue && !form.IsStore && await CanAsync("Users.View") && await CanAsync("Users.ViewDossier");
         form.CanManageInvitations = form.CanViewLinkedAccounts && await CanAsync("Users.ManagePartnerLinks") &&
             await CanAsync("Users.ManageInvitations") && await CanAsync("Partners.View");
         if (form.CanViewLinkedAccounts)

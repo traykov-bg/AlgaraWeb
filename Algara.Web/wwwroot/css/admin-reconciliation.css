@@ -1,0 +1,15 @@
+﻿.recon-panel { margin-block: 1rem; padding: clamp(14px, 2vw, 24px); }
+.recon-panel h2 { font-size: 1.15rem; margin: .6rem 0; }
+.recon-panel small { display: block; font-size: .85rem; font-weight: 400; margin-block: .2rem; }
+.recon-panel p, .recon-panel small { color: #62605c; }
+.recon-panel p { margin-bottom: .65rem; font-size: .925rem; }
+.recon-stock, .recon-action { display: flex; align-items: center; gap: .55rem; }
+.recon-stock { border-top: 1px solid var(--admin-line); padding-top: .9rem; margin-top: .9rem; flex-wrap: wrap; }
+.recon-stock > div { flex: 1 1 170px; overflow-wrap: anywhere; }
+.recon-action input { width: 7rem; }
+.recon-panel .wh-table { margin-top: 1rem; }
+@media (max-width: 580px) {
+    .recon-stock > div, .recon-action { flex-basis: 100%; }
+    .recon-action label { margin: 0; }
+    .recon-action button { flex: 1; }
+}

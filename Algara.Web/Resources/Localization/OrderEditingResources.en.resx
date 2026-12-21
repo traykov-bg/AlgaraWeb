@@ -91,4 +91,5 @@
   <data name="Available" xml:space="preserve"><value>Available stock</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>unknown</value></data>
   <data name="AgreementHelp" xml:space="preserve"><value>Review the calculated total first to enable this checkbox.</value></data>
+  <data name="WarehouseReservation" xml:space="preserve"><value>These units have a warehouse reservation. Release it in Reconciliation before changing or removing the line.</value></data>
 </root>

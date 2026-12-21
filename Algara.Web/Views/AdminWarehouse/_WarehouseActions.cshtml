@@ -1,0 +1,20 @@
+﻿@model WarehouseFilter
+<div class="wh-actions">
+    <details class="wh-menu">
+        <summary class="btn btn-outline-primary"><i class="bi bi-boxes"></i> Складова операция <i class="bi bi-chevron-down"></i></summary>
+        <div>
+            @foreach (var (value,label,icon) in new[] {
+                ("opening", "Начално салдо", "box"), ("production", "Вход от производство", "tools"),
+                ("transfer", "Прехвърляне", "arrow-left-right"), ("inventory", "Инвентаризация", "clipboard-check"),
+                ("scrap", "Брак", "box-arrow-up")
+            })
+            {
+                <a asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()" asp-route-operation="@value"
+                   aria-current="@(Model.Operation == value ? "true" : null)"><i class="bi bi-@icon"></i>@label</a>
+            }
+        </div>
+    </details>
+    <a class="btn btn-primary" asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()" asp-route-operation="delivery">
+        <i class="bi bi-plus-lg"></i> Нова доставка
+    </a>
+</div>

@@ -14,6 +14,9 @@
 .algara-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.25rem; }
 .algara-settings-actions > .btn { flex: 0 0 auto; width: auto; }
 .algara-save-notice { position: fixed; top: 1rem; right: 1rem; z-index: 1090; width: min(25rem, calc(100vw - 2rem)); box-shadow: 0 .35rem 1.5rem #0003; }
+[data-register-notice]:not([hidden]) { display: flex; }
+[data-register-form] [aria-invalid="true"] { border-color: var(--bs-danger); }
+[data-register-form][inert] button[type="submit"] { opacity: .7; cursor: wait; }
 @media (max-width: 575.98px) {
     .algara-settings-fields { gap: 1rem; padding: 1rem; }
     .algara-settings-field { flex-basis: 100%; }

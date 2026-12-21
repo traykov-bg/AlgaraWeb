@@ -1,0 +1,305 @@
+﻿@model Algara.Web.ViewModels.Admin.DocumentRegisterSettings
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.DocumentRegisterResources> T
+@{
+    bool HasErrors(string form) => ViewData.ModelState.Any(entry =>
+        entry.Key.StartsWith(form + ".", StringComparison.OrdinalIgnoreCase) && entry.Value?.Errors.Count > 0);
+    string Number(int series, long value) => value.ToString(series == InvoiceNumber.Issued && value > 0 ? "D10" : "D");
+    var storeTypes = Enum.GetValues<StoreType>();
+    var unstarted = Model.InvoiceNumbers.Where(number => number.LastNumber == 0).ToList();
+    var company = Model.Company;
+}
+<div class="cfg mt-3 document-registers" id="document-registers">
+    <section class="cfg-panel" aria-labelledby="own-company-title">
+        <header class="cfg-head">
+            <div>
+                <h2 id="own-company-title">@T["OwnCompany"]</h2>
+                <p>@T["CompanyHelp"]</p>
+            </div>
+            <a asp-controller="Admin" asp-action="Partners" class="btn btn-outline-secondary">
+                <i class="bi bi-people me-2" aria-hidden="true"></i>@T["Partners"]
+            </a>
+        </header>
+        @if (company != null)
+        {
+            <div class="register-company">
+                <i class="bi bi-buildings" aria-hidden="true"></i>
+                <div>
+                    <strong>@company.Name</strong>
+                    <small>
+                        @if (!string.IsNullOrWhiteSpace(company.Eik))
+                        {
+                            <span>@T["Eik"] @company.Eik · </span>
+                        }
+                        @T["PartnerCode"] @company.Code
+                    </small>
+                </div>
+            </div>
+        }
+        else if (Model.OwnCompany.CompanyN.HasValue || HasErrors(nameof(Model.NewStore)) || HasErrors("EditStore") || HasErrors(nameof(Model.InitialInvoice)))
+        {
+            <div class="validation-summary-errors alert alert-warning mt-3" role="alert" tabindex="-1">@T["UnavailableCompany"]</div>
+        }
+        <details class="register-action" open="@(company == null || HasErrors(nameof(Model.OwnCompany)))">
+            <summary><i class="bi bi-chevron-right" aria-hidden="true"></i>@(company == null ? T["SelectCompany"] : T["ChangeCompany"])</summary>
+            <form method="post" asp-action="OwnCompany" data-register-form="company" data-own-company data-search-url="@Url.Action("CompanySearch")"
+                  data-empty="@T["EmptySearch"]" data-error="@T["SearchError"]" data-count="@T["SearchCount"]"
+                  data-eik="@T["Eik"]" data-code="@T["PartnerCode"]" data-selected="@T["Selected"]">
+                <input asp-for="OwnCompany.Version" type="hidden" />
+                <input type="hidden" name="OwnCompany.CompanyN" data-company-id />
+                <div class="cfg-grid">
+                    <div>
+                        <label for="company-search">@T["SearchCompany"]</label>
+                        <input type="search" class="form-control" id="company-search" required maxlength="100" autocomplete="off"
+                               aria-controls="company-results" aria-describedby="company-hint company-errors" />
+                        <small id="company-hint">@T["SearchHint"]</small>
+                        <div id="company-errors" class="text-danger" role="alert">
+                            <span asp-validation-for="OwnCompany.Version"></span>
+                            <span asp-validation-for="OwnCompany.CompanyN"></span>
+                        </div>
+                        <p role="status" data-company-status></p>
+                        <div id="company-results" class="list-group mt-2" hidden></div>
+                    </div>
+                </div>
+                <noscript><p>@T["SearchScript"]</p></noscript>
+                <button class="btn btn-primary mt-3" type="submit" disabled>@T["SaveCompany"]</button>
+            </form>
+        </details>
+    </section>
+
+    @if (company != null)
+    {
+        @if (Model.MissingSeries || Model.Stores.Any(s => !s.InNumber.HasValue))
+        {
+            <p class="alert alert-danger" role="alert">@T["MissingCounter"]</p>
+        }
+        <section class="cfg-panel" id="document-stores" aria-labelledby="document-stores-title">
+            <header class="cfg-head">
+                <div>
+                    <h2 id="document-stores-title">@T["Stores"]</h2>
+                    <p>@T["StoreHelp"]</p>
+                    <p id="store-availability-help">@T["AvailabilityHelp"]</p>
+                </div>
+            </header>
+            @if (HasErrors("EditStore"))
+            {
+                <div class="text-danger mt-3" tabindex="-1" role="alert" data-register-errors>
+                    @foreach (var field in new[] { "Version", "CompanyN", "StoreN", "StoreType", "IncludeInAvailability", "OriginalStoreType", "OriginalIncludeInAvailability" })
+                    {
+                        @Html.ValidationMessage("EditStore." + field)
+                    }
+                </div>
+            }
+            @if (Model.Stores.Count == 0)
+            {
+                <p class="cfg-note" data-store-empty><i class="bi bi-info-circle me-2" aria-hidden="true"></i>@T["NoStores"]</p>
+            }
+            else
+            {
+                <table class="register-table register-stores" data-store-list aria-labelledby="document-stores-title">
+                    <thead>
+                        <tr>
+                            <th scope="col">@T["Store"]</th>
+                            <th scope="col" class="register-store-settings">@T["StoreSettings"]</th>
+                            <th scope="col">@T["LastIn"]</th>
+                            <th scope="col">@T["LastOut"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var store in Model.Stores)
+                        {
+                            <tr data-store-n="@store.N">
+                                <th scope="row">
+                                    @store.Name
+                                    <small>@T["PartnerCode"] @store.Code</small>
+                                    <small>@string.Join(", ", new[] { store.City, store.Address }.Where(s => !string.IsNullOrWhiteSpace(s)))</small>
+                                </th>
+                                <td class="register-store-settings">
+                                    <details class="register-action">
+                                        <summary>
+                                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                                            <span>
+                                                <span class="visually-hidden">@T["EditStore", store.Name] · </span>
+                                                @T[$"StoreType{store.StoreType}"]
+                                                <small>@T[store.IncludeInAvailability ? "AvailabilityIncluded" : "AvailabilityExcluded"]</small>
+                                            </span>
+                                        </summary>
+                                        <form method="post" asp-action="UpdateStore" data-register-form="store">
+                                            <input type="hidden" name="EditStore.StoreN" value="@store.N" />
+                                            <input type="hidden" name="EditStore.CompanyN" value="@Model.OwnCompany.CompanyN" />
+                                            <input type="hidden" name="EditStore.Version" value="@Model.OwnCompany.Version" />
+                                            <input type="hidden" name="EditStore.OriginalStoreType" value="@((int)store.StoreType)" />
+                                            <input type="hidden" name="EditStore.OriginalIncludeInAvailability" value="@(store.IncludeInAvailability ? "true" : "false")" />
+                                            <label for="store-type-@store.N">@T["StoreType"]</label>
+                                            <select id="store-type-@store.N" name="EditStore.StoreType" class="form-select" required>
+                                                @foreach (var type in storeTypes)
+                                                {
+                                                    <option value="@((int)type)" selected="@(type == store.StoreType)">@T[$"StoreType{type}"]</option>
+                                                }
+                                            </select>
+                                            <label for="store-availability-@store.N">@T["IncludeInAvailability"]</label>
+                                            <select id="store-availability-@store.N" name="EditStore.IncludeInAvailability" class="form-select" required aria-describedby="store-availability-help">
+                                                <option value="true" selected="@store.IncludeInAvailability">@T["Yes"]</option>
+                                                <option value="false" selected="@(!store.IncludeInAvailability)">@T["No"]</option>
+                                            </select>
+                                            <button type="submit" class="btn btn-primary btn-sm mt-2">@T["SaveStore"]</button>
+                                        </form>
+                                    </details>
+                                </td>
+                                <td data-label="@T["LastIn"]">@(store.InNumber?.ToString() ?? "—")</td>
+                                <td data-label="@T["LastOut"]">@(store.OutNumber?.ToString() ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            @if (Model.CanCreateStore)
+            {
+                <details class="register-action" data-store-create open="@HasErrors(nameof(Model.NewStore))">
+                    <summary><i class="bi bi-chevron-right" aria-hidden="true"></i>@T["NewStore"]</summary>
+                    <form method="post" asp-action="CreateStore" data-register-form="new-store">
+                        <input asp-for="NewStore.CompanyN" type="hidden" />
+                        <input asp-for="NewStore.Version" type="hidden" />
+                        <p>@T["NewStoreHelp", company.Name]</p>
+                        <div class="text-danger" tabindex="-1" role="alert" data-register-errors>
+                            <span asp-validation-for="NewStore.CompanyN"></span>
+                            <span asp-validation-for="NewStore.Version"></span>
+                        </div>
+                        <div class="cfg-grid">
+                            <div>
+                                <label asp-for="NewStore.Name">@T["StoreName"]</label>
+                                <input asp-for="NewStore.Name" required maxlength="400" class="form-control" />
+                                <span asp-validation-for="NewStore.Name" class="text-danger"></span>
+                            </div>
+                            <div>
+                                <label asp-for="NewStore.StoreType">@T["StoreType"]</label>
+                                <select asp-for="NewStore.StoreType" class="form-select" required>
+                                    @foreach (var type in storeTypes)
+                                    {
+                                        <option value="@((int)type)">@T[$"StoreType{type}"]</option>
+                                    }
+                                </select>
+                                <span asp-validation-for="NewStore.StoreType" class="text-danger"></span>
+                            </div>
+                            <div>
+                                <label asp-for="NewStore.IncludeInAvailability">@T["IncludeInAvailability"]</label>
+                                <select asp-for="NewStore.IncludeInAvailability" class="form-select" required aria-describedby="store-availability-help">
+                                    <option value="true">@T["Yes"]</option>
+                                    <option value="false">@T["No"]</option>
+                                </select>
+                                <span asp-validation-for="NewStore.IncludeInAvailability" class="text-danger"></span>
+                            </div>
+                            <div>
+                                <label asp-for="NewStore.City">@T["City"]</label>
+                                <input asp-for="NewStore.City" maxlength="150" class="form-control" />
+                                <span asp-validation-for="NewStore.City" class="text-danger"></span>
+                            </div>
+                            <div>
+                                <label asp-for="NewStore.Address">@T["Address"]</label>
+                                <input asp-for="NewStore.Address" maxlength="1500" class="form-control" />
+                                <span asp-validation-for="NewStore.Address" class="text-danger"></span>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary mt-3" type="submit">@T["CreateStore"]</button>
+                    </form>
+                </details>
+            }
+        </section>
+
+        <section class="cfg-panel" id="invoice-numbers" aria-labelledby="invoice-numbers-title">
+            <header class="cfg-head">
+                <div>
+                    <h2 id="invoice-numbers-title">@T["InvoiceNumbers"]</h2>
+                    <p>@T["InvoiceNumberHelp"]</p>
+                </div>
+            </header>
+            <table class="register-table" aria-labelledby="invoice-numbers-title">
+                <thead>
+                    <tr>
+                        <th scope="col">@T["Series"]</th>
+                        <th scope="col">@T["LastNumber"]</th>
+                        <th scope="col">@T["NextNumber"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var number in Model.InvoiceNumbers)
+                    {
+                        var limit = number.Series == InvoiceNumber.Issued ? InvoiceNumber.MaxIssuedNumber : long.MaxValue;
+                        <tr>
+                            <th scope="row">@T[$"Series{number.Series}"]</th>
+                            <td data-label="@T["LastNumber"]">@Number(number.Series, number.LastNumber)</td>
+                            <td data-label="@T["NextNumber"]">@(number.LastNumber < limit ? Number(number.Series, number.LastNumber + 1) : T["Exhausted"].Value)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (unstarted.Count > 0 || HasErrors(nameof(Model.InitialInvoice)))
+            {
+                <details class="register-action" open="@HasErrors(nameof(Model.InitialInvoice))">
+                    <summary><i class="bi bi-chevron-right" aria-hidden="true"></i>@T["ContinueSeries"]</summary>
+                    <form method="post" asp-action="SetInvoiceNumber" data-register-form="invoice" data-initial-invoice
+                          data-invalid="@T["InvalidInitialNumber"]" data-next="@T["NextNumber"]" data-end="@T["Exhausted"]">
+                        <input asp-for="InitialInvoice.CompanyN" type="hidden" />
+                        <input asp-for="InitialInvoice.Version" type="hidden" />
+                        <p>@T["ContinueHelp", company.Name]</p>
+                        <div class="text-danger" tabindex="-1" role="alert" data-register-errors>
+                            <span asp-validation-for="InitialInvoice.CompanyN"></span>
+                            <span asp-validation-for="InitialInvoice.Version"></span>
+                        </div>
+                        <div class="cfg-grid">
+                            <div>
+                                <label asp-for="InitialInvoice.Series">@T["Series"]</label>
+                                <select asp-for="InitialInvoice.Series" required class="form-select">
+                                    <option value="">@T["SelectSeries"]</option>
+                                    @foreach (var number in unstarted)
+                                    {
+                                        <option value="@number.Series">@T[$"Series{number.Series}"]</option>
+                                    }
+                                </select>
+                                <span asp-validation-for="InitialInvoice.Series" class="text-danger"></span>
+                            </div>
+                            <div>
+                                <label asp-for="InitialInvoice.LastNumber">@T["PreviousNumber"]</label>
+                                <input asp-for="InitialInvoice.LastNumber" type="text" inputmode="numeric" pattern="[0-9]{1,19}"
+                                       required maxlength="19" autocomplete="off" class="form-control" aria-describedby="number-preview" />
+                                <span asp-validation-for="InitialInvoice.LastNumber" class="text-danger"></span>
+                                <p role="status" id="number-preview"></p>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary mt-3" type="submit" disabled="@(unstarted.Count == 0)">@T["SaveNumber"]</button>
+                    </form>
+                </details>
+            }
+        </section>
+    }
+
+    <details class="cfg-panel cfg-ship">
+        <summary><span>@T["Types"]</span><i class="bi bi-chevron-right" aria-hidden="true"></i></summary>
+        <div class="register-types">
+            @foreach (var (group, types) in new[] { ("Document", Model.DocumentTypes), ("Invoice", Model.InvoiceTypes) })
+            {
+                <section>
+                    <h3>@T[group + "Types"]</h3>
+                    <ul>
+                        @foreach (var type in types)
+                        {
+                            var translation = T[$"{group}Type{type.N}"];
+                            <li>
+                                <div>
+                                    @(translation.ResourceNotFound ? type.Name : translation.Value)
+                                    @if (type.Series is int series)
+                                    {
+                                        <small>@T[$"Series{series}"]</small>
+                                    }
+                                </div>
+                                <span class="register-direction @(type.IsIncoming ? "incoming" : "")">
+                                    <i aria-hidden="true" class="bi @(type.IsIncoming ? "bi-arrow-down-left" : "bi-arrow-up-right")"></i>
+                                    @T[type.IsIncoming ? "Incoming" : "Outgoing"]
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        </div>
+    </details>
+</div>

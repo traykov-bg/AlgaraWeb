@@ -14,6 +14,7 @@ public sealed class ServiceProductSettingsForm
     public string? AdditionalVersion { get; set; }
     [BindNever] public List<SelectListItem> Products { get; set; } = [];
     [BindNever, ValidateNever] public RetailPartnerSettingsForm? Retail { get; set; }
+    [BindNever, ValidateNever] public DocumentRegisterSettings? DocumentRegisters { get; set; }
 }
 
 public sealed class RetailPartnerSettingsForm

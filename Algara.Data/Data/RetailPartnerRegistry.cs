@@ -9,9 +9,8 @@ public static class RetailPartnerRegistry
 
     public static IQueryable<Partner> Eligible(ShopDbContext db)
     {
-        var activeLinks = db.ActivePartnerLinks();
-        return db.Partners.Where(p => p.IsActive && p.CompanyPartnerN == null &&
-            !activeLinks.Any(link => link.PartnerN == p.N));
+        return db.CustomerPartners().Where(p => p.IsActive && p.CompanyPartnerN == null &&
+            !db.PartnerAccountLinks.Any(link => link.IsActive && link.PartnerN == p.N));
     }
 
     public static IQueryable<Partner> Assigned(ShopDbContext db)

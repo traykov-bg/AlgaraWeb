@@ -1,0 +1,13 @@
+﻿@model string
+<nav class="wh-tabs" aria-label="Складови справки">
+    @foreach (var (key, label) in new[] {
+        ("stock", "Наличности"), ("moves", "Движения"), ("deliveries", "Доставки"),
+        ("debts", "Задължения"), ("outgoing", "Изходящи плащания")
+    })
+    {
+        <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="@key" staff-permission="Payments.View"
+           aria-current="@(Model == key ? "page" : null)">@label</a>
+    }
+    <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Orders.View"
+       aria-current="@(Model == "reconcile" ? "page" : null)">Сверяване и резервации</a>
+</nav>

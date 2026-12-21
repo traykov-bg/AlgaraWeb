@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using Algara.Data.Data;
 using Algara.Data.Models;
 using Algara.Web.Services.Cart;
+using Algara.Web.Services.Warehouse;
 using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Checkout;
@@ -162,6 +163,8 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         }
         db.Set<OrderEvent>().Add(new OrderEvent { OrderN = order.N, Action = trackingOnly ? "WaybillUpdated" : "StatusChanged", ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, Status = status, OccurredAtUtc = now });
         order.Status = status;
+        if (!trackingOnly && status is OrderStatus.Cancelled or OrderStatus.Shipped or OrderStatus.Delivered)
+            await WarehouseReservations.ReleaseOrderAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, ct);
         if (status == OrderStatus.Cancelled)
             await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, null, ct);
         if (recheckDeposit || status == OrderStatus.Cancelled) order.DepositRecheckRequired = false;

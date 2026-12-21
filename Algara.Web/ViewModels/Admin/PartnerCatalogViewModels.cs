@@ -25,6 +25,8 @@ public sealed class PartnerForm : CatalogEditForm, IValidatableObject
     [StringLength(64)] public string? RegistrationNumber { get; set; }
     [StringLength(64)] public string? VatNumber { get; set; }
     [BindNever, ValidateNever] public bool WasCompany { get; set; }
+    [BindNever, ValidateNever] public bool IsStore { get; set; }
+    [BindNever, ValidateNever] public bool IsOwnCompany { get; set; }
     [BindNever, ValidateNever] public int SiteCount { get; set; }
     public bool HasSites => SiteCount > 0;
     [BindNever, ValidateNever] public bool CanEditCompany { get; set; }

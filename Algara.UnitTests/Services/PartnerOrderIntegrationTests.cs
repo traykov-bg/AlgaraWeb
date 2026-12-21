@@ -69,6 +69,7 @@ public sealed class PartnerOrderIntegrationTests
         var link = Link(selected, 1);
         using var db = new ShopDbContext(new DbContextOptions<ShopDbContext>())
         {
+            Stores = StaffAccessTestContext.CreateSet<Store>([]),
             PartnerAccountLinks = StaffAccessTestContext.CreateSet<PartnerAccountLink>([link, Link(company, 2), Link(branch, 2)]),
             Orders = StaffAccessTestContext.CreateSet<Order>([
                 new() { N = 1, PartnerN = company.N, UserN = 2 },
@@ -98,6 +99,7 @@ public sealed class PartnerOrderIntegrationTests
         using var db = new ShopDbContext(new DbContextOptions<ShopDbContext>())
         {
             Partners = StaffAccessTestContext.CreateSet<Partner>([company, branch, retail]),
+            Stores = StaffAccessTestContext.CreateSet<Store>([]),
             PartnerAccountLinks = StaffAccessTestContext.CreateSet<PartnerAccountLink>([]),
             RetailPartnerRegisters = StaffAccessTestContext.CreateSet<RetailPartnerRegister>([new() { PartnerN = retail.N }])
         };
@@ -118,6 +120,7 @@ public sealed class PartnerOrderIntegrationTests
         using var db = new ShopDbContext(new DbContextOptions<ShopDbContext>())
         {
             Partners = StaffAccessTestContext.CreateSet<Partner>([company, branch, retail]),
+            Stores = StaffAccessTestContext.CreateSet<Store>([]),
             PartnerAccountLinks = StaffAccessTestContext.CreateSet<PartnerAccountLink>([Link(company, 41), Link(branch, 42)]),
             RetailPartnerRegisters = StaffAccessTestContext.CreateSet<RetailPartnerRegister>([new() { PartnerN = retail.N }]),
             ServiceProductRegisters = StaffAccessTestContext.CreateSet<ServiceProductRegister>([])
@@ -143,10 +146,87 @@ public sealed class PartnerOrderIntegrationTests
         Assert.Equal((10, (int?)41, "Иван"), (main.PartnerN, main.CustomerUserN, main.ContactName));
         var site = await Draft(branch.N);
         Assert.Equal((20, (int?)42, "Мария"), (site.PartnerN, site.CustomerUserN, site.ContactName));
+        db.Stores = StaffAccessTestContext.CreateSet<Store>([new() { N = branch.N }]);
+        Assert.IsType<NotFoundResult>(await controller.OrderCreate(tokens, branch.N));
+        var matches = Assert.IsType<JsonResult>(await controller.StaffOrderSearch(branch.Code, "partners"));
+        Assert.Empty(Assert.IsAssignableFrom<IEnumerable<object>>(matches.Value));
+        db.Stores = StaffAccessTestContext.CreateSet<Store>([]);
         branch.IsActive = false;
         Assert.IsType<NotFoundResult>(await controller.OrderCreate(tokens, branch.N));
         Assert.IsType<NotFoundResult>(await controller.OrderCreate(tokens, 999));
         Assert.IsType<BadRequestResult>(await controller.OrderCreate(tokens, 0));
+    }
+
+    [Fact]
+    public async Task StoreDoesNotGrantCustomerAccessEvenWithStaleLinksAndOrdinarySitesOfSameCompanyStillWork()
+    {
+        var company = Company();
+        var site = Branch(company);
+        var warehouse = new Partner { N = 30, SiteName = "Цех", CompanyPartnerN = company.N, AllowAccountLinks = true };
+        var stale = Link(warehouse, 1);
+        stale.CanManageSiteOrderAccess = true;
+        using var db = new ShopDbContext(new DbContextOptions<ShopDbContext>())
+        {
+            Partners = StaffAccessTestContext.CreateSet<Partner>([company, site, warehouse]),
+            Stores = StaffAccessTestContext.CreateSet<Store>([new() { N = warehouse.N }]),
+            PartnerAccountLinks = StaffAccessTestContext.CreateSet<PartnerAccountLink>([stale, Link(warehouse, 2), Link(site, 1)]),
+            Orders = StaffAccessTestContext.CreateSet<Order>([new() { N = 1, PartnerN = warehouse.N, UserN = 2 }]),
+            RetailPartnerRegisters = StaffAccessTestContext.CreateSet<RetailPartnerRegister>([new()])
+        };
+        Assert.Equal(new[] { company.N, site.N }, PartnerSelection.AvailableForLinking(db, [], false).Select(p => p.N));
+        Assert.Equal(site.N, await db.UnambiguousPartnerAsync(1));
+        Assert.Equal(site.N, Assert.Single(await CustomerOrderAccess.SitesAsync(db, 1, default)).N);
+        Assert.Empty(await CustomerOrderAccess.SitesAsync(db, 1, default, managedOnly: true));
+        Assert.Empty(CustomerOrderAccess.OrdersForDetails(db, 1, true));
+        Assert.Empty(CustomerOrderAccess.OrderList(db, 1, false, warehouse.N));
+        using var invitations = new AdminPartnerInvitationsController(null!, db, null!, null!)
+        {
+            ControllerContext = new() { HttpContext = new DefaultHttpContext() }
+        };
+        Assert.IsType<NotFoundResult>(await invitations.Index(warehouse.N));
+        using var terms = new AdminPartnerPaymentTermsController(db, null!)
+        {
+            TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
+        };
+        Assert.IsType<NotFoundResult>(await terms.Index(warehouse.N));
+        Assert.IsType<ViewResult>(await terms.Index(site.N));
+    }
+
+    [Fact]
+    public async Task PartnerEditorIdentifiesProtectedCompanyAndStoreButKeepsOtherSitesEditable()
+    {
+        var company = Company();
+        var site = Branch(company);
+        var warehouse = new Partner { N = 30, SiteName = "Цех", CompanyPartnerN = company.N };
+        using var db = new ShopDbContext(new DbContextOptions<ShopDbContext>())
+        {
+            Partners = StaffAccessTestContext.CreateSet<Partner>([company, site, warehouse]),
+            Stores = StaffAccessTestContext.CreateSet<Store>([new() { N = warehouse.N }]),
+            OwnCompanyRegisters = StaffAccessTestContext.CreateSet<OwnCompanyRegister>([new() { CompanyN = company.N }]),
+            PartnerGroups = StaffAccessTestContext.CreateSet<PartnerGroup>([]),
+            PartnerAccountLinks = StaffAccessTestContext.CreateSet<PartnerAccountLink>([]),
+            PartnerCatalogChanges = StaffAccessTestContext.CreateSet<PartnerCatalogChange>([]),
+            RetailPartnerRegisters = StaffAccessTestContext.CreateSet<RetailPartnerRegister>([new()])
+        };
+        using var identity = new StaffAccessTestContext();
+        using var services = identity.AddServices(new ServiceCollection()).BuildServiceProvider();
+        var http = new DefaultHttpContext { User = StaffAccessTestContext.Principal(), RequestServices = services };
+        using var controller = new AdminController(db, identity, null!, null!, null!, null!, null!, null!, null!, null!)
+        {
+            ControllerContext = new() { HttpContext = http }, TempData = new TempDataDictionary(http, Mock.Of<ITempDataProvider>())
+        };
+        async Task<PartnerForm> Edit(int n) =>
+            Assert.IsType<PartnerForm>(Assert.IsType<ViewResult>(await controller.PartnerEdit(n)).Model);
+        Assert.True((await Edit(company.N)).IsOwnCompany);
+        var storeForm = await Edit(warehouse.N);
+        Assert.True(storeForm.IsStore);
+        Assert.False(storeForm.CanManageInvitations);
+        Assert.False(storeForm.CanCreateCompany);
+        Assert.Equal(company.SiteName, storeForm.CompanyName);
+        var ordinaryForm = await Edit(site.N);
+        Assert.False(ordinaryForm.IsStore);
+        Assert.False(ordinaryForm.IsOwnCompany);
+        Assert.True(ordinaryForm.CanManageInvitations);
     }
 
     [Fact]
@@ -178,11 +258,13 @@ public sealed class PartnerOrderIntegrationTests
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
         var search = PartnerSelection.Matching(PartnerSelection.AvailableForLinking(db, [8], true), "ЕИК 123456789").ToQueryString();
         Assert.Contains("[RegistrationNumber]", search);
+        Assert.Contains("[Stores]", search);
         Assert.Contains("[CompanyPartnerN]", search);
         Assert.DoesNotContain("[Companies]", search);
         var checkout = CustomerOrderAccess.SiteMemberships(db).AsNoTracking()
             .Include(link => link.Partner).ThenInclude(p => p.Company).Take(2).ToQueryString();
         Assert.Contains("[CompanyPartnerN] IS NOT NULL", checkout);
         Assert.Contains("[AllowAccountLinks]", checkout);
+        Assert.Contains("[Stores]", checkout);
     }
 }

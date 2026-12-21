@@ -14,6 +14,7 @@ using Algara.Data.Repositories;
 using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Services.Cart;
+using Algara.Web.Services.Warehouse;
 using Algara.Web.Services.Email;
 using Algara.Web.Services.Inquiries;
 using Algara.Web.Services.Payments;
@@ -161,6 +162,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         }
         if (form.Lines.Count(l => !l.IsService) is < 1 or > 30 || form.Lines.Count(l => l.IsService) > 20) errors.Add(new(nameof(form.Lines), "LineLimit"));
         if (errors.Count > 0) { form.PreviewToken = null; return errors; }
+        if (!await WarehouseReservations.CanEditAsync(db, order, candidates.Select(c => c.Target), ct))
+            return Fail("WarehouseReservation");
         var stockChanges = await AllocateStockAsync(order, candidates, errors, now, ct);
         if (errors.Count > 0) { form.PreviewToken = null; return errors; }
         var cart = new CartSnapshot { Lines = candidates.Where(c => !c.Target.IsService).Select(c => new CartLine

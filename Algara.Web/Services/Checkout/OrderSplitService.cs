@@ -8,6 +8,7 @@ using Algara.Data.Models;
 using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Services.Cart;
+using Algara.Web.Services.Warehouse;
 using Algara.Web.Services.Email;
 using Algara.Web.Services.Shipping;
 using Algara.Web.ViewModels.Admin;
@@ -88,6 +89,9 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    if(quantity<item.Quantity) retained.Add(new CartLine{Entry=new(item.ProductN,item.VariantN,item.Quantity-quantity),Product=item.Product,UnitPrice=item.UnitPrice,IndividualManufacture=item.IndividualManufacture});
   }
   if(moved.Count==0 || retained.Count==0) return Fail("И двете поръчки трябва да съдържат поне един артикул.");
+  var warehouseHeld = await WarehouseReservations.ReservedByLineAsync(db, order.N, ct);
+  if(goods.Any(i => i.Quantity - form.Quantities.GetValueOrDefault(i.N) < warehouseHeld.GetValueOrDefault(i.N)))
+   return Fail("Първо освободете складовата резервация за отделяните бройки от „Сверяване“.");
   var leftCart=new CartSnapshot{Lines=retained};var rightCart=new CartSnapshot{Lines=moved};
   async Task<DeliveryQuoteResult> Quote(CartSnapshot cart, SplitDestination destination)
   {
