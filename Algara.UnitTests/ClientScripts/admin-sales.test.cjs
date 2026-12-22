@@ -109,7 +109,7 @@ test('editing a preview removes the issue form and keeps a waybill only for ship
     assert.equal(waybill.value, 'WB123');
 });
 
-function cashier(draft) {
+function cashier(draft, expected = '2', suggestion = true) {
     const node = (value = '') => Object.assign(field(value), {
         dataset: {}, children: [], append(...children) { this.children.push(...children); },
         replaceChildren() { this.children = []; }, setAttribute(key, value) { this[key] = value; },
@@ -117,7 +117,8 @@ function cashier(draft) {
         setCustomValidity(message) { this.message = message; }
     });
     const controls = { StoreN: node('1'), Payment: node('full'), Amount: node(), MethodN: node('2'),
-        DueOn: node(), PartnerN: node() };
+        PayType: node(expected), DueOn: node(), PartnerN: node() };
+    if (suggestion) controls.PayType.dataset.followMethod = 'true';
     const elements = { '#sale-buyer-hint': node() };
     for (const name of ['lines', 'catalog', 'search', 'review', 'total', 'empty', 'remainder', 'buyer', 'customers', 'retail'])
         elements['[data-sale-' + name + ']'] = node();
@@ -201,4 +202,50 @@ test('postponement needs a chosen customer and changing search discards the old 
     assert.equal(buyer.value, '');
     assert.equal(buyer.message, '');
     assert.equal(DueOn.disabled, true);
+});
+
+test('a fresh expected method follows payment changes until an explicit selection', () => {
+    const { Payment, MethodN, PayType } = cashier({ products: [], lines: [] }).controls;
+    MethodN.value = '5';
+    MethodN.change();
+    assert.equal(PayType.value, '5');
+    Payment.value = 'partial';
+    Payment.change();
+    MethodN.value = '7';
+    MethodN.change();
+    assert.equal(PayType.value, '7');
+    PayType.value = '3';
+    PayType.change();
+    assert.equal(MethodN.value, '7');
+    MethodN.value = '2';
+    MethodN.change();
+    Payment.value = 'none';
+    Payment.change();
+    assert.equal(PayType.value, '3');
+    assert.ok(!PayType.disabled && !PayType.label.hidden);
+    assert.equal(MethodN.disabled, true);
+});
+
+test('postponement clears only an implicit suggestion and preserves a chosen future method', () => {
+    const { Payment, MethodN, PayType } = cashier({ products: [], lines: [] }).controls;
+    Payment.value = 'none';
+    Payment.change();
+    assert.equal(PayType.value, '');
+    assert.ok(!PayType.disabled && !PayType.label.hidden);
+    PayType.value = '5';
+    PayType.change();
+    Payment.value = 'full';
+    Payment.change();
+    assert.equal(PayType.value, '5');
+    assert.equal(MethodN.value, '2');
+    assert.equal(MethodN.disabled, false);
+});
+
+test('a restored draft does not replace an expected or missing method with a real payment method', () => {
+    for (const previous of ['2', '6', '']) {
+        const { MethodN, PayType } = cashier({ products: [], lines: [] }, previous, false).controls;
+        MethodN.value = '4';
+        MethodN.change();
+        assert.equal(PayType.value, previous);
+    }
 });

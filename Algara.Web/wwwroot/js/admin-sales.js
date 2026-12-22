@@ -39,6 +39,12 @@
     }
 
     document.querySelector('[data-print-sale]')?.addEventListener('click', () => window.print());
+    document.querySelector('#invoice-method')?.addEventListener('change', event => {
+        // Changing the payment label needs a new, server-reviewed invoice ticket.
+        const issue = document.querySelector('.invoice-confirm button[type="submit"]');
+        if (issue) issue.disabled = true;
+        event.target.form.requestSubmit();
+    });
     const form = document.querySelector('[data-sale-editor]');
     if (!form) return;
     const find = selector => form.querySelector(selector);
@@ -121,6 +127,12 @@
         const lines = new Map(), products = new Map();
         const key = p => p.productN + '/' + (p.variantN ?? '-');
         const payment = field('Payment'), amount = field('Amount');
+        const method = field('MethodN'), expected = field('PayType');
+        // Only a fresh suggestion follows the receipt. Keep explicit choices and restored drafts.
+        let followMethod = expected.dataset.followMethod === 'true';
+        function suggestMethod() {
+            if (followMethod) expected.value = payment.value === 'none' ? '' : method.value;
+        }
         const buyer = find('[data-sale-buyer]'), customers = find('[data-sale-customers]');
         const partner = field('PartnerN'), retail = find('[data-sale-retail]');
         const template = document.getElementById('sale-line').content;
@@ -144,7 +156,7 @@
             find('[data-sale-total]').textContent = money(valid ? total : null);
             review.disabled = !lines.size;
             const terms = paymentTerms(payment.value, valid ? total : null, amount.value);
-            show(field('MethodN'), terms.method);
+            show(method, terms.method);
             show(amount, terms.partial);
             show(field('DueOn'), terms.due);
             amount.max = Math.max(0, total - 1) / 100;
@@ -252,7 +264,9 @@
         buyer.addEventListener('keydown', e => { if (e.key === 'Escape') loadBuyers(null); });
         retail.addEventListener('click', () => choose(null));
         list.addEventListener('input', update);
-        payment.addEventListener('change', update);
+        expected.addEventListener('change', () => { followMethod = false; });
+        method.addEventListener('change', suggestMethod);
+        payment.addEventListener('change', () => { suggestMethod(); update(); });
         amount.addEventListener('input', update);
         search.addEventListener('input', refresh);
         store.addEventListener('change', () => {

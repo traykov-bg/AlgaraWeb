@@ -44,6 +44,24 @@
     .sale-operations section+section { border-top:1px solid var(--admin-line); }
 }
 
+.invoice-recipient summary { cursor:pointer; }
+.invoice-confirm { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.invoice-confirm > div { flex:1 1 32rem; }
+.invoice-confirm .form-check { cursor:pointer; }
+.invoice-recipient summary span { color:var(--admin-accent); margin-inline-start:8px; }
+.invoice-choice { display:flex; gap:12px; justify-content:space-between; padding:10px; text-decoration:none; border-top:1px solid var(--admin-line); }
+.invoice-choice:hover { background:var(--admin-soft); }
+.invoice-paper .invoice-draft { color:var(--admin-accent); font-weight:600; }
+.invoice-paper header img { max-width:100%; object-fit:contain; }
+.invoice-paper .wh-table td:first-child { width:32%; }
+.invoice-paper .wh-table :is(td,th) { padding-inline:9px; }
+@media print {
+    .invoice-paper .invoice-draft { color:black; }
+    .invoice-paper .wh-table { table-layout:fixed; }
+    .invoice-paper .wh-table th:first-child { width:28%; }
+    .invoice-paper .wh-table th:nth-child(3) { width:18%; }
+}
+
 .sale-grid, .sale-fields, .sale-inputs, .sale-parties, .sale-summary {
     display:grid;
     grid-template-columns:repeat(2,minmax(0,1fr));
@@ -118,6 +136,20 @@
 .sale-summary dd { font-variant-numeric:tabular-nums; }
 .sale-summary dd strong { font-size:16px; }
 .sale-paper footer { margin-top:35px; }
+
+.invoice-paper header, .invoice-paper .sale-parties { overflow-wrap:anywhere; }
+@media print, screen and (min-width:601px) {
+    .invoice-paper { --invoice-date-width:min(30%,12rem); }
+    .invoice-paper header {
+        display:grid;
+        grid-template-columns:var(--invoice-date-width) minmax(0,1fr) var(--invoice-date-width);
+        align-items:start;
+    }
+    .invoice-paper .sale-parties {
+        grid-template-columns:repeat(2,minmax(0,1fr)) var(--invoice-date-width);
+    }
+    .invoice-tax-date { text-align:center; }
+}
 
 @media screen and (max-width:850px), screen and (min-width:992px) and (max-width:1100px) {
     .sale-grid, .sale-summary { grid-template-columns:minmax(0,1fr); }

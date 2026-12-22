@@ -112,8 +112,14 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
         });
     }
 
-    private async Task<(int DocumentN, string? Error)> WriteAsync(int companyN, ClaimsPrincipal actor, CancellationToken ct,
-        Func<Posting, Task<Document>> action, bool orders = false, bool payment = false, string? salePermission = null)
+    private Task<(int DocumentN, string? Error)> WriteAsync(int companyN, ClaimsPrincipal actor, CancellationToken ct,
+        Func<Posting, Task<Document>> action, bool orders = false, bool payment = false, string? salePermission = null) =>
+        WriteCoreAsync(companyN, actor, ct, action, d => d.N, orders, payment, salePermission);
+
+    // Sales, credits and invoices share the same locks and permission checks. Read the
+    // generated key only after SaveChanges, while the number and document are still atomic.
+    private async Task<(int N, string? Error)> WriteCoreAsync<T>(int companyN, ClaimsPrincipal actor, CancellationToken ct,
+        Func<Posting, Task<T>> action, Func<T, int> key, bool orders, bool payment, string? salePermission)
     {
         try
         {
@@ -162,7 +168,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                     throw new Rejected("Сумите по документа не съвпадат с редовете. Операцията беше отменена.");
             }
             await tx.CommitAsync(ct);
-            return (document.N, null);
+            return (key(document), null);
         }
         catch (Rejected e) { return (0, e.Message); }
         catch (DbUpdateException) { return (0, Stale); }

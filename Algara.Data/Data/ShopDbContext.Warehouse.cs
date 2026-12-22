@@ -50,6 +50,9 @@ public partial class ShopDbContext
             b.HasOne(d => d.Partner).WithMany().HasForeignKey(d => d.PartnerN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<DocumentType>().WithMany().HasForeignKey(d => d.DocumentTypeN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Order>().WithMany().HasForeignKey(d => d.OrderN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PaymentMethod>().WithMany().HasForeignKey(d => d.PayType).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(d => d.PayType);
+            b.Property(d => d.PaymentMethod).HasMaxLength(256);
             b.HasOne(d => d.SourceDocument).WithMany().HasForeignKey(d => d.SourceDocumentN).OnDelete(DeleteBehavior.Restrict);
             b.Property(d => d.Number).HasMaxLength(64);
             b.Property(d => d.Note).HasMaxLength(2000);
@@ -78,6 +81,7 @@ public partial class ShopDbContext
                 t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] <> 3 OR [PartnerN] IS NOT NULL");
                 t.HasCheckConstraint("CK_Documents_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount]");
                 t.HasCheckConstraint("CK_Documents_Sale", "[DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL)))");
+                t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR " + RequiredPaymentMethod);
             });
         });
         model.Entity<DocumentItem>(b =>

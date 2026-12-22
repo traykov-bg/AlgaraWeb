@@ -1,0 +1,220 @@
+﻿@model InvoicePreview
+@{
+    Layout = "_AdminLayout";
+    var issued = Model.Number != null;
+    var origin = new Dictionary<string, string>();
+    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+        if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
+    ViewData["Title"] = issued ? $"Фактура №{Model.Number}" : "Преглед на фактура";
+    var receipt = Model.Receipt;
+    var totals = Model.Totals;
+    var choose = Model.Recipient == null || !string.IsNullOrEmpty(Model.RecipientSearch);
+    int? selectedMethod = Context.Request.Query.ContainsKey("methodN") ? Model.MethodN ?? 0 : null;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        @if (issued)
+        {
+            <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>Издадени фактури</a>
+            <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@receipt.OrderN" class="aw-link">Плащания</a>
+        }
+        else
+        {
+            <a asp-action="InvoiceReceipts" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>Избери друга разписка</a>
+        }
+        <a asp-action="Document" asp-route-n="@receipt.N" class="btn btn-outline-secondary">Стокова разписка №@receipt.Number</a>
+        <button type="button" class="btn @(issued ? "btn-primary" : "btn-outline-primary")" data-print-sale>
+            <i class="bi bi-printer" aria-hidden="true"></i>@(issued ? "Печат / PDF" : "Пробен печат")
+        </button>
+    </div>
+</header>
+@if (issued && TempData["InvoiceSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+@if (!issued)
+{
+<details class="aw-panel invoice-recipient mb-3" open="@choose">
+    <summary>
+        <strong>Получател на фактурата</strong>
+        <span>@(Model.Recipient?.Name ?? "Изберете контрагент")</span>
+    </summary>
+    @if (!string.IsNullOrWhiteSpace(Model.RequestedDetails))
+    {
+        <p class="wh-note">Заявка от поръчката · @Model.RequestedDetails</p>
+    }
+    <form method="get" class="aw-tools mt-3" asp-action="Invoice" asp-route-n="@receipt.N" role="search">
+        @if (Model.RecipientN.HasValue) { <input type="hidden" name="recipientN" value="@Model.RecipientN" /> }
+        @if (selectedMethod.HasValue) { <input type="hidden" name="methodN" value="@selectedMethod" /> }
+        <input type="search" class="form-control" name="recipientSearch" maxlength="120" required
+               placeholder="Име, код или ЕИК" aria-label="Търсене на получател" value="@Model.RecipientSearch" />
+        <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i>Търси</button>
+        <a asp-controller="Admin" asp-action="InvoiceRecipient" asp-route-receiptN="@receipt.N"
+           class="btn btn-outline-primary" staff-permission="Partners.Create">
+            <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
+        </a>
+    </form>
+    @if (!string.IsNullOrEmpty(Model.RecipientSearch))
+    {
+        @if (Model.Matches.Count == 0) { <p role="status">Няма активен контрагент по това търсене.</p> }
+        @foreach (var choice in Model.Matches)
+        {
+            <a asp-action="Invoice" asp-route-n="@receipt.N" asp-route-recipientN="@choice.N"
+               asp-route-methodN="@selectedMethod" class="invoice-choice">
+                <span>@choice.Name</span><strong>Избери</strong>
+            </a>
+        }
+    }
+    <small class="text-muted">Изборът на получател не променя разписката и поръчката.</small>
+    @if (Model.RecipientN.HasValue && !string.IsNullOrEmpty(Model.RecipientSearch))
+    {
+        <a asp-action="Invoice" asp-route-n="@receipt.N" asp-route-recipientN="@Model.RecipientN"
+           asp-route-methodN="@selectedMethod" class="aw-link">Запази текущия получател</a>
+    }
+</details>
+@if (!choose)
+{
+    <form method="get" class="aw-tools mb-3" asp-action="Invoice" asp-route-n="@receipt.N">
+        <input type="hidden" name="recipientN" value="@Model.RecipientN" />
+        <label for="invoice-method">Очакван начин на плащане</label>
+        <select class="form-select" name="methodN" id="invoice-method" required>
+            @if (!Model.MethodN.HasValue) { <option value="" selected disabled>Изберете начин на плащане</option> }
+            @foreach (var method in Model.Methods)
+            {
+                <option value="@method.N" selected="@(method.N == Model.MethodN)">@method.Name</option>
+            }
+        </select>
+        <button type="submit" class="btn btn-outline-primary">Обнови прегледа</button>
+    </form>
+}
+@if (Model.Error != null)
+{
+    <div class="alert alert-warning" role="status">
+        @Model.Error
+        @if (receipt.DepositAtIssue == 0 && Model.BillingPartnerN.HasValue && Model.MethodN.HasValue)
+        {
+            <span class="aw-actions" staff-permission="Partners.Edit">
+                <a asp-controller="Admin" asp-action="PartnerEdit" asp-route-n="@Model.CompanyN" target="_blank" rel="noopener" class="aw-link">Доставчик</a>
+                <a asp-controller="Admin" asp-action="PartnerEdit" asp-route-n="@Model.BillingPartnerN" target="_blank" rel="noopener" class="aw-link">Получател</a>
+                <a asp-action="Invoice" asp-route-n="@receipt.N" asp-route-recipientN="@Model.RecipientN"
+                   asp-route-methodN="@(Model.MethodN ?? 0)" class="aw-link">Провери отново</a>
+            </span>
+        }
+    </div>
+}
+}
+<article class="aw-panel sale-paper invoice-paper" aria-label="@(issued ? ViewData["Title"] : "Проект на фактура")">
+    <header>
+        <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
+        <div>
+            <h2>Фактура</h2>
+            @if (issued) { <strong>№@Model.Number</strong> }
+            else { <strong class="invoice-draft">Проект без номер</strong> }
+            <small>Поръчка №@receipt.OrderN</small>
+            <small>По стокова разписка №@receipt.Number</small>
+            @if (Model.CreditNumbers.Length == 1)
+            {
+                <small>Кредитна разписка №@Model.CreditNumbers[0]</small>
+            }
+            else if (Model.CreditNumbers.Length > 1)
+            {
+                <small>Кредитни разписки @string.Join(", ", Model.CreditNumbers.Select(c => "№" + c))</small>
+            }
+        </div>
+        <div><small>Дата</small><time>@Model.InvoiceDate.ToString("dd.MM.yyyy") г.</time></div>
+    </header>
+    <div class="sale-parties">
+        @foreach (var (title, party) in new[] { ("Доставчик", Model.Issuer), ("Получател", Model.Recipient) })
+        {
+            <div>
+                <small>@title</small>
+                @if (party == null)
+                {
+                    <strong>Предстои избор на получател</strong>
+                }
+                else
+                {
+                    <strong>@party.Name</strong>
+                    <div>@string.Join(", ", new[] { party.City, party.Address }.Where(s => !string.IsNullOrWhiteSpace(s)))</div>
+                    @if (!string.IsNullOrEmpty(party.RegistrationNumber))
+                    {
+                        <div>@(party.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Рег. №" }) @party.RegistrationNumber</div>
+                    }
+                    @if (!string.IsNullOrEmpty(party.VatNumber)) { <div>ДДС № @party.VatNumber</div> }
+                }
+            </div>
+        }
+        <div class="invoice-tax-date">
+            <small>Дата на данъчното събитие</small><time>@receipt.DocumentDate.ToString("dd.MM.yyyy") г.</time>
+        </div>
+    </div>
+    <table class="wh-table">
+        <thead>
+            <tr>
+                <th>Артикул или услуга</th><th>Количество</th><th>Ед. цена без ДДС</th>
+                <th>Отстъпка</th><th>Основа</th><th>С ДДС</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var line in totals.Lines)
+        {
+            <tr>
+                <td>
+                    <strong>@line.Item.Name</strong>
+                    @if (line.Item.Sku != null) { <small>Код @line.Item.Sku</small> }
+                    @if (!string.IsNullOrWhiteSpace(line.Item.Specification)) { <small class="sale-spec">@line.Item.Specification</small> }
+                </td>
+                <td data-label="Количество">@line.Quantity @line.Item.Unit</td>
+                <td data-label="Ед. цена без ДДС">@line.UnitNet.ToString("#,##0.00####") €</td>
+                <td data-label="Отстъпка">@(line.Adjusted ? "В цената" : line.Discount > 0 ? line.Discount.ToString("0.##") + "%" : "—")</td>
+                <td data-label="Основа">@Euro(line.Net)<small>ДДС @line.Item.VatRate.ToString("0.##")%</small></td>
+                <td data-label="С ДДС"><strong>@Euro(line.Total)</strong></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="sale-summary">
+        <div>
+            @if (!issued) { <p class="invoice-draft">Само за преглед и пробен печат</p> }
+            @if (Model.PaymentMethod != null) { <p>Начин на плащане · @Model.PaymentMethod</p> }
+            @if (Model.DueOn.HasValue) { <p>Падеж · @Model.DueOn.Value.ToString("dd.MM.yyyy") г.</p> }
+            @if (receipt.DepositAtIssue > 0) { <p>Капаро към датата на разписката · @Euro(receipt.DepositAtIssue)</p> }
+        </div>
+        <dl class="aw-labels">
+            <div><dt>Данъчна основа</dt><dd>@Euro(totals.Net)</dd></div>
+            @foreach (var rate in totals.Lines.GroupBy(l => l.Item.VatRate).OrderBy(g => g.Key))
+            {
+                <div><dt>ДДС @rate.Key.ToString("0.##")%</dt><dd>@Euro(rate.Sum(l => l.Vat))</dd></div>
+            }
+            <div><dt>Общо с ДДС</dt><dd><strong>@Euro(totals.Total)</strong></dd></div>
+        </dl>
+    </div>
+    <footer><span>Съставил @Model.IssuedBy ................................</span><span>Получил ................................</span></footer>
+</article>
+@if (Model.IssueToken != null)
+{
+    <form asp-action="IssueInvoice" asp-route-n="@receipt.N" method="post" class="aw-panel mt-3 invoice-confirm">
+        <input type="hidden" name="token" value="@Model.IssueToken" />
+        <div>
+            @if (Model.LastNumber == 0)
+            {
+                <p class="mb-2">Номерацията започва от 0000000001. Ако продължавате от друга програма, първо въведете последния използван номер в „Служебни регистри“.</p>
+            }
+            <label class="form-check">
+                <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                <span>Проверих получателя, датата на данъчното събитие и сумата от <strong>@Euro(totals.Total)</strong>.</span>
+            </label>
+            <small class="text-muted">При издаване фактурата получава постоянен номер. Няма да се записва плащане или складово движение.</small>
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-receipt" aria-hidden="true"></i> Издай фактура</button>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/admin-sales.js" asp-append-version="true" defer></script>
+}

@@ -1,0 +1,54 @@
+﻿using Algara.Data.Models;
+
+namespace Algara.Web.Services.Warehouse;
+
+public sealed record InvoiceDraftLine(DocumentItem Item, int Quantity, decimal UnitNet, decimal Discount,
+    bool Adjusted, decimal Net, decimal Vat, decimal Total);
+
+public sealed record InvoiceDraftTotals(List<InvoiceDraftLine> Lines, decimal Net, decimal Vat, decimal Total)
+{
+    public static InvoiceDraftTotals Calculate(IEnumerable<DocumentItem> original, IEnumerable<DocumentItem> credits)
+    {
+        var source = original.OrderBy(i => i.N).ToArray();
+        if (source.Any(i => i.VatRate is not (0m or 20m) || i.Quantity <= 0 ||
+            i.UnitPrice < 0 || i.Discount is < 0 or > 100))
+            throw new ArgumentOutOfRangeException(nameof(original));
+        var corrections = credits.ToArray();
+        var adjusted = corrections.Where(i => i.ValueOnly).Select(i => i.SourceDocumentItemN).ToHashSet();
+        var remaining = SaleRules.Remaining(source, corrections).ToDictionary(r => r.N);
+        var lines = new List<InvoiceDraftLine>();
+        foreach (var item in source)
+        {
+            // A free service is printable even though it has no credit option.
+            if (!remaining.TryGetValue(item.N, out var rest) && !(item.IsService && item.SaleLineTotal == 0m))
+                continue;
+            var quantity = rest?.Quantity ?? item.Quantity;
+            var total = rest?.Amount ?? 0m;
+            var reduced = adjusted.Contains(item.N);
+            var unitNet = reduced
+                ? total * 100m / (quantity * (100m + item.VatRate))
+                : item.UnitPrice * 100m / (100m + item.VatRate);
+            lines.Add(new(item, quantity, decimal.Round(unitNet, 6, MidpointRounding.AwayFromZero),
+                reduced ? 0m : item.Discount, reduced, 0m, 0m, total));
+        }
+
+        // Allocate the tax basis from the exact remaining gross amounts. The display
+        // price can be recurring. Source order breaks ties in the largest remainders.
+        foreach (var rate in Enumerable.Range(0, lines.Count).GroupBy(i => lines[i].Item.VatRate))
+        {
+            var amounts = WarehouseValuation.Calculate(rate.Select(i => new DocumentItem
+            {
+                Quantity = 1, UnitPrice = lines[i].Total, UnitPriceIncludesVat = true, VatRate = rate.Key
+            }).ToArray());
+            var index = 0;
+            foreach (var i in rate)
+            {
+                var net = amounts.NetByLine[index++];
+                lines[i] = lines[i] with { Net = net, Vat = lines[i].Total - net };
+            }
+        }
+        var basis = lines.Sum(line => line.Net);
+        var gross = lines.Sum(line => line.Total);
+        return new(lines, basis, gross - basis, gross);
+    }
+}

@@ -66,6 +66,10 @@
     <div class="sale-summary">
         <div>
             <p>Цените са с ДДС.</p>
+            @if (!credit && !string.IsNullOrWhiteSpace(d.PaymentMethod))
+            {
+                <p>Очакван начин на плащане · @d.PaymentMethod</p>
+            }
             @if (d.DueOn.HasValue) { <p>Падеж · @d.DueOn.Value.ToString("dd.MM.yyyy")</p> }
             @if (!credit && d.Note != null) { <p class="sale-spec">@d.Note</p> }
         </div>

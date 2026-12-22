@@ -48,6 +48,9 @@ public sealed class Document
     public DateOnly DocumentDate { get; set; }
     public DateOnly PostedOn { get; set; }
     public DateOnly? DueOn { get; set; }
+    // Expected method at issue. Actual payments may use more than one method.
+    public int? PayType { get; set; }
+    public string? PaymentMethod { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
     public Guid SubmissionId { get; set; }

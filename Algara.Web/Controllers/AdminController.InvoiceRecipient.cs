@@ -1,0 +1,53 @@
+﻿using Algara.Data.Models;
+using Algara.Web.Authorization;
+using Algara.Web.Services.Warehouse;
+using Algara.Web.ViewModels.Admin;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Algara.Web.Controllers;
+
+public partial class AdminController
+{
+    [HttpGet("documents/{receiptN:int}/recipient")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> InvoiceRecipient([FromRoute] int receiptN, [FromServices] SalesQueries queries,
+        CancellationToken ct)
+    {
+        if (!await queries.IsInvoiceSourceAsync(receiptN, ct)) return NotFound();
+        ViewData["InvoiceReceiptN"] = receiptN;
+        return await PartnerCreate();
+    }
+
+    [HttpPost("documents/{receiptN:int}/recipient"), ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> InvoiceRecipient([FromRoute] int receiptN, [FromForm] PartnerForm form,
+        [FromServices] SalesQueries queries, CancellationToken ct)
+    {
+        if (!await queries.IsInvoiceSourceAsync(receiptN, ct) || await queries.CompanyAsync(ct) is not { } company)
+            return NotFound();
+        ViewData["InvoiceReceiptN"] = receiptN;
+        if (!form.IsActive || form.CompanyPartnerN == company.N)
+            ModelState.AddModelError("", "Получателят трябва да е активен контрагент извън собствената фирма.");
+
+        // Use the ordinary locked, audited catalog insert and its duplicate checks.
+        var result = await PartnerCreate(form);
+        if (result is RedirectToActionResult redirect && redirect.RouteValues?["partnerN"] is int id)
+            return RedirectToAction(nameof(AdminSalesController.Invoice), "AdminSales", new { n = receiptN, recipientN = id });
+
+        if (result is ViewResult && !ModelState.IsValid)
+        {
+            var name = PartnerCatalogRules.Key(form.SiteName);
+            var registration = form.IsCompany ? PartnerCatalogRules.Identifier(form.RegistrationNumber) : null;
+            var country = form.CountryCode?.ToUpperInvariant();
+            var code = form.Code?.Trim();
+            ViewData["InvoiceMatches"] = await queries.Customers(company.N).AsNoTracking()
+                .Where(p => p.NormalizedSiteName == name || p.Code == code || registration != null &&
+                    p.CountryCode == country && p.RegistrationType == form.RegistrationType && p.RegistrationNumber == registration)
+                .OrderBy(p => p.N).Take(5).Select(p => new WarehouseOption(p.N, p.SiteName)).ToListAsync(ct);
+        }
+        return result;
+    }
+}

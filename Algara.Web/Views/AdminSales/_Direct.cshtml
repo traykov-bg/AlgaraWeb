@@ -4,6 +4,9 @@
 @{
     var input = Model.Input;
     var canPay = Model.Methods.Count > 0 && await Access.HasPermissionAsync(User, "Payments.Record", Context.RequestAborted);
+    var paidNow = canPay && input.Payment != "none";
+    var partialPayment = paidNow && input.Payment == "partial";
+    var hasBalance = !paidNow || partialPayment;
     var draft = JsonSerializer.Serialize(new { input.Lines, Model.Products }, JsonSerializerOptions.Web);
 }
 <div data-sale-lines data-draft="@draft"></div>
@@ -42,17 +45,18 @@
             <option value="none" selected="@(!canPay || input.Payment == "none")">Без плащане</option>
         </select>
     </label>
-    <label class="sale-field">Начин на плащане
-        <select name="MethodN" class="form-select" required>
+    <label class="sale-field" hidden="@(!paidNow)">Начин на плащане сега
+        <select name="MethodN" class="form-select" required disabled="@(!paidNow)">
             @foreach (var method in Model.Methods) { <option value="@method.N" selected="@(method.N == input.MethodN)">@method.Name</option> }
         </select>
     </label>
-    <label class="sale-field">Платено сега (€)
-        <input name="Amount" type="number" step="0.01" min="0.01" value="@input.Amount?.ToString(CultureInfo.InvariantCulture)" class="form-control" required />
+    <label class="sale-field" hidden="@(!partialPayment)">Платено сега (€)
+        <input name="Amount" type="number" step="0.01" min="0.01" value="@input.Amount?.ToString(CultureInfo.InvariantCulture)"
+               class="form-control" required disabled="@(!partialPayment)" />
     </label>
-    <label class="sale-field">Падеж
+    <label class="sale-field" hidden="@(!hasBalance)">Падеж
         <input name="DueOn" type="date" min="@Model.Today.ToString("yyyy-MM-dd")" max="@Model.Today.AddDays(3650).ToString("yyyy-MM-dd")"
-               value="@input.DueOn?.ToString("yyyy-MM-dd")" class="form-control" required />
+               value="@input.DueOn?.ToString("yyyy-MM-dd")" class="form-control" required disabled="@(!hasBalance)" />
     </label>
 </div>
 <p class="sale-remainder" data-sale-remainder aria-live="polite"></p>

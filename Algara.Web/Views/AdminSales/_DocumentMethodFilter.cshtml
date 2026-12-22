@@ -1,0 +1,12 @@
+﻿@model DocumentMethodFilter
+<div>
+    <label for="method">Начин на плащане</label>
+    <select name="method" id="method" class="form-select">
+        <option value="">Всички</option>
+        @foreach (var name in Model.Options)
+        {
+            <option value="@name" selected="@(name == Model.Selected)">@name</option>
+        }
+        <option value="@DocumentMethodFilter.Unspecified" selected="@(Model.Selected == DocumentMethodFilter.Unspecified)">Без посочен начин</option>
+    </select>
+</div>

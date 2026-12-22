@@ -20,7 +20,8 @@ public sealed partial class WarehousePostingService
         {
             input, Order.RowVersion, OrderPartner = Order.PartnerSnapshot, Document.IssuerSnapshot, Document.PartnerSnapshot,
             Document.DocumentDate, Document.TotalAmount, Document.PaidAtIssue, Document.DueAtIssue,
-            Document.DepositAtIssue, Document.DueOn, Method = Method?.Name, Source = Source?.Number,
+            Document.DepositAtIssue, Document.DueOn, Document.PayType, Document.PaymentMethod,
+            Method = Method?.Name, Source = Source?.Number,
             Lines = Document.Items.Select(i => new { i.Name, i.Specification, i.Sku, i.ProductN, i.VariantN,
                 i.Quantity, i.UnitPrice, i.Discount, i.IsService, i.OrderItemN, i.SourceDocumentItemN })
         })));
@@ -130,6 +131,14 @@ public sealed partial class WarehousePostingService
             DocumentDate = today, PostedOn = today, SubmissionId = input.SubmissionId,
             IssuerSnapshot = Snapshot(company, site), SourceDocumentN = input.SourceDocumentN, OrderN = input.OrderN
         };
+        if (doc.DocumentTypeN == DocumentType.Sale)
+        {
+            var expected = await db.PaymentMethods.Where(m => m.N == input.PayType && m.IsActive)
+                .Select(m => new { m.N, m.Name }).SingleOrDefaultAsync(ct)
+                ?? throw new Rejected("Изберете активен очакван начин на плащане за стоковата разписка.");
+            doc.PayType = expected.N;
+            doc.PaymentMethod = expected.Name;
+        }
         Draft draft;
         if (input.SourceDocumentN != null) draft = await CreditAsync(input, doc, ct);
         else if (input.OrderN != null) draft = await FromOrderAsync(input, doc, ct);

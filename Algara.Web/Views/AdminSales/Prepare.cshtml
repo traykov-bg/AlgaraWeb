@@ -1,9 +1,14 @@
 ﻿@model SalesPage
+@inject Algara.Identity.Authorization.StaffAccessService Access
 @{
     Layout = "_AdminLayout";
     var input = Model.Input;
     var credit = input.SourceDocumentN.HasValue;
     var direct = !credit && !input.OrderN.HasValue;
+    var suggestMethod = direct && Context.Request.Method == "GET" && input.Payment is "full" or "partial" &&
+        !input.PayType.HasValue && input.MethodN.HasValue &&
+        await Access.HasPermissionAsync(User, "Payments.Record", Context.RequestAborted);
+    var expectedMethod = suggestMethod ? input.MethodN : input.PayType;
     var title = credit ? "Нова кредитна разписка" : direct ? "Директна продажба" : $"Стокова разписка по поръчка №{input.OrderN}";
     ViewData["Title"] = title;
     var back = credit ? Url.Action("Document", new { n = input.SourceDocumentN }) :
@@ -20,6 +25,13 @@
 </header>
 @if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+@if (Model.SourceInvoice is { } invoice)
+{
+    <p class="alert alert-warning">
+        По тази продажба има <a asp-action="IssuedInvoice" asp-route-n="@invoice.N">фактура №@invoice.Name</a>.
+        Кредитната разписка не променя фактурата и не издава кредитно известие. Проверете необходимата корекция отделно.
+    </p>
+}
 @if (!Model.SalesActive)
 {
     <partial name="_SalesInactive" />
@@ -41,7 +53,7 @@ else
                     <text>При издаване ще се създаде приключена поръчка и ще се изпишат стоките.</text>
                     @if (input.Payment != "none")
                     {
-                        <text> Плащане · @Model.Methods.FirstOrDefault(m => m.N == input.MethodN)?.Name</text>
+                        <text> Плащане сега · @Model.Methods.FirstOrDefault(m => m.N == input.MethodN)?.Name</text>
                     }
                 }
                 else
@@ -132,6 +144,22 @@ else
                         <label class="sale-field">Товарителница (по избор)
                             <input type="text" name="Waybill" class="form-control" value="@input.Waybill" maxlength="100" />
                         </label>
+                    }
+                    <label class="sale-field">Очакван начин на плащане
+                        <select name="PayType" class="form-select" required data-follow-method="@(suggestMethod ? "true" : null)">
+                            <option value="">Изберете начин на плащане</option>
+                            @foreach (var method in Model.Methods)
+                            {
+                                <option value="@method.N" selected="@(method.N == expectedMethod)">@method.Name</option>
+                            }
+                        </select>
+                    </label>
+                    @if (Model.Methods.Count == 0)
+                    {
+                        <p class="aw-warn">Добавете активен начин на плащане в „Настройки за плащания“.</p>
+                    }
+                    @if (!direct)
+                    {
                         <p class="text-muted">Издаването използва вече записаните суми по поръчката.</p>
                         <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@input.OrderN">Плащания по поръчката</a>
                         <details class="mt-2" staff-permission="Payments.Override" open="@(!string.IsNullOrWhiteSpace(input.PaymentException))">

@@ -334,6 +334,13 @@ namespace Algara.Web.ShopMigrations
                     b.Property<string>("PartnerSnapshot")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("PayType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
                     b.Property<DateOnly>("PostedOn")
                         .HasColumnType("date");
 
@@ -368,6 +375,8 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasKey("N");
 
+                    b.HasIndex("PayType");
+
                     b.HasIndex("SubmissionId")
                         .IsUnique();
 
@@ -401,6 +410,8 @@ namespace Algara.Web.ShopMigrations
                             t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
 
                             t.HasCheckConstraint("CK_Documents_Sale", "[DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL)))");
+
+                            t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
                         });
                 });
 
@@ -1015,6 +1026,247 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.Invoice", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("CompanyN")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Direction")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("DueOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("InvoiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("InvoiceNumberN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InvoiceTypeN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IssuerSnapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("PartnerN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PartnerSnapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("PayType")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("TaxDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("VatAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("InvoiceTypeN");
+
+                    b.HasIndex("PartnerN");
+
+                    b.HasIndex("PayType");
+
+                    b.HasIndex("SubmissionId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyN", "InvoiceDate", "N");
+
+                    b.HasIndex("CompanyN", "InvoiceNumberN", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Invoices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Invoices_Amounts", "[NetAmount] >= 0 AND [VatAmount] >= 0 AND [NetAmount] + [VatAmount] = [TotalAmount] AND [TotalAmount] > 0");
+
+                            t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([InvoiceTypeN] <> 1 OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
+
+                            t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
+
+                            t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] <> 1 OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceHistory", b =>
+                {
+                    b.Property<long>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("N"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("InvoiceN", "CreatedAtUtc", "N");
+
+                    b.ToTable("InvoiceHistory");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceItem", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<bool>("Adjusted")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("Discount")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<int>("DocumentItemN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsService")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(800)
+                        .HasColumnType("nvarchar(800)");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("ProductN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Sku")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Specification")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(22, 6)
+                        .HasColumnType("decimal(22,6)");
+
+                    b.Property<int?>("VariantN")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("VatAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("VatRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("DocumentItemN");
+
+                    b.HasIndex("ProductN");
+
+                    b.HasIndex("VariantN");
+
+                    b.HasIndex("InvoiceN", "DocumentItemN")
+                        .IsUnique();
+
+                    b.ToTable("InvoiceItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceItems_Amounts", "[NetAmount] >= 0 AND [VatAmount] >= 0 AND [NetAmount] + [VatAmount] = [TotalAmount]");
+
+                            t.HasCheckConstraint("CK_InvoiceItems_Values", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.InvoiceNumber", b =>
                 {
                     b.Property<int>("CompanyN")
@@ -1032,6 +1284,48 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("InvoiceNumbers", null, t =>
                         {
                             t.HasCheckConstraint("CK_InvoiceNumbers_Values", "[N] > 0 AND [LastNumber] >= 0 AND ([N] <> 1 OR [LastNumber] <= 9999999999)");
+                        });
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceReceipt", b =>
+                {
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DocumentN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CreditNumbers")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("DepositAtIssue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("OrderN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Store")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.HasKey("InvoiceN", "DocumentN");
+
+                    b.HasIndex("DocumentN")
+                        .IsUnique();
+
+                    b.HasIndex("OrderN");
+
+                    b.ToTable("InvoiceReceipts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceReceipts_Snapshot", "[DepositAtIssue] >= 0 AND ISJSON([CreditNumbers]) = 1 AND LEFT(LTRIM([CreditNumbers]), 1) = N'['");
                         });
                 });
 
@@ -2923,6 +3217,11 @@ namespace Algara.Web.ShopMigrations
                         .HasForeignKey("PartnerN")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Algara.Data.Models.PaymentMethod", null)
+                        .WithMany()
+                        .HasForeignKey("PayType")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Algara.Data.Models.Document", "SourceDocument")
                         .WithMany()
                         .HasForeignKey("SourceDocumentN")
@@ -3034,6 +3333,77 @@ namespace Algara.Web.ShopMigrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.Invoice", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.InvoiceType", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceTypeN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.PaymentMethod", null)
+                        .WithMany()
+                        .HasForeignKey("PayType")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.InvoiceNumber", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyN", "InvoiceNumberN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceHistory", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Invoice", "Invoice")
+                        .WithMany("History")
+                        .HasForeignKey("InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceItem", b =>
+                {
+                    b.HasOne("Algara.Data.Models.DocumentItem", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentItemN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Invoice", "Invoice")
+                        .WithMany("Items")
+                        .HasForeignKey("InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Invoice");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.InvoiceNumber", b =>
                 {
                     b.HasOne("Algara.Data.Models.Partner", null)
@@ -3041,6 +3411,31 @@ namespace Algara.Web.ShopMigrations
                         .HasForeignKey("CompanyN")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceReceipt", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Document", "Document")
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.InvoiceReceipt", "DocumentN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Invoice", "Invoice")
+                        .WithMany("Receipts")
+                        .HasForeignKey("InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Document");
+
+                    b.Navigation("Invoice");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.Order", b =>
@@ -3549,6 +3944,15 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Events");
 
                     b.Navigation("Offers");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.Invoice", b =>
+                {
+                    b.Navigation("History");
+
+                    b.Navigation("Items");
+
+                    b.Navigation("Receipts");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.Order", b =>

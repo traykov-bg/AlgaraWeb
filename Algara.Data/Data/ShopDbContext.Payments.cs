@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace Algara.Data.Data;
 public partial class ShopDbContext
 {
+ private const string RequiredPaymentMethod = "([PayType] IS NOT NULL AND " +
+  "NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)";
  public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
  public DbSet<OrderPaymentDocument> OrderPaymentDocuments => Set<OrderPaymentDocument>();
  public DbSet<PaymentMethod> PaymentMethods => Set<PaymentMethod>();

@@ -1,0 +1,78 @@
+﻿namespace Algara.Data.Models;
+
+public sealed class Invoice
+{
+    public int N { get; set; }
+    public int CompanyN { get; set; }
+    public int PartnerN { get; set; }
+    public int InvoiceTypeN { get; set; }
+    public int InvoiceNumberN { get; set; }
+    public string Number { get; set; } = "";
+    public DocumentDirection Direction { get; set; }
+    public string Status { get; set; } = "Issued";
+    public DateOnly InvoiceDate { get; set; }
+    public DateOnly TaxDate { get; set; }
+    public DateOnly? DueOn { get; set; }
+    public string IssuerSnapshot { get; set; } = "";
+    public string PartnerSnapshot { get; set; } = "";
+    public int? PayType { get; set; }
+    public string? PaymentMethod { get; set; }
+    public decimal NetAmount { get; set; }
+    public decimal VatAmount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public Guid SubmissionId { get; set; }
+    public string ActorId { get; set; } = "";
+    public string ActorName { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; }
+    public List<InvoiceItem> Items { get; set; } = [];
+    public List<InvoiceHistory> History { get; set; } = [];
+    public List<InvoiceReceipt> Receipts { get; set; } = [];
+}
+
+public sealed class InvoiceReceipt
+{
+    public int InvoiceN { get; set; }
+    public int DocumentN { get; set; }
+    public int OrderN { get; set; }
+    public string Number { get; set; } = "";
+    public string Store { get; set; } = "";
+    public string CreditNumbers { get; set; } = "[]";
+    public decimal DepositAtIssue { get; set; }
+    public Invoice Invoice { get; set; } = null!;
+    public Document Document { get; set; } = null!;
+}
+
+public sealed class InvoiceItem
+{
+    public int N { get; set; }
+    public int InvoiceN { get; set; }
+    public int DocumentItemN { get; set; }
+    public int ProductN { get; set; }
+    public int? VariantN { get; set; }
+    public string Name { get; set; } = "";
+    public string? Sku { get; set; }
+    public string? Specification { get; set; }
+    public string Unit { get; set; } = "";
+    public int Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal Discount { get; set; }
+    public decimal VatRate { get; set; }
+    public decimal NetAmount { get; set; }
+    public decimal VatAmount { get; set; }
+    public decimal TotalAmount { get; set; }
+    public bool Adjusted { get; set; }
+    public bool IsService { get; set; }
+    public Invoice Invoice { get; set; } = null!;
+}
+
+public sealed class InvoiceHistory
+{
+    public long N { get; set; }
+    public int InvoiceN { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public string ActorId { get; set; } = "";
+    public string ActorName { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string? Details { get; set; }
+    public Invoice Invoice { get; set; } = null!;
+}

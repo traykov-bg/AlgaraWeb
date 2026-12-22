@@ -651,6 +651,7 @@ namespace Algara.Web.Controllers
             var canViewPayments = await CanAsync("Payments.View");
             vm.SalesActive = await WarehouseAvailability.ActiveCompanyAsync(shop, HttpContext.RequestAborted) != null;
             if (canViewPayments && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
+            {
                 vm.Documents = await (from document in shop.Documents
                     join type in shop.DocumentTypes on document.DocumentTypeN equals type.N
                     where document.OrderN == n && shop.OwnCompanyRegisters.Any(r => r.CompanyN != null &&
@@ -658,6 +659,11 @@ namespace Algara.Web.Controllers
                     orderby document.CreatedAtUtc, document.N
                     select new WarehouseOption(document.N, type.Name + " №" + document.Number + " · " +
                         document.Store.Partner.SiteName)).ToListAsync(HttpContext.RequestAborted);
+                vm.Invoices = await shop.InvoiceReceipts.Where(r => r.OrderN == n &&
+                        shop.OwnCompanyRegisters.Any(c => c.CompanyN == r.Invoice.CompanyN))
+                    .OrderBy(r => r.InvoiceN).Select(r => new WarehouseOption(r.InvoiceN, r.Invoice.Number))
+                    .ToListAsync(HttpContext.RequestAborted);
+            }
             if (canChange || canViewPayments)
             {
                 var (preview, paid, exempt, days) = await OrderPaymentPreviewAsync(order);

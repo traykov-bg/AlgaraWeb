@@ -5,7 +5,7 @@
     var credit = d.DocumentTypeN == DocumentType.Credit;
     ViewData["Title"] = $"{(credit ? "Кредитна" : "Стокова")} разписка №{d.Number}";
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "typeN", "storeN", "orderN", "from", "to", "page", "pageSize" })
+    foreach (var key in new[] { "q", "typeN", "storeN", "method", "orderN", "from", "to", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
     var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
 }
@@ -20,6 +20,18 @@
         @if (d.OrderN.HasValue)
         {
             <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@d.OrderN" class="btn btn-outline-secondary">Поръчка №@d.OrderN</a>
+        }
+        @if (Model.Invoice is { } invoice)
+        {
+            <a asp-action="IssuedInvoice" asp-route-n="@invoice.N" class="btn btn-outline-primary">
+                <i class="bi bi-receipt" aria-hidden="true"></i>Фактура №@invoice.Name
+            </a>
+        }
+        else if (Model.CanPreviewInvoice)
+        {
+            <a asp-action="Invoice" asp-route-n="@d.N" class="btn btn-outline-primary">
+                <i class="bi bi-receipt" aria-hidden="true"></i>Преглед на фактура
+            </a>
         }
         @if (!credit && Model.CanCredit)
         {

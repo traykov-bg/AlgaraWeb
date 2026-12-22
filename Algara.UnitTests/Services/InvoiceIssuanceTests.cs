@@ -1,0 +1,121 @@
+﻿using Algara.Data.Models;
+using Algara.Web.Services.Warehouse;
+using Algara.Web.ViewModels.Admin;
+
+namespace Algara.UnitTests.Services;
+
+public sealed class InvoiceIssuanceTests
+{
+    private static readonly DateOnly SaleDate = new(2026, 12, 21);
+
+    private static InvoicePreview Draft(decimal deposit = 0, bool recipient = true, string? registration = "123456789",
+        string? address = "ул. Пример 7", string? issuerVat = "BG111222333", long? lastNumber = 100,
+        decimal reduction = 60, int days = 1, string? paymentMethod = "В брой")
+    {
+        static DocumentItem Line(int id, string name, decimal amount) => new()
+        {
+            N = id, ProductN = id + 50, Name = name, UnitPrice = amount, Quantity = 1,
+            Unit = "бр.", VatRate = 20, UnitPriceIncludesVat = true, Sku = "A-" + id
+        };
+        var credit = Line(4, "Маса", reduction);
+        credit.SourceDocumentItemN = 2;
+        credit.ValueOnly = true;
+        return new InvoicePreview
+        {
+            CompanyN = 4, Issuer = new("Доставчик", "EIK", "111222333", issuerVat, "Варна", "ул. Изгрев 1"),
+            RecipientN = recipient ? 12 : null, BillingPartnerN = recipient ? 9 : null,
+            Recipient = recipient ? new("Клиент", "EIK", registration, null, "Пловдив", address) : null,
+            Store = "Магазин", Receipt = new(40, 1024, "2", SaleDate, deposit), CreditNumbers = ["3"],
+            InvoiceDate = SaleDate.AddDays(days), LastNumber = lastNumber, MethodN = 1, PaymentMethod = paymentMethod,
+            Totals = InvoiceDraftTotals.Calculate([Line(1, "Лампа", 320), Line(2, "Маса", 650), Line(3, "Кресло", 199.49m)], [credit])
+        };
+    }
+
+    [Fact]
+    public void CapturesCreditedSaleOnceWithTheBillingCompanyAndTheSourceIds()
+    {
+        var draft = Draft();
+        Assert.Null(InvoiceIssuance.BlockReason(draft));
+        var requestId = Guid.NewGuid();
+        var invoice = InvoiceIssuance.Create(draft, requestId, "0000000101", "staff", "Ива", DateTime.UnixEpoch);
+        Assert.Equal((924.58m, 184.91m, 1109.49m), (invoice.NetAmount, invoice.VatAmount, invoice.TotalAmount));
+        Assert.Equal(590m, invoice.Items.Single(l => l.DocumentItemN == 2).TotalAmount);
+        Assert.Equal(9, invoice.PartnerN);
+        Assert.Equal(InvoiceNumber.Issued, invoice.InvoiceNumberN);
+        Assert.Equal(InvoiceType.Sale, invoice.InvoiceTypeN);
+        Assert.Equal(requestId, invoice.SubmissionId);
+        Assert.Equal(SaleDate, invoice.TaxDate);
+        Assert.Equal(SaleDate.AddDays(1), invoice.InvoiceDate);
+        var source = Assert.Single(invoice.Receipts);
+        Assert.Equal((40, 1024, "2"), (source.DocumentN, source.OrderN, source.Number));
+        Assert.Equal("Issued", Assert.Single(invoice.History).Action);
+    }
+
+    [Fact]
+    public void ReprintUsesOnlyTheFrozenDocumentValues()
+    {
+        var draft = Draft();
+        var invoice = InvoiceIssuance.Create(draft, Guid.NewGuid(), "0000000101", "staff", "Ива", DateTime.UnixEpoch);
+        draft.Totals.Lines[0].Item.Name = "Сменено име";
+        draft.CreditNumbers[0] = "99";
+        invoice.Items.Reverse();
+        var copy = InvoiceIssuance.Read(invoice);
+        Assert.Equal("0000000101", copy.Number);
+        Assert.Equal("Ива", copy.IssuedBy);
+        Assert.Equal("Лампа", copy.Totals.Lines[0].Item.Name);
+        Assert.Equal("3", Assert.Single(copy.CreditNumbers));
+        Assert.Equal("В брой", copy.PaymentMethod);
+        Assert.Equal(draft.Totals.Lines[1].UnitNet, copy.Totals.Lines[1].UnitNet);
+        Assert.Equal(draft.Receipt, copy.Receipt);
+        Assert.Equal(draft.Recipient, copy.Recipient);
+        Assert.Equal(draft.Issuer, copy.Issuer);
+        Assert.Null(copy.IssueToken);
+        Assert.NotNull(InvoiceIssuance.BlockReason(copy));
+    }
+
+    [Fact]
+    public void PreviewBindsTheActualContentAndLeavesNumberAllocationToPosting()
+    {
+        var key = InvoiceIssuance.Fingerprint(Draft());
+        Assert.Equal(key, InvoiceIssuance.Fingerprint(Draft(lastNumber: 101)));
+        Assert.NotEqual(key, InvoiceIssuance.Fingerprint(Draft(address: "Друг адрес")));
+        Assert.NotEqual(key, InvoiceIssuance.Fingerprint(Draft(reduction: 60.01m)));
+        Assert.NotEqual(key, InvoiceIssuance.Fingerprint(Draft(days: 2)));
+        Assert.NotEqual(key, InvoiceIssuance.Fingerprint(Draft(paymentMethod: "Карта")));
+    }
+
+    [Fact]
+    public void EvenOneCentOfDepositRequiresAdvanceInvoicing()
+    {
+        Assert.Contains("капаро", InvoiceIssuance.BlockReason(Draft(deposit: .01m)));
+    }
+
+    [Fact]
+    public void RetailAndIncompletePartyDetailsCannotBeIssued()
+    {
+        Assert.NotNull(InvoiceIssuance.BlockReason(Draft(recipient: false)));
+        Assert.NotNull(InvoiceIssuance.BlockReason(Draft(registration: null)));
+        Assert.NotNull(InvoiceIssuance.BlockReason(Draft(address: " ")));
+        Assert.NotNull(InvoiceIssuance.BlockReason(Draft(issuerVat: null)));
+    }
+
+    [Fact]
+    public void ANewSeriesIsAllowedButAFutureSaleOrUnavailableSeriesIsNot()
+    {
+        Assert.Null(InvoiceIssuance.BlockReason(Draft(lastNumber: 0)));
+        Assert.NotNull(InvoiceIssuance.BlockReason(Draft(lastNumber: null)));
+        Assert.NotNull(InvoiceIssuance.BlockReason(Draft(lastNumber: InvoiceNumber.MaxIssuedNumber)));
+        Assert.NotNull(InvoiceIssuance.BlockReason(Draft(days: -1)));
+    }
+
+    [Fact]
+    public void SourceSelectionExcludesAnAlreadyInvoicedReceiptEvenWhenPaidInFull()
+    {
+        var receipts = new[] { 8, 9, 10 }.Select(n => new Document { N = n, OrderN = n,
+            DocumentTypeN = DocumentType.Sale, PaidAtIssue = 100 }).AsQueryable();
+        var orders = receipts.Select(r => new Order { N = r.N, Status = OrderStatus.Delivered,
+            TotalAmount = 100, CreditedAmount = r.N == 10 ? 100 : 0 });
+        var linked = new[] { new InvoiceReceipt { DocumentN = 8, InvoiceN = 14 } }.AsQueryable();
+        Assert.Equal(9, Assert.Single(SalesQueries.ReceiptsForInvoice(receipts, orders, linked)).N);
+    }
+}

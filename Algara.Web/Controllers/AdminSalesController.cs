@@ -29,15 +29,81 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
 
     [HttpGet("orders"), RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
     public Task<IActionResult> Orders(string? q, int page, int pageSize, CancellationToken ct) =>
-        Sources(false, q, page, pageSize, ct);
+        Sources(SaleSourcePurpose.Sale, q, page, pageSize, ct);
 
     [HttpGet("receipts"), RequirePermission(PermissionCatalog.Payments.Correct)]
     public Task<IActionResult> Receipts(string? q, int page, int pageSize, CancellationToken ct) =>
-        Sources(true, q, page, pageSize, ct);
+        Sources(SaleSourcePurpose.Credit, q, page, pageSize, ct);
 
-    private async Task<IActionResult> Sources(bool credit, string? q, int page, int pageSize, CancellationToken ct)
+    [HttpGet("invoice-receipts")]
+    public Task<IActionResult> InvoiceReceipts(string? q, int page, int pageSize, CancellationToken ct) =>
+        Sources(SaleSourcePurpose.Invoice, q, page, pageSize, ct);
+
+    [HttpGet("invoices")]
+    public async Task<IActionResult> Invoices(string? q, string? method, int page, int pageSize, CancellationToken ct)
     {
-        var sources = await queries.SourcesAsync(credit, q, page, pageSize, ct);
+        var register = await queries.InvoiceRegisterAsync(q, method, page, pageSize, ct);
+        return register == null ? RedirectToAction(nameof(Index)) : View(register);
+    }
+
+    [HttpGet("invoices/{n:int}")]
+    public async Task<IActionResult> IssuedInvoice(int n, CancellationToken ct)
+    {
+        var issued = await queries.IssuedInvoiceAsync(n, ct);
+        return issued == null ? NotFound() : View(nameof(Invoice), issued);
+    }
+
+    private sealed record InvoiceTicket(string Actor, InvoiceRequest Request);
+    private ITimeLimitedDataProtector InvoiceProtector =>
+        protection.CreateProtector("Algara.Invoice.Preview.v1").ToTimeLimitedDataProtector();
+
+    [HttpGet("{n:int}/invoice")]
+    public async Task<IActionResult> Invoice(int n, int? recipientN, string? recipientSearch, int? methodN, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        var draft = await queries.InvoiceAsync(n, recipientN, recipientSearch, methodN, ct);
+        if (draft == null) return NotFound();
+        draft.Error = InvoiceIssuance.BlockReason(draft);
+        if (draft.Error == null && string.IsNullOrEmpty(draft.RecipientSearch) &&
+            await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct))
+        {
+            var request = new InvoiceRequest(Guid.NewGuid(), draft.CompanyN, n, draft.RecipientN!.Value,
+                draft.MethodN, InvoiceIssuance.Fingerprint(draft));
+            var ticket = new InvoiceTicket(User.FindFirstValue(ClaimTypes.NameIdentifier)!, request);
+            draft.IssueToken = InvoiceProtector.Protect(JsonSerializer.Serialize(ticket), TimeSpan.FromMinutes(30));
+        }
+        return View(draft);
+    }
+
+    [HttpPost("{n:int}/invoice/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    public async Task<IActionResult> IssueInvoice([FromRoute] int n, [FromForm] string? token,
+        [FromForm] bool confirmed, CancellationToken ct)
+    {
+        if (!confirmed || !ModelState.IsValid || string.IsNullOrWhiteSpace(token)) return BadRequest();
+        InvoiceTicket? ticket;
+        try { ticket = JsonSerializer.Deserialize<InvoiceTicket>(InvoiceProtector.Unprotect(token)); }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
+        {
+            return InvoiceProblem(n, "Прегледът липсва или е изтекъл. Отворете разписката и прегледайте фактурата отново.", 400);
+        }
+        if (ticket == null || ticket.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
+        if (ticket.Request.ReceiptN != n) return BadRequest();
+        var (invoiceN, error) = await service.IssueInvoiceAsync(ticket.Request, User, ct);
+        if (error != null) return InvoiceProblem(n, error, 409);
+        TempData["InvoiceSaved"] = "Фактурата е издадена.";
+        return RedirectToAction(nameof(IssuedInvoice), new { n = invoiceN });
+    }
+
+    private IActionResult InvoiceProblem(int n, string message, int status)
+    {
+        Response.StatusCode = status;
+        ViewData["ReceiptN"] = n;
+        return View("InvoiceProblem", message);
+    }
+
+    private async Task<IActionResult> Sources(SaleSourcePurpose purpose, string? q, int page, int pageSize, CancellationToken ct)
+    {
+        var sources = await queries.SourcesAsync(purpose, q, page, pageSize, ct);
         return sources == null ? RedirectToAction(nameof(Index)) : View("Sources", sources);
     }
 

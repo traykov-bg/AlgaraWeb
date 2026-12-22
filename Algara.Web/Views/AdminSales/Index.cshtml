@@ -7,6 +7,7 @@
     if (f.Q != null) filters["q"] = f.Q;
     if (f.OrderN.HasValue) filters["orderN"] = f.OrderN.Value.ToString();
     if (f.TypeN.HasValue) filters["typeN"] = f.TypeN.Value.ToString();
+    if (!string.IsNullOrEmpty(f.Method)) filters["method"] = f.Method;
     if (f.StoreN.HasValue) filters["storeN"] = f.StoreN.Value.ToString();
     if (f.From.HasValue) filters["from"] = f.From.Value.ToString("yyyy-MM-dd");
     if (f.To.HasValue) filters["to"] = f.To.Value.ToString("yyyy-MM-dd");
@@ -22,6 +23,10 @@
     <div><h1 class="admin-title">Документи</h1><span class="wh-company">@Model.CompanyName</span></div>
     <partial name="_Operations" model="Model" />
 </header>
+<nav class="wh-tabs" aria-label="Регистри на документи">
+    <a asp-action="Index" aria-current="page">Стокови документи</a>
+    <a asp-action="Invoices">Издадени фактури</a>
+</nav>
 @if (!Model.SalesActive)
 {
     <partial name="_SalesInactive" />
@@ -46,6 +51,7 @@
             @foreach (var store in Model.Stores) { <option value="@store.N" selected="@(store.N == f.StoreN)">@store.Name</option> }
         </select>
     </div>
+    <partial name="_DocumentMethodFilter" model="Model.Methods" />
     <div>
         <label for="orderN">Поръчка №</label>
         <input name="orderN" id="orderN" type="number" min="1" value="@f.OrderN" class="form-control" />
@@ -83,7 +89,7 @@ else
             <small>Номерацията е отделна за всеки склад и посока.</small>
         </div>
         <table class="wh-table">
-            <thead><tr><th>Документ</th><th>Склад и посока</th><th>Контрагент</th><th>Поръчка</th><th class="text-end">Сума</th></tr></thead>
+            <thead><tr><th>Документ</th><th>Склад и посока</th><th>Контрагент</th><th>Поръчка</th><th>Начин на плащане</th><th class="text-end">Сума</th></tr></thead>
             <tbody>
             @foreach (var row in Model.Rows)
             {
@@ -106,6 +112,7 @@ else
                         }
                         else { <text>—</text> }
                     </td>
+                    <td data-label="Начин на плащане">@(row.PaymentMethod ?? "—")</td>
                     <td data-label="Сума" class="text-end"><strong class="@(total < 0 ? "wh-negative" : null)">@total.ToString("N2") €</strong></td>
                 </tr>
             }

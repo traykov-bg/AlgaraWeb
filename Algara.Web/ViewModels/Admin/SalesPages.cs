@@ -17,6 +17,8 @@ public sealed class SaleInput
     public int? PartnerN { get; set; }
     public List<SaleLineInput> Lines { get; set; } = [];
     public string Payment { get; set; } = "full"; // full, partial, none
+    // Contracted on the receipt, independent of how any money is actually collected.
+    public int? PayType { get; set; }
     public int? MethodN { get; set; }
     [ModelBinder(typeof(InquiryPriceBinder))] public decimal? Amount { get; set; }
     public DateOnly? DueOn { get; set; }
@@ -50,6 +52,7 @@ public sealed class SalesPage
     public bool SalesActive { get; set; }
     public string? PartnerName { get; set; }
     public string? SourceNumber { get; set; }
+    public WarehouseOption? SourceInvoice { get; set; }
     public List<CreditOption> CreditOptions { get; set; } = [];
     public List<SaleProduct> Products { get; set; } = [];
     public Order? Order { get; set; }
@@ -74,12 +77,15 @@ public sealed class SalesDocumentPage
     public decimal Due { get; set; }
     public decimal Credited { get; set; }
     public bool CanCredit { get; set; }
+    public bool CanPreviewInvoice { get; set; }
+    public WarehouseOption? Invoice { get; set; }
     public List<WarehouseOption> Related { get; set; } = [];
 }
 
 public sealed class SalesFilter
 {
     public string? Q { get; set; }
+    public string? Method { get; set; }
     public int? StoreN { get; set; }
     public int? TypeN { get; set; }
     public int? OrderN { get; set; }
@@ -90,16 +96,26 @@ public sealed class SalesFilter
 }
 
 public sealed record SalesRow(int N, string Number, int TypeN, string Type, DocumentDirection Direction,
-    DateOnly Date, string Store, string? Partner, int? OrderN, decimal Total);
+    DateOnly Date, string Store, string? Partner, int? OrderN, decimal Total, string? PaymentMethod);
+
+public sealed record DocumentMethodFilter(string? Selected, List<string> Options)
+{
+    public const string Unspecified = "__none";
+}
 
 public sealed record SalesSource(int OrderN, DateOnly Date, string? Customer, decimal Total,
-    string? Phone = null, bool InProduction = false, int? ReceiptN = null, string? Number = null, string? Store = null);
+    string? Phone = null, bool InProduction = false, int? ReceiptN = null, string? Number = null, string? Store = null,
+    bool HasDeposit = false);
 
-public sealed record SalesSources(bool Credit, string? Search, int Page, int PageSize, int Count, List<SalesSource> Rows);
+public enum SaleSourcePurpose { Sale, Credit, Invoice }
+
+public sealed record SalesSources(SaleSourcePurpose Purpose, string? Search, int Page, int PageSize, int Count,
+    List<SalesSource> Rows);
 
 public sealed class SalesRegister
 {
     public SalesFilter Filter { get; set; } = new();
+    public DocumentMethodFilter Methods { get; set; } = new(null, []);
     public int? OperationStoreN { get; set; }
     public List<WarehouseOption> Stores { get; set; } = [];
     public List<WarehouseOption> Types { get; set; } = [];

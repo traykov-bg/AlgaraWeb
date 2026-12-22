@@ -80,7 +80,7 @@ public partial class ShopDbContext
                 t.HasCheckConstraint("CK_InvoiceTypes_Series", "[InvoiceNumberN] > 0");
             });
             b.HasData(
-                new InvoiceType { N = 1, Name = "Фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
+                new InvoiceType { N = InvoiceType.Sale, Name = "Фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 2, Name = "Кредитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 3, Name = "Дебитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 4, Name = "Авансова фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },

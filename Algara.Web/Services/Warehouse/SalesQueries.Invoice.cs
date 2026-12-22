@@ -1,0 +1,82 @@
+﻿using Algara.Data.Models;
+using Algara.Web.Services.Payments;
+using Algara.Web.ViewModels.Admin;
+using Microsoft.EntityFrameworkCore;
+
+namespace Algara.Web.Services.Warehouse;
+
+public sealed partial class SalesQueries
+{
+    private Task<WarehouseOption?> InvoiceLinkAsync(int receiptN, int companyN, CancellationToken ct) =>
+        db.InvoiceReceipts.Where(r => r.DocumentN == receiptN && r.Invoice.CompanyN == companyN)
+            .Select(r => new WarehouseOption(r.InvoiceN, r.Invoice.Number)).SingleOrDefaultAsync(ct);
+
+    public static IQueryable<Document> ReceiptsForInvoice(IQueryable<Document> documents, IQueryable<Order> orders,
+        IQueryable<InvoiceReceipt> invoiced) =>
+        documents.Where(d => d.DocumentTypeN == DocumentType.Sale && !invoiced.Any(r => r.DocumentN == d.N) &&
+            orders.Any(o => o.N == d.OrderN &&
+            (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) && o.TotalAmount > o.CreditedAmount));
+
+    public async Task<bool> IsInvoiceSourceAsync(int n, CancellationToken ct) =>
+        await CompanyAsync(ct) is { } company && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N &&
+        await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts).AnyAsync(d => d.N == n, ct);
+
+    public async Task<InvoicePreview?> IssuedInvoiceAsync(int n, CancellationToken ct)
+    {
+        if (await CompanyAsync(ct) is not { } company) return null;
+        var invoice = await db.Invoices.AsNoTracking().Include(i => i.Items).Include(i => i.Receipts)
+            .AsSplitQuery().SingleOrDefaultAsync(i => i.N == n && i.CompanyN == company.N &&
+                i.InvoiceTypeN == InvoiceType.Sale && i.Direction == DocumentDirection.Outgoing && i.Status == "Issued", ct);
+        return invoice == null ? null : InvoiceIssuance.Read(invoice);
+    }
+
+    // Read a fresh projection for each preview. Nothing here allocates an invoice number or changes the sale.
+    public async Task<InvoicePreview?> InvoiceAsync(int n, int? recipientN, string? recipientSearch,
+        int? methodN, CancellationToken ct)
+    {
+        if (await CompanyAsync(ct) is not { } company ||
+            await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
+        var receipt = await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts)
+            .Include(d => d.Items).SingleOrDefaultAsync(d => d.N == n, ct);
+        if (receipt == null) return null;
+
+        var credits = await Documents(company.N).Where(d => d.SourceDocumentN == n && d.DocumentTypeN == DocumentType.Credit)
+            .Include(d => d.Items).OrderBy(d => d.N).ToListAsync(ct);
+        var totals = InvoiceDraftTotals.Calculate(receipt.Items, credits.SelectMany(d => d.Items));
+        var order = await db.Orders.Where(o => o.N == receipt.OrderN).Select(o => new
+        {
+            o.InvoiceDetails, o.PaymentDueOn, o.TotalAmount, o.CreditedAmount,
+            Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m
+        }).SingleAsync(ct);
+        if (totals.Total <= 0m || totals.Total != order.TotalAmount - order.CreditedAmount) return null;
+
+        // A delivery site can differ from its billing company. A retail placeholder is never a recipient.
+        var selected = recipientN ?? receipt.PartnerN;
+        var partner = selected.HasValue
+            ? await Customers(company.N).AsNoTracking().Include(p => p.Company).SingleOrDefaultAsync(p => p.N == selected, ct)
+            : null;
+        if (recipientN.HasValue && partner == null) return null;
+        var billing = partner?.Company ?? partner;
+        var methods = await db.PaymentMethods.Where(m => m.IsActive).OrderBy(m => m.N)
+            .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
+        var method = methods.FirstOrDefault(m => m.N == (methodN ?? receipt.PayType));
+        if (methodN is not (null or 0) && method == null) return null;
+        var lastNumber = await db.InvoiceNumbers.Where(c => c.CompanyN == company.N && c.N == InvoiceNumber.Issued)
+            .Select(c => (long?)c.LastNumber).SingleOrDefaultAsync(ct);
+        var search = recipientSearch?.Trim();
+        if (search?.Length > 120) search = search[..120];
+        return new InvoicePreview
+        {
+            Receipt = new(receipt.N, receipt.OrderN!.Value, receipt.Number, receipt.DocumentDate, receipt.DepositAtIssue),
+            Totals = totals, InvoiceDate = PaymentRules.Today(clock), LastNumber = lastNumber,
+            DueOn = totals.Total > order.Paid ? order.PaymentDueOn ?? receipt.DueOn : null,
+            Store = Party(receipt.IssuerSnapshot, true), Methods = methods,
+            MethodN = method?.N, PaymentMethod = method?.Name, CompanyN = company.N,
+            Issuer = InvoiceParty.From(company), RequestedDetails = order.InvoiceDetails,
+            Recipient = billing == null ? null : InvoiceParty.From(billing), BillingPartnerN = billing?.N,
+            RecipientN = partner?.N, RecipientSearch = search,
+            Matches = string.IsNullOrEmpty(search) ? [] : await CustomersAsync(search, ct),
+            CreditNumbers = credits.Select(d => d.Number).ToArray()
+        };
+    }
+}

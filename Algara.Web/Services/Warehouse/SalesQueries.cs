@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Warehouse;
 
-public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
+public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
 {
     internal Task<Partner?> CompanyAsync(CancellationToken ct) =>
         db.OwnCompanyRegisters.Where(r => r.Company != null && r.Company.IsActive && r.Company.CompanyPartnerN == r.CompanyN)
@@ -102,6 +102,10 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
         var stores = await Stores(company.N).OrderByDescending(s => s.StoreType == StoreType.Shop)
             .ThenBy(s => s.Partner.SiteName).Select(s => new { s.N, s.Partner.SiteName, s.StoreType }).ToListAsync(ct);
         page.Stores = stores.Select(s => new WarehouseOption(s.N, s.SiteName)).ToList();
+        if (!input.SourceDocumentN.HasValue)
+            page.Methods = await db.PaymentMethods.Where(m => m.IsActive)
+                .OrderByDescending(m => m.Name == "В брой").ThenBy(m => m.N)
+                .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
         if (input.SourceDocumentN is int sourceN)
         {
             var sale = await Documents(company.N).Include(d => d.Items).SingleOrDefaultAsync(d =>
@@ -109,6 +113,7 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
             if (sale == null) return null;
             input.StoreN = sale.StoreN;
             page.SourceNumber = sale.Number;
+            page.SourceInvoice = await InvoiceLinkAsync(sale.N, company.N, ct);
             page.PartnerName = Party(sale.PartnerSnapshot, true);
             page.CreditOptions = await OptionsAsync(sale, ct);
             if (initial) input.SourceDocumentItemN = page.CreditOptions.FirstOrDefault()?.N;
@@ -130,8 +135,6 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
         }
         else
         {
-            page.Methods = await db.PaymentMethods.Where(m => m.IsActive).OrderByDescending(m => m.Name == "В брой").ThenBy(m => m.N)
-                .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
             if (initial) input.MethodN = page.Methods.FirstOrDefault()?.N;
             if (input.PartnerN.HasValue) page.PartnerName = await Customers(company.N).Where(p => p.N == input.PartnerN)
                 .Select(p => EF.Functions.Collate(p.Code, "Cyrillic_General_CI_AS") + " · " + p.SiteName).SingleOrDefaultAsync(ct);
@@ -141,6 +144,15 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (initial && input.StoreN == 0 && (stores.Count == 1 || stores.Count(s => s.StoreType == StoreType.Shop) == 1))
             input.StoreN = stores[0].N;
         return page;
+    }
+
+    // Both registers filter the expected label frozen on each document. Keep older names selectable.
+    private async Task<DocumentMethodFilter> MethodFilterAsync(string? selected, IQueryable<string?> labels, CancellationToken ct)
+    {
+        var options = await labels.Where(name => name != null && name != "").Select(name => name!)
+            .Union(db.PaymentMethods.Where(m => m.IsActive).Select(m => m.Name))
+            .OrderBy(name => name).ToListAsync(ct);
+        return new(selected, options);
     }
 
     public async Task<SalesRegister> RegisterAsync(SalesFilter filter, CancellationToken ct)
@@ -156,6 +168,11 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
         page.OperationStoreN = stores.FirstOrDefault(s => s.N == filter.StoreN && s.IsActive)?.N;
         page.Types = await db.DocumentTypes.OrderBy(t => t.N).Select(t => new WarehouseOption(t.N, t.Name)).ToListAsync(ct);
         var query = Documents(company.N);
+        page.Methods = await MethodFilterAsync(filter.Method, query.Select(d => d.PaymentMethod), ct);
+        if (filter.Method == DocumentMethodFilter.Unspecified)
+            query = query.Where(d => string.IsNullOrEmpty(d.PaymentMethod));
+        else if (!string.IsNullOrEmpty(filter.Method))
+            query = query.Where(d => d.PaymentMethod == filter.Method);
         if (filter.StoreN.HasValue) query = query.Where(d => d.StoreN == filter.StoreN);
         if (filter.TypeN.HasValue) query = query.Where(d => d.DocumentTypeN == filter.TypeN);
         if (filter.OrderN.HasValue) query = query.Where(d => d.OrderN == filter.OrderN);
@@ -169,14 +186,14 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
             orderby d.DocumentDate descending, d.N descending
             select new { d.N, d.Number, TypeN = type.N, type.Name, d.Direction, d.DocumentDate,
                 Store = d.Store.Partner.SiteName, Partner = d.Partner!.SiteName, d.OrderN, d.TotalAmount,
-                d.IssuerSnapshot, d.PartnerSnapshot })
+                d.IssuerSnapshot, d.PartnerSnapshot, d.PaymentMethod })
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToListAsync(ct);
         page.Rows = records.Select(d =>
         {
             var sale = d.TypeN is DocumentType.Sale or DocumentType.Credit;
             return new SalesRow(d.N, d.Number, d.TypeN, d.Name, d.Direction, d.DocumentDate,
                 sale ? Party(d.IssuerSnapshot, true) : d.Store, sale ? Party(d.PartnerSnapshot, true) : d.Partner,
-                d.OrderN, d.TotalAmount);
+                d.OrderN, d.TotalAmount, d.PaymentMethod);
         }).ToList();
         return page;
     }
@@ -212,14 +229,14 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
                     returns.Where(c => c.SourceDocumentItemN == i.N).Sum(c => c.Quantity)))));
     }
 
-    public async Task<SalesSources?> SourcesAsync(bool credit, string? q, int page, int pageSize, CancellationToken ct)
+    public async Task<SalesSources?> SourcesAsync(SaleSourcePurpose purpose, string? q, int page, int pageSize, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
         var search = q?.Trim().TrimStart('#', '№', ' ');
         if (search?.Length > 120) search = search[..120];
         pageSize = ReportPager.Normalize(pageSize);
-        if (!credit)
+        if (purpose == SaleSourcePurpose.Sale)
         {
             var orders = OrdersForReceipt(db.Orders.AsNoTracking(), db.Documents);
             if (!string.IsNullOrEmpty(search))
@@ -236,19 +253,23 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
                 .Select(o => new SalesSource(o.N, DateOnly.FromDateTime(o.CreatedAt), o.ContactName, o.TotalAmount,
                     o.ContactPhone, o.OrderItems.Any(i => !i.IsService && i.IndividualManufacture && i.ReadyQuantity < i.Quantity),
                     null, null, null)).ToListAsync(ct);
-            return new(false, search, page, pageSize, count, rows);
+            return new(purpose, search, page, pageSize, count, rows);
         }
 
-        var sales = ReceiptsForCredit(SearchDocuments(Documents(company.N), search), db.Orders, db.DocumentItems);
+        var matches = SearchDocuments(Documents(company.N), search);
+        var sales = purpose == SaleSourcePurpose.Invoice
+            ? ReceiptsForInvoice(matches, db.Orders, db.InvoiceReceipts)
+            : ReceiptsForCredit(matches, db.Orders, db.DocumentItems);
         var total = await sales.CountAsync(ct);
         page = Math.Clamp(page, 1, ReportPager.PageCount(total, pageSize));
         var receipts = await sales.OrderByDescending(d => d.DocumentDate).ThenByDescending(d => d.N)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(d => new { d.N, d.Number, d.OrderN, d.DocumentDate, d.PartnerSnapshot, d.IssuerSnapshot, d.TotalAmount })
+            .Select(d => new { d.N, d.Number, d.OrderN, d.DocumentDate, d.PartnerSnapshot, d.IssuerSnapshot,
+                d.TotalAmount, d.DepositAtIssue })
             .ToListAsync(ct);
-        return new(true, search, page, pageSize, total, receipts.Select(d => new SalesSource(d.OrderN!.Value,
+        return new(purpose, search, page, pageSize, total, receipts.Select(d => new SalesSource(d.OrderN!.Value,
             d.DocumentDate, Party(d.PartnerSnapshot, true), d.TotalAmount, ReceiptN: d.N, Number: d.Number,
-            Store: Party(d.IssuerSnapshot, true))).ToList());
+            Store: Party(d.IssuerSnapshot, true), HasDeposit: d.DepositAtIssue > 0)).ToList());
     }
 
     private static string Party(string? snapshot, bool site)
@@ -293,12 +314,17 @@ public sealed class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (doc.DocumentTypeN is not (DocumentType.Sale or DocumentType.Credit))
             return new SalesDocumentPage { Document = doc };
         var current = await db.Orders.Where(o => o.N == doc.OrderN)
-            .Select(o => new { o.TotalAmount, o.CreditedAmount, Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
+            .Select(o => new { o.Status, o.TotalAmount, o.CreditedAmount, Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
             .SingleAsync(ct);
         var page = Describe(doc, current.Paid, current.TotalAmount - current.CreditedAmount - current.Paid,
             current.CreditedAmount, doc.SourceDocument?.Number);
-        page.CanCredit = doc.DocumentTypeN == DocumentType.Sale && (await OptionsAsync(doc, ct)).Count != 0 &&
-            await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N;
+        page.Invoice = await InvoiceLinkAsync(doc.SourceDocumentN ?? n, company.N, ct);
+        if (doc.DocumentTypeN == DocumentType.Sale && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N)
+        {
+            page.CanCredit = (await OptionsAsync(doc, ct)).Count != 0;
+            page.CanPreviewInvoice = page.Invoice == null && current.Status is OrderStatus.Shipped or OrderStatus.Delivered &&
+                current.TotalAmount > current.CreditedAmount;
+        }
         page.Related = await Documents(company.N).Where(d => d.N == doc.SourceDocumentN || d.SourceDocumentN == n)
             .OrderBy(d => d.N).Select(d => new WarehouseOption(d.N, (d.DocumentTypeN == DocumentType.Sale
                 ? "Стокова разписка №" : "Кредитна разписка №") + d.Number)).ToListAsync(ct);

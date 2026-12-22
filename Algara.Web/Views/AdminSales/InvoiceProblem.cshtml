@@ -1,0 +1,9 @@
+﻿@model string
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Издаване на фактура";
+}
+<h1 class="admin-title">@ViewData["Title"]</h1>
+<p class="alert alert-warning" role="alert">@Model</p>
+<a asp-action="Document" asp-route-n="@ViewData["ReceiptN"]" class="btn btn-primary">Към стоковата разписка</a>
+<a asp-action="Invoices" class="btn btn-outline-secondary">Издадени фактури</a>

@@ -29,6 +29,7 @@ namespace Algara.Data.Data
             ConfigurePartnerCatalog(modelBuilder);
             ConfigureDocumentRegisters(modelBuilder);
             ConfigureWarehouse(modelBuilder);
+            ConfigureInvoices(modelBuilder);
             ConfigurePayments(modelBuilder);
             ConfigureServiceProducts(modelBuilder);
             ConfigureOrderLines(modelBuilder);
