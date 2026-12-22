@@ -5,16 +5,17 @@ using Algara.Web.ViewModels.Admin;
 
 namespace Algara.Web.Services.Warehouse;
 
-public sealed record InvoiceRequest(Guid SubmissionId, int CompanyN, int ReceiptN, int RecipientN,
-    int? MethodN, string Fingerprint);
+public sealed record InvoiceRequest(Guid SubmissionId, int CompanyN, int? ReceiptN, int RecipientN,
+    int? MethodN, string Fingerprint, long? PaymentN = null, bool NoExternalAdvance = false);
 
 public static class InvoiceIssuance
 {
-    public static string? BlockReason(InvoicePreview draft)
+    public static string? BlockReason(InvoicePage draft)
     {
         if (draft.Number != null) return "Фактурата вече е издадена.";
-        if (draft.Receipt.DepositAtIssue > 0)
-            return "Разписката е с капаро. Издаването ще бъде достъпно след добавянето на авансови фактури.";
+        if (draft.Conflict != null) return draft.Conflict;
+        if (draft is InvoicePreview { NeedsAdvanceCheck: true, NoExternalAdvance: false })
+            return "Има капаро или предварително плащане. Проверете за авансова фактура от друга програма.";
         if (draft.Recipient == null || draft.RecipientN == null || draft.BillingPartnerN == null)
             return "Изберете получател с регистрационни данни.";
         if (draft.CompanyN == draft.BillingPartnerN) return "Изберете получател извън собствената фирма.";
@@ -24,17 +25,33 @@ public static class InvoiceIssuance
             return "За издаване са нужни име, регистрационен номер и адрес на получателя в „Контрагенти“.";
         if (draft.MethodN is null or <= 0 || string.IsNullOrWhiteSpace(draft.PaymentMethod))
             return "Изберете активен очакван начин на плащане за фактурата.";
-        if (draft.Receipt.DocumentDate > draft.InvoiceDate)
-            return "Датата на разписката е след датата на издаване.";
+        if (draft.TaxDate > draft.InvoiceDate)
+            return draft is AdvancePreview ? "Плащането е с бъдеща дата." : "Датата на разписката е след датата на издаване.";
         if (draft.LastNumber is null or < 0 or >= InvoiceNumber.MaxIssuedNumber)
             return "Проверете фирмената номерация на фактурите в „Служебни регистри“.";
-        if (draft.Totals.Lines.Any(l => l.Item.VatRate != 20m))
+        var t = draft.Totals;
+        if (draft is AdvancePreview advance)
+        {
+            var payment = advance.Payment;
+            var expected = InvoiceDraftTotals.ForAdvance(payment.Amount);
+            return !payment.Transferred && payment.N > 0 && payment.OrderN > 0 && payment.PaidOn != default &&
+                payment.Amount > 0 && payment.Amount == decimal.Round(payment.Amount, 2) && payment.Amount == t.Total &&
+                t.Net == expected.Net && t.Vat == expected.Vat && t.Lines.Count == 0 &&
+                !string.IsNullOrWhiteSpace(advance.Name) ? null : "Проверете сумата на авансовото плащане.";
+        }
+        var deductions = ((InvoicePreview)draft).Deductions;
+        if (t.Lines.Any(l => l.Item.VatRate != 20m))
             return "Издаването по разписка засега е достъпно само за продажби с 20% ДДС.";
-        if (draft.Totals.Total <= 0 || draft.Totals.Lines.Count == 0 ||
-            draft.Totals.Net + draft.Totals.Vat != draft.Totals.Total ||
-            draft.Totals.Net != draft.Totals.Lines.Sum(l => l.Net) ||
-            draft.Totals.Vat != draft.Totals.Lines.Sum(l => l.Vat) ||
-            draft.Totals.Total != draft.Totals.Lines.Sum(l => l.Total))
+        if (deductions.Any(a => a.InvoiceN <= 0 || a.Total <= 0 || a.Net < 0 || a.Vat < 0 ||
+                a.Net + a.Vat != a.Total || a.InvoiceDate > draft.InvoiceDate || string.IsNullOrWhiteSpace(a.Number)) ||
+            deductions.Select(a => a.InvoiceN).Distinct().Count() != deductions.Length)
+            return "Проверете номерата и сумите на авансовите фактури.";
+        if (t.Total < 0 || t.Net < 0 || t.Vat < 0)
+            return "Авансите надвишават продажбата или има разлика в ДДС. Проверете сумите и необходимите известия.";
+        if (t.Total == 0 && deductions.Length == 0 || t.Lines.Count == 0 ||
+            t.Net + t.Vat != t.Total || t.Net != t.Lines.Sum(l => l.Net) - deductions.Sum(d => d.Net) ||
+            t.Vat != t.Lines.Sum(l => l.Vat) - deductions.Sum(d => d.Vat) ||
+            t.Total != t.Lines.Sum(l => l.Total) - deductions.Sum(d => d.Total))
             return "Проверете редовете и общата стойност на продажбата.";
         return null;
     }
@@ -43,11 +60,14 @@ public static class InvoiceIssuance
         !string.IsNullOrWhiteSpace(party.RegistrationNumber) && !string.IsNullOrWhiteSpace(party.Address);
 
     // Hash only detached values. A later credit, changed recipient or a new day requires another review.
-    public static string Fingerprint(InvoicePreview draft) =>
+    public static string Fingerprint(InvoicePage draft) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             draft.CompanyN, draft.Issuer, draft.RecipientN, draft.BillingPartnerN, draft.Recipient,
-            draft.Receipt, draft.Store, draft.CreditNumbers, draft.InvoiceDate, draft.DueOn,
+            Sale = draft is InvoicePreview sale ? new { sale.Receipt, sale.Store, sale.CreditNumbers,
+                sale.Deductions, sale.UnbilledPayments, sale.NoExternalAdvance } : null,
+            Advance = draft is AdvancePreview advance ? new { advance.Payment, advance.Name } : null,
+            draft.InvoiceDate, draft.DueOn,
             draft.MethodN, draft.PaymentMethod, draft.Totals.Net, draft.Totals.Vat, draft.Totals.Total,
             Lines = draft.Totals.Lines.Select(CopyLine)
         })));
@@ -61,35 +81,66 @@ public static class InvoiceIssuance
         Adjusted = line.Adjusted, IsService = line.Item.IsService
     };
 
-    public static Invoice Create(InvoicePreview draft, Guid submissionId, string number,
+    public static Invoice Create(InvoicePage draft, Guid submissionId, string number,
         string actorId, string actorName, DateTime now)
     {
-        var source = draft.Receipt;
-        return new Invoice
+        var invoice = new Invoice
         {
             CompanyN = draft.CompanyN, PartnerN = draft.BillingPartnerN!.Value,
-            InvoiceTypeN = InvoiceType.Sale, InvoiceNumberN = InvoiceNumber.Issued, Number = number,
-            Direction = DocumentDirection.Outgoing, InvoiceDate = draft.InvoiceDate, TaxDate = source.DocumentDate,
+            InvoiceTypeN = draft is AdvancePreview ? InvoiceType.Advance : InvoiceType.Sale, InvoiceNumberN = InvoiceNumber.Issued, Number = number,
+            Direction = DocumentDirection.Outgoing, InvoiceDate = draft.InvoiceDate, TaxDate = draft.TaxDate,
             DueOn = draft.DueOn, PayType = draft.MethodN, PaymentMethod = draft.PaymentMethod,
             IssuerSnapshot = JsonSerializer.Serialize(draft.Issuer), PartnerSnapshot = JsonSerializer.Serialize(draft.Recipient),
             NetAmount = draft.Totals.Net, VatAmount = draft.Totals.Vat, TotalAmount = draft.Totals.Total,
             SubmissionId = submissionId, ActorId = actorId, ActorName = actorName, CreatedAtUtc = now,
-            Items = draft.Totals.Lines.Select(CopyLine).ToList(),
-            Receipts = [new InvoiceReceipt
-            {
-                DocumentN = source.N, OrderN = source.OrderN, Number = source.Number, Store = draft.Store,
-                CreditNumbers = JsonSerializer.Serialize(draft.CreditNumbers), DepositAtIssue = source.DepositAtIssue
-            }],
-            History = [new InvoiceHistory
-            {
-                ActorId = actorId, ActorName = actorName, CreatedAtUtc = now, Action = "Issued",
-                Details = JsonSerializer.Serialize(new { Number = number, ReceiptN = source.N, source.OrderN,
-                    draft.CreditNumbers, draft.Totals.Total, submissionId })
-            }]
+            Items = draft.Totals.Lines.Select(CopyLine).ToList()
         };
+        var audit = new InvoiceHistory { ActorId = actorId, ActorName = actorName, CreatedAtUtc = now, Action = "Issued" };
+        invoice.History.Add(audit);
+        if (draft is AdvancePreview advance)
+        {
+            invoice.Advance = new InvoiceAdvance
+            {
+                OrderN = advance.OrderN, PaymentN = advance.Payment.N, Name = advance.Name, VatRate = 20m
+            };
+            audit.Details = JsonSerializer.Serialize(new { Number = number, advance.Payment, submissionId });
+        }
+        else
+        {
+            var sale = (InvoicePreview)draft;
+            var source = sale.Receipt;
+            invoice.Receipts.Add(new InvoiceReceipt
+            {
+                DocumentN = source.N, OrderN = source.OrderN, Number = source.Number, Store = sale.Store,
+                CreditNumbers = JsonSerializer.Serialize(sale.CreditNumbers), DepositAtIssue = source.DepositAtIssue
+            });
+            invoice.Deductions = sale.Deductions.Select(d => new InvoiceAdvanceDeduction
+            {
+                AdvanceInvoiceN = d.InvoiceN, Number = d.Number, InvoiceDate = d.InvoiceDate,
+                NetAmount = d.Net, VatAmount = d.Vat, TotalAmount = d.Total
+            }).ToList();
+            audit.Details = JsonSerializer.Serialize(new { Number = number, ReceiptN = source.N, source.OrderN,
+                sale.CreditNumbers, sale.Deductions, sale.UnbilledPayments, sale.NoExternalAdvance, sale.Totals.Total, submissionId });
+        }
+        return invoice;
     }
 
     // Reprinting never queries live partner fields, payment balances, products or credit documents.
+    public static AdvancePreview ReadAdvance(Invoice invoice)
+    {
+        var link = invoice.Advance ?? throw new InvalidOperationException("Missing advance payment link.");
+        return new AdvancePreview
+        {
+            CompanyN = invoice.CompanyN, Number = invoice.Number, InvoiceDate = invoice.InvoiceDate,
+            IssuedBy = invoice.ActorName, MethodN = invoice.PayType, PaymentMethod = invoice.PaymentMethod,
+            Payment = new(link.PaymentN, link.OrderN, invoice.TaxDate, invoice.TotalAmount), Name = link.Name,
+            Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,
+            Recipient = JsonSerializer.Deserialize<InvoiceParty>(invoice.PartnerSnapshot)!,
+            BillingPartnerN = invoice.PartnerN, RecipientN = invoice.PartnerN,
+            Totals = new([], invoice.NetAmount, invoice.VatAmount, invoice.TotalAmount)
+        };
+    }
+
     public static InvoicePreview Read(Invoice invoice)
     {
         var source = invoice.Receipts.Single();
@@ -105,6 +156,9 @@ public static class InvoiceIssuance
             PaymentMethod = invoice.PaymentMethod, DueOn = invoice.DueOn,
             Receipt = new(source.DocumentN, source.OrderN, source.Number, invoice.TaxDate, source.DepositAtIssue),
             CreditNumbers = JsonSerializer.Deserialize<string[]>(source.CreditNumbers)!,
+            Deductions = invoice.Deductions.OrderBy(d => d.AdvanceInvoiceN)
+                .Select(d => new AdvanceDeduction(d.AdvanceInvoiceN, d.Number, d.InvoiceDate,
+                    d.NetAmount, d.VatAmount, d.TotalAmount)).ToArray(),
             Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,
             Recipient = JsonSerializer.Deserialize<InvoiceParty>(invoice.PartnerSnapshot)!,
             BillingPartnerN = invoice.PartnerN, RecipientN = invoice.PartnerN,

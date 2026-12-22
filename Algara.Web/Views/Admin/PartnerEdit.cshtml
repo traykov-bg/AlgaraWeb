@@ -5,7 +5,10 @@
     Layout = "_AdminLayout";
     var saved = Model.N.HasValue;
     var receiptN = ViewData["InvoiceReceiptN"] as int?;
-    ViewData["Title"] = saved ? "Редакция на контрагент" : receiptN.HasValue ? "Нов получател на фактура" : "Нов контрагент";
+    var paymentN = ViewData["InvoicePaymentN"] as long?;
+    var forInvoice = receiptN.HasValue || paymentN.HasValue;
+    var backAction = paymentN.HasValue ? "Advance" : "Invoice";
+    ViewData["Title"] = saved ? "Редакция на контрагент" : forInvoice ? "Нов получател на фактура" : "Нов контрагент";
     var canMove = !saved || await StaffAccess.HasPermissionAsync(User, "Partners.Move");
     var canDeactivateCompany = await StaffAccess.HasPermissionAsync(User, "Companies.Deactivate");
     var canChangeActive = !Model.IsStore && !Model.IsOwnCompany && await StaffAccess.HasPermissionAsync(User, "Partners.Deactivate") && (!Model.WasCompany || canDeactivateCompany);
@@ -66,20 +69,20 @@
         </div>
         <span class="text-success small" data-terms-feedback role="status"></span>
     }
-    @if (receiptN.HasValue)
+    @if (forInvoice)
     {
         <p>При запис ще се създаде контрагент и ще се върнете към проекта на фактурата.</p>
         @if (ViewData["InvoiceMatches"] is List<Algara.Web.ViewModels.Admin.WarehouseOption> matches)
         {
             @foreach (var match in matches)
             {
-                <a class="aw-link d-block" asp-controller="AdminSales" asp-action="Invoice" asp-route-n="@receiptN"
+                <a class="aw-link d-block" asp-controller="AdminSales" asp-action="@backAction" asp-route-n="@receiptN" asp-route-paymentN="@paymentN"
                    asp-route-recipientN="@match.N" data-discard-changes>Избери съществуващ получател · @match.Name</a>
             }
         }
     }
-    <form asp-action="@(saved ? "PartnerEdit" : receiptN.HasValue ? "InvoiceRecipient" : "PartnerCreate")"
-          asp-route-n="@Model.N" asp-route-receiptN="@receiptN" method="post" data-partner-edit autocomplete="off">
+    <form asp-action="@(saved ? "PartnerEdit" : paymentN.HasValue ? "AdvanceRecipient" : receiptN.HasValue ? "InvoiceRecipient" : "PartnerCreate")"
+          asp-route-n="@Model.N" asp-route-receiptN="@receiptN" asp-route-paymentN="@paymentN" method="post" data-partner-edit autocomplete="off">
         <input asp-for="N" type="hidden" /><input asp-for="RowVersion" type="hidden" />
         <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
         <div class="partner-fields">
@@ -165,15 +168,15 @@
             <label class="partner-check partner-wide"><input disabled="@(!canChangeActive)" asp-for="IsActive" class="form-check-input" /> Активен контрагент</label>
         </div>
         <div class="partner-sheet-actions">
-            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i> @(receiptN.HasValue ? "Запиши и избери получателя" : "Запиши")</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i> @(forInvoice ? "Запиши и избери получателя" : "Запиши")</button>
             @if (saved)
             {
                 <a asp-action="PartnerDetails" asp-route-n="@Model.N" class="btn btn-outline-secondary" data-partner-link="@Model.N" data-discard-changes>Откажи</a>
                 <a asp-action="PartnerEdit" asp-route-n="@Model.N" class="partner-reload" data-partner-link="@Model.N" data-discard-changes><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Презареди записаното</a>
             }
-            else if (receiptN.HasValue)
+            else if (forInvoice)
             {
-                <a asp-controller="AdminSales" asp-action="Invoice" asp-route-n="@receiptN" class="btn btn-outline-secondary" data-discard-changes>Откажи</a>
+                <a asp-controller="AdminSales" asp-action="@backAction" asp-route-n="@receiptN" asp-route-paymentN="@paymentN" class="btn btn-outline-secondary" data-discard-changes>Откажи</a>
             }
             else
             {

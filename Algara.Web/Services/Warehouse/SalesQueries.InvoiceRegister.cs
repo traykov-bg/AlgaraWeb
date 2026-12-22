@@ -11,7 +11,8 @@ public sealed partial class SalesQueries
     {
         if (await CompanyAsync(ct) is not { } company) return null;
         var invoices = db.Invoices.AsNoTracking().Where(i => i.CompanyN == company.N &&
-            i.InvoiceTypeN == InvoiceType.Sale && i.Direction == DocumentDirection.Outgoing && i.Status == "Issued");
+            (i.InvoiceTypeN == InvoiceType.Sale || i.InvoiceTypeN == InvoiceType.Advance && i.Advance != null) &&
+            i.Direction == DocumentDirection.Outgoing && i.Status == "Issued");
         var methods = await MethodFilterAsync(method, invoices.Select(i => i.PaymentMethod), ct);
         if (method == DocumentMethodFilter.Unspecified)
             invoices = invoices.Where(i => string.IsNullOrEmpty(i.PaymentMethod));
@@ -29,10 +30,13 @@ public sealed partial class SalesQueries
                         THEN i.PartnerSnapshot ELSE NULL END, '$.Name') COLLATE Cyrillic_General_CI_AS) > 0
                 """);
             // A padded invoice number must not also match an unrelated, shorter order number.
-            int? orderN = !search.StartsWith('0') && int.TryParse(search, out var parsed) ? parsed : null;
+            var reference = !search.StartsWith('0') && long.TryParse(search, out var parsed) && parsed > 0 ? parsed : 0L;
+            var orderN = reference <= int.MaxValue ? (int)reference : 0;
             invoices = invoices.Where(i => i.Number.Contains(search) || matches.Contains(i.N) ||
+                reference != 0 && db.InvoiceAdvances.Any(a => a.InvoiceN == i.N &&
+                    (a.OrderN == orderN || a.PaymentN == reference)) ||
                 i.Receipts.Any(r => r.Document.Store.Partner.CompanyPartnerN == company.N &&
-                    (r.Number.Contains(search) || r.OrderN == orderN)));
+                    (r.Number.Contains(search) || orderN != 0 && r.OrderN == orderN)));
         }
 
         pageSize = ReportPager.Normalize(pageSize);
@@ -43,13 +47,19 @@ public sealed partial class SalesQueries
             .Select(i => new
             {
                 i.N, i.Number, i.InvoiceDate, i.PartnerSnapshot, i.ActorName, i.TotalAmount, i.PaymentMethod,
+                HasDeductions = i.Deductions.Any(d => d.Advance.Invoice.CompanyN == company.N),
+                Advance = i.Advance == null ? null : new InvoiceRegisterAdvance(i.Advance.OrderN, i.Advance.PaymentN,
+                    db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == i.N &&
+                        d.Invoice.CompanyN == company.N && d.Invoice.Status == "Issued"),
+                    i.Advance.Order.Payments.Any(t => t.ReversesN == i.Advance!.PaymentN ||
+                        t.Kind == PaymentEntryKind.Allocation)),
                 Receipts = i.Receipts.Where(r => r.Document.Store.Partner.CompanyPartnerN == company.N)
                     .OrderBy(r => r.DocumentN)
                     .Select(r => new InvoiceRegisterReceipt(r.DocumentN, r.OrderN, r.Number, r.Store)).ToList()
             }).ToListAsync(ct);
         var rows = records.Select(i => new InvoiceRegisterRow(i.N, i.Number, i.InvoiceDate,
             JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.ActorName, i.TotalAmount, i.Receipts,
-            i.PaymentMethod)).ToList();
+            i.PaymentMethod, i.Advance, i.HasDeductions)).ToList();
         return new(company.SiteName, await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N,
             search, page, pageSize, count, rows, methods);
     }

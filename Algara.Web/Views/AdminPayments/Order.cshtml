@@ -2,6 +2,7 @@
 @using Algara.Data.Models
 @using Algara.Web.Localization
 @using Algara.Web.Services.Payments
+@inject Algara.Web.Services.Warehouse.SalesQueries Sales
 @inject Algara.Web.Services.ClientTimeDisplay ClientTime
 @inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @inject Microsoft.Extensions.Localization.IStringLocalizer<PaymentMovementText> Text
@@ -15,6 +16,10 @@
     var today = PaymentRules.Today(Clock);
     var canRecordPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Record");
     var canCorrectPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Correct");
+    var canViewDocuments = await StaffAccess.HasPermissionAsync(User, "Settings.Manage") &&
+        await StaffAccess.HasPermissionAsync(User, "Partners.View");
+    var advances = canViewDocuments ? await Sales.PaymentAdvanceLinksAsync(
+        order.Payments.Where(p => p.Kind == PaymentEntryKind.Receipt).Select(p => p.N), Context.RequestAborted) : null;
     var cancelled = order.Status == OrderStatus.Cancelled;
     var balance = (cancelled ? 0m : order.AmountDue) - Model.Paid;
     var canAddReceipt = canRecordPayment && !cancelled && balance > 0;
@@ -200,6 +205,27 @@
                 @if (p.Note != null) { <small>@p.Note</small> }
                 <small>@L("Въведено", "Recorded") · <time data-client-time data-time-zone="@recorded.Zone" datetime="@DateTime.SpecifyKind(p.RecordedAtUtc, DateTimeKind.Utc).ToString("O")">@recorded.Text</time></small>
                 @if (p.ReversesN.HasValue) { <small>@L("Към запис", "Original entry") № @p.ReversesN</small> }
+                @if (advances != null && advances.TryGetValue(p.N, out var advance))
+                {
+                    @if (advance.Invoice is { } invoice)
+                    {
+                        <a class="mn-link" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@invoice.N">
+                            @L("Авансова фактура", "Advance invoice") №@invoice.Name
+                        </a>
+                    }
+                    else if (!advance.NeedsReview)
+                    {
+                        <a class="mn-link" asp-controller="AdminSales" asp-action="Advance" asp-route-paymentN="@p.N">
+                            @L("Преглед на авансова фактура", "Preview advance invoice")
+                        </a>
+                    }
+                    @if (advance.NeedsReview)
+                    {
+                        <a class="mn-link" asp-controller="AdminSales" asp-action="Advances" asp-route-orderN="@order.N">
+                            @L("Аванс за проверка", "Review advance")
+                        </a>
+                    }
+                }
                 @if (p.RelatedOrderN.HasValue)
                 {
                     <a asp-action="Order" asp-route-n="@p.RelatedOrderN" data-admin-open="drawer" class="mn-link">@L("Поръчка", "Order") № @p.RelatedOrderN →</a>

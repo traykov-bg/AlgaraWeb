@@ -6,6 +6,8 @@ namespace Algara.Data.Data;
 public partial class ShopDbContext
 {
     public DbSet<Invoice> Invoices { get; set; }
+    public DbSet<InvoiceAdvance> InvoiceAdvances { get; set; }
+    public DbSet<InvoiceAdvanceDeduction> InvoiceAdvanceDeductions { get; set; }
     public DbSet<InvoiceReceipt> InvoiceReceipts { get; set; }
     public DbSet<InvoiceItem> InvoiceItems { get; set; }
     public DbSet<InvoiceHistory> InvoiceHistory { get; set; }
@@ -36,12 +38,49 @@ public partial class ShopDbContext
             b.Property(i => i.ActorName).HasMaxLength(256);
             b.ToTable("Invoices", t =>
             {
-                t.HasCheckConstraint("CK_Invoices_Amounts", amounts + " AND [TotalAmount] > 0");
+                // Issuance verifies that a zero balance is fully covered by deducted advances.
+                t.HasCheckConstraint("CK_Invoices_Amounts", amounts + " AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)");
                 t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
-                t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] <> 1 OR " + RequiredPaymentMethod);
+                t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 4) OR " + RequiredPaymentMethod);
                 t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND " +
-                    "([InvoiceTypeN] <> 1 OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
+                    "([InvoiceTypeN] NOT IN (1, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
                     "AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
+            });
+        });
+
+        model.Entity<InvoiceAdvance>(b =>
+        {
+            b.HasKey(a => a.InvoiceN);
+            b.HasOne(a => a.Invoice).WithOne(i => i.Advance).HasForeignKey<InvoiceAdvance>(a => a.InvoiceN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(a => a.Order).WithMany().HasForeignKey(a => a.OrderN).OnDelete(DeleteBehavior.Restrict);
+            // The order must own the payment, even if both keys exist independently.
+            b.HasOne(a => a.Payment).WithOne().HasForeignKey<InvoiceAdvance>(a => new { a.PaymentN, a.OrderN })
+                .HasPrincipalKey<OrderPayment>(p => new { p.N, p.OrderN }).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(a => a.PaymentN).IsUnique();
+            b.HasIndex(a => a.OrderN);
+            b.Property(a => a.Name).HasMaxLength(800);
+            b.Property(a => a.VatRate).HasPrecision(5, 2);
+            b.ToTable("InvoiceAdvances", t => t.HasCheckConstraint("CK_InvoiceAdvances_Line",
+                "LEN(LTRIM([Name])) > 0 AND [VatRate] = 20"));
+        });
+
+        model.Entity<InvoiceAdvanceDeduction>(b =>
+        {
+            b.HasKey(d => d.AdvanceInvoiceN);
+            b.HasOne(d => d.Advance).WithOne().HasForeignKey<InvoiceAdvanceDeduction>(d => d.AdvanceInvoiceN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(d => d.Invoice).WithMany(i => i.Deductions).HasForeignKey(d => d.InvoiceN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.Property(d => d.Number).HasMaxLength(64);
+            b.Property(d => d.NetAmount).HasPrecision(19, 2);
+            b.Property(d => d.VatAmount).HasPrecision(19, 2);
+            b.Property(d => d.TotalAmount).HasPrecision(19, 2);
+            b.ToTable("InvoiceAdvanceDeductions", t =>
+            {
+                t.HasCheckConstraint("CK_InvoiceAdvanceDeductions_Amounts", amounts + " AND [TotalAmount] > 0");
+                t.HasCheckConstraint("CK_InvoiceAdvanceDeductions_Source",
+                    "[InvoiceN] <> [AdvanceInvoiceN] AND LEN(LTRIM([Number])) > 0");
             });
         });
 

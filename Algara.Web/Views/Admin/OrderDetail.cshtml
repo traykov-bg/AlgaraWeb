@@ -146,7 +146,13 @@
                 @foreach (var invoice in Model.Invoices)
                 {
                     <div><a asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@invoice.N" class="aw-link">
-                        <i class="bi bi-receipt" aria-hidden="true"></i>Фактура №@invoice.Name
+                        <i class="bi bi-receipt" aria-hidden="true"></i>@invoice.Name
+                    </a></div>
+                }
+                @if (ViewData["ShowAdvances"] is true)
+                {
+                    <div><a class="aw-link" asp-controller="AdminSales" asp-action="Advances" asp-route-orderN="@order.N">
+                        <i class="bi bi-credit-card" aria-hidden="true"></i>@(order.Status is OrderStatus.Pending or OrderStatus.Confirmed ? "Авансова фактура" : "Плащания и авансови фактури")
                     </a></div>
                 }
                 @if (order.Status == OrderStatus.Confirmed)
@@ -165,7 +171,7 @@
                 }
                 else if (Model.Documents.Count == 0)
                 {
-                    <p class="text-muted mb-0">@(order.Status == OrderStatus.Pending ? "Първо потвърдете поръчката." : "Няма издадени разписки.")</p>
+                    <p class="text-muted mb-0">@(order.Status == OrderStatus.Pending ? "За стокова разписка първо потвърдете поръчката." : "Няма издадени разписки.")</p>
                 }
             </section>
             @if (Model.Paid is decimal paid)

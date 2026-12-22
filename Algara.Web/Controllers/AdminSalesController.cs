@@ -39,6 +39,23 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
     public Task<IActionResult> InvoiceReceipts(string? q, int page, int pageSize, CancellationToken ct) =>
         Sources(SaleSourcePurpose.Invoice, q, page, pageSize, ct);
 
+    [HttpGet("advances")]
+    public async Task<IActionResult> Advances(int? orderN, string? q, int page, int pageSize, CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        var result = await queries.AdvancesAsync(orderN, q, page, pageSize, ct);
+        return result == null ? RedirectToAction(nameof(Index)) : View(result);
+    }
+
+    [HttpGet("advances/{paymentN:long}")]
+    public async Task<IActionResult> Advance([FromRoute] long paymentN, int? recipientN, string? recipientSearch,
+        CancellationToken ct)
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        var draft = await queries.AdvanceAsync(paymentN, recipientN, recipientSearch, ct);
+        return await ReviewInvoiceAsync(draft, ct);
+    }
+
     [HttpGet("invoices")]
     public async Task<IActionResult> Invoices(string? q, string? method, int page, int pageSize, CancellationToken ct)
     {
@@ -55,46 +72,62 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
 
     private sealed record InvoiceTicket(string Actor, InvoiceRequest Request);
     private ITimeLimitedDataProtector InvoiceProtector =>
-        protection.CreateProtector("Algara.Invoice.Preview.v1").ToTimeLimitedDataProtector();
+        protection.CreateProtector("Algara.Invoice.Preview.v2").ToTimeLimitedDataProtector();
 
     [HttpGet("{n:int}/invoice")]
-    public async Task<IActionResult> Invoice(int n, int? recipientN, string? recipientSearch, int? methodN, CancellationToken ct)
+    public async Task<IActionResult> Invoice(int n, int? recipientN, string? recipientSearch, int? methodN,
+        string? advanceCheck, CancellationToken ct)
     {
-        if (!ModelState.IsValid) return BadRequest();
-        var draft = await queries.InvoiceAsync(n, recipientN, recipientSearch, methodN, ct);
+        if (!ModelState.IsValid || advanceCheck is not (null or "none" or "external" or "pending")) return BadRequest();
+        var draft = await queries.InvoiceAsync(n, recipientN, recipientSearch, methodN, ct, advanceCheck == "none");
+        ViewData["AdvanceCheck"] = advanceCheck;
+        return await ReviewInvoiceAsync(draft, ct);
+    }
+
+    private async Task<IActionResult> ReviewInvoiceAsync(InvoicePage? draft, CancellationToken ct)
+    {
         if (draft == null) return NotFound();
         draft.Error = InvoiceIssuance.BlockReason(draft);
         if (draft.Error == null && string.IsNullOrEmpty(draft.RecipientSearch) &&
             await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct))
         {
-            var request = new InvoiceRequest(Guid.NewGuid(), draft.CompanyN, n, draft.RecipientN!.Value,
-                draft.MethodN, InvoiceIssuance.Fingerprint(draft));
+            var request = new InvoiceRequest(Guid.NewGuid(), draft.CompanyN, (draft as InvoicePreview)?.Receipt.N,
+                draft.RecipientN!.Value, draft.MethodN, InvoiceIssuance.Fingerprint(draft),
+                (draft as AdvancePreview)?.Payment.N, draft is InvoicePreview { NoExternalAdvance: true });
             var ticket = new InvoiceTicket(User.FindFirstValue(ClaimTypes.NameIdentifier)!, request);
             draft.IssueToken = InvoiceProtector.Protect(JsonSerializer.Serialize(ticket), TimeSpan.FromMinutes(30));
         }
-        return View(draft);
+        return View(nameof(Invoice), draft);
     }
 
+    [HttpPost("advances/{paymentN:long}/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    public Task<IActionResult> IssueAdvance([FromRoute] long paymentN, [FromForm] string? token,
+        [FromForm] bool confirmed, CancellationToken ct) =>
+        PostInvoiceAsync(null, paymentN, token, confirmed, ct);
+
     [HttpPost("{n:int}/invoice/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
-    public async Task<IActionResult> IssueInvoice([FromRoute] int n, [FromForm] string? token,
-        [FromForm] bool confirmed, CancellationToken ct)
+    public Task<IActionResult> IssueInvoice([FromRoute] int n, [FromForm] string? token,
+        [FromForm] bool confirmed, CancellationToken ct) =>
+        PostInvoiceAsync(n, null, token, confirmed, ct);
+
+    private async Task<IActionResult> PostInvoiceAsync(int? n, long? paymentN, string? token, bool confirmed, CancellationToken ct)
     {
         if (!confirmed || !ModelState.IsValid || string.IsNullOrWhiteSpace(token)) return BadRequest();
         InvoiceTicket? ticket;
         try { ticket = JsonSerializer.Deserialize<InvoiceTicket>(InvoiceProtector.Unprotect(token)); }
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
         {
-            return InvoiceProblem(n, "Прегледът липсва или е изтекъл. Отворете разписката и прегледайте фактурата отново.", 400);
+            return InvoiceProblem(n, "Прегледът липсва или е изтекъл. Прегледайте фактурата отново.", 400);
         }
         if (ticket == null || ticket.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
-        if (ticket.Request.ReceiptN != n) return BadRequest();
+        if (ticket.Request.ReceiptN != n || ticket.Request.PaymentN != paymentN) return BadRequest();
         var (invoiceN, error) = await service.IssueInvoiceAsync(ticket.Request, User, ct);
         if (error != null) return InvoiceProblem(n, error, 409);
         TempData["InvoiceSaved"] = "Фактурата е издадена.";
         return RedirectToAction(nameof(IssuedInvoice), new { n = invoiceN });
     }
 
-    private IActionResult InvoiceProblem(int n, string message, int status)
+    private IActionResult InvoiceProblem(int? n, string message, int status)
     {
         Response.StatusCode = status;
         ViewData["ReceiptN"] = n;

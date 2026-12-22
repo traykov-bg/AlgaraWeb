@@ -1,0 +1,203 @@
+﻿@model AdvancesPage
+@using Algara.Web.Services
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Авансова фактура";
+    var order = Model.Order;
+    var filters = new Dictionary<string, string>();
+    if (order != null) filters["orderN"] = order.N.ToString(CultureInfo.InvariantCulture);
+    if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
+    var pager = new ReportPager("Advances", Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
+        Model.Count, Model.PageSize, filters);
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <div><h1 class="admin-title">Авансова фактура</h1><span class="wh-company">@Model.CompanyName</span></div>
+    <div class="aw-actions">
+        <a class="aw-link" asp-action="Index"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
+        <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
+        @if (order != null) { <a class="aw-link" asp-action="Advances" asp-route-pageSize="@Model.PageSize">Всички аванси</a> }
+    </div>
+</header>
+@if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
+{
+    <p>Изберете плащане, получено преди предаването.</p>
+}
+@if (order == null || !string.IsNullOrEmpty(Model.Search) || pager.Pages > 1)
+{
+    <form asp-action="Advances" method="get" class="aw-tools" role="search">
+        @if (order != null) { <input type="hidden" name="orderN" value="@order.N" /> }
+        <input type="hidden" name="pageSize" value="@Model.PageSize" />
+        <input name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
+               aria-label="Търсене на плащане" placeholder="№ на поръчка или плащане, клиент, телефон" />
+        <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Търси</button>
+        @if (!string.IsNullOrEmpty(Model.Search))
+        {
+            <a class="aw-link" asp-action="Advances" asp-route-orderN="@order?.N" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+        }
+    </form>
+}
+@if (order != null && order.Status != OrderStatus.Cancelled)
+{
+    var step = order.FinalInvoice != null ? 3 : order.ReceiptN.HasValue ? 2 :
+        order.Invoiced > 0 && order.Invoiced == order.Received ? 1 : 0;
+    var steps = new[] { "Плащане и аванс", "Предаване", "Крайна фактура" };
+    <ol class="aw-actions list-unstyled" aria-label="Етапи на продажбата">
+        @for (var i = 0; i < steps.Length; i++)
+        {
+            <li class="aw-tag @(i < step ? "good" : i == step ? "" : "muted")" aria-current="@(i == step ? "step" : null)">
+                @(i < step ? "✓" : (i + 1).ToString()) @steps[i]
+            </li>
+        }
+    </ol>
+}
+<div class="@(order != null ? "aw-columns" : null)">
+    <section class="aw-panel">
+        <header class="aw-head">
+            @if (order != null)
+            {
+                <h2>Плащания по поръчката</h2>
+                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.N">Поръчка №@order.N →</a>
+            }
+            else
+            {
+                <h2>Плащания преди предаване · @Model.Count</h2>
+            }
+        </header>
+        @if (order != null) { <p class="text-muted">@order.Items</p> }
+        @if (Model.Count == 0)
+        {
+            <div class="wh-empty">
+                @if (!string.IsNullOrEmpty(Model.Search))
+                {
+                    <h2>Няма съвпадения</h2>
+                }
+                else
+                {
+                    <h2>Няма плащания преди предаване</h2>
+                    <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@order?.N">Регистър на плащанията</a>
+                }
+            </div>
+        }
+        @foreach (var row in Model.Rows)
+        {
+            <article id="payment-@row.N" class="border-top py-3">
+                @if (order == null)
+                {
+                    <div class="aw-head">
+                        <strong>@row.Customer</strong>
+                        <a class="aw-link" asp-action="Advances" asp-route-orderN="@row.OrderN" asp-route-pageSize="@Model.PageSize">Поръчка №@row.OrderN →</a>
+                    </div>
+                }
+                <div class="aw-head">
+                    <div>
+                        <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                           asp-fragment="payment-@row.N">Плащане №@row.N</a>
+                        <small class="d-block text-muted">@row.PaidOn.ToString("dd.MM.yyyy") г. · @row.Method</small>
+                    </div>
+                    <strong class="aw-price fs-5">@Euro(row.Amount)</strong>
+                </div>
+                <div class="aw-head mb-0">
+                    @if (row.Link is { Invoice: { } invoice } link)
+                    {
+                        <span class="aw-tag @(link.NeedsReview ? "" : "good")">
+                            @(link.NeedsReview ? "За проверка" : link.Deducted ? "Приспаднато" : "Фактурирано")
+                        </span>
+                        <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@invoice.N">Фактура №@invoice.Name</a>
+                    }
+                    else if (order?.FinalInvoice is { } final)
+                    {
+                        <span class="aw-tag muted">В крайна фактура</span>
+                        <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@final.N">Фактура №@final.Name</a>
+                    }
+                    else if (order?.ReceiptN is int receiptN)
+                    {
+                        <span class="aw-tag">Без свързана фактура</span>
+                        @if (order.Total > 0)
+                        {
+                            <a class="aw-link" asp-action="Invoice" asp-route-n="@receiptN">Проверка на капарото</a>
+                        }
+                    }
+                    else if (row.Link is { NeedsReview: false })
+                    {
+                        <span class="aw-tag">За фактуриране</span>
+                        <a class="btn btn-primary btn-sm" asp-action="Advance" asp-route-paymentN="@row.N">Преглед на авансова фактура</a>
+                    }
+                    else
+                    {
+                        <span class="aw-tag">За проверка</span>
+                        <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN">История на плащанията</a>
+                    }
+                </div>
+                @foreach (var adjustment in row.Adjustments)
+                {
+                    <div class="aw-total">
+                        <div>
+                            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                               asp-fragment="payment-@adjustment.N">@(adjustment.Kind == PaymentEntryKind.Refund ? "Връщане" : "Корекция") по плащане №@row.N</a>
+                            <small class="d-block text-muted">@adjustment.PaidOn.ToString("dd.MM.yyyy") г. · @adjustment.Method</small>
+                        </div>
+                        <strong>@Euro(adjustment.Amount)</strong>
+                    </div>
+                }
+                @if (row.Link is { NeedsReview: true } review)
+                {
+                    <p class="aw-warn">
+                        @(review.Invoice != null ? "Авансът изисква проверка преди приспадане. Отворете фактурата за подробности." :
+                          review.ExceedsOrder ? "Плащането и фактурираните аванси надвишават стойността на поръчката." :
+                          "Проверете връщанията, корекциите и прехвърлянията по поръчката.")
+                    </p>
+                }
+            </article>
+        }
+        @if (Model.Count > 0) { <partial name="_ReportPager" model="pager" /> }
+        @if (order != null)
+        {
+            <footer class="aw-foot justify-content-end">
+                @if (order.FinalInvoice is { } issued)
+                {
+                    <a class="btn btn-primary" asp-action="IssuedInvoice" asp-route-n="@issued.N">Виж крайната фактура</a>
+                }
+                else if (order.ReceiptN is int receipt)
+                {
+                    <a class="aw-link" asp-action="Document" asp-route-n="@receipt">Стокова разписка</a>
+                    @if (order.Total > 0) { <a class="btn btn-primary" asp-action="Invoice" asp-route-n="@receipt">Фактура по разписка</a> }
+                }
+                else if (order.Status == OrderStatus.Confirmed)
+                {
+                    <a class="aw-link" asp-action="Prepare" asp-route-orderN="@order.N" staff-permission="Orders.ChangeStatus">Към предаването →</a>
+                }
+            </footer>
+        }
+    </section>
+    @if (order != null)
+    {
+        <aside class="aw-panel">
+            <header class="aw-head">
+                <h2>Поръчка №@order.N</h2>
+                <span class="aw-tag @(order.ReceiptN.HasValue ? "good" : "muted")">
+                    @(order.ReceiptN.HasValue ? "Предадена" : AdminOrderRead.Status(order.Status))
+                </span>
+            </header>
+            <p class="text-muted">@order.Customer</p>
+            <dl class="aw-labels">
+                <div><dt>Стойност на поръчката</dt><dd>@Euro(order.Total)</dd></div>
+                <div><dt>Получено</dt><dd>@Euro(order.Received)</dd></div>
+                <div><dt>Върнато</dt><dd>@Euro(order.Refunded)</dd></div>
+                @if (order.Transferred != 0) { <div><dt>Прехвърлено, нетно</dt><dd>@Euro(order.Transferred)</dd></div> }
+                <div><dt>@(order.Balance < 0 ? "За връщане" : "Остатък за плащане")</dt><dd><strong>@Euro(Math.Abs(order.Balance))</strong></dd></div>
+            </dl>
+            <header class="aw-head mt-4"><h3>Авансови фактури</h3></header>
+            <dl class="aw-labels">
+                <div><dt>Фактуриран аванс</dt><dd>@Euro(order.Invoiced)</dd></div>
+                <div><dt>Приспаднат аванс</dt><dd>@Euro(order.Deducted)</dd></div>
+            </dl>
+            <p class="wh-note">Издаването на фактура запазва плащанията и наличностите без промяна.</p>
+            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@order.N">Всички плащания по поръчката</a>
+        </aside>
+    }
+</div>

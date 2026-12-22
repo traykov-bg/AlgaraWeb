@@ -80,7 +80,7 @@ else
                         {
                             <a asp-action="Document" asp-route-n="@row.ReceiptN">Стокова разписка №@row.Number</a>
                             <small>Поръчка №@row.OrderN</small>
-                            @if (invoice && row.HasDeposit) { <small>С капаро · само преглед</small> }
+                            @if (invoice && row.HasDeposit) { <small>С капаро · проверка на авансите</small> }
                         }
                         else
                         {

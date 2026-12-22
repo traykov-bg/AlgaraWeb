@@ -1,4 +1,5 @@
 ﻿using Algara.Data.Models;
+using Algara.Web.ViewModels.Admin;
 
 namespace Algara.Web.Services.Warehouse;
 
@@ -7,6 +8,16 @@ public sealed record InvoiceDraftLine(DocumentItem Item, int Quantity, decimal U
 
 public sealed record InvoiceDraftTotals(List<InvoiceDraftLine> Lines, decimal Net, decimal Vat, decimal Total)
 {
+    public static InvoiceDraftTotals ForAdvance(decimal gross)
+    {
+        var net = decimal.Round(gross / 1.20m, 2, MidpointRounding.AwayFromZero);
+        return new([], net, gross - net, gross);
+    }
+
+    // Subtract the amounts actually printed, including each advance's rounding.
+    public InvoiceDraftTotals Deduct(AdvanceDeduction[] advances) => new(Lines,
+        Net - advances.Sum(a => a.Net), Vat - advances.Sum(a => a.Vat), Total - advances.Sum(a => a.Total));
+
     public static InvoiceDraftTotals Calculate(IEnumerable<DocumentItem> original, IEnumerable<DocumentItem> credits)
     {
         var source = original.OrderBy(i => i.N).ToArray();

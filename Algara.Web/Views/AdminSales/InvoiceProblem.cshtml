@@ -5,5 +5,12 @@
 }
 <h1 class="admin-title">@ViewData["Title"]</h1>
 <p class="alert alert-warning" role="alert">@Model</p>
-<a asp-action="Document" asp-route-n="@ViewData["ReceiptN"]" class="btn btn-primary">Към стоковата разписка</a>
+@if (ViewData["ReceiptN"] is int receiptN)
+{
+    <a asp-action="Document" asp-route-n="@receiptN" class="btn btn-primary">Към стоковата разписка</a>
+}
+else
+{
+    <a asp-action="Advances" class="btn btn-primary">Към авансовите плащания</a>
+}
 <a asp-action="Invoices" class="btn btn-outline-secondary">Издадени фактури</a>

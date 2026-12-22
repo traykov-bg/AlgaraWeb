@@ -83,7 +83,7 @@ public partial class ShopDbContext
                 new InvoiceType { N = InvoiceType.Sale, Name = "Фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 2, Name = "Кредитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 3, Name = "Дебитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
-                new InvoiceType { N = 4, Name = "Авансова фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
+                new InvoiceType { N = InvoiceType.Advance, Name = "Авансова фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 5, Name = "Проформа фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Proforma },
                 new InvoiceType { N = 6, Name = "Отчет за продажбите", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.SalesReport },
                 new InvoiceType { N = 7, Name = "Входяща фактура", Direction = Incoming, InvoiceNumberN = InvoiceNumber.Received },

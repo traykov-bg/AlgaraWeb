@@ -1,6 +1,7 @@
 ﻿@model Algara.Web.ViewModels.Admin.PaymentRegister
 @using Algara.Web.Localization
 @using Algara.Web.ViewModels.Admin
+@inject Algara.Web.Services.Warehouse.SalesQueries Sales
 @inject Microsoft.Extensions.Localization.IStringLocalizer<PaymentMovementText> Text
 @{
     Layout = "_AdminLayout";
@@ -13,6 +14,8 @@
     var methods = Model.Methods.Select(m => new SelectListItem(
         PaymentMovementText.MethodName(m) + (m.IsActive ? "" : $" ({Text["Inactive"]})"), m.N.ToString(), m.N == Model.Filter.MethodN));
     var tabs = new PaymentTabs(false, null, Model.Pager);
+    var advances = await Sales.PaymentAdvanceLinksAsync(
+        Model.Rows.Where(r => r.Kind == PaymentRegisterKind.Receipt).Select(r => r.N), Context.RequestAborted);
 }
 <partial name="_WorkDialog" />
 <script src="~/js/admin-money.js" asp-append-version="true" defer></script>
@@ -103,6 +106,21 @@
                             @if (row.OrderN is int orderN)
                             {
                                 <a class="mn-primary" data-admin-open="drawer" asp-action="Order" asp-route-n="@orderN">@L("Поръчка", "Order") № @orderN</a>
+                                @if (row.Kind == PaymentRegisterKind.Receipt && advances.TryGetValue(row.N, out var advance))
+                                {
+                                    @if (advance.Invoice is { } invoice)
+                                    {
+                                        <a class="mn-related" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@invoice.N">
+                                            @L("Авансова фактура", "Advance invoice") №@invoice.Name
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a class="mn-related" asp-controller="AdminSales" asp-action="Advances" asp-route-orderN="@orderN">
+                                            @(advance.NeedsReview ? L("Аванс за проверка", "Review advance") : L("Авансова фактура", "Advance invoice"))
+                                        </a>
+                                    }
+                                }
                             }
                             @if (row.DocumentN is int documentN)
                             {

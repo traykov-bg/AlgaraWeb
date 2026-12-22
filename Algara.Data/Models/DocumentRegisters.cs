@@ -47,6 +47,7 @@ public sealed class DocumentNumber
 public sealed class InvoiceType
 {
     public const int Sale = 1;
+    public const int Advance = 4;
 
     public int N { get; set; }
     public string Name { get; set; } = string.Empty;

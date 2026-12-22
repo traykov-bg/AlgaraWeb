@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 using Algara.Data.Models;
 using Algara.Identity.Authorization;
+using Algara.Web.ViewModels.Admin;
 using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Warehouse;
@@ -11,28 +12,42 @@ public sealed partial class WarehousePostingService
         CancellationToken ct) =>
         WriteCoreAsync<Invoice>(request.CompanyN, actor, ct, async p =>
         {
-            if (request.SubmissionId == Guid.Empty) throw new Rejected(Stale);
+            if (request.SubmissionId == Guid.Empty || request.PaymentN.HasValue == request.ReceiptN.HasValue)
+                throw new Rejected(Stale);
             var prior = await db.Invoices.AsNoTracking().Where(i => i.SubmissionId == request.SubmissionId)
-                .Include(i => i.Receipts).SingleOrDefaultAsync(ct);
+                .Include(i => i.Receipts).Include(i => i.Advance).SingleOrDefaultAsync(ct);
             if (prior != null)
             {
                 if (prior.ActorId != p.ActorId || prior.CompanyN != p.Company.N ||
-                    !prior.Receipts.Any(r => r.DocumentN == request.ReceiptN))
+                    (request.PaymentN.HasValue ? prior.Advance?.PaymentN != request.PaymentN :
+                        !prior.Receipts.Any(r => r.DocumentN == request.ReceiptN)))
                     throw new Rejected(Reused);
                 return prior;
             }
 
             // A second tab has another submission id. Only the original request may replay.
-            if (await db.InvoiceReceipts.AnyAsync(r => r.DocumentN == request.ReceiptN, ct))
-                throw new Rejected("По тази разписка вече е издадена фактура. Отворете я от регистъра.");
-            var draft = await new SalesQueries(db, clock).InvoiceAsync(request.ReceiptN, request.RecipientN, null,
-                request.MethodN ?? 0, ct) ?? throw new Rejected(Stale);
+            var queries = new SalesQueries(db, clock);
+            InvoicePage draft;
+            if (request.PaymentN is long paymentN)
+            {
+                if (await db.InvoiceAdvances.AnyAsync(a => a.PaymentN == paymentN, ct))
+                    throw new Rejected("По това плащане вече е издадена авансова фактура.");
+                draft = await queries.AdvanceAsync(paymentN, request.RecipientN, null, ct) ?? throw new Rejected(Stale);
+            }
+            else
+            {
+                if (await db.InvoiceReceipts.AnyAsync(r => r.DocumentN == request.ReceiptN, ct))
+                    throw new Rejected("По тази разписка вече е издадена фактура. Отворете я от регистъра.");
+                draft = await queries.InvoiceAsync(request.ReceiptN!.Value, request.RecipientN, null,
+                    request.MethodN ?? 0, ct, request.NoExternalAdvance) ?? throw new Rejected(Stale);
+            }
             if (InvoiceIssuance.BlockReason(draft) is { } reason) throw new Rejected(reason);
             if (draft.InvoiceDate != p.Today || InvoiceIssuance.Fingerprint(draft) != request.Fingerprint)
                 throw new Rejected(Stale);
 
             string number;
-            try { number = await numbers.AllocateInvoiceAsync(p.Company.N, InvoiceType.Sale, ct: ct); }
+            var type = request.PaymentN.HasValue ? InvoiceType.Advance : InvoiceType.Sale;
+            try { number = await numbers.AllocateInvoiceAsync(p.Company.N, type, ct: ct); }
             catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на фактурите."); }
             var invoice = InvoiceIssuance.Create(draft, request.SubmissionId, number, p.ActorId, p.ActorName, p.Now);
             db.Invoices.Add(invoice);

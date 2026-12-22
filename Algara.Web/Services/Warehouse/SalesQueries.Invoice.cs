@@ -21,18 +21,29 @@ public sealed partial class SalesQueries
         await CompanyAsync(ct) is { } company && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N &&
         await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts).AnyAsync(d => d.N == n, ct);
 
-    public async Task<InvoicePreview?> IssuedInvoiceAsync(int n, CancellationToken ct)
+    public async Task<InvoicePage?> IssuedInvoiceAsync(int n, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company) return null;
         var invoice = await db.Invoices.AsNoTracking().Include(i => i.Items).Include(i => i.Receipts)
+            .Include(i => i.Advance).Include(i => i.Deductions)
             .AsSplitQuery().SingleOrDefaultAsync(i => i.N == n && i.CompanyN == company.N &&
-                i.InvoiceTypeN == InvoiceType.Sale && i.Direction == DocumentDirection.Outgoing && i.Status == "Issued", ct);
-        return invoice == null ? null : InvoiceIssuance.Read(invoice);
+                (i.InvoiceTypeN == InvoiceType.Sale || i.InvoiceTypeN == InvoiceType.Advance) &&
+                i.Direction == DocumentDirection.Outgoing && i.Status == "Issued", ct);
+        if (invoice == null) return null;
+        if (invoice.InvoiceTypeN == InvoiceType.Sale) return InvoiceIssuance.Read(invoice);
+        if (invoice.Advance == null) return null;
+        var page = InvoiceIssuance.ReadAdvance(invoice);
+        page.FinalInvoice = await db.InvoiceAdvanceDeductions.Where(d => d.AdvanceInvoiceN == n &&
+                d.Invoice.CompanyN == company.N)
+            .Select(d => new WarehouseOption(d.InvoiceN, d.Invoice.Number)).SingleOrDefaultAsync(ct);
+        page.RequiresReview = await db.OrderPayments.AnyAsync(p => p.OrderN == page.OrderN &&
+            (p.ReversesN == page.Payment.N || p.Kind == PaymentEntryKind.Allocation), ct);
+        return page;
     }
 
     // Read a fresh projection for each preview. Nothing here allocates an invoice number or changes the sale.
     public async Task<InvoicePreview?> InvoiceAsync(int n, int? recipientN, string? recipientSearch,
-        int? methodN, CancellationToken ct)
+        int? methodN, CancellationToken ct, bool noExternalAdvance = false)
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
@@ -51,24 +62,30 @@ public sealed partial class SalesQueries
         if (totals.Total <= 0m || totals.Total != order.TotalAmount - order.CreditedAmount) return null;
 
         // A delivery site can differ from its billing company. A retail placeholder is never a recipient.
-        var selected = recipientN ?? receipt.PartnerN;
-        var partner = selected.HasValue
-            ? await Customers(company.N).AsNoTracking().Include(p => p.Company).SingleOrDefaultAsync(p => p.N == selected, ct)
-            : null;
+        var orderN = receipt.OrderN!.Value;
+        var advances = await InvoicedAdvancesAsync(company.N, orderN, ct);
+        var selected = recipientN ?? advances.FirstOrDefault()?.PartnerN ?? receipt.PartnerN;
+        var partner = await RecipientAsync(company.N, selected, ct);
         if (recipientN.HasValue && partner == null) return null;
         var billing = partner?.Company ?? partner;
+        var conflict = await AdvanceConflictAsync(company.N, orderN, advances, billing, null, ct);
+        var unbilled = await UnbilledAsync(receipt, advances, ct);
+        var deductions = advances.Select(a => new AdvanceDeduction(a.N, a.Number, a.InvoiceDate,
+            a.Net, a.Vat, a.Total)).ToArray();
         var methods = await db.PaymentMethods.Where(m => m.IsActive).OrderBy(m => m.N)
             .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
         var method = methods.FirstOrDefault(m => m.N == (methodN ?? receipt.PayType));
         if (methodN is not (null or 0) && method == null) return null;
-        var lastNumber = await db.InvoiceNumbers.Where(c => c.CompanyN == company.N && c.N == InvoiceNumber.Issued)
-            .Select(c => (long?)c.LastNumber).SingleOrDefaultAsync(ct);
+        var lastNumber = await LastInvoiceNumberAsync(company.N, ct);
         var search = recipientSearch?.Trim();
         if (search?.Length > 120) search = search[..120];
         return new InvoicePreview
         {
             Receipt = new(receipt.N, receipt.OrderN!.Value, receipt.Number, receipt.DocumentDate, receipt.DepositAtIssue),
-            Totals = totals, InvoiceDate = PaymentRules.Today(clock), LastNumber = lastNumber,
+            Totals = totals.Deduct(deductions), InvoiceDate = PaymentRules.Today(clock), LastNumber = lastNumber,
+            Deductions = deductions, UnbilledPayments = unbilled, Conflict = conflict,
+            NoExternalAdvance = noExternalAdvance &&
+                (unbilled.Length > 0 || receipt.DepositAtIssue > deductions.Sum(a => a.Total)),
             DueOn = totals.Total > order.Paid ? order.PaymentDueOn ?? receipt.DueOn : null,
             Store = Party(receipt.IssuerSnapshot, true), Methods = methods,
             MethodN = method?.N, PaymentMethod = method?.Name, CompanyN = company.N,

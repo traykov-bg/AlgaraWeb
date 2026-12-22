@@ -9,6 +9,28 @@ namespace Algara.Web.Controllers;
 
 public partial class AdminController
 {
+    [HttpGet("documents/advances/{paymentN:long}/recipient")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> AdvanceRecipient([FromRoute] long paymentN, [FromServices] SalesQueries queries,
+        CancellationToken ct)
+    {
+        if (!await queries.IsAdvanceSourceAsync(paymentN, ct)) return NotFound();
+        ViewData["InvoicePaymentN"] = paymentN;
+        return await PartnerCreate();
+    }
+
+    [HttpPost("documents/advances/{paymentN:long}/recipient"), ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> AdvanceRecipient([FromRoute] long paymentN, [FromForm] PartnerForm form,
+        [FromServices] SalesQueries queries, CancellationToken ct)
+    {
+        if (!await queries.IsAdvanceSourceAsync(paymentN, ct)) return NotFound();
+        ViewData["InvoicePaymentN"] = paymentN;
+        return await SaveInvoiceRecipientAsync(null, paymentN, form, queries, ct);
+    }
+
     [HttpGet("documents/{receiptN:int}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
@@ -26,16 +48,24 @@ public partial class AdminController
     public async Task<IActionResult> InvoiceRecipient([FromRoute] int receiptN, [FromForm] PartnerForm form,
         [FromServices] SalesQueries queries, CancellationToken ct)
     {
-        if (!await queries.IsInvoiceSourceAsync(receiptN, ct) || await queries.CompanyAsync(ct) is not { } company)
-            return NotFound();
+        if (!await queries.IsInvoiceSourceAsync(receiptN, ct)) return NotFound();
         ViewData["InvoiceReceiptN"] = receiptN;
+        return await SaveInvoiceRecipientAsync(receiptN, null, form, queries, ct);
+    }
+
+    private async Task<IActionResult> SaveInvoiceRecipientAsync(int? receiptN, long? paymentN, PartnerForm form,
+        SalesQueries queries, CancellationToken ct)
+    {
+        if (await queries.CompanyAsync(ct) is not { } company) return NotFound();
         if (!form.IsActive || form.CompanyPartnerN == company.N)
             ModelState.AddModelError("", "Получателят трябва да е активен контрагент извън собствената фирма.");
 
         // Use the ordinary locked, audited catalog insert and its duplicate checks.
         var result = await PartnerCreate(form);
         if (result is RedirectToActionResult redirect && redirect.RouteValues?["partnerN"] is int id)
-            return RedirectToAction(nameof(AdminSalesController.Invoice), "AdminSales", new { n = receiptN, recipientN = id });
+            return paymentN.HasValue
+                ? RedirectToAction(nameof(AdminSalesController.Advance), "AdminSales", new { paymentN, recipientN = id })
+                : RedirectToAction(nameof(AdminSalesController.Invoice), "AdminSales", new { n = receiptN, recipientN = id });
 
         if (result is ViewResult && !ModelState.IsValid)
         {

@@ -17,7 +17,10 @@
     <div><h1 class="admin-title">Документи</h1><span class="wh-company">@Model.CompanyName</span></div>
     @if (Model.SalesActive)
     {
-        <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
+        <div class="aw-actions">
+            <a class="btn btn-outline-primary" asp-action="Advances"><i class="bi bi-plus-lg" aria-hidden="true"></i> Авансова фактура</a>
+            <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
+        </div>
     }
 </header>
 <nav class="wh-tabs" aria-label="Регистри на документи">
@@ -29,7 +32,7 @@
     <div class="wh-search">
         <label for="q">Търсене на фактура</label>
         <input id="q" name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
-               placeholder="№ на фактура, разписка или поръчка, получател" />
+               placeholder="№ на фактура, разписка, поръчка или плащане, получател" />
     </div>
     <partial name="_DocumentMethodFilter" model="Model.Methods" />
     <div class="wh-actions">
@@ -60,21 +63,35 @@ else
         </div>
         <table class="wh-table">
             <thead>
-                <tr><th>Фактура</th><th>Получател</th><th>Стокови разписки</th><th>Съставил</th><th>Начин на плащане</th><th class="text-end">Сума с ДДС</th></tr>
+                <tr><th>Фактура</th><th>Получател</th><th>Основание</th><th>Съставил</th><th>Начин на плащане</th><th class="text-end">Сума с ДДС</th></tr>
             </thead>
             <tbody>
             @foreach (var row in Model.Rows)
             {
-                var detailRoute = string.IsNullOrEmpty(Model.Methods.Selected)
+                var detailRoute = string.IsNullOrEmpty(Model.Methods.Selected) && Model.Page == 1 && Model.PageSize == ReportPager.DefaultSize
                     ? new Dictionary<string, string>() : new Dictionary<string, string>(origin);
                 detailRoute["n"] = row.N.ToString(CultureInfo.InvariantCulture);
+                var title = row.Advance != null ? "Авансова фактура" : row.HasDeductions ? "Крайна фактура" : "Фактура";
                 <tr>
                     <td>
-                        <a asp-action="IssuedInvoice" asp-all-route-data="@detailRoute">Фактура №@row.Number</a>
+                        <a asp-action="IssuedInvoice" asp-all-route-data="@detailRoute">@title №@row.Number</a>
                         <small>@row.Date.ToString("dd.MM.yyyy")</small>
+                        @if (row.Advance is { } status)
+                        {
+                            <span class="aw-tag @(status.NeedsReview ? "" : status.Deducted ? "good" : "muted")">
+                                @(status.NeedsReview ? "За проверка" : status.Deducted ? "Приспадната" : "За приспадане")
+                            </span>
+                        }
+                        else if (row.HasDeductions) { <span class="aw-tag good">Издадена</span> }
                     </td>
                     <td data-label="Получател">@(row.Recipient ?? "—")</td>
-                    <td data-label="Разписки">
+                    <td data-label="Основание">
+                        @if (row.Advance is { } advance)
+                        {
+                            <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@advance.OrderN"
+                               asp-fragment="payment-@advance.PaymentN">Плащане №@advance.PaymentN</a>
+                            <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@advance.OrderN">Поръчка №@advance.OrderN</a></small>
+                        }
                         @foreach (var receipt in row.Receipts)
                         {
                             <div>

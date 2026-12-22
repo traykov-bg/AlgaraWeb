@@ -659,10 +659,22 @@ namespace Algara.Web.Controllers
                     orderby document.CreatedAtUtc, document.N
                     select new WarehouseOption(document.N, type.Name + " №" + document.Number + " · " +
                         document.Store.Partner.SiteName)).ToListAsync(HttpContext.RequestAborted);
-                vm.Invoices = await shop.InvoiceReceipts.Where(r => r.OrderN == n &&
-                        shop.OwnCompanyRegisters.Any(c => c.CompanyN == r.Invoice.CompanyN))
-                    .OrderBy(r => r.InvoiceN).Select(r => new WarehouseOption(r.InvoiceN, r.Invoice.Number))
+                var invoices = await shop.Invoices.Where(i => i.Direction == DocumentDirection.Outgoing &&
+                        i.Status == "Issued" && shop.OwnCompanyRegisters.Any(c => c.CompanyN == i.CompanyN) &&
+                        (i.InvoiceTypeN == InvoiceType.Advance && i.Advance != null && i.Advance.OrderN == n ||
+                         i.InvoiceTypeN == InvoiceType.Sale && i.Receipts.Any(r => r.OrderN == n)))
+                    .OrderBy(i => i.N).Select(i => new { i.N, i.Number, i.InvoiceTypeN, Final = i.Deductions.Any() })
                     .ToListAsync(HttpContext.RequestAborted);
+                vm.Invoices = invoices.Select(i => new WarehouseOption(i.N,
+                    (i.InvoiceTypeN == InvoiceType.Advance ? "Авансова фактура" : i.Final ? "Крайна фактура" : "Фактура") +
+                    " №" + i.Number)).ToList();
+                ViewData["ShowAdvances"] = vm.SalesActive && order.CreationChannel != "DirectSale" &&
+                    (invoices.Any(i => i.InvoiceTypeN == InvoiceType.Advance) ||
+                     await shop.OrderPayments.AnyAsync(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
+                         p.Amount > 0 && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Confirmed ||
+                         shop.Documents.Any(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale &&
+                             shop.OwnCompanyRegisters.Any(c => c.CompanyN == d.Store.Partner.CompanyPartnerN) &&
+                             p.RecordedAtUtc <= d.CreatedAtUtc && p.SubmissionId != d.SubmissionId)), HttpContext.RequestAborted));
             }
             if (canChange || canViewPayments)
             {
