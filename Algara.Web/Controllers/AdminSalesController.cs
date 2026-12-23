@@ -66,8 +66,74 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
     [HttpGet("invoices/{n:int}")]
     public async Task<IActionResult> IssuedInvoice(int n, CancellationToken ct)
     {
+        if (await queries.IssuedCreditNoteAsync(n, ct) is { } note)
+        {
+            var receipt = note.DocumentN is int id ? await queries.DetailAsync(id, ct) : null;
+            return View(nameof(CreditNote), new CreditNotePage(note, Receipt: receipt));
+        }
         var issued = await queries.IssuedInvoiceAsync(n, ct);
-        return issued == null ? NotFound() : View(nameof(Invoice), issued);
+        if (issued == null) return NotFound();
+        ViewData["CreditLinks"] = await queries.InvoiceCreditLinksAsync(n, ct);
+        if (issued is InvoicePreview sale)
+            ViewData["CanCredit"] = (await queries.DetailAsync(sale.Receipt.N, ct))?.CanCredit == true;
+        return View(nameof(Invoice), issued);
+    }
+
+    [HttpGet("credit-notes")]
+    public async Task<IActionResult> CreditNotes(int? orderN, string? q, string? state, int page, int pageSize, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || state is not (null or "waiting" or "all" or "receipts" or "invoices" or "advances"))
+            return BadRequest();
+        var result = await queries.CreditNotesAsync(orderN, q, state, page, pageSize, ct);
+        return result == null ? RedirectToAction(nameof(Index)) : View(result);
+    }
+
+    [HttpGet("credit-notes/invoices/{invoiceN:int}/prepare")]
+    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    public async Task<IActionResult> CreditFromInvoice([FromRoute] int invoiceN, CancellationToken ct)
+    {
+        var page = await queries.FormAsync(new SaleInput { SourceInvoiceN = invoiceN, IssueCreditNote = true }, true, ct);
+        if (page == null || page.Error != null)
+            return CreditProblem(page?.Error ?? "Проверете избраната фактура и разписката към нея.", 409);
+        return View(nameof(Prepare), page);
+    }
+
+    private sealed record CreditTicket(string Actor, CreditNoteRequest Request);
+    private ITimeLimitedDataProtector CreditProtector =>
+        protection.CreateProtector("Algara.CreditNote.Preview.v1").ToTimeLimitedDataProtector();
+
+    [HttpGet("credit-note"), RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    public async Task<IActionResult> CreditNote(int? documentN, long? refundN, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || documentN.HasValue == refundN.HasValue) return BadRequest();
+        var (note, error) = await queries.CreditNoteAsync(documentN, refundN, ct);
+        if (note == null) return CreditProblem(error!, 409);
+        var request = new CreditNoteRequest(Guid.NewGuid(), note.CompanyN, documentN, refundN, CreditNoteRules.Fingerprint(note));
+        var ticket = new CreditTicket(User.FindFirstValue(ClaimTypes.NameIdentifier)!, request);
+        var token = CreditProtector.Protect(JsonSerializer.Serialize(ticket), TimeSpan.FromMinutes(30));
+        return View(new CreditNotePage(note, token));
+    }
+
+    [HttpPost("credit-note/issue"), ValidateAntiForgeryToken]
+    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    public async Task<IActionResult> IssueCreditNote([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct)
+    {
+        if (!confirmed || !ModelState.IsValid || string.IsNullOrWhiteSpace(token)) return BadRequest();
+        CreditTicket? ticket;
+        try { ticket = JsonSerializer.Deserialize<CreditTicket>(CreditProtector.Unprotect(token)); }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
+        { return CreditProblem("Прегледът липсва или е изтекъл. Прегледайте известието отново.", 400); }
+        if (ticket == null || ticket.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
+        var (invoiceN, error) = await service.IssueCreditNoteAsync(ticket.Request, User, ct);
+        if (error != null) return CreditProblem(error, 409);
+        TempData["InvoiceSaved"] = "Кредитното известие е издадено.";
+        return RedirectToAction(nameof(IssuedInvoice), new { n = invoiceN });
+    }
+
+    private IActionResult CreditProblem(string message, int status)
+    {
+        ViewData["CreditNote"] = true;
+        return InvoiceProblem(null, message, status);
     }
 
     private sealed record InvoiceTicket(string Actor, InvoiceRequest Request);
@@ -145,6 +211,12 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
     {
         var page = await queries.DetailAsync(n, ct);
         if (page == null) return NotFound();
+        if (page.Document.DocumentTypeN == DocumentType.Credit)
+        {
+            var link = (await queries.DocumentCreditLinksAsync([n], ct)).GetValueOrDefault(n);
+            page.CreditLink = link;
+            if (link?.Note is { } note) page.PairedNote = await queries.IssuedCreditNoteAsync(note.N, ct);
+        }
         return page.Document.DocumentTypeN is DocumentType.Sale or DocumentType.Credit
             ? View(page) : RedirectToAction(nameof(Document), "AdminWarehouse", new { n });
     }
@@ -178,10 +250,15 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
     [HttpPost("preview"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Preview([FromForm] SaleInput input, CancellationToken ct)
     {
+        if (input.SourceInvoiceN.HasValue && (!input.IssueCreditNote || !input.SourceDocumentN.HasValue))
+            return BadRequest();
         if (!await access.HasPermissionAsync(User, WarehousePostingService.SalePermission(input), ct) ||
+            input.IssueCreditNote && !await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct) ||
             WarehousePostingService.RecordsPayment(input) && !await access.HasPermissionAsync(User, PermissionCatalog.Payments.Record, ct))
             return Forbid();
         var page = await queries.FormAsync(input, false, ct);
+        if (input.SourceInvoiceN.HasValue && page?.CreditSource == null)
+            return CreditProblem("Фактурата или остатъкът за кредитиране са променени. Изберете фактурата отново.", 409);
         if (page == null) return Conflict("Данните са променени. Отворете формуляра отново.");
         if (!ModelState.IsValid || !page.SalesActive || page.Error != null) return View(nameof(Prepare), page);
         var (preview, fingerprint, error) = await service.PreviewAsync(input, ct);
@@ -196,20 +273,23 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
     }
 
     [HttpPost("issue"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> Issue([FromForm] string? token, CancellationToken ct)
+    public async Task<IActionResult> Issue([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct)
     {
         Ticket? preview;
         try { preview = JsonSerializer.Deserialize<Ticket>(Protector.Unprotect(token ?? "")); }
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
         { return BadRequest("Прегледът липсва или е изтекъл. Прегледайте разписката отново."); }
         if (preview == null || preview.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
+        if (preview.Input.IssueCreditNote && (!confirmed || !ModelState.IsValid)) return BadRequest();
         var (n, error) = await service.IssueAsync(preview.Input, preview.Fingerprint, User, ct);
         if (error == null)
         {
-            TempData["SaleSaved"] = "Разписката е издадена.";
+            TempData["SaleSaved"] = preview.Input.IssueCreditNote
+                ? "Кредитната разписка и кредитното известие са издадени." : "Разписката е издадена.";
             return RedirectToAction(nameof(Document), new { n });
         }
         var page = await queries.FormAsync(preview.Input, false, ct);
+        if (preview.Input.SourceInvoiceN.HasValue && page?.CreditSource == null) return CreditProblem(error, 409);
         if (page == null) return Conflict(error);
         page.Error = error;
         return View(nameof(Prepare), page);

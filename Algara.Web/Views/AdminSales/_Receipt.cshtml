@@ -12,6 +12,11 @@
         <div>
             <h2>@(credit ? "Кредитна разписка" : "Стокова разписка")</h2>
             <b>@(string.IsNullOrEmpty(d.Number) ? "Чернова" : $"№ {d.Number}")</b>
+            @if (credit)
+            {
+                <small>По стокова разписка №@Model.SourceNumber</small>
+                @if (d.OrderN.HasValue) { <small>Поръчка №@d.OrderN</small> }
+            }
         </div>
         <time>@d.DocumentDate.ToString("dd.MM.yyyy") г.</time>
     </header>
@@ -24,8 +29,7 @@
         <div>
             <small>Получател</small><strong>@Model.PartnerName</strong>
             @if (Model.PartnerDetails.Length > 0) { <small>@Model.PartnerDetails</small> }
-            @if (d.OrderN.HasValue) { <small>Поръчка №@d.OrderN</small> }
-            @if (credit) { <small>Към стокова разписка №@Model.SourceNumber</small> }
+            @if (!credit && d.OrderN.HasValue) { <small>Поръчка №@d.OrderN</small> }
         </div>
     </div>
     @if (credit)

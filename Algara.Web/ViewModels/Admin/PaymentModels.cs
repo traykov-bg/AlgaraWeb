@@ -22,6 +22,23 @@ public sealed class PaymentForm
  [BindNever,ValidateNever] public decimal Paid { get; set; }
  [BindNever,ValidateNever] public decimal RequiredDeposit { get; set; }
  [BindNever,ValidateNever] public bool Tracked { get; set; }
+ [BindNever,ValidateNever] public decimal? AdvanceRefundLimit { get; private set; }
+
+ // A stale invoice link must not fall back to another payment or to a new receipt.
+ public void PrepareAdvanceRefund(long paymentN, decimal available)
+ {
+  AdvanceRefundLimit = 0m;
+  if (paymentN <= 0 || available <= 0 || Paid <= 0 || Methods.Count == 0) return;
+  var original = Order.Payments.SingleOrDefault(p => p.N == paymentN && p.OrderN == Order.N &&
+      p.Kind == PaymentEntryKind.Receipt && p.Amount > 0);
+  if (original == null) return;
+  var used = Order.Payments.Where(p => p.ReversesN == paymentN).Sum(p => Math.Abs(p.Amount));
+  if (used >= original.Amount) return;
+  AdvanceRefundLimit = Math.Min(available, Math.Min(Paid, original.Amount - used));
+  Kind = PaymentEntryKind.Refund;
+  ReversesN = paymentN;
+  Amount = "";
+ }
 }
 public sealed class PaymentReportRow
 {

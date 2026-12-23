@@ -662,11 +662,14 @@ namespace Algara.Web.Controllers
                 var invoices = await shop.Invoices.Where(i => i.Direction == DocumentDirection.Outgoing &&
                         i.Status == "Issued" && shop.OwnCompanyRegisters.Any(c => c.CompanyN == i.CompanyN) &&
                         (i.InvoiceTypeN == InvoiceType.Advance && i.Advance != null && i.Advance.OrderN == n ||
-                         i.InvoiceTypeN == InvoiceType.Sale && i.Receipts.Any(r => r.OrderN == n)))
-                    .OrderBy(i => i.N).Select(i => new { i.N, i.Number, i.InvoiceTypeN, Final = i.Deductions.Any() })
+                         i.InvoiceTypeN == InvoiceType.Sale && i.Receipts.Any(r => r.OrderN == n) ||
+                         i.InvoiceTypeN == InvoiceType.Credit && i.CreditNote != null && i.CreditNote.OrderN == n &&
+                             i.CreditNote.SourceInvoice.CompanyN == i.CompanyN))
+                    .OrderBy(i => i.N).Select(i => new { i.N, i.Number, i.InvoiceTypeN })
                     .ToListAsync(HttpContext.RequestAborted);
                 vm.Invoices = invoices.Select(i => new WarehouseOption(i.N,
-                    (i.InvoiceTypeN == InvoiceType.Advance ? "Авансова фактура" : i.Final ? "Крайна фактура" : "Фактура") +
+                    (i.InvoiceTypeN == InvoiceType.Advance ? "Авансова фактура" :
+                        i.InvoiceTypeN == InvoiceType.Credit ? "Кредитно известие" : "Фактура") +
                     " №" + i.Number)).ToList();
                 ViewData["ShowAdvances"] = vm.SalesActive && order.CreationChannel != "DirectSale" &&
                     (invoices.Any(i => i.InvoiceTypeN == InvoiceType.Advance) ||

@@ -29,27 +29,27 @@ public sealed partial class SalesQueries
     {
         if (ids.Length == 0) return [];
         var issued = IssuedAdvances(companyN);
-        var existing = await issued.Where(a => ids.Contains(a.PaymentN)).Select(a => new
-        {
-            a.PaymentN, a.InvoiceN, a.Invoice.Number,
-            Deducted = db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == a.InvoiceN &&
-                d.Invoice.CompanyN == companyN && d.Invoice.Status == "Issued")
-        }).ToDictionaryAsync(a => a.PaymentN, ct);
         var candidates = AdvanceCandidates(null, companyN);
         var payments = await db.OrderPayments.Where(p => ids.Contains(p.N) &&
                 (allowNew && candidates.Any(c => c.N == p.N) || issued.Any(a => a.PaymentN == p.N)))
             .Select(p => new
             {
-                p.N,
-                Changed = p.Order.Payments.Any(t => t.ReversesN == p.N || t.Kind == PaymentEntryKind.Allocation),
-                PriorChanged = p.Order.Payments.Any(t => t.ReversesN.HasValue &&
-                    issued.Any(a => a.OrderN == p.OrderN && a.PaymentN == t.ReversesN)),
-                Exceeds = p.Amount + issued.Where(a => a.OrderN == p.OrderN && a.PaymentN != p.N)
-                    .Sum(a => a.Invoice.TotalAmount) > p.Order.TotalAmount - p.Order.CreditedAmount
+                p.N, p.OrderN, p.Amount, Total = p.Order.TotalAmount - p.Order.CreditedAmount,
+                Reversed = p.Order.Payments.Any(t => t.ReversesN == p.N),
+                Transferred = p.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation)
             }).ToListAsync(ct);
-        return payments.ToDictionary(p => p.N, p => existing.TryGetValue(p.N, out var a)
-            ? new AdvancePaymentLink(new(a.InvoiceN, a.Number), a.Deducted, p.Changed, false)
-            : new AdvancePaymentLink(null, false, p.Changed || p.PriorChanged, p.Exceeds));
+        var advances = await InvoicedAdvancesAsync(companyN, payments.Select(p => p.OrderN).Distinct().ToArray(), ct);
+        var existing = advances.ToDictionary(a => a.PaymentN);
+        var prior = advances.ToLookup(a => a.OrderN);
+        return payments.ToDictionary(p => p.N, p =>
+        {
+            var total = prior[p.OrderN].Sum(a => a.Deduction.RemainingTotal);
+            if (existing.TryGetValue(p.N, out var a))
+                return new AdvancePaymentLink(new(a.Deduction.InvoiceN, a.Deduction.Number), a.Applied,
+                    a.RequiresReview || p.Transferred, !a.Applied && total > p.Total, a.Deduction.RemainingTotal == 0);
+            return new AdvancePaymentLink(null, false, p.Reversed || p.Transferred ||
+                prior[p.OrderN].Any(x => x.RequiresReview || x.Applied), total + p.Amount > p.Total);
+        });
     }
 
     public async Task<AdvancesPage?> AdvancesAsync(int? orderN, string? q, int page, int pageSize, CancellationToken ct)
@@ -86,10 +86,12 @@ public sealed partial class SalesQueries
             }
             else if (order.Status is not (OrderStatus.Pending or OrderStatus.Confirmed))
                 payments = db.OrderPayments.Where(p => p.OrderN == n && issued.Any(a => a.PaymentN == p.N));
-            var invoiced = await issued.SumAsync(a => a.Invoice.TotalAmount, ct);
-            var deducted = await db.InvoiceAdvanceDeductions.Where(d => d.Advance.OrderN == n &&
+            var advances = await InvoicedAdvancesAsync(company.N, [n], ct);
+            var invoiced = advances.Sum(a => a.Deduction.RemainingTotal);
+            var deductions = await db.InvoiceAdvanceDeductions.AsNoTracking().Where(d => d.Advance.OrderN == n &&
                 d.Advance.Invoice.CompanyN == company.N && d.Invoice.CompanyN == company.N &&
-                d.Invoice.Status == "Issued").SumAsync(d => d.TotalAmount, ct);
+                d.Invoice.InvoiceTypeN == InvoiceType.Sale && d.Invoice.Status == "Issued").ToListAsync(ct);
+            var deducted = deductions.Sum(d => InvoiceIssuance.ReadDeduction(d).RemainingTotal);
             summary = new(n, order.ContactName, string.Join(", ", order.Items), order.Status, order.Total,
                 order.Received, order.Refunded, order.Transferred, invoiced, deducted, receipt?.N,
                 receipt == null ? null : await InvoiceLinkAsync(receipt.N, company.N, ct));

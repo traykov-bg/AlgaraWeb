@@ -17,7 +17,8 @@ public sealed record AdvancePaymentRow(long N, int OrderN, string? Customer, Dat
 
 public sealed record AdvanceAdjustment(long N, PaymentEntryKind Kind, DateOnly PaidOn, string Method, decimal Amount);
 
-public sealed record AdvancePaymentLink(WarehouseOption? Invoice, bool Deducted, bool Changed, bool ExceedsOrder)
+public sealed record AdvancePaymentLink(WarehouseOption? Invoice, bool Deducted, bool Changed, bool ExceedsOrder,
+    bool FullyCredited = false)
 {
     public bool NeedsReview => Changed || ExceedsOrder;
 }

@@ -16,7 +16,8 @@ public sealed record InvoiceDraftTotals(List<InvoiceDraftLine> Lines, decimal Ne
 
     // Subtract the amounts actually printed, including each advance's rounding.
     public InvoiceDraftTotals Deduct(AdvanceDeduction[] advances) => new(Lines,
-        Net - advances.Sum(a => a.Net), Vat - advances.Sum(a => a.Vat), Total - advances.Sum(a => a.Total));
+        Net - advances.Sum(a => a.RemainingNet), Vat - advances.Sum(a => a.RemainingVat),
+        Total - advances.Sum(a => a.RemainingTotal));
 
     public static InvoiceDraftTotals Calculate(IEnumerable<DocumentItem> original, IEnumerable<DocumentItem> credits)
     {

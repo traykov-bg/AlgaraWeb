@@ -7,6 +7,7 @@ using Algara.Identity.Data;
 using Algara.Web.Authorization;
 using Algara.Web.Services;
 using Algara.Web.Services.Payments;
+using Algara.Web.Services.Warehouse;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -81,9 +82,29 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;
  }
  [HttpGet("orders/{n:int}")]
- public async Task<IActionResult> Order([FromRoute] int n)
+ public async Task<IActionResult> Order([FromRoute] int n, [FromQuery] long? refundPaymentN = null)
  {
-  var f=new PaymentForm{PaidOn=PaymentRules.Today(clock)}; if(!await Fill(n,f))return NotFound();f.Version=Convert.ToBase64String(f.Order.RowVersion);return View(f);
+  var f = new PaymentForm { PaidOn = PaymentRules.Today(clock) };
+  if (!await Fill(n, f)) return NotFound();
+  f.Version = Convert.ToBase64String(f.Order.RowVersion);
+  if (!Request.Query.ContainsKey(nameof(refundPaymentN))) return View(f);
+  if (refundPaymentN is not long paymentN || paymentN <= 0 ||
+      Request.Query[nameof(refundPaymentN)].Count != 1) return BadRequest();
+
+  var ct = HttpContext.RequestAborted;
+  var access = HttpContext.RequestServices.GetRequiredService<StaffAccessService>();
+  if (!await access.HasPermissionAsync(User, PermissionCatalog.Payments.Correct, ct) ||
+      !await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct) ||
+      !await access.HasPermissionAsync(User, PermissionCatalog.Settings.Manage, ct) ||
+      !await access.HasPermissionAsync(User, PermissionCatalog.Partners.View, ct)) return Forbid();
+
+  var invoiceN = await db.InvoiceAdvances.Where(a => a.OrderN == n && a.PaymentN == paymentN)
+      .Select(a => (int?)a.InvoiceN).SingleOrDefaultAsync(ct);
+  var sales = HttpContext.RequestServices.GetRequiredService<SalesQueries>();
+  var source = invoiceN.HasValue ? await sales.CreditInvoiceSourceAsync(true, invoiceN.Value, ct) : null;
+  f.PrepareAdvanceRefund(paymentN, source != null && source.OrderN == n && source.PaymentN == paymentN
+      ? source.Available : 0m);
+  return View(f);
  }
  [HttpPost("orders/{n:int}"),ValidateAntiForgeryToken]
  [RequestSizeLimit(DocumentRequestLimit), RequestFormLimits(MultipartBodyLengthLimit = DocumentRequestLimit)]

@@ -39,6 +39,20 @@
     }
 
     document.querySelector('[data-print-sale]')?.addEventListener('click', () => window.print());
+    document.querySelector('[data-print-both]')?.addEventListener('click', () => {
+        document.body.classList.add('print-pair');
+        try { window.print(); }
+        finally { document.body.classList.remove('print-pair'); }
+    });
+    const papers = document.querySelectorAll('[data-paper]');
+    for (const button of papers) {
+        button.addEventListener('click', () => {
+            for (const tab of papers) {
+                tab.setAttribute('aria-pressed', String(tab === button));
+                document.getElementById(tab.dataset.paper).hidden = tab !== button;
+            }
+        });
+    }
     document.querySelector('#invoice-method')?.addEventListener('change', event => {
         // Changing the payment label needs a new, server-reviewed invoice ticket.
         const issue = document.querySelector('.invoice-confirm button[type="submit"]');
@@ -61,6 +75,8 @@
     function credit() {
         const source = field('SourceDocumentItemN'), mode = field('ValueOnly');
         const quantity = field('Quantity'), amount = field('CreditAmount');
+        const paired = field('IssueCreditNote');
+        const invoiceLimit = paired?.type === 'hidden' ? cents(paired.dataset.limit) : null;
         function update() {
             const option = source.selectedOptions[0];
             review.disabled = !option;
@@ -78,11 +94,21 @@
             show(quantity, !valueOnly);
             show(amount, valueOnly);
             quantity.max = Math.min(9999, left);
-            amount.max = total / 100;
+            const limit = Math.min(total, invoiceLimit ?? total);
+            amount.max = limit / 100;
             const reduction = valueOnly ? cents(amount.value) : returnAmount(total, left, quantity.valueAsNumber);
+            if (invoiceLimit != null) {
+                review.disabled = !reduction || reduction > limit;
+            } else if (paired) {
+                paired.disabled = paired.dataset.invoiced !== 'true' || total === 0 || reduction === 0;
+                if (paired.disabled) paired.checked = false;
+                review.textContent = paired.checked ? 'Преглед на двата документа' : 'Преглед на разписката';
+            }
             find('[data-credit-total]').textContent = money(reduction > total ? null : reduction);
-            find('[data-credit-effect]').textContent = valueOnly
-                ? 'Без промяна на наличностите. Максимално намаление ' + money(total) + '.'
+            find('[data-credit-effect]').textContent = invoiceLimit != null && reduction > invoiceLimit
+                ? 'Намалението надвишава остатъка по фактурата от ' + money(invoiceLimit) + '. Проверете приспаднатите аванси и другите корекции.'
+                : valueOnly
+                ? 'Без промяна на наличностите. Максимално намаление ' + money(limit) + '.'
                 : 'Върнатите бройки постъпват в склада по първоначалната им складова стойност. Връщането на пари е отделна операция.';
         }
         source.addEventListener('change', () => {
@@ -92,6 +118,7 @@
             update();
         });
         mode.addEventListener('change', update);
+        paired?.addEventListener('change', update);
         quantity.addEventListener('input', update);
         amount.addEventListener('input', update);
         update();

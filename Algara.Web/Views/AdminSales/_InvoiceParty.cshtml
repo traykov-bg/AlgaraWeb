@@ -1,0 +1,15 @@
+﻿@model InvoiceParty
+@if (Model == null)
+{
+    <strong>Предстои избор на получател</strong>
+}
+else
+{
+    <strong>@Model.Name</strong>
+    <div>@string.Join(", ", new[] { Model.City, Model.Address }.Where(s => !string.IsNullOrWhiteSpace(s)))</div>
+    @if (!string.IsNullOrEmpty(Model.RegistrationNumber))
+    {
+        <div>@(Model.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Рег. №" }) @Model.RegistrationNumber</div>
+    }
+    @if (!string.IsNullOrEmpty(Model.VatNumber)) { <div>ДДС № @Model.VatNumber</div> }
+}

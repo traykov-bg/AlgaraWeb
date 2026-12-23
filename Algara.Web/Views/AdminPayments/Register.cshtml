@@ -16,6 +16,8 @@
     var tabs = new PaymentTabs(false, null, Model.Pager);
     var advances = await Sales.PaymentAdvanceLinksAsync(
         Model.Rows.Where(r => r.Kind == PaymentRegisterKind.Receipt).Select(r => r.N), Context.RequestAborted);
+    var creditLinks = await Sales.RefundCreditLinksAsync(
+        Model.Rows.Where(r => r.Kind == PaymentRegisterKind.Refund).Select(r => r.N), Context.RequestAborted);
 }
 <partial name="_WorkDialog" />
 <script src="~/js/admin-money.js" asp-append-version="true" defer></script>
@@ -106,6 +108,22 @@
                             @if (row.OrderN is int orderN)
                             {
                                 <a class="mn-primary" data-admin-open="drawer" asp-action="Order" asp-route-n="@orderN">@L("Поръчка", "Order") № @orderN</a>
+                                @if (row.Kind == PaymentRegisterKind.Refund && creditLinks.TryGetValue(row.N, out var credit))
+                                {
+                                    @if (credit.Note is { } note)
+                                    {
+                                        <a class="mn-related" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@note.N">
+                                            @L("Кредитно известие", "Credit note") №@note.Name
+                                        </a>
+                                    }
+                                    else if (credit.Pending)
+                                    {
+                                        <small>@L("За известие", "Awaiting credit note")</small>
+                                        <a class="mn-related" asp-controller="AdminSales" asp-action="CreditNote" asp-route-refundN="@row.N"
+                                           staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Кредитно известие", "Credit note")</a>
+                                    }
+                                    else { <small>@L("Аванс за проверка", "Review advance")</small> }
+                                }
                                 @if (row.Kind == PaymentRegisterKind.Receipt && advances.TryGetValue(row.N, out var advance))
                                 {
                                     @if (advance.Invoice is { } invoice)

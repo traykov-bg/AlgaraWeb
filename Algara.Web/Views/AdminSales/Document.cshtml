@@ -3,6 +3,7 @@
     Layout = "_AdminLayout";
     var d = Model.Document;
     var credit = d.DocumentTypeN == DocumentType.Credit;
+    var creditLink = Model.CreditLink;
     ViewData["Title"] = $"{(credit ? "Кредитна" : "Стокова")} разписка №{d.Number}";
     var origin = new Dictionary<string, string>();
     foreach (var key in new[] { "q", "typeN", "storeN", "method", "orderN", "from", "to", "page", "pageSize" })
@@ -39,12 +40,39 @@
                 <i class="bi bi-arrow-return-left"></i>Кредитна разписка
             </a>
         }
+        @if (creditLink?.Note is { } note)
+        {
+            <a asp-action="IssuedInvoice" asp-route-n="@note.N" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-minus" aria-hidden="true"></i>Кредитно известие №@note.Name
+            </a>
+        }
+        else if (creditLink is { Pending: true })
+        {
+            <a asp-action="CreditNote" asp-route-documentN="@d.N" class="btn btn-outline-primary"
+               staff-permission="Payments.Correct,Orders.ChangeStatus">
+                <i class="bi bi-file-earmark-minus" aria-hidden="true"></i>Кредитно известие
+            </a>
+        }
         <button type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer"></i>Печат / PDF</button>
+        @if (Model.PairedNote != null)
+        {
+            <button type="button" class="btn btn-outline-primary" data-print-both>Печат на двата документа</button>
+        }
     </div>
 </header>
 @if (TempData["SaleSaved"] is string message)
 {
     <partial name="_AdminSaveNotice" model="message" />
+}
+@if (creditLink != null)
+{
+    <p class="aw-actions">
+        <span class="aw-tag @(creditLink.Note != null ? "good" : creditLink.Pending ? "" : "muted")">@creditLink.Status</span>
+        @if (creditLink.Pending)
+        {
+            <span>Известието няма да промени повторно стойността на поръчката или склада.</span>
+        }
+    </p>
 }
 <section class="aw-panel mb-3">
     <header class="aw-head">
@@ -80,6 +108,10 @@
     }
 </section>
 <partial name="_Receipt" model="Model" />
+@if (Model.PairedNote != null)
+{
+    <div class="paired-print"><partial name="_CreditNotePaper" model="Model.PairedNote" /></div>
+}
 <details class="wh-panel wh-detail">
     <summary>История на документа · @d.History.Count</summary>
     <ul class="wh-history">

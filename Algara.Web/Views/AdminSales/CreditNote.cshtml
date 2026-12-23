@@ -1,0 +1,76 @@
+﻿@model CreditNotePage
+@{
+    Layout = "_AdminLayout";
+    var note = Model.Note;
+    var issued = note.Number != null;
+    ViewData["Title"] = issued ? $"Кредитно известие №{note.Number}" : "Преглед на кредитно известие";
+    var origin = new Dictionary<string, string>();
+    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+        if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="CreditNotes" asp-route-state="@(issued ? "all" : null)" class="aw-link">Кредитни известия</a>
+        @if (issued)
+        {
+            <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link">Издадени фактури</a>
+        }
+        <a asp-action="Index" class="aw-link">Към документите</a>
+        <a asp-action="IssuedInvoice" asp-route-n="@note.SourceInvoiceN" class="btn btn-outline-secondary">Фактура №@note.SourceNumber</a>
+        @if (note.DocumentN != null)
+        {
+            <a asp-action="Document" asp-route-n="@note.DocumentN" class="btn btn-outline-secondary">Кредитна разписка №@note.DocumentNumber</a>
+        }
+        <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN" class="aw-link">Плащания</a>
+        <button type="button" class="btn @(issued ? "btn-primary" : "btn-outline-primary")" data-print-sale>
+            <i class="bi bi-printer" aria-hidden="true"></i>@(issued ? "Печат / PDF" : "Пробен печат")
+        </button>
+        @if (Model.Receipt != null)
+        {
+            <button type="button" class="btn btn-outline-primary" data-print-both>Печат на двата документа</button>
+        }
+    </div>
+</header>
+@if (issued && TempData["InvoiceSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+@if (!issued)
+{
+    <p class="wh-note">
+        @if (note.RefundN.HasValue)
+        {
+            <text>В „Плащания“ вече има връщане №@note.RefundN за @((-note.Total).ToString("N2")) €. Известието намалява аванса за приспадане по фактурата за продажбата.</text>
+        }
+        else
+        {
+            <text>Кредитната разписка вече е отразена в продажбата. Известието няма да промени повторно поръчката, склада или плащанията.</text>
+        }
+    </p>
+}
+<partial name="_CreditNotePaper" model="note" />
+@if (Model.Receipt != null)
+{
+    <div class="paired-print"><partial name="_Receipt" model="Model.Receipt" /></div>
+}
+@if (Model.Token != null)
+{
+    <form asp-action="IssueCreditNote" method="post" class="aw-panel mt-3 invoice-confirm">
+        <input type="hidden" name="token" value="@Model.Token" />
+        <div>
+            <label class="form-check">
+                <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                <span>Проверих първоначалната фактура, основанието и намалението от <strong>@((-note.Total).ToString("N2")) €</strong>.</span>
+            </label>
+        </div>
+        <button type="submit" class="btn btn-primary">Издай кредитно известие</button>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/admin-sales.js" asp-append-version="true" defer></script>
+}

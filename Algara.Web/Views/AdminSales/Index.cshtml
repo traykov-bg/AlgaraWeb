@@ -1,8 +1,11 @@
 ﻿@model SalesRegister
+@inject Algara.Web.Services.Warehouse.SalesQueries Sales
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "Документи";
     var f = Model.Filter;
+    var creditLinks = await Sales.DocumentCreditLinksAsync(
+        Model.Rows.Where(r => r.TypeN == DocumentType.Credit).Select(r => r.N), Context.RequestAborted);
     var filters = new Dictionary<string, string>();
     if (f.Q != null) filters["q"] = f.Q;
     if (f.OrderN.HasValue) filters["orderN"] = f.OrderN.Value.ToString();
@@ -26,6 +29,7 @@
 <nav class="wh-tabs" aria-label="Регистри на документи">
     <a asp-action="Index" aria-current="page">Стокови документи</a>
     <a asp-action="Invoices">Издадени фактури</a>
+    @if (Model.SalesActive) { <a asp-action="CreditNotes" asp-route-orderN="@f.OrderN" asp-route-state="waiting">Кредитни известия</a> }
 </nav>
 @if (!Model.SalesActive)
 {
@@ -102,6 +106,23 @@ else
                         <a asp-controller="@(sale ? "AdminSales" : "AdminWarehouse")" asp-action="Document"
                            asp-all-route-data="@detailRoute">@row.Type №@row.Number</a>
                         <small>@row.Date.ToString("dd.MM.yyyy")</small>
+                        @if (creditLinks.TryGetValue(row.N, out var credit))
+                        {
+                            @if (credit.Note is { } note)
+                            {
+                                <small><a asp-action="IssuedInvoice" asp-route-n="@note.N">Кредитно известие №@note.Name</a></small>
+                            }
+                            else
+                            {
+                                <span class="aw-tag @(credit.Pending ? "" : "muted")">@credit.Status</span>
+                                @if (credit.Pending)
+                                {
+                                    <small staff-permission="Payments.Correct,Orders.ChangeStatus">
+                                        <a asp-action="CreditNote" asp-route-documentN="@row.N">Кредитно известие</a>
+                                    </small>
+                                }
+                            }
+                        }
                     </td>
                     <td data-label="Склад">@row.Store<small>@(row.Direction == DocumentDirection.Incoming ? "Входящ" : "Изходящ")</small></td>
                     <td data-label="Контрагент">@(row.Partner ?? "—")</td>

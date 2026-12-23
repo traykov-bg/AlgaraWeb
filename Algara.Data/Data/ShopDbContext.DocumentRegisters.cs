@@ -81,7 +81,7 @@ public partial class ShopDbContext
             });
             b.HasData(
                 new InvoiceType { N = InvoiceType.Sale, Name = "Фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
-                new InvoiceType { N = 2, Name = "Кредитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
+                new InvoiceType { N = InvoiceType.Credit, Name = "Кредитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 3, Name = "Дебитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = InvoiceType.Advance, Name = "Авансова фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
                 new InvoiceType { N = 5, Name = "Проформа фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Proforma },

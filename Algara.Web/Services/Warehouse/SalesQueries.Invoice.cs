@@ -36,8 +36,11 @@ public sealed partial class SalesQueries
         page.FinalInvoice = await db.InvoiceAdvanceDeductions.Where(d => d.AdvanceInvoiceN == n &&
                 d.Invoice.CompanyN == company.N)
             .Select(d => new WarehouseOption(d.InvoiceN, d.Invoice.Number)).SingleOrDefaultAsync(ct);
-        page.RequiresReview = await db.OrderPayments.AnyAsync(p => p.OrderN == page.OrderN &&
-            (p.ReversesN == page.Payment.N || p.Kind == PaymentEntryKind.Allocation), ct);
+        var current = (await InvoicedAdvancesAsync(company.N, [page.OrderN], ct))
+            .SingleOrDefault(a => a.Deduction.InvoiceN == n);
+        page.CreditNotes = current?.Deduction.CreditNotes ?? [];
+        page.RequiresReview = current == null || current.RequiresReview ||
+            await AllocationConflictAsync(page.OrderN, true, ct);
         return page;
     }
 
@@ -63,15 +66,14 @@ public sealed partial class SalesQueries
 
         // A delivery site can differ from its billing company. A retail placeholder is never a recipient.
         var orderN = receipt.OrderN!.Value;
-        var advances = await InvoicedAdvancesAsync(company.N, orderN, ct);
+        var advances = await InvoicedAdvancesAsync(company.N, [orderN], ct);
         var selected = recipientN ?? advances.FirstOrDefault()?.PartnerN ?? receipt.PartnerN;
         var partner = await RecipientAsync(company.N, selected, ct);
         if (recipientN.HasValue && partner == null) return null;
         var billing = partner?.Company ?? partner;
         var conflict = await AdvanceConflictAsync(company.N, orderN, advances, billing, null, ct);
         var unbilled = await UnbilledAsync(receipt, advances, ct);
-        var deductions = advances.Select(a => new AdvanceDeduction(a.N, a.Number, a.InvoiceDate,
-            a.Net, a.Vat, a.Total)).ToArray();
+        var deductions = advances.Select(a => a.Deduction).ToArray();
         var methods = await db.PaymentMethods.Where(m => m.IsActive).OrderBy(m => m.N)
             .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
         var method = methods.FirstOrDefault(m => m.N == (methodN ?? receipt.PayType));

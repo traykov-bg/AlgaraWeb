@@ -1,0 +1,70 @@
+﻿@model CreditInvoiceSources
+@{
+    var kind = Model.Advances ? "Авансова фактура" : "Фактура";
+    var sourceLabel = Model.Advances ? "Плащане" : "Стокова разписка";
+}
+<table class="wh-table credit-source-table">
+    <thead>
+        <tr>
+            <th>@kind</th><th>Получател</th><th>@sourceLabel</th>
+            <th class="text-end">Сума с ДДС</th><th class="text-end">Действие</th>
+        </tr>
+    </thead>
+    <tbody>
+    @foreach (var row in Model.Rows)
+    {
+        <tr>
+            <td>
+                <a asp-action="IssuedInvoice" asp-route-n="@row.InvoiceN">@kind №@row.Number</a>
+                <small>@row.Date.ToString("dd.MM.yyyy") г.</small>
+            </td>
+            <td data-label="Получател">
+                @(row.Recipient ?? "—")
+                <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a></small>
+            </td>
+            <td data-label="@sourceLabel">
+                @if (row.PaymentN.HasValue)
+                {
+                    <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                       asp-fragment="payment-@row.PaymentN">Плащане №@row.PaymentN</a>
+                }
+                else
+                {
+                    <a asp-action="Document" asp-route-n="@row.ReceiptN">№@row.ReceiptNumber</a>
+                    <small>@row.Store</small>
+                }
+            </td>
+            <td data-label="Сума с ДДС" class="text-end">
+                <strong>@row.Total.ToString("N2") €</strong>
+                @if (row.Available != row.Total)
+                {
+                    <small>@(Model.Advances ? "За връщане до" : "За нова корекция до") @row.Available.ToString("N2") €</small>
+                }
+            </td>
+            <td class="text-end">
+                <div class="credit-source-actions" staff-permission="Payments.Correct,Orders.ChangeStatus">
+                    @foreach (var link in row.Pending)
+                    {
+                        <div>
+                            <small>@(link.RefundN.HasValue ? $"Връщане №{link.RefundN}" : $"Кредитна разписка №{link.DocumentNumber}") · @link.Amount.ToString("N2") €</small>
+                            <a class="btn btn-sm btn-primary" asp-action="CreditNote" asp-route-documentN="@link.DocumentN"
+                               asp-route-refundN="@link.RefundN">Кредитно известие</a>
+                        </div>
+                    }
+                    @if (row.Available > 0 && !Model.Advances)
+                    {
+                        <a class="btn btn-sm @(row.Pending.Count == 0 ? "btn-primary" : "btn-outline-primary")"
+                           asp-action="CreditFromInvoice" asp-route-invoiceN="@row.InvoiceN">Нова разписка и известие</a>
+                    }
+                    else if (row.Available > 0 && row.Pending.Count == 0)
+                    {
+                        <a class="btn btn-sm btn-outline-primary" asp-controller="AdminPayments" asp-action="Order"
+                           asp-route-n="@row.OrderN" asp-route-refundPaymentN="@row.PaymentN"
+                           asp-fragment="payment-entry">Запиши връщане</a>
+                    }
+                </div>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>

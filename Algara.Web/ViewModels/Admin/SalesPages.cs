@@ -25,6 +25,8 @@ public sealed class SaleInput
     public int? SourceDocumentN { get; set; }
     public int? SourceDocumentItemN { get; set; }
     public bool ValueOnly { get; set; }
+    public bool IssueCreditNote { get; set; }
+    public int? SourceInvoiceN { get; set; }
     public int? Quantity { get; set; }
     [ModelBinder(typeof(InquiryPriceBinder))] public decimal? CreditAmount { get; set; }
     public string? Note { get; set; }
@@ -53,6 +55,7 @@ public sealed class SalesPage
     public string? PartnerName { get; set; }
     public string? SourceNumber { get; set; }
     public WarehouseOption? SourceInvoice { get; set; }
+    public CreditInvoiceSource? CreditSource { get; set; }
     public List<CreditOption> CreditOptions { get; set; } = [];
     public List<SaleProduct> Products { get; set; } = [];
     public Order? Order { get; set; }
@@ -63,6 +66,8 @@ public sealed class SalesPage
 
 public sealed class SalesDocumentPage
 {
+    public CreditNotePreview? PairedNote { get; set; }
+    public CreditNoteLink? CreditLink { get; set; }
     public required Document Document { get; init; }
     public string CompanyName { get; set; } = "";
     public string CompanyDetails { get; set; } = "";

@@ -1,0 +1,60 @@
+﻿@model CreditNotePreview
+@{
+    var issued = Model.Number != null;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+}
+<article class="aw-panel sale-paper invoice-paper" aria-label="Кредитно известие">
+    <header>
+        <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
+        <div>
+            <h2>Кредитно известие</h2>
+            @if (issued) { <strong>№@Model.Number</strong> }
+            else { <strong class="invoice-draft">Проект без номер</strong> }
+            <small class="fw-semibold">@(Model.RefundN.HasValue ? "По върнат аванс" :
+                Model.DocumentNumber == null ? "По кредитна разписка (проект)" : $"По кредитна разписка №{Model.DocumentNumber}")</small>
+            <small>Поръчка №@Model.OrderN</small>
+        </div>
+        <div><small>Дата</small><time>@Model.InvoiceDate.ToString("dd.MM.yyyy") г.</time></div>
+    </header>
+    <div class="sale-parties">
+        <div><small>Доставчик</small><partial name="_InvoiceParty" model="Model.Issuer" /></div>
+        <div><small>Получател</small><partial name="_InvoiceParty" model="Model.Recipient" /></div>
+        <div class="invoice-tax-date">
+            <small>Дата на основанието</small><time>@Model.TaxDate.ToString("dd.MM.yyyy") г.</time>
+        </div>
+    </div>
+    <div class="credit-note-reason">
+        <div><strong>Основание</strong> · @Model.Reason</div>
+        <div>Към фактура №@Model.SourceNumber от @Model.SourceDate.ToString("dd.MM.yyyy") г.</div>
+    </div>
+    <table class="wh-table">
+        <thead>
+            <tr><th>Артикул или услуга</th><th>Количество</th><th>Основа</th><th>ДДС 20%</th><th>С ДДС</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>
+                    <strong>@Model.Name</strong>
+                    @if (Model.Specification != null) { <small class="sale-spec">@Model.Specification</small> }
+                    <small>@(Model.RefundN.HasValue ? $"По връщане №{Model.RefundN}" : Model.Quantity > 0 ? "Връщане на стока" : "Намаление на стойността")</small>
+                </td>
+                <td data-label="Количество">@(Model.Quantity > 0 ? $"−{Model.Quantity} {Model.Unit}" : "—")</td>
+                <td data-label="Основа">@Euro(Model.Net)</td>
+                <td data-label="ДДС 20%">@Euro(Model.Vat)</td>
+                <td data-label="С ДДС"><strong>@Euro(Model.Total)</strong></td>
+            </tr>
+        </tbody>
+    </table>
+    <div class="sale-summary">
+        <div>
+            @if (!issued) { <p class="invoice-draft">Само за преглед и пробен печат</p> }
+            <p>Начин на плащане · @Model.PaymentMethod</p>
+        </div>
+        <dl class="aw-labels">
+            <div><dt>Данъчна основа</dt><dd>@Euro(Model.Net)</dd></div>
+            <div><dt>ДДС 20%</dt><dd>@Euro(Model.Vat)</dd></div>
+            <div><dt>Общо с ДДС</dt><dd><strong>@Euro(Model.Total)</strong></dd></div>
+        </dl>
+    </div>
+    <footer><span>Съставил @Model.IssuedBy ................................</span><span>Получил ................................</span></footer>
+</article>

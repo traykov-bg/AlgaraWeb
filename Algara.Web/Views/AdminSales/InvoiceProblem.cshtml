@@ -1,11 +1,16 @@
 ﻿@model string
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "Издаване на фактура";
+    var credit = ViewData["CreditNote"] is true;
+    ViewData["Title"] = credit ? "Издаване на кредитно известие" : "Издаване на фактура";
 }
 <h1 class="admin-title">@ViewData["Title"]</h1>
 <p class="alert alert-warning" role="alert">@Model</p>
-@if (ViewData["ReceiptN"] is int receiptN)
+@if (credit)
+{
+    <a asp-action="CreditNotes" class="btn btn-primary">Към кредитните известия</a>
+}
+else if (ViewData["ReceiptN"] is int receiptN)
 {
     <a asp-action="Document" asp-route-n="@receiptN" class="btn btn-primary">Към стоковата разписка</a>
 }

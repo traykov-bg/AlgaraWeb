@@ -27,16 +27,82 @@ public sealed partial class SalesQueries
         db.InvoiceNumbers.Where(c => c.CompanyN == companyN && c.N == InvoiceNumber.Issued)
             .Select(c => (long?)c.LastNumber).SingleOrDefaultAsync(ct);
 
-    private sealed record InvoicedAdvance(int N, long PaymentN, int PartnerN, string Number,
-        DateOnly InvoiceDate, decimal Net, decimal Vat, decimal Total, string Recipient, bool Applied);
+    private sealed record InvoicedAdvance(int OrderN, long PaymentN, int PartnerN, string Recipient,
+        AdvanceDeduction Deduction, bool Applied, bool RequiresReview);
 
-    private Task<List<InvoicedAdvance>> InvoicedAdvancesAsync(int companyN, int orderN, CancellationToken ct) =>
-        IssuedAdvances(companyN).Where(a => a.OrderN == orderN)
+    // Load the same payment and credit history for a draft, an issued advance or a whole register page.
+    private async Task<List<InvoicedAdvance>> InvoicedAdvancesAsync(int companyN, int[] orderNs, CancellationToken ct)
+    {
+        if (orderNs.Length == 0) return [];
+        var invoices = await IssuedAdvances(companyN).Where(a => orderNs.Contains(a.OrderN))
             .OrderBy(a => a.InvoiceN)
-            .Select(a => new InvoicedAdvance(a.InvoiceN, a.PaymentN, a.Invoice.PartnerN, a.Invoice.Number,
-                a.Invoice.InvoiceDate, a.Invoice.NetAmount, a.Invoice.VatAmount, a.Invoice.TotalAmount,
-                a.Invoice.PartnerSnapshot, db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == a.InvoiceN)))
+            .Select(a => new
+            {
+                a.InvoiceN, a.OrderN, a.PaymentN, a.Invoice.PartnerN, a.Invoice.PartnerSnapshot,
+                a.Invoice.Number, a.Invoice.InvoiceDate, a.Invoice.NetAmount, a.Invoice.VatAmount, a.Invoice.TotalAmount,
+                Paid = a.Payment.Kind == PaymentEntryKind.Receipt && a.Payment.Amount == a.Invoice.TotalAmount &&
+                    a.Payment.PaidOn == a.Invoice.TaxDate,
+                Applied = db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == a.InvoiceN)
+            }).ToListAsync(ct);
+        if (invoices.Count == 0) return [];
+        var paymentIds = invoices.Select(a => a.PaymentN).ToArray();
+        var reversals = await db.OrderPayments.Where(p => p.ReversesN.HasValue && paymentIds.Contains(p.ReversesN.Value))
+            .Select(p => new
+            {
+                p.N, p.OrderN, p.ReversesN, p.Kind, p.Amount, p.PaidOn,
+                Corrected = db.OrderPayments.Any(t => t.ReversesN == p.N)
+            }).ToListAsync(ct);
+        var invoiceIds = invoices.Select(a => a.InvoiceN).ToArray();
+        var notes = await db.InvoiceCreditNotes.Where(c => invoiceIds.Contains(c.SourceInvoiceN))
+            .OrderBy(c => c.InvoiceN)
+            .Select(c => new
+            {
+                c.SourceInvoiceN, c.SourceNumber, c.SourceDate, c.OrderN, c.RefundN, c.Invoice.PartnerN,
+                c.Invoice.TaxDate, c.Invoice.PartnerSnapshot,
+                Issued = c.Invoice.CompanyN == companyN && c.Invoice.InvoiceTypeN == InvoiceType.Credit &&
+                    c.Invoice.Direction == DocumentDirection.Outgoing && c.Invoice.Status == "Issued",
+                Credit = new AdvanceCredit(c.InvoiceN, c.Invoice.Number, c.Invoice.InvoiceDate,
+                    c.Invoice.NetAmount, c.Invoice.VatAmount, c.Invoice.TotalAmount)
+            })
             .ToListAsync(ct);
+
+        var byPayment = reversals.ToLookup(p => p.ReversesN!.Value);
+        var byInvoice = notes.ToLookup(c => c.SourceInvoiceN);
+        var today = PaymentRules.Today(clock);
+        var result = new List<InvoicedAdvance>();
+        foreach (var a in invoices)
+        {
+            var pending = byPayment[a.PaymentN].ToDictionary(p => p.N);
+            var credits = new List<AdvanceCredit>();
+            var review = !a.Paid;
+            foreach (var note in byInvoice[a.InvoiceN])
+            {
+                // Only an exact match to an uncorrected refund settles that particular reversal.
+                if (!note.Issued || note.SourceNumber != a.Number || note.SourceDate != a.InvoiceDate ||
+                    note.OrderN != a.OrderN || note.PartnerN != a.PartnerN ||
+                    JsonSerializer.Deserialize<InvoiceParty>(note.PartnerSnapshot)?.RegistrationNumber !=
+                        JsonSerializer.Deserialize<InvoiceParty>(a.PartnerSnapshot)?.RegistrationNumber ||
+                    note.RefundN is not long id || !pending.Remove(id, out var refund) || refund.Corrected ||
+                    refund.OrderN != a.OrderN || refund.Kind != PaymentEntryKind.Refund ||
+                    refund.Amount != note.Credit.Total || refund.PaidOn != note.TaxDate)
+                {
+                    review = true;
+                    continue;
+                }
+                credits.Add(note.Credit);
+            }
+            var deduction = new AdvanceDeduction(a.InvoiceN, a.Number, a.InvoiceDate,
+                a.NetAmount, a.VatAmount, a.TotalAmount, credits.Count == 0 ? null : credits.ToArray());
+            if (!deduction.IsValid(today))
+            {
+                review = true;
+                deduction = deduction with { CreditNotes = null };
+            }
+            result.Add(new(a.OrderN, a.PaymentN, a.PartnerN, a.PartnerSnapshot,
+                deduction, a.Applied, review || pending.Count != 0));
+        }
+        return result;
+    }
 
     private async Task<string?> AdvanceConflictAsync(int companyN, int orderN, List<InvoicedAdvance> advances,
         Partner? billing, long? paymentN, CancellationToken ct)
@@ -44,17 +110,14 @@ public sealed partial class SalesQueries
         if (await db.InvoiceAdvances.AnyAsync(a => a.OrderN == orderN && a.Invoice.CompanyN != companyN, ct))
             return "Поръчката има авансова фактура от друг издател. Проверете свързаните документи.";
         if (advances.Any(a => a.Applied))
-            return "По поръчката вече има приспаднат аванс. Проверете крайната фактура.";
+            return "По поръчката вече има приспаднат аванс. Проверете фактурата по разписка.";
         if (advances.Any(a => a.PartnerN != billing?.N ||
             JsonSerializer.Deserialize<InvoiceParty>(a.Recipient)?.RegistrationNumber != billing?.RegistrationNumber))
             return "Получателят трябва да съвпада с този по авансовите фактури. Проверете регистрационния номер.";
-        var movements = db.OrderPayments.Where(p => p.OrderN == orderN);
         if (await AllocationConflictAsync(orderN, paymentN.HasValue || advances.Count > 0, ct))
             return "Има прехвърлено плащане между поръчки. Проверете разпределението на авансите.";
-        var payments = advances.Select(a => a.PaymentN).ToList();
-        if (paymentN.HasValue) payments.Add(paymentN.Value);
-        if (payments.Count > 0 && await movements.AnyAsync(p => p.ReversesN.HasValue &&
-                payments.Contains(p.ReversesN.Value), ct))
+        if (advances.Any(a => a.RequiresReview) ||
+            paymentN.HasValue && await db.OrderPayments.AnyAsync(p => p.ReversesN == paymentN, ct))
             return "Има връщане или корекция по авансово плащане. Проверете свързаните фактури и известия.";
         return null;
     }
@@ -91,7 +154,7 @@ public sealed partial class SalesQueries
         if (payment == null || await db.InvoiceAdvances.AnyAsync(a => a.PaymentN == paymentN, ct)) return null;
 
         var order = payment.Order;
-        var prior = await InvoicedAdvancesAsync(company.N, order.N, ct);
+        var prior = await InvoicedAdvancesAsync(company.N, [order.N], ct);
         var selected = recipientN ?? prior.FirstOrDefault()?.PartnerN ?? order.PartnerN;
         if (selected == null && order.UserN.HasValue)
             selected = (await PaymentRules.PartnerAsync(db, order, ct))?.N;
@@ -99,7 +162,7 @@ public sealed partial class SalesQueries
         if (recipientN.HasValue && partner == null) return null;
         var billing = partner?.Company ?? partner;
         var conflict = await AdvanceConflictAsync(company.N, order.N, prior, billing, payment.N, ct);
-        if (payment.Amount + prior.Sum(a => a.Total) > order.AmountDue)
+        if (conflict == null && payment.Amount + prior.Sum(a => a.Deduction.RemainingTotal) > order.AmountDue)
             conflict = "Избраното плащане и вече фактурираните аванси надвишават стойността на поръчката.";
         var search = recipientSearch?.Trim();
         if (search?.Length > 120) search = search[..120];

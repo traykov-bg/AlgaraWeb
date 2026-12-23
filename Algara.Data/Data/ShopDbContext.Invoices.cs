@@ -6,6 +6,7 @@ namespace Algara.Data.Data;
 public partial class ShopDbContext
 {
     public DbSet<Invoice> Invoices { get; set; }
+    public DbSet<InvoiceCreditNote> InvoiceCreditNotes { get; set; }
     public DbSet<InvoiceAdvance> InvoiceAdvances { get; set; }
     public DbSet<InvoiceAdvanceDeduction> InvoiceAdvanceDeductions { get; set; }
     public DbSet<InvoiceReceipt> InvoiceReceipts { get; set; }
@@ -39,12 +40,48 @@ public partial class ShopDbContext
             b.ToTable("Invoices", t =>
             {
                 // Issuance verifies that a zero balance is fully covered by deducted advances.
-                t.HasCheckConstraint("CK_Invoices_Amounts", amounts + " AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)");
+                t.HasCheckConstraint("CK_Invoices_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND " +
+                    "(([InvoiceTypeN] = 2 AND [NetAmount] <= 0 AND [VatAmount] <= 0 AND [TotalAmount] < 0) OR " +
+                    "([InvoiceTypeN] <> 2 AND [NetAmount] >= 0 AND [VatAmount] >= 0 AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)))");
                 t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
-                t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 4) OR " + RequiredPaymentMethod);
+                t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 2, 4) OR " + RequiredPaymentMethod);
                 t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND " +
-                    "([InvoiceTypeN] NOT IN (1, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
+                    "([InvoiceTypeN] NOT IN (1, 2, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
                     "AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
+            });
+        });
+
+        model.Entity<InvoiceCreditNote>(b =>
+        {
+            b.HasKey(c => c.InvoiceN);
+            b.HasOne(c => c.Invoice).WithOne(i => i.CreditNote).HasForeignKey<InvoiceCreditNote>(c => c.InvoiceN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(c => c.SourceInvoice).WithMany().HasForeignKey(c => c.SourceInvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Order>().WithMany().HasForeignKey(c => c.OrderN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(c => c.Document).WithOne().HasForeignKey<InvoiceCreditNote>(c => c.DocumentN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(c => c.SourceInvoiceItem).WithMany().HasForeignKey(c => c.SourceInvoiceItemN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(c => c.Refund).WithOne().HasForeignKey<InvoiceCreditNote>(c => new { c.RefundN, c.OrderN })
+                .HasPrincipalKey<OrderPayment>(p => new { p.N, p.OrderN }).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(c => c.DocumentN).IsUnique().HasFilter("[DocumentN] IS NOT NULL");
+            b.HasIndex(c => c.RefundN).IsUnique().HasFilter("[RefundN] IS NOT NULL");
+            b.Property(c => c.SourceNumber).HasMaxLength(64);
+            b.Property(c => c.DocumentNumber).HasMaxLength(64);
+            b.Property(c => c.Reason).HasMaxLength(1000);
+            b.Property(c => c.Name).HasMaxLength(800);
+            b.Property(c => c.Unit).HasMaxLength(20);
+            b.Property(c => c.VatRate).HasPrecision(5, 2);
+            b.ToTable("InvoiceCreditNotes", t =>
+            {
+                t.HasCheckConstraint("CK_InvoiceCreditNotes_Source",
+                    "[InvoiceN] <> [SourceInvoiceN] AND LEN(LTRIM([SourceNumber])) > 0 AND " +
+                    "(([DocumentN] IS NOT NULL AND [DocumentNumber] IS NOT NULL AND LEN(LTRIM([DocumentNumber])) > 0 " +
+                    "AND [SourceInvoiceItemN] IS NOT NULL AND [RefundN] IS NULL) OR " +
+                    "([DocumentN] IS NULL AND [DocumentNumber] IS NULL AND [SourceInvoiceItemN] IS NULL " +
+                    "AND [RefundN] IS NOT NULL AND [Quantity] = 0))");
+                t.HasCheckConstraint("CK_InvoiceCreditNotes_Line",
+                    "LEN(LTRIM([Reason])) > 0 AND LEN(LTRIM([Name])) > 0 AND [Quantity] >= 0 AND [VatRate] = 20");
             });
         });
 
@@ -79,6 +116,8 @@ public partial class ShopDbContext
             b.ToTable("InvoiceAdvanceDeductions", t =>
             {
                 t.HasCheckConstraint("CK_InvoiceAdvanceDeductions_Amounts", amounts + " AND [TotalAmount] > 0");
+                t.HasCheckConstraint("CK_InvoiceAdvanceDeductions_CreditNotes",
+                    "[CreditNotes] IS NULL OR (ISJSON([CreditNotes]) = 1 AND LEFT(LTRIM([CreditNotes]), 1) = N'[')");
                 t.HasCheckConstraint("CK_InvoiceAdvanceDeductions_Source",
                     "[InvoiceN] <> [AdvanceInvoiceN] AND LEN(LTRIM([Number])) > 0");
             });

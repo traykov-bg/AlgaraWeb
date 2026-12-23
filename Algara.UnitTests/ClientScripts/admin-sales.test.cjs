@@ -62,9 +62,84 @@ function open(fields, hidden = false) {
     };
     const querySelector = key => elements[key];
     elements['[data-sale-editor]'] = { elements: { namedItem: k => fields[k] }, hidden, querySelector };
-    runInNewContext(readFileSync(script, 'utf8'), { document: { querySelector, getElementById: () => ({ focus() {} }) } });
+    runInNewContext(readFileSync(script, 'utf8'), { document: { querySelector, querySelectorAll: () => [], getElementById: () => ({ focus() {} }) } });
     return elements;
 }
+
+test('paired drafts switch independently and printing both does not change the default print selection', () => {
+    const buttons = ['receipt', 'note'].map(paper => ({
+        ...field(), dataset: { paper }, setAttribute(key, value) { this[key] = value; }
+    }));
+    const papers = { receipt: {}, note: { hidden: true } };
+    const classes = new Set(), print = field(), both = field(), printed = [];
+    const document = {
+        querySelector: key => ({ '[data-print-sale]': print, '[data-print-both]': both })[key],
+        querySelectorAll: key => key === '[data-paper]' ? buttons : [],
+        getElementById: id => papers[id],
+        body: { classList: { add: s => classes.add(s), remove: s => classes.delete(s) } }
+    };
+    runInNewContext(readFileSync(script, 'utf8'), { document, window: { print: () => printed.push(classes.has('print-pair')) } });
+    buttons[1].click();
+    assert.equal(buttons[1]['aria-pressed'], 'true');
+    assert.equal(papers.note.hidden, false);
+    assert.equal(papers.receipt.hidden, true);
+    both.click();
+    print.click();
+    assert.deepEqual(printed, [true, false]);
+    buttons[0].click();
+    assert.equal(papers.note.hidden, true);
+    assert.equal(papers.receipt.hidden, false);
+});
+
+test('a joint issue is opt-in and unavailable for a free return or an uninvoiced sale', () => {
+    const row = field(), mode = field('false'), pair = field();
+    mode.options = [{}, {}];
+    pair.dataset = { invoiced: 'false' };
+    row.selectedOptions = [{ dataset: { count: '1', total: '12.00', service: 'false' } }];
+    const ui = open({ SourceDocumentItemN: row, ValueOnly: mode, Quantity: field('1'), CreditAmount: field(), IssueCreditNote: pair });
+    assert.equal(pair.disabled, true);
+    pair.dataset.invoiced = 'true';
+    row.change();
+    assert.equal(pair.disabled, false);
+    assert.equal(pair.checked, false);
+    pair.checked = true;
+    pair.change();
+    assert.match(ui['[data-sale-review]'].textContent, /двата документа/);
+    row.selectedOptions[0].dataset.total = '0.00';
+    row.change();
+    assert.equal(pair.disabled, true);
+    assert.equal(pair.checked, false);
+});
+
+test('starting from an invoice keeps both documents and respects both the line and invoice limits', () => {
+    const row = field(), mode = field('false'), quantity = field('2'), amount = field();
+    mode.options = [{}, {}];
+    const pair = { ...field('true'), type: 'hidden', dataset: { limit: '60.00' } };
+    row.selectedOptions = [{ dataset: { count: '2', total: '120.00', service: 'false' } }];
+    const ui = open({ SourceDocumentItemN: row, ValueOnly: mode, Quantity: quantity, CreditAmount: amount,
+        IssueCreditNote: pair, SourceInvoiceN: field('7') });
+    const review = ui['[data-sale-review]'];
+    assert.equal(review.disabled, true);
+    assert.match(ui['[data-credit-effect]'].textContent, /60,00/);
+    quantity.value = '1';
+    quantity.input();
+    assert.equal(review.disabled, false);
+    mode.value = 'true';
+    mode.change();
+    assert.equal(amount.max, 60);
+    amount.value = '60.01';
+    amount.input();
+    assert.equal(review.disabled, true);
+    row.selectedOptions = [{ dataset: { count: '1', total: '12.30', service: 'true' } }];
+    row.change();
+    assert.equal(amount.max, 12.30);
+    assert.equal(review.disabled, true);
+    amount.value = '12.30';
+    amount.input();
+    assert.equal(review.disabled, false);
+    assert.equal(pair.value, 'true');
+    assert.ok(!pair.disabled);
+});
 
 test('switching credit lines excludes hidden values and prevents returning a service', () => {
     const row = field(), mode = field('false'), quantity = field('2'), amount = field('5.51');
@@ -143,7 +218,7 @@ function cashier(draft, expected = '2', suggestion = true) {
     };
     let timer, result;
     runInNewContext(readFileSync(script, 'utf8'), {
-        document: { querySelector, getElementById: () => ({ content: { cloneNode } }), createElement: () => node() },
+        document: { querySelector, querySelectorAll: () => [], getElementById: () => ({ content: { cloneNode } }), createElement: () => node() },
         setTimeout(callback) { timer = callback; }, clearTimeout() { timer = null; }, URL, URLSearchParams,
         location: { href: 'https://example.test/' }, fetch: async () => ({ ok: true, json: () => result })
     });

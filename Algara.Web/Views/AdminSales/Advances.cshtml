@@ -44,8 +44,8 @@
 @if (order != null && order.Status != OrderStatus.Cancelled)
 {
     var step = order.FinalInvoice != null ? 3 : order.ReceiptN.HasValue ? 2 :
-        order.Invoiced > 0 && order.Invoiced == order.Received ? 1 : 0;
-    var steps = new[] { "Плащане и аванс", "Предаване", "Крайна фактура" };
+        order.Invoiced > 0 && order.Invoiced == order.Received - order.Refunded ? 1 : 0;
+    var steps = new[] { "Плащане и аванс", "Предаване", "Фактура по разписка" };
     <ol class="aw-actions list-unstyled" aria-label="Етапи на продажбата">
         @for (var i = 0; i < steps.Length; i++)
         {
@@ -105,13 +105,13 @@
                     @if (row.Link is { Invoice: { } invoice } link)
                     {
                         <span class="aw-tag @(link.NeedsReview ? "" : "good")">
-                            @(link.NeedsReview ? "За проверка" : link.Deducted ? "Приспаднато" : "Фактурирано")
+                            @(link.NeedsReview ? "За проверка" : link.FullyCredited ? "Изцяло кредитирано" : link.Deducted ? "Приспаднато" : "Фактурирано")
                         </span>
                         <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@invoice.N">Фактура №@invoice.Name</a>
                     }
                     else if (order?.FinalInvoice is { } final)
                     {
-                        <span class="aw-tag muted">В крайна фактура</span>
+                        <span class="aw-tag muted">Във фактура по разписка</span>
                         <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@final.N">Фактура №@final.Name</a>
                     }
                     else if (order?.ReceiptN is int receiptN)
@@ -160,7 +160,7 @@
             <footer class="aw-foot justify-content-end">
                 @if (order.FinalInvoice is { } issued)
                 {
-                    <a class="btn btn-primary" asp-action="IssuedInvoice" asp-route-n="@issued.N">Виж крайната фактура</a>
+                    <a class="btn btn-primary" asp-action="IssuedInvoice" asp-route-n="@issued.N">Виж фактурата по разписка</a>
                 }
                 else if (order.ReceiptN is int receipt)
                 {
@@ -193,7 +193,7 @@
             </dl>
             <header class="aw-head mt-4"><h3>Авансови фактури</h3></header>
             <dl class="aw-labels">
-                <div><dt>Фактуриран аванс</dt><dd>@Euro(order.Invoiced)</dd></div>
+                <div><dt>Фактуриран аванс@(order.Refunded > 0 ? " след известията" : "")</dt><dd>@Euro(order.Invoiced)</dd></div>
                 <div><dt>Приспаднат аванс</dt><dd>@Euro(order.Deducted)</dd></div>
             </dl>
             <p class="wh-note">Издаването на фактура запазва плащанията и наличностите без промяна.</p>

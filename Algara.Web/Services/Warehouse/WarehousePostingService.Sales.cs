@@ -15,13 +15,14 @@ public sealed partial class WarehousePostingService
 {
     private sealed record Draft(Document Document, Order Order, PaymentMethod? Method = null, Document? Source = null)
     {
+        public CreditNotePreview? PairedNote { get; init; }
         public decimal Credited => Order.CreditedAmount + (Source == null ? 0 : Document.TotalAmount);
         public string Fingerprint(SaleInput input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             input, Order.RowVersion, OrderPartner = Order.PartnerSnapshot, Document.IssuerSnapshot, Document.PartnerSnapshot,
             Document.DocumentDate, Document.TotalAmount, Document.PaidAtIssue, Document.DueAtIssue,
             Document.DepositAtIssue, Document.DueOn, Document.PayType, Document.PaymentMethod,
-            Method = Method?.Name, Source = Source?.Number,
+            Method = Method?.Name, Source = Source?.Number, PairedNote,
             Lines = Document.Items.Select(i => new { i.Name, i.Specification, i.Sku, i.ProductN, i.VariantN,
                 i.Quantity, i.UnitPrice, i.Discount, i.IsService, i.OrderItemN, i.SourceDocumentItemN })
         })));
@@ -43,8 +44,9 @@ public sealed partial class WarehousePostingService
             if (company == null || company.N != input.CompanyN) throw new Rejected(Stale);
             var draft = await PrepareSaleAsync(input, company, clock.GetUtcNow().UtcDateTime, ct);
             var d = draft.Document;
-            return (SalesQueries.Describe(d, d.PaidAtIssue, d.DueAtIssue, draft.Credited, draft.Source?.Number),
-                draft.Fingerprint(input), null);
+            var page = SalesQueries.Describe(d, d.PaidAtIssue, d.DueAtIssue, draft.Credited, draft.Source?.Number);
+            page.PairedNote = draft.PairedNote;
+            return (page, draft.Fingerprint(input), null);
         }
         catch (Rejected e) { return (null, null, e.Message); }
     }
@@ -103,6 +105,8 @@ public sealed partial class WarehousePostingService
             await AssignNumbersAsync(d, null, null, ct);
             Record(p, d, "Issued", new PostedDetails(fingerprint, d.Number, false));
             db.Documents.Add(d);
+            if (draft.PairedNote is { } note)
+                await AddCreditNoteAsync(note, input.SubmissionId, p, ct, d);
             db.Set<OrderEvent>().Add(new OrderEvent
             {
                 OrderN = order.N, OccurredAtUtc = p.Now, ActorId = p.ActorId,
@@ -112,11 +116,13 @@ public sealed partial class WarehousePostingService
                     Method = method?.Name, Source = source?.Number, input.ValueOnly })
             });
             return d;
-        }, orders: true, payment: RecordsPayment(input), salePermission: SalePermission(input));
+        }, orders: true, payment: RecordsPayment(input), salePermission: SalePermission(input), creditNote: input.IssueCreditNote);
 
     private async Task<Draft> PrepareSaleAsync(SaleInput input, Partner company, DateTime now, CancellationToken ct)
     {
-        if (input.SubmissionId == Guid.Empty || input.CompanyN != company.N || input.Note?.Length > 1000 ||
+        if (input.SourceInvoiceN.HasValue && !input.IssueCreditNote ||
+            input.IssueCreditNote && !input.SourceDocumentN.HasValue ||
+            input.SubmissionId == Guid.Empty || input.CompanyN != company.N || input.Note?.Length > 1000 ||
             input.PaymentException?.Length > 1000 || input.Lines.Count > 100 || input.Waybill?.Length > 100 ||
             input.Waybill?.Any(char.IsControl) == true || input.OrderN.HasValue && input.SourceDocumentN.HasValue)
             throw new Rejected("Проверете данните за разписката.");
@@ -157,6 +163,20 @@ public sealed partial class WarehousePostingService
         doc.DueAtIssue = order.TotalAmount - draft.Credited - doc.PaidAtIssue;
         if (draft.Source == null)
             await CheckStockAsync(doc, company.N, now, ct);
+        else if (input.IssueCreditNote)
+        {
+            var queries = new SalesQueries(db, clock);
+            if (input.SourceInvoiceN is int invoiceN)
+            {
+                var source = await queries.CreditInvoiceSourceAsync(false, invoiceN, ct);
+                if (source == null || source.ReceiptN != doc.SourceDocumentN || doc.TotalAmount > source.Available)
+                    throw new Rejected("Проверете фактурата и оставащата сума за кредитиране.");
+            }
+            var (note, error) = await queries.CreditNoteAsync(null, null, ct, doc);
+            if (note != null && input.SourceInvoiceN.HasValue && note.SourceInvoiceN != input.SourceInvoiceN)
+                throw new Rejected(Stale);
+            draft = draft with { PairedNote = note ?? throw new Rejected(error ?? Stale) };
+        }
         return draft;
     }
 

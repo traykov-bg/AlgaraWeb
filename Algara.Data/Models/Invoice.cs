@@ -29,6 +29,31 @@ public sealed class Invoice
     public List<InvoiceReceipt> Receipts { get; set; } = [];
     public InvoiceAdvance? Advance { get; set; }
     public List<InvoiceAdvanceDeduction> Deductions { get; set; } = [];
+    public InvoiceCreditNote? CreditNote { get; set; }
+}
+
+public sealed class InvoiceCreditNote
+{
+    public int InvoiceN { get; set; }
+    public Invoice Invoice { get; set; } = null!;
+    public int SourceInvoiceN { get; set; }
+    public Invoice SourceInvoice { get; set; } = null!;
+    public string SourceNumber { get; set; } = "";
+    public DateOnly SourceDate { get; set; }
+    public int OrderN { get; set; }
+    public int? DocumentN { get; set; }
+    public Document? Document { get; set; }
+    public string? DocumentNumber { get; set; }
+    public int? SourceInvoiceItemN { get; set; }
+    public InvoiceItem? SourceInvoiceItem { get; set; }
+    public long? RefundN { get; set; }
+    public OrderPayment? Refund { get; set; }
+    public string Reason { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Specification { get; set; }
+    public string Unit { get; set; } = "";
+    public int Quantity { get; set; }
+    public decimal VatRate { get; set; } = 20m;
 }
 
 public sealed class InvoiceAdvance
@@ -47,6 +72,7 @@ public sealed class InvoiceAdvanceDeduction
 {
     public int InvoiceN { get; set; }
     public int AdvanceInvoiceN { get; set; }
+    public string? CreditNotes { get; set; }
     public string Number { get; set; } = "";
     public DateOnly InvoiceDate { get; set; }
     public decimal NetAmount { get; set; }

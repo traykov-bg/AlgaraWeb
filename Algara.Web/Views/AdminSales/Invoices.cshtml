@@ -26,13 +26,14 @@
 <nav class="wh-tabs" aria-label="Регистри на документи">
     <a asp-action="Index">Стокови документи</a>
     <a asp-action="Invoices" aria-current="page">Издадени фактури</a>
+    @if (Model.SalesActive) { <a asp-action="CreditNotes">Кредитни известия</a> }
 </nav>
 <form asp-action="Invoices" method="get" class="wh-filters" role="search">
     <input type="hidden" name="pageSize" value="@Model.PageSize" />
     <div class="wh-search">
         <label for="q">Търсене на фактура</label>
         <input id="q" name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
-               placeholder="№ на фактура, разписка, поръчка или плащане, получател" />
+               placeholder="№ на фактура, известие, разписка, поръчка или плащане, получател" />
     </div>
     <partial name="_DocumentMethodFilter" model="Model.Methods" />
     <div class="wh-actions">
@@ -71,7 +72,7 @@ else
                 var detailRoute = string.IsNullOrEmpty(Model.Methods.Selected) && Model.Page == 1 && Model.PageSize == ReportPager.DefaultSize
                     ? new Dictionary<string, string>() : new Dictionary<string, string>(origin);
                 detailRoute["n"] = row.N.ToString(CultureInfo.InvariantCulture);
-                var title = row.Advance != null ? "Авансова фактура" : row.HasDeductions ? "Крайна фактура" : "Фактура";
+                var title = row.Credit != null ? "Кредитно известие" : row.Advance != null ? "Авансова фактура" : "Фактура";
                 <tr>
                     <td>
                         <a asp-action="IssuedInvoice" asp-all-route-data="@detailRoute">@title №@row.Number</a>
@@ -79,13 +80,28 @@ else
                         @if (row.Advance is { } status)
                         {
                             <span class="aw-tag @(status.NeedsReview ? "" : status.Deducted ? "good" : "muted")">
-                                @(status.NeedsReview ? "За проверка" : status.Deducted ? "Приспадната" : "За приспадане")
+                                @(status.NeedsReview ? "За проверка" : status.FullyCredited ? "Изцяло кредитирана" : status.Deducted ? "Приспадната" : "За приспадане")
                             </span>
                         }
+                        else if (row.Credit != null) { <span class="aw-tag good">Издадена корекция</span> }
                         else if (row.HasDeductions) { <span class="aw-tag good">Издадена</span> }
                     </td>
                     <td data-label="Получател">@(row.Recipient ?? "—")</td>
                     <td data-label="Основание">
+                        @if (row.Credit is { } credit)
+                        {
+                            <a asp-action="IssuedInvoice" asp-route-n="@credit.SourceInvoiceN">Към фактура №@credit.SourceNumber</a>
+                            @if (credit.DocumentN is int documentN)
+                            {
+                                <small><a asp-action="Document" asp-route-n="@documentN">Кредитна разписка №@credit.DocumentNumber</a></small>
+                            }
+                            else if (credit.RefundN is long refundN)
+                            {
+                                <small><a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@credit.OrderN"
+                                          asp-fragment="payment-@refundN">Връщане на пари №@refundN</a></small>
+                            }
+                            <small>Поръчка №@credit.OrderN</small>
+                        }
                         @if (row.Advance is { } advance)
                         {
                             <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@advance.OrderN"
@@ -102,7 +118,7 @@ else
                     </td>
                     <td data-label="Съставил">@row.ActorName</td>
                     <td data-label="Начин на плащане">@(string.IsNullOrEmpty(row.PaymentMethod) ? "—" : row.PaymentMethod)</td>
-                    <td data-label="Сума с ДДС" class="text-end"><strong>@row.Total.ToString("N2") €</strong></td>
+                    <td data-label="Сума с ДДС" class="text-end"><strong class="@(row.Total < 0 ? "wh-negative" : null)">@row.Total.ToString("N2") €</strong></td>
                 </tr>
             }
             </tbody>

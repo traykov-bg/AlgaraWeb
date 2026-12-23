@@ -6,10 +6,36 @@
 <input type="hidden" name="StoreN" value="@input.StoreN" />
 <section class="aw-panel sale-credit">
     <header class="aw-head">
-        <h2>Към стокова разписка №@Model.SourceNumber</h2>
+        <h2>По стокова разписка №@Model.SourceNumber</h2>
         <span class="text-muted">@Model.Today.ToString("dd.MM.yyyy")</span>
     </header>
-    <p>@Model.PartnerName · @Model.Stores.FirstOrDefault(s => s.N == input.StoreN)?.Name</p>
+    @if (Model.CreditSource is { } source)
+    {
+        <input type="hidden" name="SourceInvoiceN" value="@source.InvoiceN" />
+        <input type="hidden" name="IssueCreditNote" value="true" data-limit="@source.Available.ToString(CultureInfo.InvariantCulture)" />
+        <p>
+            <a asp-action="IssuedInvoice" asp-route-n="@source.InvoiceN">Фактура №@source.Number</a>
+            от @source.Date.ToString("dd.MM.yyyy") г. · @source.Recipient · Поръчка №@source.OrderN
+        </p>
+        <p>За кредитиране по фактурата остават <strong>@source.Available.ToString("N2") €</strong> с ДДС.</p>
+        @if (source.Pending.Count > 0)
+        {
+            <div class="wh-note">
+                За вече направено намаление избери съответната кредитна разписка.
+                @foreach (var prior in source.Pending)
+                {
+                    <a class="d-block" asp-action="CreditNote" asp-route-documentN="@prior.DocumentN">
+                        По кредитна разписка №@prior.DocumentNumber · @prior.Amount.ToString("N2") €
+                    </a>
+                }
+            </div>
+        }
+        <p class="text-muted">За ново намаление попълни данните по-долу. Кредитната разписка и известието ще се издадат заедно.</p>
+    }
+    else
+    {
+        <p>@Model.PartnerName · @Model.Stores.FirstOrDefault(s => s.N == input.StoreN)?.Name</p>
+    }
     <label class="sale-field">Артикул или услуга
         <select name="SourceDocumentItemN" class="form-select" required>
             @foreach (var option in Model.CreditOptions)
@@ -41,4 +67,24 @@
     </label>
     <p class="text-muted mb-0" data-credit-effect></p>
     <div class="aw-total">Кредит с ДДС<strong data-credit-total aria-live="polite"></strong></div>
+    @if (Model.CreditSource == null)
+    {
+    <div class="mt-3" staff-permission="Orders.ChangeStatus">
+        <label class="form-check">
+            <input type="checkbox" class="form-check-input" name="IssueCreditNote" value="true"
+                   checked="@(Model.SourceInvoice != null && input.IssueCreditNote)" disabled="@(Model.SourceInvoice == null)"
+                   data-invoiced="@(Model.SourceInvoice != null ? "true" : "false")" />
+            <strong>Издай и кредитно известие</strong>
+        </label>
+        @if (Model.SourceInvoice is { } invoice)
+        {
+            <small class="text-muted">Към <a asp-action="IssuedInvoice" asp-route-n="@invoice.N">фактура №@invoice.Name</a>.
+                Можете да издадете известието и по-късно от кредитната разписка.</small>
+        }
+        else
+        {
+            <small class="text-muted">Няма издадена фактура. Фактурата по разписката ще включи намалението.</small>
+        }
+    </div>
+    }
 </section>

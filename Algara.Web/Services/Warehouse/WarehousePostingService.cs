@@ -113,13 +113,15 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
     }
 
     private Task<(int DocumentN, string? Error)> WriteAsync(int companyN, ClaimsPrincipal actor, CancellationToken ct,
-        Func<Posting, Task<Document>> action, bool orders = false, bool payment = false, string? salePermission = null) =>
-        WriteCoreAsync(companyN, actor, ct, action, d => d.N, orders, payment, salePermission);
+        Func<Posting, Task<Document>> action, bool orders = false, bool payment = false, string? salePermission = null,
+        bool creditNote = false) =>
+        WriteCoreAsync(companyN, actor, ct, action, d => d.N, orders, payment, salePermission, creditNote);
 
     // Sales, credits and invoices share the same locks and permission checks. Read the
     // generated key only after SaveChanges, while the number and document are still atomic.
     private async Task<(int N, string? Error)> WriteCoreAsync<T>(int companyN, ClaimsPrincipal actor, CancellationToken ct,
-        Func<Posting, Task<T>> action, Func<T, int> key, bool orders, bool payment, string? salePermission)
+        Func<Posting, Task<T>> action, Func<T, int> key, bool orders, bool payment, string? salePermission,
+        bool creditNote = false)
     {
         try
         {
@@ -142,6 +144,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                 !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct) ||
                 orders && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct) ||
                 salePermission != null && !await permissions.HasPermissionAsync(actor, salePermission, ct) ||
+                creditNote && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.ChangeStatus, ct) ||
                 payment && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.Record, ct))
                 throw new Rejected("Нямате право за тази операция.");
 

@@ -44,6 +44,39 @@
     .sale-operations section+section { border-top:1px solid var(--admin-line); }
 }
 
+.credit-start {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:12px;
+    margin-bottom:16px;
+}
+.credit-start a {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    gap:12px;
+    align-items:center;
+    padding:16px;
+    border:1px solid var(--admin-line);
+    border-radius:12px;
+    background:white;
+    text-decoration:none;
+    color:var(--admin-ink);
+}
+.credit-start a:is(:hover,:focus-visible,[aria-current]) {
+    border-color:var(--admin-accent);
+    background:var(--admin-soft);
+}
+.credit-start i { color:var(--admin-accent); }
+.credit-start i:first-child { font-size:21px; }
+.credit-start small { display:block; margin-top:3px; color:var(--admin-muted); font-size:13px; }
+.credit-source-actions { display:grid; justify-items:end; gap:9px; }
+.credit-source-actions small { margin-bottom:4px; }
+.credit-source-actions .btn { white-space:normal; }
+@media (max-width:1020px) {
+    .credit-start { grid-template-columns:minmax(0,1fr); gap:8px; }
+    .credit-start a { padding:10px 14px; }
+}
+
 .invoice-recipient summary { cursor:pointer; }
 .invoice-confirm { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
 .invoice-confirm > div { flex:1 1 32rem; }
@@ -52,6 +85,9 @@
 .invoice-choice { display:flex; gap:12px; justify-content:space-between; padding:10px; text-decoration:none; border-top:1px solid var(--admin-line); }
 .invoice-choice:hover { background:var(--admin-soft); }
 .invoice-paper .invoice-draft { color:var(--admin-accent); font-weight:600; }
+.credit-note-reason { margin:0 0 1.25rem; padding:.75rem 1rem; border-inline-start:3px solid var(--admin-accent); background:var(--admin-soft); overflow-wrap:anywhere; }
+[data-paper][aria-pressed="true"] { color:white; background:var(--admin-accent); }
+.paired-print { display:none; }
 .invoice-paper header img { max-width:100%; object-fit:contain; }
 .invoice-paper .wh-table td:first-child { width:32%; }
 .invoice-paper .wh-table :is(td,th) { padding-inline:9px; }
@@ -167,7 +203,12 @@
 }
 @media print {
     .admin-shell> :not(.admin-content), .admin-content> :not(.admin-main),
-    .admin-main:has(> .sale-paper)> :not(.sale-paper) { display:none !important; }
+    .admin-main:has(> .sale-paper)> :not(.sale-paper,.paired-print),
+    .admin-main:has([data-draft-paper])> :not([data-sale-preview]),
+    [data-sale-preview]:has([data-draft-paper])> :not([data-draft-paper]) { display:none !important; }
+    .print-pair .paired-print, .print-pair [data-draft-paper] { display:block !important; }
+    .print-pair .paired-print, .print-pair [data-draft-paper] + [data-draft-paper] { break-before:page; }
+    .credit-note-reason { break-inside:avoid; }
     body.admin-shell, .admin-content, .admin-main, .sale-paper {
         display:block !important;
         margin:0 !important;

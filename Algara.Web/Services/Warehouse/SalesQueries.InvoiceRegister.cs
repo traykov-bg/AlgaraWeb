@@ -11,7 +11,10 @@ public sealed partial class SalesQueries
     {
         if (await CompanyAsync(ct) is not { } company) return null;
         var invoices = db.Invoices.AsNoTracking().Where(i => i.CompanyN == company.N &&
-            (i.InvoiceTypeN == InvoiceType.Sale || i.InvoiceTypeN == InvoiceType.Advance && i.Advance != null) &&
+            (i.InvoiceTypeN == InvoiceType.Sale || i.InvoiceTypeN == InvoiceType.Advance && i.Advance != null ||
+             i.InvoiceTypeN == InvoiceType.Credit && i.CreditNote != null &&
+                i.CreditNote.SourceInvoice.CompanyN == company.N &&
+                (i.CreditNote.Document == null || i.CreditNote.Document.Store.Partner.CompanyPartnerN == company.N)) &&
             i.Direction == DocumentDirection.Outgoing && i.Status == "Issued");
         var methods = await MethodFilterAsync(method, invoices.Select(i => i.PaymentMethod), ct);
         if (method == DocumentMethodFilter.Unspecified)
@@ -35,6 +38,9 @@ public sealed partial class SalesQueries
             invoices = invoices.Where(i => i.Number.Contains(search) || matches.Contains(i.N) ||
                 reference != 0 && db.InvoiceAdvances.Any(a => a.InvoiceN == i.N &&
                     (a.OrderN == orderN || a.PaymentN == reference)) ||
+                db.InvoiceCreditNotes.Any(c => c.InvoiceN == i.N && (c.SourceNumber.Contains(search) ||
+                    c.DocumentNumber != null && c.DocumentNumber.Contains(search) ||
+                    reference != 0 && (c.OrderN == orderN || c.RefundN == reference))) ||
                 i.Receipts.Any(r => r.Document.Store.Partner.CompanyPartnerN == company.N &&
                     (r.Number.Contains(search) || orderN != 0 && r.OrderN == orderN)));
         }
@@ -48,18 +54,28 @@ public sealed partial class SalesQueries
             {
                 i.N, i.Number, i.InvoiceDate, i.PartnerSnapshot, i.ActorName, i.TotalAmount, i.PaymentMethod,
                 HasDeductions = i.Deductions.Any(d => d.Advance.Invoice.CompanyN == company.N),
-                Advance = i.Advance == null ? null : new InvoiceRegisterAdvance(i.Advance.OrderN, i.Advance.PaymentN,
-                    db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == i.N &&
-                        d.Invoice.CompanyN == company.N && d.Invoice.Status == "Issued"),
-                    i.Advance.Order.Payments.Any(t => t.ReversesN == i.Advance!.PaymentN ||
-                        t.Kind == PaymentEntryKind.Allocation)),
+                Credit = i.CreditNote == null ? null : new InvoiceRegisterCredit(i.CreditNote.OrderN,
+                    i.CreditNote.SourceInvoiceN, i.CreditNote.SourceNumber, i.CreditNote.DocumentN,
+                    i.CreditNote.DocumentNumber, i.CreditNote.RefundN),
+                Advance = i.Advance == null ? null : new { i.Advance.OrderN, i.Advance.PaymentN },
                 Receipts = i.Receipts.Where(r => r.Document.Store.Partner.CompanyPartnerN == company.N)
                     .OrderBy(r => r.DocumentN)
                     .Select(r => new InvoiceRegisterReceipt(r.DocumentN, r.OrderN, r.Number, r.Store)).ToList()
             }).ToListAsync(ct);
-        var rows = records.Select(i => new InvoiceRegisterRow(i.N, i.Number, i.InvoiceDate,
-            JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.ActorName, i.TotalAmount, i.Receipts,
-            i.PaymentMethod, i.Advance, i.HasDeductions)).ToList();
+        var ids = records.Where(i => i.Advance != null).Select(i => i.Advance!.PaymentN).ToArray();
+        var links = await AdvanceLinksAsync(ids, company.N, false, ct);
+        var rows = records.Select(i =>
+        {
+            InvoiceRegisterAdvance? advance = null;
+            if (i.Advance is { } a)
+            {
+                var link = links.GetValueOrDefault(a.PaymentN);
+                advance = new(a.OrderN, a.PaymentN, link?.Deducted ?? false, link?.NeedsReview ?? true, link?.FullyCredited ?? false);
+            }
+            return new InvoiceRegisterRow(i.N, i.Number, i.InvoiceDate,
+                JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.ActorName, i.TotalAmount,
+                i.Receipts, i.PaymentMethod, advance, i.HasDeductions, i.Credit);
+        }).ToList();
         return new(company.SiteName, await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N,
             search, page, pageSize, count, rows, methods);
     }

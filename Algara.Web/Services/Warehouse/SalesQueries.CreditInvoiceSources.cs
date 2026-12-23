@@ -1,0 +1,136 @@
+﻿using System.Text.Json;
+using Algara.Data.Models;
+using Algara.Web.Services.Payments;
+using Algara.Web.ViewModels.Admin;
+using Microsoft.EntityFrameworkCore;
+
+namespace Algara.Web.Services.Warehouse;
+
+public sealed partial class SalesQueries
+{
+    private sealed class CreditCandidate
+    {
+        public int InvoiceN { get; init; }
+        public int OrderN { get; init; }
+        public int? ReceiptN { get; init; }
+        public string? ReceiptNumber { get; init; }
+        public string? Store { get; init; }
+        public long? PaymentN { get; init; }
+        public decimal Used { get; init; }
+        public decimal Limit { get; init; }
+    }
+
+    private IQueryable<CreditCandidate> CreditSales(int companyN)
+    {
+        // The invoice already reflects discounts, prior credits and deducted advances. Only
+        // subtract subsequent receipts, regardless of whether a note has since been issued.
+        var afterIssue = db.Database.SqlQuery<int>($"""
+            SELECT d.N AS [Value] FROM Documents d
+            JOIN InvoiceReceipts r ON r.DocumentN = d.SourceDocumentN AND r.OrderN = d.OrderN
+            JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN}
+            WHERE d.DocumentTypeN = {DocumentType.Credit}
+              AND NOT EXISTS (SELECT 1 FROM OPENJSON(r.CreditNumbers) j WHERE j.[value] = d.Number)
+            """);
+        var credits = Documents(companyN).Where(d => afterIssue.Contains(d.N));
+        return from r in db.InvoiceReceipts
+               join o in db.Orders on r.OrderN equals o.N
+               where r.Document.Store.Partner.CompanyPartnerN == companyN &&
+                     r.Document.OrderN == r.OrderN && r.Document.DocumentTypeN == DocumentType.Sale &&
+                     r.Invoice.Receipts.Count == 1
+               select new CreditCandidate
+               {
+                   InvoiceN = r.InvoiceN, OrderN = r.OrderN, ReceiptN = r.DocumentN,
+                   ReceiptNumber = r.Number, Store = r.Store,
+                   Used = credits.Where(d => d.SourceDocumentN == r.DocumentN).Sum(d => d.TotalAmount),
+                   Limit = r.Document.Store.Partner.IsActive &&
+                       (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
+                       r.Invoice.Items.Any(line => line.VatRate == 20m && line.TotalAmount >
+                           credits.Where(d => d.SourceDocumentN == r.DocumentN &&
+                               d.Items.Any(t => t.SourceDocumentItemN == line.DocumentItemN)).Sum(d => d.TotalAmount))
+                       ? o.TotalAmount - o.CreditedAmount : 0m
+               };
+    }
+
+    private IQueryable<CreditCandidate> CreditAdvances(int companyN, DateOnly today)
+    {
+        // A refund is a real, signed ledger entry. A credit note for that same entry must
+        // not consume the advance again. Transfers have no reliable source payment.
+        return IssuedAdvances(companyN).Where(a =>
+                a.VatRate == 20m && a.Payment.Kind == PaymentEntryKind.Receipt &&
+                a.Payment.Amount == a.Invoice.TotalAmount && a.Payment.PaidOn == a.Invoice.TaxDate &&
+                !db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == a.InvoiceN) &&
+                !a.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation ||
+                    t.ReversesN == a.PaymentN && (t.Kind != PaymentEntryKind.Refund || t.Amount >= 0 ||
+                        t.PaidOn < a.Invoice.TaxDate || t.PaidOn > today || t.RecordedAtUtc < a.Invoice.CreatedAtUtc ||
+                        db.OrderPayments.Any(c => c.ReversesN == t.N))))
+            .Select(a => new CreditCandidate
+            {
+                InvoiceN = a.InvoiceN, OrderN = a.OrderN, PaymentN = a.PaymentN,
+                Used = -a.Order.Payments.Where(t => t.ReversesN == a.PaymentN).Sum(t => t.Amount),
+                Limit = a.Order.Payments.Sum(t => t.Amount)
+            });
+    }
+
+    public Task<CreditInvoiceSources?> CreditInvoiceSourcesAsync(bool advances, int? orderN, string? q,
+        int page, int pageSize, CancellationToken ct) =>
+        ReadCreditInvoicesAsync(advances, null, orderN, q, page, pageSize, ct);
+
+    public async Task<CreditInvoiceSource?> CreditInvoiceSourceAsync(bool advances, int invoiceN, CancellationToken ct)
+    {
+        var result = await ReadCreditInvoicesAsync(advances, invoiceN, null, null, 1, ReportPager.DefaultSize, ct);
+        return result?.Rows.SingleOrDefault();
+    }
+
+    private async Task<CreditInvoiceSources?> ReadCreditInvoicesAsync(bool advances, int? invoiceN, int? orderN,
+        string? q, int page, int pageSize, CancellationToken ct)
+    {
+        if (await CompanyAsync(ct) is not { } company ||
+            await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
+        var today = PaymentRules.Today(clock);
+        var invoices = IssuedBy(company.N, advances ? InvoiceType.Advance : InvoiceType.Sale)
+            .Where(i => i.InvoiceDate <= today && i.TaxDate <= today && i.TotalAmount > 0 &&
+                i.PayType > 0 && !string.IsNullOrWhiteSpace(i.PaymentMethod) &&
+                !db.InvoiceCreditNotes.Any(c => c.SourceInvoiceN == i.N &&
+                    (c.Invoice.CompanyN != company.N || c.Invoice.InvoiceTypeN != InvoiceType.Credit ||
+                     c.Invoice.Status != "Issued")));
+        if (invoiceN.HasValue) invoices = invoices.Where(i => i.N == invoiceN);
+        var sources = advances ? CreditAdvances(company.N, today) : CreditSales(company.N);
+        if (orderN.HasValue) sources = sources.Where(s => s.OrderN == orderN);
+        var pending = CreditSources(company.N, true).Where(c => c.Status == CreditNoteLink.Waiting);
+        var query = from i in invoices
+                    join s in sources on i.N equals s.InvoiceN
+                    where i.TotalAmount > s.Used && s.Limit > 0 || pending.Any(c => c.SourceInvoiceN == i.N)
+                    select new { i.N, i.Number, i.InvoiceDate, i.PartnerSnapshot, i.TotalAmount, Source = s };
+        var search = q?.Trim().TrimStart('#', '№', ' ');
+        if (search?.Length > 120) search = search[..120];
+        if (!string.IsNullOrEmpty(search))
+        {
+            var matches = db.Database.SqlQuery<int>($"""
+                SELECT N AS [Value] FROM Invoices WHERE CompanyN = {company.N}
+                AND CHARINDEX({search}, JSON_VALUE(PartnerSnapshot, '$.Name') COLLATE Cyrillic_General_CI_AS) > 0
+                """);
+            var number = !search.StartsWith('0') && long.TryParse(search, out var n) && n > 0 ? n : 0L;
+            query = advances
+                ? query.Where(i => i.Number.Contains(search) || matches.Contains(i.N) ||
+                    number > 0 && (i.Source.OrderN == number || i.Source.PaymentN == number))
+                : query.Where(i => i.Number.Contains(search) || matches.Contains(i.N) ||
+                    number > 0 && i.Source.OrderN == number || i.Source.ReceiptNumber!.Contains(search));
+        }
+
+        pageSize = ReportPager.Normalize(pageSize);
+        var count = invoiceN.HasValue ? 1 : await query.CountAsync(ct);
+        page = Math.Clamp(page, 1, ReportPager.PageCount(count, pageSize));
+        var records = await query.OrderByDescending(i => i.InvoiceDate).ThenByDescending(i => i.N)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var ids = records.Select(i => i.N).ToArray();
+        List<CreditNoteLink> links = ids.Length == 0 ? [] : await pending
+            .Where(c => c.SourceInvoiceN.HasValue && ids.Contains(c.SourceInvoiceN.Value))
+            .OrderBy(c => c.Date).ThenBy(c => c.DocumentN).ThenBy(c => c.RefundN).ToListAsync(ct);
+        var byInvoice = links.ToLookup(c => c.SourceInvoiceN!.Value);
+        var rows = records.Select(i => new CreditInvoiceSource(i.N, i.Number, i.InvoiceDate,
+            JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.Source.OrderN, i.Source.ReceiptN,
+            i.Source.ReceiptNumber, i.Source.Store, i.Source.PaymentN, i.TotalAmount,
+            Math.Max(0m, Math.Min(i.TotalAmount - i.Source.Used, i.Source.Limit)), byInvoice[i.N].ToList())).ToList();
+        return new(company.SiteName, advances, orderN, search, page, pageSize, count, rows);
+    }
+}

@@ -39,8 +39,24 @@ public abstract class InvoicePage
 }
 
 public sealed record AdvancePayment(long N, int OrderN, DateOnly PaidOn, decimal Amount, bool Transferred = false);
-public sealed record AdvanceDeduction(int InvoiceN, string Number, DateOnly InvoiceDate,
+public sealed record AdvanceCredit(int InvoiceN, string Number, DateOnly InvoiceDate,
     decimal Net, decimal Vat, decimal Total);
+
+public sealed record AdvanceDeduction(int InvoiceN, string Number, DateOnly InvoiceDate,
+    decimal Net, decimal Vat, decimal Total, AdvanceCredit[]? CreditNotes = null)
+{
+    public decimal RemainingNet => Net + (CreditNotes?.Sum(c => c.Net) ?? 0m);
+    public decimal RemainingVat => Vat + (CreditNotes?.Sum(c => c.Vat) ?? 0m);
+    public decimal RemainingTotal => Total + (CreditNotes?.Sum(c => c.Total) ?? 0m);
+
+    public bool IsValid(DateOnly today) =>
+        InvoiceN > 0 && !string.IsNullOrWhiteSpace(Number) && InvoiceDate <= today &&
+        Total > 0 && Net >= 0 && Vat >= 0 && Net + Vat == Total &&
+        (CreditNotes == null || CreditNotes.All(c => c.InvoiceN > 0 && c.InvoiceN != InvoiceN &&
+            !string.IsNullOrWhiteSpace(c.Number) && c.InvoiceDate >= InvoiceDate && c.InvoiceDate <= today &&
+            c.Net <= 0 && c.Vat <= 0 && c.Total < 0 && c.Net + c.Vat == c.Total)) &&
+        RemainingNet >= 0 && RemainingVat >= 0;
+}
 
 public sealed class AdvancePreview : InvoicePage
 {
@@ -50,6 +66,8 @@ public sealed class AdvancePreview : InvoicePage
     public override DateOnly TaxDate => Payment.PaidOn;
     public WarehouseOption? FinalInvoice { get; set; }
     public bool RequiresReview { get; set; }
+    public AdvanceCredit[] CreditNotes { get; set; } = [];
+    public decimal RemainingTotal => Totals.Total + CreditNotes.Sum(c => c.Total);
 }
 
 public sealed class InvoicePreview : InvoicePage
@@ -61,6 +79,7 @@ public sealed class InvoicePreview : InvoicePage
     public override DateOnly TaxDate => Receipt.DocumentDate;
     public AdvanceDeduction[] Deductions { get; init; } = [];
     public AdvancePayment[] UnbilledPayments { get; init; } = [];
+    // Historic deposits were covered by the original invoices even if refunded later.
     public bool NeedsAdvanceCheck => UnbilledPayments.Length > 0 ||
         Receipt.DepositAtIssue > Deductions.Sum(d => d.Total);
     public bool NoExternalAdvance { get; init; }

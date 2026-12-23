@@ -4,14 +4,17 @@
     Layout = "_AdminLayout";
     var input = Model.Input;
     var credit = input.SourceDocumentN.HasValue;
+    var joint = Model.CreditSource != null;
     var direct = !credit && !input.OrderN.HasValue;
     var suggestMethod = direct && Context.Request.Method == "GET" && input.Payment is "full" or "partial" &&
         !input.PayType.HasValue && input.MethodN.HasValue &&
         await Access.HasPermissionAsync(User, "Payments.Record", Context.RequestAborted);
     var expectedMethod = suggestMethod ? input.MethodN : input.PayType;
-    var title = credit ? "Нова кредитна разписка" : direct ? "Директна продажба" : $"Стокова разписка по поръчка №{input.OrderN}";
+    var title = joint ? $"Кредитно известие по фактура №{Model.CreditSource!.Number}" :
+        credit ? "Нова кредитна разписка" : direct ? "Директна продажба" : $"Стокова разписка по поръчка №{input.OrderN}";
     ViewData["Title"] = title;
-    var back = credit ? Url.Action("Document", new { n = input.SourceDocumentN }) :
+    var back = joint ? Url.Action("CreditNotes", new { state = "invoices" }) :
+        credit ? Url.Action("Document", new { n = input.SourceDocumentN }) :
         direct ? Url.Action("Index") : Url.Action("OrderDetail", "Admin", new { n = input.OrderN });
     var preview = Model.Preview != null && !string.IsNullOrEmpty(Model.Token) && Model.Error == null;
 }
@@ -21,17 +24,10 @@
 }
 <header class="aw-heading">
     <h1 class="admin-title" tabindex="-1" id="sale-title">@title</h1>
-    <a class="aw-link" href="@back"><i class="bi bi-arrow-left"></i>@(credit ? "Към разписката" : direct ? "Документи" : "Към поръчката")</a>
+    <a class="aw-link" href="@back"><i class="bi bi-arrow-left"></i>@(joint ? "Избери друга фактура" : credit ? "Към разписката" : direct ? "Документи" : "Към поръчката")</a>
 </header>
 @if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-@if (Model.SourceInvoice is { } invoice)
-{
-    <p class="alert alert-warning">
-        По тази продажба има <a asp-action="IssuedInvoice" asp-route-n="@invoice.N">фактура №@invoice.Name</a>.
-        Кредитната разписка не променя фактурата и не издава кредитно известие. Проверете необходимата корекция отделно.
-    </p>
-}
 @if (!Model.SalesActive)
 {
     <partial name="_SalesInactive" />
@@ -61,12 +57,33 @@ else
                     <text>При издаване ще се изпишат стоките и поръчката ще се отбележи като „@(input.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена")“.</text>
                 }
             </p>
-            <partial name="_Receipt" model="Model.Preview" />
+            @if (Model.Preview?.PairedNote is { } paired)
+            {
+                <div class="aw-actions mb-3">
+                    <button type="button" class="btn btn-outline-primary" data-paper="receipt" aria-pressed="true" aria-controls="receipt">Кредитна разписка</button>
+                    <button type="button" class="btn btn-outline-primary" data-paper="note" aria-pressed="false" aria-controls="note">Кредитно известие</button>
+                    <button type="button" class="btn btn-outline-secondary" data-print-sale>Пробен печат</button>
+                    <button type="button" class="btn btn-outline-secondary" data-print-both>Печат на двата проекта</button>
+                </div>
+                <div id="receipt" data-draft-paper><partial name="_Receipt" model="Model.Preview" /></div>
+                <div id="note" data-draft-paper hidden><partial name="_CreditNotePaper" model="paired" /></div>
+            }
+            else
+            {
+                <partial name="_Receipt" model="Model.Preview" />
+            }
             <form method="post" asp-action="Issue" class="aw-actions justify-content-end mt-3">
                 <input type="hidden" name="token" value="@Model.Token" />
+                @if (Model.Preview?.PairedNote is { } checkedNote)
+                {
+                    <label class="form-check me-auto">
+                        <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                        Проверих двата проекта, основанието и намалението от <strong>@((-checkedNote.Total).ToString("N2")) €</strong>.
+                    </label>
+                }
                 <button type="button" class="btn btn-outline-secondary" data-sale-edit>Назад</button>
                 <button type="submit" class="btn btn-primary">
-                    @(credit ? "Издай кредитна разписка" : "Издай стокова разписка")
+                    @(Model.Preview?.PairedNote != null ? "Издай двата документа" : credit ? "Издай кредитна разписка" : "Издай стокова разписка")
                 </button>
             </form>
         </section>
@@ -177,7 +194,7 @@ else
         }
         <footer class="aw-actions justify-content-end mt-3">
             <a href="@back" class="aw-link">Отказ</a>
-            <button type="submit" class="btn btn-primary" data-sale-review>Преглед на разписката</button>
+            <button type="submit" class="btn btn-primary" data-sale-review>@(joint ? "Преглед на двата документа" : "Преглед на разписката")</button>
         </footer>
     </form>
 }

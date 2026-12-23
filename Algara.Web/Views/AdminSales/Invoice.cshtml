@@ -10,7 +10,7 @@
     var receipt = sale?.Receipt;
     var deductions = sale?.Deductions ?? [];
     var credits = sale?.CreditNumbers ?? [];
-    var heading = advance != null ? "Авансова фактура" : deductions.Length > 0 ? "Крайна фактура" : "Фактура";
+    var heading = advance != null ? "Авансова фактура" : deductions.Length > 0 ? "Фактура по разписка" : "Фактура";
     ViewData["Title"] = issued ? $"{heading} №{Model.Number}" : heading == "Фактура" ? "Преглед на фактура" : heading;
     var reviewAction = advance == null ? "Invoice" : "Advance";
     var check = ViewData["AdvanceCheck"] as string;
@@ -43,6 +43,10 @@
         }
         @if (receipt != null)
         {
+            @if (issued && ViewData["CanCredit"] is true)
+            {
+                <a asp-action="Credit" asp-route-n="@receipt.N" class="btn btn-outline-primary" staff-permission="Payments.Correct">Кредитна разписка</a>
+            }
             <a asp-action="Document" asp-route-n="@receipt.N" class="btn btn-outline-secondary">Стокова разписка №@receipt.Number</a>
         }
         else
@@ -61,13 +65,38 @@
 {
     <partial name="_AdminSaveNotice" model="message" />
 }
+@if (ViewData["CreditLinks"] is List<CreditNoteLink> { Count: > 0 } links)
+{
+    <section class="aw-panel mb-3">
+        <h2 class="h6">Корекции по фактурата</h2>
+        @foreach (var link in links)
+        {
+            <div class="aw-head">
+                <span>@(link.RefundN.HasValue ? $"Върнат аванс №{link.RefundN}" : $"Кредитна разписка №{link.DocumentNumber}") · @link.Date.ToString("dd.MM.yyyy") г. · @Euro(link.Amount)</span>
+                @if (link.Note is { } note)
+                {
+                    <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@note.N">Кредитно известие №@note.Name</a>
+                }
+                else if (link.Pending)
+                {
+                    <a class="btn btn-outline-primary" asp-action="CreditNote" asp-route-documentN="@link.DocumentN"
+                       asp-route-refundN="@link.RefundN" staff-permission="Payments.Correct,Orders.ChangeStatus">Кредитно известие</a>
+                }
+            </div>
+        }
+        @if (advance is { CreditNotes.Length: > 0 })
+        {
+            <strong>Аванс след известията · @Euro(advance.RemainingTotal)</strong>
+        }
+    </section>
+}
 @if (advance != null)
 {
     <div class="aw-panel aw-head mb-3">
         <strong>По плащане №@advance.Payment.N от @advance.TaxDate.ToString("dd.MM.yyyy") г. · @Model.PaymentMethod · @Euro(totals.Total)</strong>
         @if (advance.FinalInvoice != null)
         {
-            <a asp-action="IssuedInvoice" asp-route-n="@advance.FinalInvoice.N" class="aw-link">Крайна фактура №@advance.FinalInvoice.Name</a>
+            <a asp-action="IssuedInvoice" asp-route-n="@advance.FinalInvoice.N" class="aw-link">Фактура по разписка №@advance.FinalInvoice.Name</a>
         }
         else if (issued)
         {
@@ -86,10 +115,14 @@
         @foreach (var d in deductions)
         {
             <a class="aw-link d-block" asp-action="IssuedInvoice" asp-route-n="@d.InvoiceN">Фактура №@d.Number от @d.InvoiceDate.ToString("dd.MM.yyyy") г. · @Euro(d.Total)</a>
+            @foreach (var c in d.CreditNotes ?? [])
+            {
+                <a class="aw-link d-block" asp-action="IssuedInvoice" asp-route-n="@c.InvoiceN">Кредитно известие №@c.Number от @c.InvoiceDate.ToString("dd.MM.yyyy") г. · @Euro(c.Total)</a>
+            }
         }
         @if (Model.IssueToken != null && totals.Total == 0)
         {
-            <p class="mb-0 mt-2">Авансите покриват цялата продажба. Можете да издадете крайна фактура с нулева стойност.</p>
+            <p class="mb-0 mt-2">Авансите покриват цялата продажба. Можете да издадете фактура с нулева стойност.</p>
         }
     </div>
 }
@@ -181,6 +214,10 @@
         @if (!showPaper)
         {
             <a asp-action="Advances" asp-route-orderN="@Model.OrderN" class="aw-link">Провери авансите по поръчката</a>
+            @if (Model.Conflict != null)
+            {
+                <a asp-action="CreditNotes" asp-route-orderN="@Model.OrderN" asp-route-state="all" class="aw-link">Корекции по поръчката</a>
+            }
         }
         else if ((sale == null || !sale.NeedsAdvanceCheck || sale.NoExternalAdvance) && Model.BillingPartnerN.HasValue && Model.MethodN.HasValue)
         {
@@ -222,20 +259,7 @@
         {
             <div>
                 <small>@title</small>
-                @if (party == null)
-                {
-                    <strong>Предстои избор на получател</strong>
-                }
-                else
-                {
-                    <strong>@party.Name</strong>
-                    <div>@string.Join(", ", new[] { party.City, party.Address }.Where(s => !string.IsNullOrWhiteSpace(s)))</div>
-                    @if (!string.IsNullOrEmpty(party.RegistrationNumber))
-                    {
-                        <div>@(party.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Рег. №" }) @party.RegistrationNumber</div>
-                    }
-                    @if (!string.IsNullOrEmpty(party.VatNumber)) { <div>ДДС № @party.VatNumber</div> }
-                }
+                <partial name="_InvoiceParty" model="party" />
             </div>
         }
         <div class="invoice-tax-date">
@@ -276,7 +300,7 @@
                 <td data-label="С ДДС"><strong>@Euro(line.Total)</strong></td>
             </tr>
         }
-        @foreach (var d in deductions)
+        @foreach (var d in deductions.Where(a => a.RemainingTotal > 0))
         {
             <tr>
                 <td><strong>Приспадане на аванс</strong><small>По фактура №@d.Number от @d.InvoiceDate.ToString("dd.MM.yyyy") г.</small></td>
@@ -286,6 +310,17 @@
                 <td data-label="Основа">@Euro(-d.Net)<small>ДДС 20%</small></td>
                 <td data-label="С ДДС"><strong>@Euro(-d.Total)</strong></td>
             </tr>
+            @foreach (var c in d.CreditNotes ?? [])
+            {
+                <tr>
+                    <td><strong>Корекция на аванса</strong><small>По кредитно известие №@c.Number от @c.InvoiceDate.ToString("dd.MM.yyyy") г.</small></td>
+                    <td data-label="Количество">1 бр.</td>
+                    <td data-label="Ед. цена без ДДС">+@Euro(-c.Net)</td>
+                    <td data-label="Отстъпка">—</td>
+                    <td data-label="Основа">+@Euro(-c.Net)<small>ДДС 20%</small></td>
+                    <td data-label="С ДДС"><strong>+@Euro(-c.Total)</strong></td>
+                </tr>
+            }
         }
         </tbody>
     </table>
@@ -320,7 +355,7 @@
         sale?.NoExternalAdvance == true ? (deductions.Length == 0 ?
             "Проверих, че няма авансова фактура. Потвърждавам издаване за цялата продажба от" :
             "Проверих, че няма друга авансова фактура. Потвърждавам остатъка за фактуриране от") :
-        totals.Total == 0 ? "Потвърждавам издаването на крайна фактура с нулева стойност от" :
+        totals.Total == 0 ? "Потвърждавам издаването на фактура с нулева стойност от" :
             "Проверих получателя, датата на данъчното събитие и сумата от";
     <form asp-action="@(advance == null ? "IssueInvoice" : "IssueAdvance")" asp-route-n="@receipt?.N"
           asp-route-paymentN="@advance?.Payment.N" method="post" class="aw-panel mt-3 invoice-confirm">
@@ -336,7 +371,7 @@
             </label>
             <small class="text-muted">При издаване фактурата получава постоянен номер. Няма да се записва плащане или складово движение.</small>
         </div>
-        <button type="submit" class="btn btn-primary"><i class="bi bi-receipt" aria-hidden="true"></i> @(advance != null ? "Издай авансова фактура" : deductions.Length > 0 ? "Издай крайна фактура" : "Издай фактура")</button>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-receipt" aria-hidden="true"></i> @(advance != null ? "Издай авансова фактура" : "Издай фактура")</button>
     </form>
 }
 @section Scripts {

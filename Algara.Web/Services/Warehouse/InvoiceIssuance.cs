@@ -42,16 +42,16 @@ public static class InvoiceIssuance
         var deductions = ((InvoicePreview)draft).Deductions;
         if (t.Lines.Any(l => l.Item.VatRate != 20m))
             return "Издаването по разписка засега е достъпно само за продажби с 20% ДДС.";
-        if (deductions.Any(a => a.InvoiceN <= 0 || a.Total <= 0 || a.Net < 0 || a.Vat < 0 ||
-                a.Net + a.Vat != a.Total || a.InvoiceDate > draft.InvoiceDate || string.IsNullOrWhiteSpace(a.Number)) ||
-            deductions.Select(a => a.InvoiceN).Distinct().Count() != deductions.Length)
+        var sources = new HashSet<int>();
+        if (deductions.Any(a => !a.IsValid(draft.InvoiceDate) || !sources.Add(a.InvoiceN) ||
+                a.CreditNotes?.Any(c => !sources.Add(c.InvoiceN)) == true))
             return "Проверете номерата и сумите на авансовите фактури.";
         if (t.Total < 0 || t.Net < 0 || t.Vat < 0)
             return "Авансите надвишават продажбата или има разлика в ДДС. Проверете сумите и необходимите известия.";
-        if (t.Total == 0 && deductions.Length == 0 || t.Lines.Count == 0 ||
-            t.Net + t.Vat != t.Total || t.Net != t.Lines.Sum(l => l.Net) - deductions.Sum(d => d.Net) ||
-            t.Vat != t.Lines.Sum(l => l.Vat) - deductions.Sum(d => d.Vat) ||
-            t.Total != t.Lines.Sum(l => l.Total) - deductions.Sum(d => d.Total))
+        if (t.Total == 0 && !deductions.Any(a => a.RemainingTotal > 0) || t.Lines.Count == 0 ||
+            t.Net + t.Vat != t.Total || t.Net != t.Lines.Sum(l => l.Net) - deductions.Sum(d => d.RemainingNet) ||
+            t.Vat != t.Lines.Sum(l => l.Vat) - deductions.Sum(d => d.RemainingVat) ||
+            t.Total != t.Lines.Sum(l => l.Total) - deductions.Sum(d => d.RemainingTotal))
             return "Проверете редовете и общата стойност на продажбата.";
         return null;
     }
@@ -117,6 +117,7 @@ public static class InvoiceIssuance
             invoice.Deductions = sale.Deductions.Select(d => new InvoiceAdvanceDeduction
             {
                 AdvanceInvoiceN = d.InvoiceN, Number = d.Number, InvoiceDate = d.InvoiceDate,
+                CreditNotes = d.CreditNotes is { Length: > 0 } ? JsonSerializer.Serialize(d.CreditNotes) : null,
                 NetAmount = d.Net, VatAmount = d.Vat, TotalAmount = d.Total
             }).ToList();
             audit.Details = JsonSerializer.Serialize(new { Number = number, ReceiptN = source.N, source.OrderN,
@@ -141,6 +142,10 @@ public static class InvoiceIssuance
         };
     }
 
+    internal static AdvanceDeduction ReadDeduction(InvoiceAdvanceDeduction d) =>
+        new(d.AdvanceInvoiceN, d.Number, d.InvoiceDate, d.NetAmount, d.VatAmount, d.TotalAmount,
+            d.CreditNotes == null ? null : JsonSerializer.Deserialize<AdvanceCredit[]>(d.CreditNotes));
+
     public static InvoicePreview Read(Invoice invoice)
     {
         var source = invoice.Receipts.Single();
@@ -156,9 +161,7 @@ public static class InvoiceIssuance
             PaymentMethod = invoice.PaymentMethod, DueOn = invoice.DueOn,
             Receipt = new(source.DocumentN, source.OrderN, source.Number, invoice.TaxDate, source.DepositAtIssue),
             CreditNumbers = JsonSerializer.Deserialize<string[]>(source.CreditNumbers)!,
-            Deductions = invoice.Deductions.OrderBy(d => d.AdvanceInvoiceN)
-                .Select(d => new AdvanceDeduction(d.AdvanceInvoiceN, d.Number, d.InvoiceDate,
-                    d.NetAmount, d.VatAmount, d.TotalAmount)).ToArray(),
+            Deductions = invoice.Deductions.OrderBy(d => d.AdvanceInvoiceN).Select(ReadDeduction).ToArray(),
             Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,
             Recipient = JsonSerializer.Deserialize<InvoiceParty>(invoice.PartnerSnapshot)!,
             BillingPartnerN = invoice.PartnerN, RecipientN = invoice.PartnerN,

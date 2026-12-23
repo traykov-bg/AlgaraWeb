@@ -20,6 +20,8 @@
         await StaffAccess.HasPermissionAsync(User, "Partners.View");
     var advances = canViewDocuments ? await Sales.PaymentAdvanceLinksAsync(
         order.Payments.Where(p => p.Kind == PaymentEntryKind.Receipt).Select(p => p.N), Context.RequestAborted) : null;
+    var creditLinks = canViewDocuments ? await Sales.RefundCreditLinksAsync(
+        order.Payments.Where(p => p.Kind == PaymentEntryKind.Refund).Select(p => p.N), Context.RequestAborted) : null;
     var cancelled = order.Status == OrderStatus.Cancelled;
     var balance = (cancelled ? 0m : order.AmountDue) - Model.Paid;
     var canAddReceipt = canRecordPayment && !cancelled && balance > 0;
@@ -34,7 +36,9 @@
         .OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N).ToList();
     var canCorrect = originals.Any(p => PaymentRules.CanReverse(PaymentEntryKind.Correction, p));
     var canRefund = originals.Any(p => PaymentRules.CanReverse(PaymentEntryKind.Refund, p));
-    var canPost = canAddReceipt || canCorrect || canRefund;
+    var refundUnavailable = Model.AdvanceRefundLimit.HasValue &&
+        (Model.AdvanceRefundLimit == 0 || !canViewDocuments || !canRefund);
+    var canPost = !refundUnavailable && (canAddReceipt || canCorrect || canRefund);
     var state = Model.Tracked ? PaymentRules.State(order, Model.Paid, today) : "Legacy";
     var stateLabel = state switch
     {
@@ -86,18 +90,33 @@
     {
         <small>@L("Остатък до капарото", "Remaining deposit") · @((Model.RequiredDeposit - Model.Paid).ToString("N2")) €</small>
     }
+    @if (refundUnavailable)
+    {
+        <div id="payment-entry" class="alert alert-warning" role="alert">
+            @L("Не може да се запише връщане по избрания аванс. Проверете плащанията и свързаните документи.",
+                "A refund cannot be entered for the selected advance. Check the payments and related documents.")
+            <a asp-action="Order" asp-route-n="@order.N" class="mn-link">@L("Към плащанията", "View payments")</a>
+        </div>
+    }
     @if (!canPost && !ViewData.ModelState.IsValid)
     {
         <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
     }
     @if (canPost)
     {
-        <details id="payment-entry" class="mn-create" open="@(Context.Request.Query.ContainsKey("entry") || !ViewData.ModelState.IsValid && !Model.AttachmentPaymentN.HasValue)">
+        <details id="payment-entry" class="mn-create" open="@(Model.AdvanceRefundLimit > 0 || Context.Request.Query.ContainsKey("entry") || !ViewData.ModelState.IsValid && !Model.AttachmentPaymentN.HasValue)">
             <summary class="btn btn-primary"><i class="bi bi-plus-lg"></i> @L("Нов запис", "New entry")</summary>
             <form method="post" asp-action="Order" asp-route-n="@order.N" enctype="multipart/form-data" data-payment-form class="mn-entry">
                 <input asp-for="Version" type="hidden" />
                 <input asp-for="SubmissionId" type="hidden" />
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger" tabindex="-1"></div>
+                @if (Model.AdvanceRefundLimit > 0)
+                {
+                    <p class="mn-note">
+                        @L("Запишете само сума, която вече сте върнали на клиента. След записа изберете „Кредитно известие“ до връщането в историята на плащанията.",
+                            "Record only money you have already returned to the customer. After saving, select “Credit note” next to the refund in the payment history.")
+                    </p>
+                }
                 <div>
                     <label for="ledger-kind">@L("Действие", "Action")</label>
                     <select asp-for="Kind" id="ledger-kind" class="form-select">
@@ -116,8 +135,10 @@
                             var correct = PaymentRules.CanReverse(PaymentEntryKind.Correction, payment);
                             var refund = PaymentRules.CanReverse(PaymentEntryKind.Refund, payment);
                             if (!correct && !refund) { continue; }
+                            var limit = payment.N == Model.ReversesN && Model.AdvanceRefundLimit is decimal available
+                                ? available : Limit(payment);
                             <option value="@payment.N" data-can-correct="@(correct ? "true" : "false")" data-can-refund="@(refund ? "true" : "false")"
-                                    data-limit="@Limit(payment).ToString("N2")" data-method="@payment.MethodName">
+                                    data-limit="@limit.ToString("N2")" data-method="@payment.MethodName">
                                 @Text[PaymentMovementText.KindKey(payment.Kind)] № @payment.N · @payment.PaidOn.ToString("dd.MM.yyyy") · @payment.Amount.ToString("N2") € · @payment.MethodName
                             </option>
                         }
@@ -205,6 +226,22 @@
                 @if (p.Note != null) { <small>@p.Note</small> }
                 <small>@L("Въведено", "Recorded") · <time data-client-time data-time-zone="@recorded.Zone" datetime="@DateTime.SpecifyKind(p.RecordedAtUtc, DateTimeKind.Utc).ToString("O")">@recorded.Text</time></small>
                 @if (p.ReversesN.HasValue) { <small>@L("Към запис", "Original entry") № @p.ReversesN</small> }
+                @if (creditLinks != null && creditLinks.TryGetValue(p.N, out var credit))
+                {
+                    @if (credit.Note is { } note)
+                    {
+                        <a class="mn-link" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@note.N">
+                            @L("Кредитно известие", "Credit note") №@note.Name
+                        </a>
+                    }
+                    else if (credit.Pending)
+                    {
+                        <small>@L("За известие", "Awaiting credit note")</small>
+                        <a class="mn-link" asp-controller="AdminSales" asp-action="CreditNote" asp-route-refundN="@p.N"
+                           staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Кредитно известие", "Credit note")</a>
+                    }
+                    else { <small>@L("Аванс за проверка", "Review advance")</small> }
+                }
                 @if (advances != null && advances.TryGetValue(p.N, out var advance))
                 {
                     @if (advance.Invoice is { } invoice)

@@ -99,6 +99,14 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (initial) { input.CompanyN = company.N; input.SubmissionId = Guid.NewGuid(); }
         if (input.CompanyN != company.N) return null;
         page.SalesActive = await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N;
+        if (input.SourceInvoiceN is int invoiceN)
+        {
+            var source = await CreditInvoiceSourceAsync(false, invoiceN, ct);
+            if (!input.IssueCreditNote || source is not { ReceiptN: int receiptN, Available: > 0 } ||
+                !initial && input.SourceDocumentN != receiptN) return null;
+            page.CreditSource = source;
+            input.SourceDocumentN = receiptN;
+        }
         var stores = await Stores(company.N).OrderByDescending(s => s.StoreType == StoreType.Shop)
             .ThenBy(s => s.Partner.SiteName).Select(s => new { s.N, s.Partner.SiteName, s.StoreType }).ToListAsync(ct);
         page.Stores = stores.Select(s => new WarehouseOption(s.N, s.SiteName)).ToList();
@@ -116,6 +124,12 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             page.SourceInvoice = await InvoiceLinkAsync(sale.N, company.N, ct);
             page.PartnerName = Party(sale.PartnerSnapshot, true);
             page.CreditOptions = await OptionsAsync(sale, ct);
+            if (page.CreditSource != null)
+            {
+                if (page.SourceInvoice?.N != page.CreditSource.InvoiceN) return null;
+                page.CreditOptions.RemoveAll(row => row.Amount <= 0);
+                if (page.CreditOptions.Count == 0) return null;
+            }
             if (initial) input.SourceDocumentItemN = page.CreditOptions.FirstOrDefault()?.N;
         }
         else if (input.OrderN is int orderN)
