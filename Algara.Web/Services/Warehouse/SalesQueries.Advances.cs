@@ -25,39 +25,60 @@ public sealed partial class SalesQueries
     }
 
     private async Task<Dictionary<long, AdvancePaymentLink>> AdvanceLinksAsync(
-        long[] ids, int companyN, bool allowNew, CancellationToken ct)
+        long[] ids, int companyN, bool allowNew, CancellationToken ct, List<InvoicedAdvance>? orderAdvances = null)
     {
         if (ids.Length == 0) return [];
         var issued = IssuedAdvances(companyN);
         var candidates = AdvanceCandidates(null, companyN);
-        var payments = await db.OrderPayments.Where(p => ids.Contains(p.N) &&
-                (allowNew && candidates.Any(c => c.N == p.N) || issued.Any(a => a.PaymentN == p.N)))
+        var external = ExternalAdvanceCandidates(companyN);
+        var payments = await db.OrderPayments.Where(p => ids.Contains(p.N) && p.Kind == PaymentEntryKind.Receipt)
             .Select(p => new
             {
                 p.N, p.OrderN, p.Amount, Total = p.Order.TotalAmount - p.Order.CreditedAmount,
+                CanIssue = allowNew && candidates.Any(c => c.N == p.N) && !db.InvoiceAdvances.Any(a => a.PaymentN == p.N),
+                CanRegister = allowNew && external.Any(c => c.N == p.N),
+                IsExternal = issued.Any(a => a.PaymentN == p.N && a.ExternalFile != null),
                 Reversed = p.Order.Payments.Any(t => t.ReversesN == p.N),
                 Transferred = p.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation)
             }).ToListAsync(ct);
-        var advances = await InvoicedAdvancesAsync(companyN, payments.Select(p => p.OrderN).Distinct().ToArray(), ct);
+        var advances = orderAdvances ??
+            await InvoicedAdvancesAsync(companyN, payments.Select(p => p.OrderN).Distinct().ToArray(), ct);
         var existing = advances.ToDictionary(a => a.PaymentN);
-        var prior = advances.ToLookup(a => a.OrderN);
-        return payments.ToDictionary(p => p.N, p =>
+        var prior = advances.GroupBy(a => a.OrderN).ToDictionary(g => g.Key, g => new
         {
-            var total = prior[p.OrderN].Sum(a => a.Deduction.RemainingTotal);
-            if (existing.TryGetValue(p.N, out var a))
-                return new AdvancePaymentLink(new(a.Deduction.InvoiceN, a.Deduction.Number), a.Applied,
-                    a.RequiresReview || p.Transferred, !a.Applied && total > p.Total, a.Deduction.RemainingTotal == 0);
-            return new AdvancePaymentLink(null, false, p.Reversed || p.Transferred ||
-                prior[p.OrderN].Any(x => x.RequiresReview || x.Applied), total + p.Amount > p.Total);
+            Total = g.Sum(a => a.Deduction.RemainingTotal),
+            Review = g.Any(a => a.RequiresReview || a.Applied)
         });
+        var links = new Dictionary<long, AdvancePaymentLink>();
+        foreach (var p in payments)
+        {
+            var order = prior.GetValueOrDefault(p.OrderN);
+            var total = order?.Total ?? 0m;
+            if (existing.TryGetValue(p.N, out var a))
+            {
+                links[p.N] = new(new(a.Deduction.InvoiceN, a.Deduction.Number), a.Applied,
+                    a.RequiresReview || p.Transferred, !a.Applied && total > p.Total, a.Deduction.RemainingTotal == 0)
+                    { IsExternal = p.IsExternal };
+                continue;
+            }
+            if (!p.CanIssue && !p.CanRegister) continue;
+            var changed = p.Reversed || p.Transferred || order?.Review == true;
+            links[p.N] = AdvancePaymentLink.ForCandidate(p.CanIssue, p.CanRegister, changed, p.Amount, p.Total - total);
+        }
+        return links;
     }
 
-    public async Task<AdvancesPage?> AdvancesAsync(int? orderN, string? q, int page, int pageSize, CancellationToken ct)
+    public Task<AdvancesPage?> AdvancesAsync(int? orderN, string? q, int page, int pageSize, CancellationToken ct) =>
+        ListAdvancesAsync(orderN, q, page, pageSize, external: false, ct);
+
+    private async Task<AdvancesPage?> ListAdvancesAsync(int? orderN, string? q, int page, int pageSize,
+        bool external, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
-        var payments = AdvanceCandidates(orderN, company.N);
+        var payments = external ? ExternalAdvanceCandidates(company.N) : AdvanceCandidates(orderN, company.N);
         AdvanceOrderSummary? summary = null;
+        List<InvoicedAdvance>? orderAdvances = null;
         if (orderN is int n)
         {
             var order = await db.Orders.AsNoTracking().Where(o => o.N == n && o.CreationChannel != "DirectSale" &&
@@ -75,19 +96,25 @@ public sealed partial class SalesQueries
                     Transferred = o.Payments.Where(p => p.Kind == PaymentEntryKind.Allocation).Sum(p => p.Amount)
                 }).SingleOrDefaultAsync(ct);
             if (order == null) return null;
-            var receipt = await Documents(company.N).Where(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale)
-                .Select(d => new { d.N, d.CreatedAtUtc, d.SubmissionId }).SingleOrDefaultAsync(ct);
-            var issued = IssuedAdvances(company.N).Where(a => a.OrderN == n);
-            if (receipt != null)
+            var receipts = await Documents(company.N).Where(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale)
+                .Select(d => new { d.N, d.CreatedAtUtc, d.SubmissionId }).Take(2).ToListAsync(ct);
+            if (receipts.Count > 1) return null;
+            var receipt = receipts.SingleOrDefault();
+            if (external)
+                payments = payments.Where(p => p.OrderN == n);
+            else if (receipt != null)
             {
                 // Payments recorded with the sale itself are not advances.
                 payments = db.OrderPayments.Where(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
                     p.Amount > 0 && p.SubmissionId != receipt.SubmissionId && p.RecordedAtUtc <= receipt.CreatedAtUtc);
             }
             else if (order.Status is not (OrderStatus.Pending or OrderStatus.Confirmed))
+            {
+                var issued = IssuedAdvances(company.N).Where(a => a.OrderN == n);
                 payments = db.OrderPayments.Where(p => p.OrderN == n && issued.Any(a => a.PaymentN == p.N));
-            var advances = await InvoicedAdvancesAsync(company.N, [n], ct);
-            var invoiced = advances.Sum(a => a.Deduction.RemainingTotal);
+            }
+            orderAdvances = await InvoicedAdvancesAsync(company.N, [n], ct);
+            var invoiced = orderAdvances.Sum(a => a.Deduction.RemainingTotal);
             var deductions = await db.InvoiceAdvanceDeductions.AsNoTracking().Where(d => d.Advance.OrderN == n &&
                 d.Advance.Invoice.CompanyN == company.N && d.Invoice.CompanyN == company.N &&
                 d.Invoice.InvoiceTypeN == InvoiceType.Sale && d.Invoice.Status == "Issued").ToListAsync(ct);
@@ -99,13 +126,7 @@ public sealed partial class SalesQueries
 
         var search = q?.Trim().TrimStart('#', '№', ' ');
         if (search?.Length > 120) search = search[..120];
-        if (!string.IsNullOrEmpty(search))
-        {
-            long.TryParse(search, out var number);
-            payments = payments.Where(p => p.OrderN == number || p.N == number ||
-                p.Order.ContactName != null && p.Order.ContactName.Contains(search) ||
-                p.Order.ContactPhone != null && p.Order.ContactPhone.Contains(search));
-        }
+        payments = FilterAdvancePayments(payments, search);
         pageSize = ReportPager.Normalize(pageSize);
         var count = await payments.CountAsync(ct);
         page = Math.Clamp(page, 1, ReportPager.PageCount(count, pageSize));
@@ -117,9 +138,18 @@ public sealed partial class SalesQueries
                 Adjustments = p.Order.Payments.Where(t => t.ReversesN == p.N).OrderBy(t => t.N)
                     .Select(t => new AdvanceAdjustment(t.N, t.Kind, t.PaidOn, t.MethodName, t.Amount)).ToList()
             }).ToListAsync(ct);
-        var links = await AdvanceLinksAsync(records.Select(p => p.N).ToArray(), company.N, summary?.ReceiptN == null, ct);
+        var links = await AdvanceLinksAsync(records.Select(p => p.N).ToArray(), company.N, true, ct, orderAdvances);
         var rows = records.Select(p => new AdvancePaymentRow(p.N, p.OrderN, p.ContactName, p.PaidOn, p.MethodName,
             p.Amount, links.GetValueOrDefault(p.N), p.Adjustments)).ToList();
         return new(company.SiteName, search, page, pageSize, count, summary, rows);
+    }
+
+    public static IQueryable<OrderPayment> FilterAdvancePayments(IQueryable<OrderPayment> payments, string? search)
+    {
+        if (string.IsNullOrEmpty(search)) return payments;
+        long.TryParse(search, out var number);
+        return payments.Where(p => p.OrderN == number || p.N == number ||
+            p.Order.ContactName != null && p.Order.ContactName.Contains(search) ||
+            p.Order.ContactPhone != null && p.Order.ContactPhone.Contains(search));
     }
 }

@@ -7,7 +7,9 @@
     var receiptN = ViewData["InvoiceReceiptN"] as int?;
     var paymentN = ViewData["InvoicePaymentN"] as long?;
     var forInvoice = receiptN.HasValue || paymentN.HasValue;
-    var backAction = paymentN.HasValue ? "Advance" : "Invoice";
+    var external = ViewData["ExternalAdvance"] is true;
+    var saleMethodN = ViewData["SaleMethodN"] as int?;
+    var backAction = external ? "ExternalAdvance" : paymentN.HasValue ? "Advance" : "Invoice";
     ViewData["Title"] = saved ? "Редакция на контрагент" : forInvoice ? "Нов получател на фактура" : "Нов контрагент";
     var canMove = !saved || await StaffAccess.HasPermissionAsync(User, "Partners.Move");
     var canDeactivateCompany = await StaffAccess.HasPermissionAsync(User, "Companies.Deactivate");
@@ -71,17 +73,19 @@
     }
     @if (forInvoice)
     {
-        <p>При запис ще се създаде контрагент и ще се върнете към проекта на фактурата.</p>
+        <p>@(external ? "При запис ще се създаде контрагент и ще се върнете към външната авансова фактура." :
+            "При запис ще се създаде контрагент и ще се върнете към проекта на фактурата.")</p>
         @if (ViewData["InvoiceMatches"] is List<Algara.Web.ViewModels.Admin.WarehouseOption> matches)
         {
             @foreach (var match in matches)
             {
                 <a class="aw-link d-block" asp-controller="AdminSales" asp-action="@backAction" asp-route-n="@receiptN" asp-route-paymentN="@paymentN"
-                   asp-route-recipientN="@match.N" data-discard-changes>Избери съществуващ получател · @match.Name</a>
+                   asp-route-methodN="@saleMethodN" asp-route-recipientN="@match.N" data-discard-changes>Избери съществуващ получател · @match.Name</a>
             }
         }
     }
-    <form asp-action="@(saved ? "PartnerEdit" : paymentN.HasValue ? "AdvanceRecipient" : receiptN.HasValue ? "InvoiceRecipient" : "PartnerCreate")"
+    <form asp-action="@(saved ? "PartnerEdit" : external ? "ExternalAdvanceRecipient" : paymentN.HasValue ? "AdvanceRecipient" : receiptN.HasValue ? "InvoiceRecipient" : "PartnerCreate")"
+          asp-route-methodN="@saleMethodN"
           asp-route-n="@Model.N" asp-route-receiptN="@receiptN" asp-route-paymentN="@paymentN" method="post" data-partner-edit autocomplete="off">
         <input asp-for="N" type="hidden" /><input asp-for="RowVersion" type="hidden" />
         <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
@@ -176,7 +180,7 @@
             }
             else if (forInvoice)
             {
-                <a asp-controller="AdminSales" asp-action="@backAction" asp-route-n="@receiptN" asp-route-paymentN="@paymentN" class="btn btn-outline-secondary" data-discard-changes>Откажи</a>
+                <a asp-controller="AdminSales" asp-action="@backAction" asp-route-n="@receiptN" asp-route-paymentN="@paymentN" asp-route-methodN="@saleMethodN" class="btn btn-outline-secondary" data-discard-changes>Откажи</a>
             }
             else
             {

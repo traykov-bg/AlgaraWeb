@@ -152,9 +152,14 @@ public sealed partial class SalesQueries
         var payment = await AdvancePayments(null).Include(p => p.Order)
             .SingleOrDefaultAsync(p => p.N == paymentN, ct);
         if (payment == null || await db.InvoiceAdvances.AnyAsync(a => a.PaymentN == paymentN, ct)) return null;
+        var prior = await InvoicedAdvancesAsync(company.N, [payment.OrderN], ct);
+        return await BuildAdvanceAsync(company, payment, prior, recipientN, recipientSearch, ct);
+    }
 
+    private async Task<AdvancePreview?> BuildAdvanceAsync(Partner company, OrderPayment payment,
+        List<InvoicedAdvance> prior, int? recipientN, string? recipientSearch, CancellationToken ct)
+    {
         var order = payment.Order;
-        var prior = await InvoicedAdvancesAsync(company.N, [order.N], ct);
         var selected = recipientN ?? prior.FirstOrDefault()?.PartnerN ?? order.PartnerN;
         if (selected == null && order.UserN.HasValue)
             selected = (await PaymentRules.PartnerAsync(db, order, ct))?.N;

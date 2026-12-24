@@ -66,6 +66,16 @@ public sealed class InvoiceAdvance
     public Invoice Invoice { get; set; } = null!;
     public OrderPayment Payment { get; set; } = null!;
     public Order Order { get; set; } = null!;
+    public ExternalAdvanceFile? ExternalFile { get; set; }
+}
+
+// Only externally issued advances have an original. Keep its bytes out of register queries.
+public sealed class ExternalAdvanceFile
+{
+    public int InvoiceN { get; set; }
+    public InvoiceAdvance Advance { get; set; } = null!;
+    public string FileName { get; set; } = "";
+    public byte[] Contents { get; set; } = [];
 }
 
 public sealed class InvoiceAdvanceDeduction

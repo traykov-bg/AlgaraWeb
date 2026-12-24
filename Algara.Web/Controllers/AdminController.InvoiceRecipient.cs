@@ -9,6 +9,35 @@ namespace Algara.Web.Controllers;
 
 public partial class AdminController
 {
+    [HttpGet("documents/external-advances/{paymentN:long}/recipient")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> ExternalAdvanceRecipient([FromRoute] long paymentN, int? methodN,
+        [FromServices] SalesQueries queries, CancellationToken ct)
+    {
+        if (!await queries.IsExternalAdvanceSourceAsync(paymentN, ct)) return NotFound();
+        SetExternalRecipient(paymentN, methodN);
+        return await PartnerCreate();
+    }
+
+    [HttpPost("documents/external-advances/{paymentN:long}/recipient"), ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> ExternalAdvanceRecipient([FromRoute] long paymentN, int? methodN,
+        [FromForm] PartnerForm form, [FromServices] SalesQueries queries, CancellationToken ct)
+    {
+        if (!await queries.IsExternalAdvanceSourceAsync(paymentN, ct)) return NotFound();
+        SetExternalRecipient(paymentN, methodN);
+        return await SaveInvoiceRecipientAsync(null, paymentN, form, queries, ct, external: true, methodN: methodN);
+    }
+
+    private void SetExternalRecipient(long paymentN, int? methodN)
+    {
+        ViewData["InvoicePaymentN"] = paymentN;
+        ViewData["ExternalAdvance"] = true;
+        ViewData["SaleMethodN"] = methodN;
+    }
+
     [HttpGet("documents/advances/{paymentN:long}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
@@ -54,7 +83,7 @@ public partial class AdminController
     }
 
     private async Task<IActionResult> SaveInvoiceRecipientAsync(int? receiptN, long? paymentN, PartnerForm form,
-        SalesQueries queries, CancellationToken ct)
+        SalesQueries queries, CancellationToken ct, bool external = false, int? methodN = null)
     {
         if (await queries.CompanyAsync(ct) is not { } company) return NotFound();
         if (!form.IsActive || form.CompanyPartnerN == company.N)
@@ -63,9 +92,14 @@ public partial class AdminController
         // Use the ordinary locked, audited catalog insert and its duplicate checks.
         var result = await PartnerCreate(form);
         if (result is RedirectToActionResult redirect && redirect.RouteValues?["partnerN"] is int id)
+        {
+            if (external)
+                return RedirectToAction(nameof(AdminSalesController.ExternalAdvance), "AdminSales",
+                    new { paymentN, recipientN = id, methodN });
             return paymentN.HasValue
                 ? RedirectToAction(nameof(AdminSalesController.Advance), "AdminSales", new { paymentN, recipientN = id })
                 : RedirectToAction(nameof(AdminSalesController.Invoice), "AdminSales", new { n = receiptN, recipientN = id });
+        }
 
         if (result is ViewResult && !ModelState.IsValid)
         {

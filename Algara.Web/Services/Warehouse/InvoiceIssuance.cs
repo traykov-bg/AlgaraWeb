@@ -10,7 +10,7 @@ public sealed record InvoiceRequest(Guid SubmissionId, int CompanyN, int? Receip
 
 public static class InvoiceIssuance
 {
-    public static string? BlockReason(InvoicePage draft)
+    public static string? BlockReason(InvoicePage draft, bool registeringExternal = false)
     {
         if (draft.Number != null) return "Фактурата вече е издадена.";
         if (draft.Conflict != null) return draft.Conflict;
@@ -27,7 +27,8 @@ public static class InvoiceIssuance
             return "Изберете активен очакван начин на плащане за фактурата.";
         if (draft.TaxDate > draft.InvoiceDate)
             return draft is AdvancePreview ? "Плащането е с бъдеща дата." : "Датата на разписката е след датата на издаване.";
-        if (draft.LastNumber is null or < 0 or >= InvoiceNumber.MaxIssuedNumber)
+        if (draft.LastNumber is null or < 0 or > InvoiceNumber.MaxIssuedNumber ||
+            !registeringExternal && draft.LastNumber == InvoiceNumber.MaxIssuedNumber)
             return "Проверете фирмената номерация на фактурите в „Служебни регистри“.";
         var t = draft.Totals;
         if (draft is AdvancePreview advance)

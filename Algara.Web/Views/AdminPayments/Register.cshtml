@@ -129,13 +129,19 @@
                                     @if (advance.Invoice is { } invoice)
                                     {
                                         <a class="mn-related" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@invoice.N">
-                                            @L("Авансова фактура", "Advance invoice") №@invoice.Name
+                                            @(advance.IsExternal ? L("Външна авансова фактура", "External advance invoice") : L("Авансова фактура", "Advance invoice")) №@invoice.Name
                                         </a>
                                     }
-                                    else
+                                    else if (advance.CanIssue || advance.NeedsReview)
                                     {
                                         <a class="mn-related" asp-controller="AdminSales" asp-action="Advances" asp-route-orderN="@orderN">
                                             @(advance.NeedsReview ? L("Аванс за проверка", "Review advance") : L("Авансова фактура", "Advance invoice"))
+                                        </a>
+                                    }
+                                    @if (advance.CanRegisterExternal)
+                                    {
+                                        <a class="mn-related" asp-controller="AdminSales" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">
+                                            @L("Външна авансова фактура", "External advance invoice")
                                         </a>
                                     }
                                 }

@@ -8,6 +8,7 @@ public partial class ShopDbContext
     public DbSet<Invoice> Invoices { get; set; }
     public DbSet<InvoiceCreditNote> InvoiceCreditNotes { get; set; }
     public DbSet<InvoiceAdvance> InvoiceAdvances { get; set; }
+    public DbSet<ExternalAdvanceFile> ExternalAdvanceFiles { get; set; }
     public DbSet<InvoiceAdvanceDeduction> InvoiceAdvanceDeductions { get; set; }
     public DbSet<InvoiceReceipt> InvoiceReceipts { get; set; }
     public DbSet<InvoiceItem> InvoiceItems { get; set; }
@@ -100,6 +101,16 @@ public partial class ShopDbContext
             b.Property(a => a.VatRate).HasPrecision(5, 2);
             b.ToTable("InvoiceAdvances", t => t.HasCheckConstraint("CK_InvoiceAdvances_Line",
                 "LEN(LTRIM([Name])) > 0 AND [VatRate] = 20"));
+        });
+
+        model.Entity<ExternalAdvanceFile>(b =>
+        {
+            b.HasKey(f => f.InvoiceN);
+            b.HasOne(f => f.Advance).WithOne(a => a.ExternalFile)
+                .HasForeignKey<ExternalAdvanceFile>(f => f.InvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.Property(f => f.FileName).HasMaxLength(160);
+            b.ToTable("ExternalAdvanceFiles", t => t.HasCheckConstraint("CK_ExternalAdvanceFiles_Original",
+                "DATALENGTH([Contents]) BETWEEN 1 AND 5242880 AND LEN(LTRIM([FileName])) > 0"));
         });
 
         model.Entity<InvoiceAdvanceDeduction>(b =>

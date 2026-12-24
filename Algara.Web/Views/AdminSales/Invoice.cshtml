@@ -10,13 +10,16 @@
     var receipt = sale?.Receipt;
     var deductions = sale?.Deductions ?? [];
     var credits = sale?.CreditNumbers ?? [];
-    var heading = advance != null ? "Авансова фактура" : deductions.Length > 0 ? "Фактура по разписка" : "Фактура";
+    var heading = advance?.External != null ? "Външна авансова фактура" : advance != null ? "Авансова фактура" :
+        deductions.Length > 0 ? "Фактура по разписка" : "Фактура";
     ViewData["Title"] = issued ? $"{heading} №{Model.Number}" : heading == "Фактура" ? "Преглед на фактура" : heading;
     var reviewAction = advance == null ? "Invoice" : "Advance";
     var check = ViewData["AdvanceCheck"] as string;
     var totals = Model.Totals;
-    var showPaper = issued || Model.Conflict == null && totals.Net >= 0 && totals.Vat >= 0 &&
-        !(sale is { NeedsAdvanceCheck: true } && check == "external");
+    var externalCheck = check == "external" && sale is { NeedsAdvanceCheck: true, Conflict: null };
+    var externalLinks = ViewData["ExternalLinks"] as Dictionary<long, AdvancePaymentLink>;
+    var showPaper = advance?.External == null &&
+        (issued || Model.Conflict == null && totals.Net >= 0 && totals.Vat >= 0 && !externalCheck);
     var choose = Model.Recipient == null || !string.IsNullOrEmpty(Model.RecipientSearch);
     int? selectedMethod = Context.Request.Query.ContainsKey("methodN") ? Model.MethodN ?? 0 : null;
     string Euro(decimal amount) => amount.ToString("N2") + " €";
@@ -90,7 +93,11 @@
         }
     </section>
 }
-@if (advance != null)
+@if (advance?.External != null)
+{
+    <partial name="_ExternalAdvance" model="advance" />
+}
+else if (advance != null)
 {
     <div class="aw-panel aw-head mb-3">
         <strong>По плащане №@advance.Payment.N от @advance.TaxDate.ToString("dd.MM.yyyy") г. · @Model.PaymentMethod · @Euro(totals.Total)</strong>
@@ -189,7 +196,40 @@
         <h2 class="h6">Проверка за авансова фактура</h2>
         @foreach (var payment in sale.UnbilledPayments)
         {
-            <div>@(payment.Transferred ? "Прехвърляне" : "Плащане") №@payment.N от @payment.PaidOn.ToString("dd.MM.yyyy") г. · @Euro(payment.Amount)</div>
+            <div class="aw-head">
+                <span>@(payment.Transferred ? "Прехвърляне" : "Плащане") №@payment.N от @payment.PaidOn.ToString("dd.MM.yyyy") г. · @Euro(payment.Amount)</span>
+                @if (externalCheck)
+                {
+                    var link = externalLinks?.GetValueOrDefault(payment.N);
+                    @if (payment.Transferred)
+                    {
+                        <span class="aw-warn">Прехвърлената сума няма самостоятелно постъпление. Проверете плащането по първоначалната поръчка.</span>
+                    }
+                    else if (link is { CanRegisterExternal: true })
+                    {
+                        <a class="btn btn-primary btn-sm" asp-action="ExternalAdvance" asp-route-paymentN="@payment.N"
+                           asp-route-recipientN="@Model.RecipientN" asp-route-methodN="@Model.MethodN">Свържи фактура</a>
+                    }
+                    else if (link?.Invoice is { } existing)
+                    {
+                        <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@existing.N">Фактура №@existing.Name</a>
+                    }
+                    else
+                    {
+                        <span class="aw-warn">@(link?.ExceedsOrder == true ?
+                            "Плащането и другите аванси надвишават стойността на поръчката." :
+                            "Проверете за връщане, корекция или прехвърляне по плащането. Фактурата се свързва само с цялото постъпление.")</span>
+                    }
+                }
+            </div>
+        }
+        @if (externalCheck && sale.UnbilledPayments.Length == 0)
+        {
+            <p class="aw-warn">За това капаро липсва отделно постъпление преди предаването. Проверете историята на плащанията.</p>
+        }
+        @if (externalCheck)
+        {
+            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@Model.OrderN">Плащания по поръчката</a>
         }
         <p class="mt-2">Има ли авансова фактура в друга програма за това капаро или предварително плащане?</p>
         <form method="get" class="aw-actions" asp-action="Invoice" asp-route-n="@sale.Receipt.N">
@@ -205,12 +245,10 @@
         }
     </section>
 }
-@if (Model.Error != null)
+@if (Model.Error != null && !externalCheck)
 {
     <div class="alert alert-warning" role="status">
-        @(check == "external" && sale is { NeedsAdvanceCheck: true, Conflict: null }
-            ? "Има външна авансова фактура. Проверете документа преди издаване. Регистрирането на външни аванси предстои."
-            : Model.Error)
+        @Model.Error
         @if (!showPaper)
         {
             <a asp-action="Advances" asp-route-orderN="@Model.OrderN" class="aw-link">Провери авансите по поръчката</a>

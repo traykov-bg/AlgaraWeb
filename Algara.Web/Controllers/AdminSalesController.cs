@@ -17,7 +17,7 @@ namespace Algara.Web.Controllers;
     PermissionCatalog.Orders.View, PermissionCatalog.Payments.View)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 [Route("admin/documents")]
-public sealed class AdminSalesController(SalesQueries queries, WarehousePostingService service,
+public sealed partial class AdminSalesController(SalesQueries queries, WarehousePostingService service,
     StaffAccessService access, IDataProtectionProvider protection) : Controller
 {
     private sealed record Ticket(string Actor, SaleInput Input, string Fingerprint);
@@ -73,6 +73,9 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
         }
         var issued = await queries.IssuedInvoiceAsync(n, ct);
         if (issued == null) return NotFound();
+        if (issued is AdvancePreview { External: not null } &&
+            int.TryParse(Request.Query["methodN"], out var methodN) && methodN > 0)
+            ViewData["SaleMethodN"] = methodN;
         ViewData["CreditLinks"] = await queries.InvoiceCreditLinksAsync(n, ct);
         if (issued is InvoicePreview sale)
             ViewData["CanCredit"] = (await queries.DetailAsync(sale.Receipt.N, ct))?.CanCredit == true;
@@ -147,6 +150,9 @@ public sealed class AdminSalesController(SalesQueries queries, WarehousePostingS
         if (!ModelState.IsValid || advanceCheck is not (null or "none" or "external" or "pending")) return BadRequest();
         var draft = await queries.InvoiceAsync(n, recipientN, recipientSearch, methodN, ct, advanceCheck == "none");
         ViewData["AdvanceCheck"] = advanceCheck;
+        if (advanceCheck == "external" && draft is { NeedsAdvanceCheck: true })
+            ViewData["ExternalLinks"] = await queries.PaymentAdvanceLinksAsync(
+                draft.UnbilledPayments.Where(p => !p.Transferred).Select(p => p.N), ct);
         return await ReviewInvoiceAsync(draft, ct);
     }
 

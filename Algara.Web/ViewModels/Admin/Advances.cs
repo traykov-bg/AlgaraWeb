@@ -21,4 +21,18 @@ public sealed record AdvancePaymentLink(WarehouseOption? Invoice, bool Deducted,
     bool FullyCredited = false)
 {
     public bool NeedsReview => Changed || ExceedsOrder;
+    public bool CanIssue { get; init; }
+    public bool CanRegisterExternal { get; init; }
+    public bool IsExternal { get; init; }
+
+    public static AdvancePaymentLink ForCandidate(bool canIssue, bool canRegister, bool changed,
+        decimal amount, decimal available)
+    {
+        var exceeds = amount > available;
+        return new(null, false, changed, exceeds)
+        {
+            CanIssue = canIssue && !changed && !exceeds,
+            CanRegisterExternal = canRegister && !changed && !exceeds
+        };
+    }
 }

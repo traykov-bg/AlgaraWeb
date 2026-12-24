@@ -2,12 +2,14 @@
 @using Algara.Web.Services
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "Авансова фактура";
+    var external = ViewData["ExternalAdvances"] is true;
+    var action = external ? "ExternalAdvances" : "Advances";
+    ViewData["Title"] = external ? "Външни авансови фактури" : "Авансова фактура";
     var order = Model.Order;
     var filters = new Dictionary<string, string>();
     if (order != null) filters["orderN"] = order.N.ToString(CultureInfo.InvariantCulture);
     if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
-    var pager = new ReportPager("Advances", Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
+    var pager = new ReportPager(action, Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
         Model.Count, Model.PageSize, filters);
     string Euro(decimal amount) => amount.ToString("N2") + " €";
 }
@@ -16,20 +18,28 @@
     <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
 }
 <header class="aw-heading">
-    <div><h1 class="admin-title">Авансова фактура</h1><span class="wh-company">@Model.CompanyName</span></div>
+    <div><h1 class="admin-title">@ViewData["Title"]</h1><span class="wh-company">@Model.CompanyName</span></div>
     <div class="aw-actions">
         <a class="aw-link" asp-action="Index"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
         <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
-        @if (order != null) { <a class="aw-link" asp-action="Advances" asp-route-pageSize="@Model.PageSize">Всички аванси</a> }
+        @if (!external)
+        {
+            <a class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@order?.N">Външна авансова фактура</a>
+        }
+        @if (order != null) { <a class="aw-link" asp-action="@action" asp-route-pageSize="@Model.PageSize">Всички аванси</a> }
     </div>
 </header>
-@if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
+@if (external)
+{
+    <p>Изберете постъплението за вече издадената фактура. Свързването запазва размера и датата на плащането.</p>
+}
+else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
 {
     <p>Изберете плащане, получено преди предаването.</p>
 }
 @if (order == null || !string.IsNullOrEmpty(Model.Search) || pager.Pages > 1)
 {
-    <form asp-action="Advances" method="get" class="aw-tools" role="search">
+    <form asp-action="@action" method="get" class="aw-tools" role="search">
         @if (order != null) { <input type="hidden" name="orderN" value="@order.N" /> }
         <input type="hidden" name="pageSize" value="@Model.PageSize" />
         <input name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
@@ -37,7 +47,7 @@
         <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Търси</button>
         @if (!string.IsNullOrEmpty(Model.Search))
         {
-            <a class="aw-link" asp-action="Advances" asp-route-orderN="@order?.N" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+            <a class="aw-link" asp-action="@action" asp-route-orderN="@order?.N" asp-route-pageSize="@Model.PageSize">Изчисти</a>
         }
     </form>
 }
@@ -78,7 +88,7 @@
                 }
                 else
                 {
-                    <h2>Няма плащания преди предаване</h2>
+                    <h2>@(external ? "Няма плащания за свързване с външна фактура" : "Няма плащания преди предаване")</h2>
                     <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@order?.N">Регистър на плащанията</a>
                 }
             </div>
@@ -90,7 +100,7 @@
                 {
                     <div class="aw-head">
                         <strong>@row.Customer</strong>
-                        <a class="aw-link" asp-action="Advances" asp-route-orderN="@row.OrderN" asp-route-pageSize="@Model.PageSize">Поръчка №@row.OrderN →</a>
+                        <a class="aw-link" asp-action="@action" asp-route-orderN="@row.OrderN" asp-route-pageSize="@Model.PageSize">Поръчка №@row.OrderN →</a>
                     </div>
                 }
                 <div class="aw-head">
@@ -107,12 +117,19 @@
                         <span class="aw-tag @(link.NeedsReview ? "" : "good")">
                             @(link.NeedsReview ? "За проверка" : link.FullyCredited ? "Изцяло кредитирано" : link.Deducted ? "Приспаднато" : "Фактурирано")
                         </span>
-                        <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@invoice.N">Фактура №@invoice.Name</a>
+                        <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@invoice.N">@(link.IsExternal ? "Външна фактура" : "Фактура") №@invoice.Name</a>
                     }
                     else if (order?.FinalInvoice is { } final)
                     {
                         <span class="aw-tag muted">Във фактура по разписка</span>
                         <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@final.N">Фактура №@final.Name</a>
+                    }
+                    else if (row.Link is { CanRegisterExternal: true } && (external || !row.Link.CanIssue))
+                    {
+                        <span class="aw-tag muted">Без връзка</span>
+                        <a class="btn btn-primary btn-sm" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">
+                            @(external ? "Свържи фактура" : "Външна авансова фактура")
+                        </a>
                     }
                     else if (order?.ReceiptN is int receiptN)
                     {
@@ -122,10 +139,16 @@
                             <a class="aw-link" asp-action="Invoice" asp-route-n="@receiptN">Проверка на капарото</a>
                         }
                     }
-                    else if (row.Link is { NeedsReview: false })
+                    else if (!external && row.Link is { CanIssue: true })
                     {
                         <span class="aw-tag">За фактуриране</span>
-                        <a class="btn btn-primary btn-sm" asp-action="Advance" asp-route-paymentN="@row.N">Преглед на авансова фактура</a>
+                        <div class="aw-actions">
+                            @if (row.Link.CanRegisterExternal)
+                            {
+                                <a class="aw-link" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">Външна авансова фактура</a>
+                            }
+                            <a class="btn btn-primary btn-sm" asp-action="Advance" asp-route-paymentN="@row.N">Преглед на авансова фактура</a>
+                        </div>
                     }
                     else
                     {

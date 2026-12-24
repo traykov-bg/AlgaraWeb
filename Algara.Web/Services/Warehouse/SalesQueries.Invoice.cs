@@ -33,6 +33,15 @@ public sealed partial class SalesQueries
         if (invoice.InvoiceTypeN == InvoiceType.Sale) return InvoiceIssuance.Read(invoice);
         if (invoice.Advance == null) return null;
         var page = InvoiceIssuance.ReadAdvance(invoice);
+        var original = await db.ExternalAdvanceFiles.Where(f => f.InvoiceN == n)
+            .Select(f => f.FileName).SingleOrDefaultAsync(ct);
+        if (original != null)
+        {
+            var receipt = await Documents(company.N).Where(d => d.OrderN == page.OrderN &&
+                    d.DocumentTypeN == DocumentType.Sale)
+                .Select(d => new { d.N, d.Number }).SingleOrDefaultAsync(ct);
+            page.External = new(n, original, invoice.CreatedAtUtc, receipt?.N, receipt?.Number);
+        }
         page.FinalInvoice = await db.InvoiceAdvanceDeductions.Where(d => d.AdvanceInvoiceN == n &&
                 d.Invoice.CompanyN == company.N)
             .Select(d => new WarehouseOption(d.InvoiceN, d.Invoice.Number)).SingleOrDefaultAsync(ct);

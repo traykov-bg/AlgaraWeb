@@ -70,7 +70,10 @@ public sealed partial class SalesQueries
             if (i.Advance is { } a)
             {
                 var link = links.GetValueOrDefault(a.PaymentN);
-                advance = new(a.OrderN, a.PaymentN, link?.Deducted ?? false, link?.NeedsReview ?? true, link?.FullyCredited ?? false);
+                advance = new(a.OrderN, a.PaymentN, link?.Deducted ?? false, link?.NeedsReview ?? true, link?.FullyCredited ?? false)
+                {
+                    IsExternal = link?.IsExternal == true
+                };
             }
             return new InvoiceRegisterRow(i.N, i.Number, i.InvoiceDate,
                 JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.ActorName, i.TotalAmount,

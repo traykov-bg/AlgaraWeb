@@ -84,6 +84,54 @@
 .invoice-recipient summary span { color:var(--admin-accent); margin-inline-start:8px; }
 .invoice-choice { display:flex; gap:12px; justify-content:space-between; padding:10px; text-decoration:none; border-top:1px solid var(--admin-line); }
 .invoice-choice:hover { background:var(--admin-soft); }
+.external-payment { display:block; font:normal 2.15rem/1.2 Georgia,serif; color:var(--admin-ink); margin:.6em 0 .2em; }
+.external-editor .invoice-recipient { border-top:1px solid var(--admin-line); padding-top:14px; }
+.external-recipient { color:var(--admin-muted); margin:6px 0 0 1rem; }
+.external-recipient strong { display:none; }
+.external-parties, .external-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-top:16px; }
+.external-parties { border-block:1px solid var(--admin-line); padding-block:16px; }
+.external-parties small, .external-file small { display:block; color:var(--admin-muted); font-size:.8rem; }
+.external-parties strong { display:block; font-size:1rem; margin-block:3px; }
+.external-fields.amounts { grid-template-columns:1.15fr 1fr 1fr; }
+.external-star { color:#b03820; font-weight:700; }
+.external-fields label { min-width:0; font-weight:500; }
+.external-fields input { font-size:1rem; font-variant-numeric:tabular-nums; margin-top:5px; }
+.external-fields input[readonly] { background:#faf9f6; color:var(--admin-muted); }
+.external-fields input:required:invalid,
+.external-file:has(input:invalid) { border-color:#b94425; background:#fff7f2; }
+.external-file .external-required { color:#993b1c; }
+.external-status { min-height:20px; margin-top:10px; color:#386143; }
+.external-status.bad { color:#993b1c; }
+.external-file { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:15px; border:1px dashed #c1b6a7; border-radius:12px; margin:16px 0; }
+.external-file.attached { background:#f6faf6; border:1px solid #cfe1d1; }
+.external-file.attached .external-required { display:none; }
+.external-file > i { flex:none; color:var(--admin-accent); font-size:1.6rem; }
+.external-file > div:first-of-type { flex:1 1 145px; min-width:0; }
+.external-file .aw-actions, .external-file input, .external-pick { max-width:100%; }
+.external-file [hidden], .external-confirm[hidden] { display:none !important; }
+.external-file .btn-link { color:var(--admin-accent); }
+.external-file.enhanced .external-pick { cursor:pointer; padding:7px 10px; border:1px solid var(--admin-line); border-radius:9px; font-weight:500; background:white; }
+.external-pick:focus-within { outline:3px solid var(--admin-accent); outline-offset:3px; }
+.external-confirm { display:flex; align-items:flex-start; gap:9px; cursor:pointer; }
+.external-confirm input[type=checkbox] {
+    width:16px; height:16px; flex:none; margin:2px 0 0; cursor:pointer;
+    border:2px solid var(--admin-accent); background-color:white;
+    box-shadow:0 0 0 3px #a64d3026, 0 1px 5px #a64d3033;
+}
+.external-confirm input[type=checkbox]:checked { background-color:var(--admin-accent); }
+.external-confirm input[type=checkbox]:disabled {
+    opacity:1; border-color:#936957; background-color:#f1e7e1;
+    box-shadow:0 0 0 3px #a64d301c, 0 1px 4px #a64d3026;
+}
+.external-confirm input[type=checkbox]:disabled:checked { background-color:#936957; }
+.external-confirm input[type=checkbox]:focus-visible { outline:2px solid var(--admin-ink); outline-offset:4px; }
+@media (max-width:680px) {
+    .external-parties, .external-fields { grid-template-columns:minmax(0,1fr); gap:10px; }
+    .external-fields.amounts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .external-fields.amounts > label:first-child { grid-column:1/-1; }
+    .external-file { padding:12px; gap:9px; }
+    .external-payment { font-size:1.6rem; }
+}
 .invoice-paper .invoice-draft { color:var(--admin-accent); font-weight:600; }
 .credit-note-reason { margin:0 0 1.25rem; padding:.75rem 1rem; border-inline-start:3px solid var(--admin-accent); background:var(--admin-soft); overflow-wrap:anywhere; }
 [data-paper][aria-pressed="true"] { color:white; background:var(--admin-accent); }

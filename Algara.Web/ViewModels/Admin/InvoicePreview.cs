@@ -58,8 +58,15 @@ public sealed record AdvanceDeduction(int InvoiceN, string Number, DateOnly Invo
         RemainingNet >= 0 && RemainingVat >= 0;
 }
 
+public sealed record ExternalAdvancePage(AdvancePreview Draft, int? ReceiptN, string? ReceiptNumber,
+    DateOnly LatestDate, decimal SaleTotal, decimal OtherAdvances, int? MethodN);
+
+public sealed record ExternalAdvanceInfo(int InvoiceN, string FileName, DateTime RegisteredAtUtc,
+    int? ReceiptN, string? ReceiptNumber);
+
 public sealed class AdvancePreview : InvoicePage
 {
+    public ExternalAdvanceInfo? External { get; set; }
     public required AdvancePayment Payment { get; init; }
     public required string Name { get; init; }
     public override int OrderN => Payment.OrderN;

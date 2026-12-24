@@ -1,0 +1,68 @@
+﻿@model AdvancePreview
+@{
+    var original = Model.External!;
+    var saleMethodN = ViewData["SaleMethodN"] as int?;
+    var registered = TimeZoneInfo.ConvertTimeFromUtc(original.RegisteredAtUtc, TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia"));
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+}
+<div class="aw-columns">
+    <section class="aw-panel">
+        <header class="aw-head">
+            <h2>Фактура №@Model.Number</h2>
+            <span class="aw-tag @(Model.RequiresReview ? "" : "good")">
+                @(Model.RequiresReview ? "За проверка" : Model.RemainingTotal == 0 ? "Изцяло кредитирана" :
+                    Model.FinalInvoice != null ? "Приспадната" : "За приспадане")
+            </span>
+        </header>
+        <p class="text-muted">@Model.InvoiceDate.ToString("dd.MM.yyyy") г. · Издадена от @Model.Issuer.Name в друга програма</p>
+        <div class="external-parties">
+            <div><small>Получател</small><partial name="_InvoiceParty" model="Model.Recipient" /></div>
+            <div>
+                <small>Плащане №@Model.Payment.N</small>
+                <strong>@Euro(Model.Payment.Amount)</strong>
+                <div>@Model.Payment.PaidOn.ToString("dd.MM.yyyy") г. · @Model.PaymentMethod</div>
+            </div>
+        </div>
+        <dl class="aw-labels">
+            <div><dt>Данъчна основа</dt><dd>@Euro(Model.Totals.Net)</dd></div>
+            <div><dt>ДДС 20%</dt><dd>@Euro(Model.Totals.Vat)</dd></div>
+            <div><dt>Общо с ДДС</dt><dd><strong>@Euro(Model.Totals.Total)</strong></dd></div>
+        </dl>
+        <div class="external-file attached">
+            <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+            <div><strong>@original.FileName</strong><small>Оригинал на фактурата</small></div>
+            <a class="btn btn-outline-primary btn-sm" asp-action="ExternalAdvanceFile" asp-route-n="@original.InvoiceN"
+               target="_blank" rel="noopener noreferrer">Преглед на оригинала <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+        </div>
+        <small class="d-block text-muted mt-2">Регистрирана в Алгара на @registered.ToString("dd.MM.yyyy") г. · @Model.IssuedBy</small>
+        @if (Model.RequiresReview)
+        {
+            <p class="aw-warn">Проверете връщанията, корекциите и прехвърлянията преди приспадане на аванса.</p>
+        }
+        <div class="aw-foot justify-content-end">
+            @if (Model.FinalInvoice is { } final)
+            {
+                <a class="btn btn-primary" asp-action="IssuedInvoice" asp-route-n="@final.N">Фактура по разписка №@final.Name</a>
+            }
+            else if (original.ReceiptN.HasValue)
+            {
+                <a class="btn btn-primary" asp-action="Invoice" asp-route-n="@original.ReceiptN"
+                   asp-route-recipientN="@Model.RecipientN" asp-route-methodN="@saleMethodN">Фактура по разписка</a>
+            }
+            else
+            {
+                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Към поръчката и предаването</a>
+            }
+        </div>
+    </section>
+    <aside class="aw-panel">
+        <header class="aw-head"><h2>Свързани записи</h2></header>
+        <a class="aw-link d-block" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@Model.OrderN"
+           asp-fragment="payment-@Model.Payment.N">Плащане №@Model.Payment.N →</a>
+        <a class="aw-link d-block" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN →</a>
+        @if (original.ReceiptN.HasValue)
+        {
+            <a class="aw-link d-block" asp-action="Document" asp-route-n="@original.ReceiptN">Стокова разписка №@original.ReceiptNumber →</a>
+        }
+    </aside>
+</div>

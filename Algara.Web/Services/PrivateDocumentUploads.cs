@@ -21,6 +21,36 @@ public static class PrivateDocumentUploads
             return new PreparedPrivateDocument(prepared.Bytes, prepared.Extension);
         }
 
+        var bytes = await ReadBytesAsync(file, ct);
+        if (!LooksLikePdf(bytes)) throw new ProductImageValidationException("Files");
+        return new PreparedPrivateDocument(bytes, ".pdf");
+    }
+
+    public static string? ContentType(string extension) => extension switch
+    {
+        ".pdf" => "application/pdf",
+        ".jpg" => "image/jpeg",
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        _ => null
+    };
+
+    public static async Task<PreparedPrivateDocument> PrepareOriginalAsync(IFormFile file, CancellationToken ct)
+    {
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (extension == ".jpeg") extension = ".jpg";
+        if (file.Length is <= 0 or > MaxBytes || ContentType(extension) is not { } expected ||
+            !string.Equals(file.ContentType, expected, StringComparison.OrdinalIgnoreCase))
+            throw new ProductImageValidationException("Files");
+
+        var bytes = await ReadBytesAsync(file, ct);
+        if (extension == ".pdf" ? !LooksLikePdf(bytes) : ProductImageStorage.OriginalExtension(bytes, ct) != extension)
+            throw new ProductImageValidationException("Files");
+        return new PreparedPrivateDocument(bytes, extension);
+    }
+
+    private static async Task<byte[]> ReadBytesAsync(IFormFile file, CancellationToken ct)
+    {
         await using var input = file.OpenReadStream();
         using var output = new MemoryStream();
         var buffer = new byte[81920];
@@ -31,10 +61,7 @@ public static class PrivateDocumentUploads
             output.Write(buffer, 0, read);
         }
 
-        var bytes = output.ToArray();
-        if (!LooksLikePdf(bytes)) throw new ProductImageValidationException("Files");
-        // Preserve the original PDF bytes.
-        return new PreparedPrivateDocument(bytes, ".pdf");
+        return output.ToArray();
     }
 
     public static bool LooksLikePdf(byte[] bytes)

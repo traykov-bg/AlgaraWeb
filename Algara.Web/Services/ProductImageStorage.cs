@@ -47,7 +47,7 @@ public sealed class ProductImageStorage(IWebHostEnvironment environment)
                 throw new ProductImageValidationException("Всяка снимка трябва да е до 5 MB.");
             await using var input = file.OpenReadStream();
             var bytes = await ReadBoundedAsync(input, cancellationToken);
-            result.Add(DecodeAndNormalize(bytes, cancellationToken));
+            result.Add(DecodeImage(bytes, cancellationToken));
         }
         return result.AsReadOnly();
     }
@@ -132,7 +132,12 @@ public sealed class ProductImageStorage(IWebHostEnvironment environment)
         }
     }
 
-    private static PreparedProductImage DecodeAndNormalize(byte[] bytes, CancellationToken cancellationToken)
+    // Validate the full image without re-encoding a privately archived original.
+    internal static string OriginalExtension(byte[] bytes, CancellationToken ct) =>
+        DecodeImage(bytes, ct, preserveOriginal: true).Extension;
+
+    private static PreparedProductImage DecodeImage(byte[] bytes, CancellationToken cancellationToken,
+        bool preserveOriginal = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var data = SKData.CreateCopy(bytes);
@@ -153,6 +158,15 @@ public sealed class ProductImageStorage(IWebHostEnvironment environment)
             throw new ProductImageValidationException("Снимката е повредена или непълна. Изберете друг файл.");
         cancellationToken.ThrowIfCancellationRequested();
 
+        var extension = codec.EncodedFormat switch
+        {
+            SKEncodedImageFormat.Jpeg => ".jpg",
+            SKEncodedImageFormat.Png => ".png",
+            _ => ".webp"
+        };
+        if (preserveOriginal)
+            return new PreparedProductImage(bytes, extension, info.Width, info.Height);
+
         // Apply EXIF orientation before removing metadata, so phone photos remain the right way up.
         using var oriented = Orient(decoded, codec.EncodedOrigin);
         using var normalized = SKImage.FromBitmap(oriented);
@@ -162,12 +176,6 @@ public sealed class ProductImageStorage(IWebHostEnvironment environment)
         if (encoded.Size > MaxImageBytes)
             throw new ProductImageValidationException("Обработената снимка надвишава 5 MB. Изберете снимка с по-малки размери.");
         cancellationToken.ThrowIfCancellationRequested();
-        var extension = codec.EncodedFormat switch
-        {
-            SKEncodedImageFormat.Jpeg => ".jpg",
-            SKEncodedImageFormat.Png => ".png",
-            _ => ".webp"
-        };
         return new PreparedProductImage(encoded.ToArray(), extension, oriented.Width, oriented.Height);
     }
 
