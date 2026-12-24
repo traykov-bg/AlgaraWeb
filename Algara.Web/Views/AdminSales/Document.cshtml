@@ -34,6 +34,12 @@
                 <i class="bi bi-receipt" aria-hidden="true"></i>Преглед на фактура
             </a>
         }
+        @if (Model.CanRegisterExternalSale && Model.Invoice == null)
+        {
+            <a asp-action="ExternalSale" asp-route-n="@d.N" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>Външна фактура по разписка
+            </a>
+        }
         @if (!credit && Model.CanCredit)
         {
             <a asp-action="Credit" asp-route-n="@d.N" class="btn btn-outline-primary" staff-permission="Payments.Correct">

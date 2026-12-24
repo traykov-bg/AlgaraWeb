@@ -2,9 +2,11 @@
 @{
     Layout = "_AdminLayout";
     var invoice = Model.Purpose == SaleSourcePurpose.Invoice;
+    var external = invoice && ViewData["ExternalSales"] is true;
     var receipts = Model.Purpose != SaleSourcePurpose.Sale;
-    var action = invoice ? "InvoiceReceipts" : receipts ? "Receipts" : "Orders";
-    var title = invoice ? "Фактура по разписка" : receipts ? "Кредитна разписка" : "Стокова разписка по поръчка";
+    var action = external ? "ExternalSales" : invoice ? "InvoiceReceipts" : receipts ? "Receipts" : "Orders";
+    var title = external ? "Външна фактура по разписка" : invoice ? "Фактура по разписка" :
+        receipts ? "Кредитна разписка" : "Стокова разписка по поръчка";
     ViewData["Title"] = title;
     var filters = new Dictionary<string, string>();
     if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
@@ -22,7 +24,8 @@
         @if (invoice) { <a class="aw-link" asp-action="Invoices">Издадени фактури</a> }
     </div>
 </header>
-<p>@(invoice ? "Изберете нефактурирана стокова разписка. Прегледайте получателя и сумите преди издаване." :
+<p>@(external ? "Изберете стоковата разписка, за която вече сте издали фактура в друга програма." :
+    invoice ? "Изберете нефактурирана стокова разписка. Прегледайте получателя и сумите преди издаване." :
     receipts ? "Изберете стоковата разписка, по която връщате стока или намалявате стойността." :
     "Изберете потвърдена поръчка, за която още няма издадена стокова разписка.")</p>
 <form asp-action="@action" method="get" class="aw-tools" role="search">
@@ -47,7 +50,8 @@
         else if (receipts)
         {
             <h2>@(invoice ? "Няма стокови разписки за фактуриране" : "Няма стокови разписки за кредитиране")</h2>
-            <p>@(invoice ? "Тук се показват само нефактурирани продажби с положителна стойност след корекциите." :
+            <p>@(external ? "Тук се показват продажбите с положителна първоначална стойност и без свързана фактура." :
+                invoice ? "Тук се показват само нефактурирани продажби с положителна стойност след корекциите." :
                 "Тук се показват продажбите с оставаща стойност или бройки за връщане.")</p>
             <a asp-action="Index" asp-route-typeN="@DocumentType.Sale">Всички стокови разписки</a>
         }
@@ -97,7 +101,7 @@ else
                     <td class="text-end">
                         @if (receipts)
                         {
-                            <a class="btn btn-sm btn-outline-primary" asp-action="@(invoice ? "Invoice" : "Credit")" asp-route-n="@row.ReceiptN"
+                            <a class="btn btn-sm btn-outline-primary" asp-action="@(external ? "ExternalSale" : invoice ? "Invoice" : "Credit")" asp-route-n="@row.ReceiptN"
                                aria-label="Избери разписка №@row.Number от @row.Store">Избери</a>
                         }
                         else if (row.InProduction)

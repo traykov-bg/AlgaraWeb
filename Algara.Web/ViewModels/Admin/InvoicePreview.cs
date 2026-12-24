@@ -12,7 +12,7 @@ public sealed record InvoiceParty(string Name, string? RegistrationType, string?
 
 public sealed record InvoiceSource(int N, int OrderN, string Number, DateOnly DocumentDate, decimal DepositAtIssue);
 
-public abstract class InvoicePage
+public abstract record InvoicePage
 {
     public abstract int OrderN { get; }
     public abstract DateOnly TaxDate { get; }
@@ -64,7 +64,7 @@ public sealed record ExternalAdvancePage(AdvancePreview Draft, int? ReceiptN, st
 public sealed record ExternalAdvanceInfo(int InvoiceN, string FileName, DateTime RegisteredAtUtc,
     int? ReceiptN, string? ReceiptNumber);
 
-public sealed class AdvancePreview : InvoicePage
+public sealed record AdvancePreview : InvoicePage
 {
     public ExternalAdvanceInfo? External { get; set; }
     public required AdvancePayment Payment { get; init; }
@@ -77,8 +77,23 @@ public sealed class AdvancePreview : InvoicePage
     public decimal RemainingTotal => Totals.Total + CreditNotes.Sum(c => c.Total);
 }
 
-public sealed class InvoicePreview : InvoicePage
+public sealed record ExternalSaleCredit(int N, string Number, DateOnly Date, string? Reason, DocumentItem Item)
 {
+    public int ItemN => Item.SourceDocumentItemN!.Value;
+    public string Name => Item.Name;
+    public int Quantity => Item.Quantity;
+    public bool ValueOnly => Item.ValueOnly;
+    public decimal Amount => Item.SaleLineTotal;
+}
+
+public sealed record ExternalSalePage(InvoicePreview Draft, ExternalSaleCredit[] Credits, decimal CurrentTotal, decimal Paid);
+
+public sealed record ExternalSaleInfo(int InvoiceN, string FileName, DateTime RegisteredAtUtc,
+    ExternalSaleCredit[] Credits, decimal CurrentTotal, decimal Paid, decimal ReceiptTotal, bool CreditsVerified);
+
+public sealed record InvoicePreview : InvoicePage
+{
+    public ExternalSaleInfo? External { get; set; }
     public required InvoiceSource Receipt { get; init; }
     public required string Store { get; init; }
     public required string[] CreditNumbers { get; init; }

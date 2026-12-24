@@ -39,21 +39,25 @@ public sealed partial class WarehousePostingService
                 ExternalAdvanceRules.Request(page, request.SubmissionId) != request)
                 throw new Rejected(Stale);
 
-            if (await queries.InvoiceNumberTakenAsync(p.Company.N, number, ct))
-                throw new Rejected($"№{number} вече е използван за фактура или известие на фирмата.");
-
-            // A higher original continues the shared issued series. The update rolls back
-            // with the invoice, payment link and original if any part of the save fails.
-            var last = page.Draft.LastNumber!.Value;
-            var updated = ExternalAdvanceRules.LastNumberAfterRegistration(last, number);
-            if (updated > last && await db.InvoiceNumbers
-                .Where(c => c.CompanyN == p.Company.N && c.N == InvoiceNumber.Issued && c.LastNumber == last)
-                .ExecuteUpdateAsync(set => set.SetProperty(c => c.LastNumber, updated), ct) != 1)
-                throw new Rejected(Stale);
+            await RegisterExternalNumberAsync(queries, p.Company.N, number, page.Draft.LastNumber!.Value, ct);
 
             var invoice = ExternalAdvanceRules.Create(page, request.SubmissionId, number, invoiceDate, original,
                 p.ActorId, p.ActorName, p.Now);
             db.Invoices.Add(invoice);
             return invoice;
         }, invoice => invoice.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+
+    // Both external operations share the issued series. The increment and the original
+    // are committed together, so even a failed attachment insert leaves the series intact.
+    private async Task RegisterExternalNumberAsync(SalesQueries queries, int companyN, string number,
+        long last, CancellationToken ct)
+    {
+        if (await queries.InvoiceNumberTakenAsync(companyN, number, ct))
+            throw new Rejected($"№{number} вече е използван за фактура или известие на фирмата.");
+        var updated = ExternalAdvanceRules.LastNumberAfterRegistration(last, number);
+        if (updated > last && await db.InvoiceNumbers
+            .Where(c => c.CompanyN == companyN && c.N == InvoiceNumber.Issued && c.LastNumber == last)
+            .ExecuteUpdateAsync(set => set.SetProperty(c => c.LastNumber, updated), ct) != 1)
+            throw new Rejected(Stale);
+    }
 }

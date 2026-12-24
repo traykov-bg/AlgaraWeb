@@ -1,0 +1,24 @@
+﻿@model ExternalSalePage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Външна фактура по разписка";
+    var sale = Model.Draft;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <div>
+        <h1 class="admin-title">@ViewData["Title"]</h1>
+        <span class="wh-company">Стокова разписка №@sale.Receipt.Number · Поръчка №@sale.OrderN</span>
+    </div>
+    <div class="aw-actions">
+        <a class="aw-link" asp-action="ExternalSales">Избери друга разписка</a>
+        <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
+    </div>
+</header>
+<partial name="_ExternalSale" model="Model" />
+@section Scripts {
+    <script src="~/js/admin-external-advance.js" asp-append-version="true" defer></script>
+}

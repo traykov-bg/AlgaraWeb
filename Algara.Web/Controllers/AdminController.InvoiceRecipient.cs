@@ -9,6 +9,35 @@ namespace Algara.Web.Controllers;
 
 public partial class AdminController
 {
+    [HttpGet("documents/external-sales/{receiptN:int}/recipient")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> ExternalSaleRecipient([FromRoute] int receiptN, int? methodN,
+        [FromServices] SalesQueries queries, CancellationToken ct)
+    {
+        if (!await queries.IsInvoiceSourceAsync(receiptN, ct, externalSale: true)) return NotFound();
+        SetExternalSaleRecipient(receiptN, methodN);
+        return await PartnerCreate();
+    }
+
+    [HttpPost("documents/external-sales/{receiptN:int}/recipient"), ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> ExternalSaleRecipient([FromRoute] int receiptN, int? methodN,
+        [FromForm] PartnerForm form, [FromServices] SalesQueries queries, CancellationToken ct)
+    {
+        if (!await queries.IsInvoiceSourceAsync(receiptN, ct, externalSale: true)) return NotFound();
+        SetExternalSaleRecipient(receiptN, methodN);
+        return await SaveInvoiceRecipientAsync(receiptN, null, form, queries, ct, external: true, methodN: methodN);
+    }
+
+    private void SetExternalSaleRecipient(int receiptN, int? methodN)
+    {
+        ViewData["InvoiceReceiptN"] = receiptN;
+        ViewData["ExternalSale"] = true;
+        ViewData["SaleMethodN"] = methodN;
+    }
+
     [HttpGet("documents/external-advances/{paymentN:long}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
@@ -93,6 +122,9 @@ public partial class AdminController
         var result = await PartnerCreate(form);
         if (result is RedirectToActionResult redirect && redirect.RouteValues?["partnerN"] is int id)
         {
+            if (external && receiptN.HasValue)
+                return RedirectToAction(nameof(AdminSalesController.ExternalSale), "AdminSales",
+                    new { n = receiptN, recipientN = id, methodN });
             if (external)
                 return RedirectToAction(nameof(AdminSalesController.ExternalAdvance), "AdminSales",
                     new { paymentN, recipientN = id, methodN });

@@ -115,8 +115,8 @@ public sealed partial class AdminSalesController
     [HttpGet("invoices/{n:int}/original")]
     public async Task<IActionResult> ExternalAdvanceFile([FromRoute] int n, CancellationToken ct)
     {
-        var file = await queries.ExternalAdvanceOriginalAsync(n, ct);
-        if (file == null || PrivateDocumentUploads.ContentType(Path.GetExtension(file.FileName)) is not { } type)
+        if (await queries.ExternalOriginalAsync(n, ct) is not { } file ||
+            PrivateDocumentUploads.ContentType(Path.GetExtension(file.FileName)) is not { } type)
             return NotFound();
 
         var disposition = new ContentDispositionHeaderValue("inline");

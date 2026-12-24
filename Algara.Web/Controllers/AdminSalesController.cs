@@ -76,7 +76,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (issued is AdvancePreview { External: not null } &&
             int.TryParse(Request.Query["methodN"], out var methodN) && methodN > 0)
             ViewData["SaleMethodN"] = methodN;
-        ViewData["CreditLinks"] = await queries.InvoiceCreditLinksAsync(n, ct);
+        ViewData["CreditLinks"] = await queries.InvoiceCreditLinksAsync(n, ct, all: issued is InvoicePreview { External: not null });
         if (issued is InvoicePreview sale)
             ViewData["CanCredit"] = (await queries.DetailAsync(sale.Receipt.N, ct))?.CanCredit == true;
         return View(nameof(Invoice), issued);

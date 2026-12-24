@@ -5,7 +5,8 @@ public sealed record InvoiceRegister(string CompanyName, bool SalesActive, strin
 
 public sealed record InvoiceRegisterRow(int N, string Number, DateOnly Date, string? Recipient,
     string ActorName, decimal Total, List<InvoiceRegisterReceipt> Receipts, string? PaymentMethod,
-    InvoiceRegisterAdvance? Advance = null, bool HasDeductions = false, InvoiceRegisterCredit? Credit = null);
+    InvoiceRegisterAdvance? Advance = null, bool HasDeductions = false, InvoiceRegisterCredit? Credit = null,
+    bool IsExternalSale = false);
 
 public sealed record InvoiceRegisterCredit(int OrderN, int SourceInvoiceN, string SourceNumber,
     int? DocumentN, string? DocumentNumber, long? RefundN);

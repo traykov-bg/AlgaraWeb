@@ -1,0 +1,190 @@
+﻿@model ExternalSalePage
+@{
+    var sale = Model.Draft;
+    var file = sale.External;
+    var credits = ViewData["CreditLinks"] as List<CreditNoteLink>;
+    var receipt = sale.Receipt;
+    var included = file == null ? Array.Empty<ExternalSaleCredit>() : Model.Credits.Where(c => sale.CreditNumbers.Contains(c.Number)).ToArray();
+    var gross = file?.ReceiptTotal ?? sale.Totals.Lines.Sum(l => l.Total);
+    var waiting = file == null && (Model.Credits.Length > 0 || sale.NeedsAdvanceCheck);
+    var due = Model.CurrentTotal - Model.Paid;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+}
+<div class="aw-columns external-sale">
+    @if (file == null)
+    {
+        <partial name="_ExternalSaleEditor" model="Model" />
+    }
+    else
+    {
+        var registered = TimeZoneInfo.ConvertTimeFromUtc(file.RegisteredAtUtc, TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia"));
+        <div class="aw-stack">
+            <section class="aw-panel">
+                <header class="aw-head">
+                    <h2>Фактура №@sale.Number</h2>
+                    <span class="aw-tag good">Свързана с разписка №@receipt.Number</span>
+                </header>
+                <p>Издадена на @sale.InvoiceDate.ToString("dd.MM.yyyy") г. · Данъчно събитие на @sale.TaxDate.ToString("dd.MM.yyyy") г.</p>
+                <div class="external-parties">
+                    <div><small>Издател</small><partial name="_InvoiceParty" model="sale.Issuer" /></div>
+                    <div><small>Получател</small><partial name="_InvoiceParty" model="sale.Recipient" /></div>
+                </div>
+                <dl class="aw-labels">
+                    @foreach (var line in sale.Totals.Lines)
+                    {
+                        <div>
+                            <dt>@line.Item.Name · @line.Quantity @line.Item.Unit
+                                @if (!string.IsNullOrEmpty(line.Item.Specification)) { <small class="d-block">@line.Item.Specification</small> }
+                            </dt>
+                            <dd>@Euro(line.Total)</dd>
+                        </div>
+                    }
+                </dl>
+                <p>Начин на плащане · @sale.PaymentMethod</p>
+                <div class="external-file attached">
+                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                    <div><strong>@file.FileName</strong><small>Оригинал на фактурата</small></div>
+                    <a class="btn btn-outline-primary btn-sm" asp-action="ExternalAdvanceFile" asp-route-n="@file.InvoiceN"
+                       target="_blank" rel="noopener noreferrer">Преглед на оригинала <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                </div>
+                <small class="d-block text-muted mt-2">Регистрирана в Алгара на @registered.ToString("dd.MM.yyyy") г. · @sale.IssuedBy</small>
+            </section>
+            @if (!file.CreditsVerified)
+            {
+                <p class="aw-warn">Кредитните разписки се различават от запазените данни. Проверете оригинала и историята на разписката.</p>
+            }
+            else if (Model.Credits.Length > 0)
+            {
+                <section class="aw-panel">
+                    <header class="aw-head"><h2>Кредитни разписки</h2></header>
+                    @foreach (var c in Model.Credits)
+                    {
+                        var link = credits?.FirstOrDefault(l => l.DocumentN == c.N);
+                        <div class="aw-head">
+                            <div>
+                                <a class="aw-link" asp-action="Document" asp-route-n="@c.N">Кредитна разписка №@c.Number</a> · −@Euro(c.Amount)
+                                <small class="d-block text-muted">@c.Date.ToString("dd.MM.yyyy") г. · @c.Name</small>
+                            </div>
+                            @if (sale.CreditNumbers.Contains(c.Number))
+                            {
+                                <span class="aw-tag good">Включена във фактурата</span>
+                            }
+                            else if (link?.Note is { } note)
+                            {
+                                <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@note.N">Кредитно известие №@note.Name</a>
+                            }
+                            else if (link?.Pending == true)
+                            {
+                                <div class="aw-actions">
+                                    <span class="aw-tag">За кредитно известие</span>
+                                    <a class="btn btn-outline-primary btn-sm" asp-action="CreditNote" asp-route-documentN="@c.N"
+                                       staff-permission="Payments.Correct,Orders.ChangeStatus">Кредитно известие</a>
+                                </div>
+                            }
+                            else { <span class="aw-tag">За проверка</span> }
+                        </div>
+                    }
+                    @if (Model.Credits.Sum(c => c.Amount) - included.Sum(c => c.Amount) > sale.Totals.Total)
+                    {
+                        <p class="aw-warn">Последващите корекции надвишават сумата на фактурата. Проверете авансите и издадените известия.</p>
+                    }
+                    @if (credits?.Any(l => l.Pending) == true)
+                    {
+                        <p class="text-muted">Преди да издадете известие, проверете дали вече има такова в друга програма.</p>
+                    }
+                    <a class="aw-link" asp-action="CreditNotes" asp-route-orderN="@sale.OrderN" asp-route-state="all">Всички корекции →</a>
+                </section>
+            }
+        </div>
+    }
+    <aside class="aw-stack">
+        <section class="aw-panel" data-sale-comparison>
+            <header class="aw-head"><h2>@(file == null ? "Сверяване с разписката" : "Сума по оригинала")</h2></header>
+            @if (file == null)
+            {
+                <details class="external-lines" open="@(Model.Credits.Length > 0)">
+                    <summary>Редове за сверяване</summary>
+                    <small class="text-muted">Суми с ДДС след избраните намаления и преди приспадане на авансите.</small>
+                    <dl class="aw-labels">
+                        @foreach (var line in sale.Totals.Lines)
+                        {
+                            <div data-sale-line="@line.Item.N" data-quantity="@line.Quantity"
+                                 data-value="@((line.Total * 100).ToString("0", CultureInfo.InvariantCulture))">
+                                <dt>
+                                    @line.Item.Name
+                                    @if (!string.IsNullOrEmpty(line.Item.Specification)) { <small class="d-block">@line.Item.Specification</small> }
+                                    <small class="d-block"><del hidden>@line.Quantity</del> <span data-quantity-left>@line.Quantity</span> @line.Item.Unit</small>
+                                </dt>
+                                <dd><del hidden>@Euro(line.Total)</del><span data-value-left>@Euro(line.Total)</span></dd>
+                            </div>
+                        }
+                    </dl>
+                </details>
+            }
+            <dl class="aw-labels">
+                <div>
+                    <dt><a asp-action="Document" asp-route-n="@receipt.N">Стокова разписка №@receipt.Number</a>
+                        <small class="d-block">@receipt.DocumentDate.ToString("dd.MM.yyyy") г.</small></dt>
+                    <dd>@Euro(gross)</dd>
+                </div>
+                @foreach (var c in file == null ? Model.Credits : included)
+                {
+                    <div data-included="@c.N" hidden="@(file == null)">
+                        <dt>Кредитна разписка №@c.Number<small class="d-block">@c.Name</small></dt>
+                        <dd>−@Euro(c.Amount)</dd>
+                    </div>
+                }
+                @foreach (var d in sale.Deductions)
+                {
+                    <div>
+                        <dt><a asp-action="IssuedInvoice" asp-route-n="@d.InvoiceN">Аванс №@d.Number</a>
+                            <small class="d-block">@d.InvoiceDate.ToString("dd.MM.yyyy") г.</small></dt>
+                        <dd>−@Euro(d.Total)</dd>
+                    </div>
+                    @foreach (var cn in d.CreditNotes ?? [])
+                    {
+                        <div>
+                            <dt><a asp-action="IssuedInvoice" asp-route-n="@cn.InvoiceN">Известие по аванса №@cn.Number</a></dt>
+                            <dd>+@Euro(-cn.Total)</dd>
+                        </div>
+                    }
+                }
+                <div><dt>Данъчна основа</dt><dd data-sale-net>@(waiting ? "—" : Euro(sale.Totals.Net))</dd></div>
+                <div><dt>ДДС 20%</dt><dd data-sale-vat>@(waiting ? "—" : Euro(sale.Totals.Vat))</dd></div>
+                <div class="external-total">
+                    <dt>@(file == null ? "Очаквано с ДДС" : "Общо с ДДС")</dt>
+                    <dd data-sale-total>@(waiting ? "—" : Euro(sale.Totals.Total))</dd>
+                </div>
+            </dl>
+            @if (file == null)
+            {
+                <p class="mb-0" data-match aria-live="polite"></p>
+                <div class="mt-3" data-pending-list hidden>
+                    <h3 class="h6">За кредитно известие</h3>
+                    @foreach (var c in Model.Credits)
+                    {
+                        <p class="mb-1" data-pending="@c.N" hidden>№@c.Number · @c.Name · −@Euro(c.Amount)</p>
+                    }
+                    <small class="text-muted">Отделно от сумата на фактурата.</small>
+                    <p class="aw-warn mb-0" role="status" data-pending-warning hidden>
+                        <strong>За проверка</strong> · Тези корекции надвишават сумата на фактурата след авансите.
+                        Можете да свържете оригинала. Проверете свързаните документи преди издаване на известие.
+                    </p>
+                </div>
+            }
+        </section>
+        <section class="aw-panel">
+            <header class="aw-head"><h2>Плащания към момента</h2></header>
+            <dl class="aw-labels">
+                <div><dt>Продажба след корекциите</dt><dd>@Euro(Model.CurrentTotal)</dd></div>
+                <div><dt>Платено</dt><dd>@Euro(Model.Paid)</dd></div>
+                <div><dt>@(due < 0 ? "За връщане" : "За доплащане")</dt><dd><strong>@Euro(Math.Abs(due))</strong></dd></div>
+            </dl>
+            <small class="text-muted">Свързването запазва плащанията и наличностите.</small>
+            <div class="aw-foot">
+                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@sale.OrderN">Поръчка №@sale.OrderN →</a>
+                <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@sale.OrderN">Плащания →</a>
+            </div>
+        </section>
+    </aside>
+</div>

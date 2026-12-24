@@ -5,7 +5,6 @@
     var draft = Model.Draft;
     var payment = draft.Payment;
     var choose = draft.Recipient == null || !string.IsNullOrEmpty(draft.RecipientSearch);
-    var error = ViewData["ExternalError"] as string;
     var remaining = Model.SaleTotal - Model.OtherAdvances - payment.Amount;
     string Euro(decimal amount) => amount.ToString("N2") + " €";
 }
@@ -30,59 +29,7 @@
 </header>
 <div class="aw-columns">
     <section class="aw-panel external-editor">
-        <header class="aw-head">
-            <h2>Данни от оригинала</h2>
-            <span class="aw-tag muted">Издадена в друга програма</span>
-        </header>
-        <p class="text-muted">Издател @draft.Issuer.Name · @(draft.Issuer.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Рег. №" }) @draft.Issuer.RegistrationNumber</p>
-        @if (error != null)
-        {
-            <div class="alert alert-danger" role="alert" data-registration-error>@error При нов опит прикачете оригинала отново.</div>
-        }
-        <details class="invoice-recipient" open="@choose">
-            <summary><strong>Получател</strong><span>@(draft.Recipient?.Name ?? "Изберете контрагент")</span></summary>
-            @if (!string.IsNullOrWhiteSpace(draft.RequestedDetails))
-            {
-                <p class="wh-note">Заявка от поръчката · @draft.RequestedDetails</p>
-            }
-            <form method="get" class="aw-tools mt-2" asp-action="ExternalAdvance" asp-route-paymentN="@payment.N" role="search">
-                @if (draft.RecipientN.HasValue) { <input type="hidden" name="recipientN" value="@draft.RecipientN" /> }
-                @if (Model.MethodN.HasValue) { <input type="hidden" name="methodN" value="@Model.MethodN" /> }
-                <input type="search" class="form-control" name="recipientSearch" maxlength="120" required
-                       placeholder="Име, код или ЕИК" aria-label="Търсене на получател" value="@draft.RecipientSearch" />
-                <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i>Търси</button>
-                <a asp-controller="Admin" asp-action="ExternalAdvanceRecipient" asp-route-paymentN="@payment.N" asp-route-methodN="@Model.MethodN"
-                   class="btn btn-outline-primary" staff-permission="Partners.Create">
-                    <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
-                </a>
-            </form>
-            @if (!string.IsNullOrEmpty(draft.RecipientSearch))
-            {
-                @if (draft.Matches.Count == 0) { <p role="status">Няма активен контрагент по това търсене.</p> }
-                @foreach (var choice in draft.Matches)
-                {
-                    <a asp-action="ExternalAdvance" asp-route-paymentN="@payment.N" asp-route-recipientN="@choice.N"
-                       asp-route-methodN="@Model.MethodN" class="invoice-choice">
-                        <span>@choice.Name</span><strong>Избери</strong>
-                    </a>
-                }
-                @if (draft.RecipientN.HasValue)
-                {
-                    <a asp-action="ExternalAdvance" asp-route-paymentN="@payment.N" asp-route-recipientN="@draft.RecipientN"
-                       asp-route-methodN="@Model.MethodN" class="aw-link">Запази текущия получател</a>
-                }
-            }
-            else if (!choose)
-            {
-                <small class="text-muted">При търсене на друг получател ще трябва да попълните данните и да прикачите файла отново.</small>
-            }
-        </details>
-        @if (!choose)
-        {
-            <div class="external-recipient">
-                <partial name="_InvoiceParty" model="draft.Recipient" />
-            </div>
-        }
+        <partial name="_ExternalRecipient" model="((InvoicePage)draft, Model.MethodN)" />
         @if (draft.Error != null)
         {
             <div class="aw-warn" role="status">@draft.Error</div>
@@ -95,48 +42,8 @@
                   data-payment="@payment.N" autocomplete="off">
                 <input type="hidden" name="token" value="@draft.IssueToken" />
                 @if (Model.MethodN.HasValue) { <input type="hidden" name="methodN" value="@Model.MethodN" /> }
-                <div class="external-fields">
-                    <label>Номер на фактурата <span class="external-star" aria-hidden="true">*</span>
-                        @Html.TextBox("number", null, new { @class = "form-control", inputmode = "numeric", maxlength = 10,
-                            pattern = "[0-9]{10}", required = "required", placeholder = "10 цифри с водещите нули" })
-                    </label>
-                    <label>Дата на фактурата <span class="external-star" aria-hidden="true">*</span>
-                        @Html.TextBox("invoiceDate", null, new { @class = "form-control", type = "date", required = "required",
-                            min = payment.PaidOn.ToString("yyyy-MM-dd"), max = Model.LatestDate.ToString("yyyy-MM-dd") })
-                    </label>
-                </div>
-                <div class="external-fields amounts">
-                    <label>Общо с ДДС (€) <span class="external-star" aria-hidden="true">*</span>
-                        @Html.TextBox("amount", payment.Amount.ToString("F2"), new { @class = "form-control", inputmode = "decimal",
-                            required = "required", maxlength = "18", pattern = "[0-9]+([,.][0-9]{1,2})?" })
-                    </label>
-                    <label>Данъчна основа (€)<input class="form-control" readonly data-net value="@draft.Totals.Net.ToString("F2")" /></label>
-                    <label>ДДС 20% (€)<input class="form-control" readonly data-vat value="@draft.Totals.Vat.ToString("F2")" /></label>
-                </div>
-                <div class="external-status" role="status" data-check></div>
-                <div class="external-file" data-attachment>
-                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
-                    <div>
-                        <strong><span data-file-name>Оригинал на фактурата</span> <span class="external-star external-required" aria-hidden="true">*</span></strong>
-                        <small><span class="external-required">Задължителен за запис · </span>PDF, JPEG, PNG или WebP до 5 MB</small>
-                    </div>
-                    <div class="aw-actions">
-                        <label class="external-pick">
-                            <span>Прикачи файл</span>
-                            <input type="file" name="original" required aria-label="Прикачи файл"
-                                   accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" />
-                        </label>
-                        <a class="aw-link" data-file-preview target="_blank" rel="noopener noreferrer" hidden>Преглед</a>
-                        <button class="btn btn-link btn-sm" type="button" data-file-remove hidden>Премахни</button>
-                    </div>
-                </div>
-                <label class="external-confirm">
-                    <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
-                    <span>Сверих номера, датата, страните и сумата по оригинала с плащане №@payment.N. <span class="external-star" aria-hidden="true">*</span></span>
-                </label>
-                <div class="aw-foot justify-content-end">
-                    <button class="btn btn-primary" type="submit">Свържи с плащането</button>
-                </div>
+                <partial name="_ExternalFields" model="((InvoicePage)draft, Model.LatestDate, true)" />
+                <partial name="_ExternalAttachment" model="draft" />
             </form>
         }
         else if (!choose && draft.Error == null)

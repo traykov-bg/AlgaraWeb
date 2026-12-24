@@ -1,0 +1,62 @@
+﻿@model (InvoicePage Draft, int? MethodN)
+@{
+    var draft = Model.Draft;
+    var receiptN = (draft as InvoicePreview)?.Receipt.N;
+    var paymentN = (draft as AdvancePreview)?.Payment.N;
+    var action = receiptN.HasValue ? "ExternalSale" : "ExternalAdvance";
+    var choose = draft.Recipient == null || !string.IsNullOrEmpty(draft.RecipientSearch);
+    var error = ViewData["ExternalError"] as string;
+}
+<header class="aw-head">
+    <h2>Данни от оригинала</h2>
+    <span class="aw-tag muted">Издадена в друга програма</span>
+</header>
+<p class="text-muted">Издател @draft.Issuer.Name · @(draft.Issuer.RegistrationType switch { "EIK" => "ЕИК", "BULSTAT" => "БУЛСТАТ", _ => "Рег. №" }) @draft.Issuer.RegistrationNumber</p>
+@if (error != null)
+{
+    <div class="alert alert-danger" role="alert" data-registration-error>@error При нов опит прикачете оригинала отново.</div>
+}
+<details class="invoice-recipient" open="@choose">
+    <summary><strong>Получател <b class="external-star" aria-hidden="true">*</b></strong><span>@(draft.Recipient?.Name ?? "Изберете контрагент")</span></summary>
+    @if (!string.IsNullOrWhiteSpace(draft.RequestedDetails))
+    {
+        <p class="wh-note">Заявка от поръчката · @draft.RequestedDetails</p>
+    }
+    <form method="get" class="aw-tools mt-2" asp-action="@action" asp-route-n="@receiptN" asp-route-paymentN="@paymentN" role="search">
+        @if (draft.RecipientN.HasValue) { <input type="hidden" name="recipientN" value="@draft.RecipientN" /> }
+        @if (Model.MethodN.HasValue) { <input type="hidden" name="methodN" value="@Model.MethodN" /> }
+        <input type="search" class="form-control" name="recipientSearch" maxlength="120" required
+               placeholder="Име, код или ЕИК" aria-label="Търсене на получател" value="@draft.RecipientSearch" />
+        <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i>Търси</button>
+        <a asp-controller="Admin" asp-action="@(action + "Recipient")" asp-route-receiptN="@receiptN" asp-route-paymentN="@paymentN" asp-route-methodN="@Model.MethodN"
+           class="btn btn-outline-primary" staff-permission="Partners.Create">
+            <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
+        </a>
+    </form>
+    @if (!string.IsNullOrEmpty(draft.RecipientSearch))
+    {
+        @if (draft.Matches.Count == 0) { <p role="status">Няма активен контрагент по това търсене.</p> }
+        @foreach (var choice in draft.Matches)
+        {
+            <a asp-action="@action" asp-route-n="@receiptN" asp-route-paymentN="@paymentN" asp-route-recipientN="@choice.N"
+               asp-route-methodN="@Model.MethodN" class="invoice-choice">
+                <span>@choice.Name</span><strong>Избери</strong>
+            </a>
+        }
+        @if (draft.RecipientN.HasValue)
+        {
+            <a asp-action="@action" asp-route-n="@receiptN" asp-route-paymentN="@paymentN" asp-route-recipientN="@draft.RecipientN"
+               asp-route-methodN="@Model.MethodN" class="aw-link">Запази текущия получател</a>
+        }
+    }
+    else if (!choose)
+    {
+        <small class="text-muted">При търсене на друг получател ще трябва да попълните данните и да прикачите файла отново.</small>
+    }
+</details>
+@if (!choose)
+{
+    <div class="external-recipient">
+        <partial name="_InvoiceParty" model="draft.Recipient" />
+    </div>
+}

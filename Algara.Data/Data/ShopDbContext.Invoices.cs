@@ -11,6 +11,7 @@ public partial class ShopDbContext
     public DbSet<ExternalAdvanceFile> ExternalAdvanceFiles { get; set; }
     public DbSet<InvoiceAdvanceDeduction> InvoiceAdvanceDeductions { get; set; }
     public DbSet<InvoiceReceipt> InvoiceReceipts { get; set; }
+    public DbSet<ExternalSaleFile> ExternalSaleFiles { get; set; }
     public DbSet<InvoiceItem> InvoiceItems { get; set; }
     public DbSet<InvoiceHistory> InvoiceHistory { get; set; }
 
@@ -146,6 +147,17 @@ public partial class ShopDbContext
             b.Property(r => r.DepositAtIssue).HasPrecision(19, 2);
             b.ToTable("InvoiceReceipts", t => t.HasCheckConstraint("CK_InvoiceReceipts_Snapshot",
                 "[DepositAtIssue] >= 0 AND ISJSON([CreditNumbers]) = 1 AND LEFT(LTRIM([CreditNumbers]), 1) = N'['"));
+        });
+
+        model.Entity<ExternalSaleFile>(b =>
+        {
+            // One original per invoice, tied to the exact receipt that was verified.
+            b.HasKey(f => f.InvoiceN);
+            b.HasOne(f => f.Receipt).WithOne(r => r.ExternalFile)
+                .HasForeignKey<ExternalSaleFile>(f => new { f.InvoiceN, f.DocumentN }).OnDelete(DeleteBehavior.Restrict);
+            b.Property(f => f.FileName).HasMaxLength(160);
+            b.ToTable("ExternalSaleFiles", t => t.HasCheckConstraint("CK_ExternalSaleFiles_Original",
+                "DATALENGTH([Contents]) BETWEEN 1 AND 5242880 AND LEN(LTRIM([FileName])) > 0"));
         });
 
         model.Entity<InvoiceItem>(b =>

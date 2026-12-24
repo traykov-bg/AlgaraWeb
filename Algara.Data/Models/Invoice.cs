@@ -103,6 +103,16 @@ public sealed class InvoiceReceipt
     public decimal DepositAtIssue { get; set; }
     public Invoice Invoice { get; set; } = null!;
     public Document Document { get; set; } = null!;
+    public ExternalSaleFile? ExternalFile { get; set; }
+}
+
+public sealed class ExternalSaleFile
+{
+    public int InvoiceN { get; set; }
+    public int DocumentN { get; set; }
+    public InvoiceReceipt Receipt { get; set; } = null!;
+    public string FileName { get; set; } = "";
+    public byte[] Contents { get; set; } = [];
 }
 
 public sealed class InvoiceItem

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const script = require.resolve('../../Algara.Web/wwwroot/js/admin-external-advance.js');
-const { breakdown } = require(script);
+const { breakdown, saleTotals } = require(script);
 
 test('external advance basis uses the full gross amount and assigns the residual cents to VAT', () => {
     assert.deepEqual(breakdown('360,00'), { amount: 36000, net: 30000, vat: 6000 });
@@ -12,7 +12,7 @@ test('external advance basis uses the full gross amount and assigns the residual
     for (const bad of ['', '.01', '-1', '120,555', '10e2', '1.000,00']) assert.equal(breakdown(bad), null);
 });
 
-function open(fetch) {
+function open(fetch, sale) {
     function control(value = '') {
         const label = {};
         return { value, files: [], label, closest: () => label, focus() {}, classList: { add() {}, toggle() {} },
@@ -32,6 +32,38 @@ function open(fetch) {
         ...control(), closest: () => form, querySelector: key => ui[key], elements: { namedItem: key => fields[key] },
         dataset: { expected: '125.50', counter: '2', checkNumber: fetch ? '/check-number' : undefined, payment: '19' }
     };
+    const rows = [];
+    if (sale) {
+        Object.assign(form.dataset, { gross: '120000', advance: '36000', advanceNet: '30000', counter: '105' }, sale.data);
+        fields.methodN = control('1');
+        fields.zeroConfirmed = control();
+        for (const key of ['sale-net', 'sale-vat', 'sale-total', 'match', 'pending-list', 'pending-warning', 'advance-link'])
+            ui['[data-' + key + ']'] = control();
+        ui['[data-sale-comparison]'] = form;
+        const radios = [];
+        for (const [credit, date, value, item = 91, quantity = 0] of sale.credits ?? []) {
+            const checks = [control('included'), control('pending')];
+            const states = { '[data-missing-date]': {}, '[data-later]': {}, '[data-options]': {} };
+            const included = control(), pending = control();
+            ui['[data-included="' + credit + '"]'] = included;
+            ui['[data-pending="' + credit + '"]'] = pending;
+            rows.push({ dataset: { credit, date, value, item, quantity }, checks, states, included, pending,
+                querySelectorAll: () => checks, querySelector: key => states[key] });
+            radios.push(...checks);
+        }
+        if (sale.deposit) {
+            const choice = fields.advanceCheck = control();
+            ui['[name="advanceCheck"]'] = choice;
+            radios.push(choice);
+        }
+        const lines = (sale.lines ?? [[91, 1, form.dataset.gross]]).map(([saleLine, quantity, value]) => {
+            const nodes = { 'dt del': {}, 'dd del': {}, '[data-quantity-left]': {}, '[data-value-left]': {} };
+            return { dataset: { saleLine, quantity, value }, nodes, querySelector: key => nodes[key],
+                toggleAttribute(key, value) { this[key] = value; } };
+        });
+        ui.lines = lines;
+        form.querySelectorAll = key => key === '[data-credit]' ? rows : key === '[data-sale-line]' ? lines : radios;
+    }
     const window = control();
     const revoked = [];
     runInNewContext(readFileSync(script, 'utf8'), {
@@ -44,7 +76,12 @@ function open(fetch) {
         fields.original.change();
     }
     function agree() { fields.confirmed.checked = true; fields.confirmed.change(); }
-    return { ui, fields, set, attach, agree, window, revoked, submit: ui['[type=submit]'] };
+    function choose(index, value) {
+        const { checks } = rows[index];
+        for (const c of checks) c.checked = c.value === value;
+        checks.find(c => c.checked).change();
+    }
+    return { ui, fields, set, attach, agree, window, revoked, rows, choose, submit: ui['[type=submit]'] };
 }
 
 test('file and confirmation are mandatory, and every changed field invalidates confirmation', () => {
@@ -221,4 +258,195 @@ test('the local preview URL is revoked on replacement and navigation, and restor
     window.pageshow({ persisted: true });
     assert.equal(ui['[data-file-preview]'].href, 'blob:2');
     assert.equal(submit.disabled, true);
+});
+
+function saleForm(amount, options = {}) {
+    const form = open(null, options);
+    form.set('number', '0000000110');
+    form.set('invoiceDate', '2026-03-10');
+    form.set('amount', amount);
+    form.attach();
+    return form;
+}
+
+test('external sale deducts frozen advances after VAT rounding on the corrected sale', () => {
+    assert.deepEqual(saleTotals(120000, 0, 60000, 50000), { amount: 60000, net: 50000, vat: 10000 });
+    assert.deepEqual(saleTotals(120000, 6000, 36000, 30000), { amount: 78000, net: 65000, vat: 13000 });
+    const { ui, agree, submit } = saleForm('0,03', { data: { gross: '6', advance: '3', advanceNet: '3' } });
+    assert.equal(ui['[data-net]'].value, '0,02');
+    assert.equal(ui['[data-vat]'].value, '0,01');
+    agree();
+    assert.equal(submit.disabled, false);
+});
+
+test('same-day equal discounts need separate explicit decisions even when the amount matches', () => {
+    const { fields, ui, rows, choose, agree, submit } = saleForm('780', { credits: [
+        [326, '2026-03-10', 6000], [327, '2026-03-10', 6000]
+    ] });
+    assert.equal(ui['[data-sale-total]'].textContent, '—');
+    assert.equal(fields.confirmed.disabled, true);
+    choose(0, 'included');
+    assert.equal(fields.confirmed.disabled, true);
+    choose(1, 'pending');
+    assert.equal(rows[0].included.hidden, false);
+    assert.equal(rows[1].pending.hidden, false);
+    assert.equal(ui['[data-pending-list]'].hidden, false);
+    assert.equal(ui['[data-sale-total]'].textContent, '780,00 €');
+    agree();
+    assert.equal(submit.disabled, false);
+    choose(1, 'included');
+    assert.equal(fields.confirmed.checked, false);
+    assert.equal(submit.disabled, true);
+    assert.equal(ui['[data-pending-list]'].hidden, true);
+    assert.match(fields.amount.error, /720,00/);
+    choose(0, 'pending');
+    assert.equal(rows[0].included.hidden, true);
+    assert.equal(rows[0].pending.hidden, false);
+    assert.equal(rows[1].included.hidden, false);
+    assert.equal(submit.disabled, true);
+    agree();
+    assert.equal(submit.disabled, false);
+});
+
+test('later credits stay pending and disabled, changing the date or replacing the original resets decisions', () => {
+    const { fields, rows, choose, set, attach, agree, submit } = saleForm('780', { credits: [
+        [326, '2026-03-08', 6000], [327, '2026-03-11', 12000]
+    ] });
+    assert.equal(rows[1].pending.hidden, false);
+    assert.equal(rows[1].states['[data-later]'].hidden, false);
+    assert.ok(rows[1].checks.every(c => c.disabled && !c.checked));
+    choose(0, 'included');
+    agree();
+    assert.equal(submit.disabled, false);
+    set('invoiceDate', '2026-03-11');
+    assert.equal(submit.disabled, true);
+    assert.ok(rows.every(r => r.checks.every(c => !c.disabled && !c.checked)));
+    choose(0, 'included');
+    choose(1, 'pending');
+    agree();
+    assert.equal(submit.disabled, false);
+    attach('replacement.pdf');
+    assert.ok(rows.every(r => r.checks.every(c => !c.checked)));
+    assert.equal(submit.disabled, true);
+    set('invoiceDate', '');
+    assert.ok(rows.every(r => !r.states['[data-missing-date]'].hidden && r.checks.every(c => c.disabled)));
+    assert.equal(fields.original.files[0].name, 'replacement.pdf');
+});
+
+test('external sale method and number changes preserve the file but cancel confirmation', () => {
+    const { ui, fields, agree, submit, set } = saleForm('840,00');
+    agree();
+    assert.match(ui['[data-check]'].textContent, /0000000111/);
+    fields.methodN.value = '2';
+    fields.methodN.change();
+    assert.equal(submit.disabled, true);
+    agree();
+    set('number', '0000000103');
+    assert.equal(submit.disabled, true);
+    assert.match(ui['[data-check]'].textContent, /0000000106/);
+    assert.equal(fields.original.files[0].name, 'original.pdf');
+    agree();
+    assert.equal(submit.disabled, false);
+    fields.methodN.value = '';
+    fields.methodN.change();
+    assert.equal(fields.confirmed.disabled, true);
+});
+
+test('unbilled deposits require the independent no-invoice decision', () => {
+    const { fields, ui, submit, agree } = saleForm('1200', { deposit: true, data: { advance: '0', advanceNet: '0' } });
+    for (const value of ['', 'external', 'pending', 'none']) {
+        fields.advanceCheck.value = value;
+        fields.advanceCheck.change();
+        assert.equal(ui['[data-advance-link]'].hidden, value !== 'external');
+        assert.equal(fields.confirmed.disabled, value !== 'none');
+    }
+    agree();
+    assert.equal(submit.disabled, false);
+    fields.advanceCheck.value = 'pending';
+    fields.advanceCheck.change();
+    assert.equal(submit.disabled, true);
+});
+
+test('exact coverage requires zero confirmation, excess advances or invalid residual VAT block linking', () => {
+    const { fields, submit, set, agree } = saleForm('0', { data: { advance: '120000', advanceNet: '100000' } });
+    assert.equal(fields.zeroConfirmed.label.hidden, false);
+    assert.equal(fields.zeroConfirmed.required, true);
+    agree();
+    assert.equal(submit.disabled, true);
+    fields.zeroConfirmed.checked = true;
+    fields.zeroConfirmed.change();
+    assert.equal(submit.disabled, false);
+    set('amount', '0,00');
+    assert.equal(fields.zeroConfirmed.checked, false);
+    assert.equal(submit.disabled, true);
+    for (const data of [{ advance: '120001', advanceNet: '100001' }, { advance: '120000', advanceNet: '99999' }]) {
+        const blocked = saleForm('0', { data });
+        assert.equal(blocked.fields.confirmed.disabled, true);
+        assert.equal(blocked.submit.disabled, true);
+    }
+});
+
+test('item comparison combines a price reduction and returns without discarding a residual amount', () => {
+    const { ui, fields, choose, set, agree, submit } = saleForm('660', {
+        lines: [[91, 2, 24000], [92, 1, 96000]],
+        credits: [[326, '2026-03-08', 6000, 91], [327, '2026-03-10', 18000, 91, 2]]
+    });
+    const [chair, rest] = ui.lines;
+    choose(0, 'pending');
+    choose(1, 'included');
+    assert.equal(chair['data-invalid'], true);
+    assert.equal(fields.confirmed.disabled, true);
+    assert.equal(chair.nodes['[data-quantity-left]'].textContent, '0');
+    assert.equal(chair.nodes['[data-value-left]'].textContent, '60,00 €');
+    choose(0, 'included');
+    assert.equal(chair['data-invalid'], false);
+    assert.equal(chair.nodes['[data-value-left]'].textContent, '0,00 €');
+    assert.equal(chair.nodes['dt del'].hidden, false);
+    assert.equal(chair.nodes['dd del'].hidden, false);
+    assert.equal(rest.nodes['dt del'].hidden, true);
+    assert.equal(rest.nodes['dd del'].hidden, true);
+    set('amount', '600');
+    agree();
+    assert.equal(submit.disabled, false);
+    choose(1, 'pending');
+    assert.equal(chair.nodes['dt del'].hidden, true);
+    assert.equal(chair.nodes['[data-quantity-left]'].textContent, '2');
+    assert.equal(chair.nodes['[data-value-left]'].textContent, '180,00 €');
+    assert.equal(submit.disabled, true);
+});
+
+test('proportional returns require their preceding price change, with positive half cents rounded up', () => {
+    const { ui, fields, choose, agree, submit } = saleForm('749,99', {
+        lines: [[91, 2, 24000], [92, 1, 96000]],
+        credits: [[327, '2026-03-10', 9001, 91, 1], [326, '2026-03-10', 5999, 91]]
+    });
+    choose(0, 'included');
+    choose(1, 'pending');
+    assert.equal(ui.lines[0]['data-invalid'], true);
+    assert.equal(fields.confirmed.disabled, true);
+    assert.match(ui['[data-check]'].textContent, /количествата/);
+    choose(1, 'included');
+    assert.equal(ui.lines[0]['data-invalid'], false);
+    assert.equal(ui.lines[0].nodes['[data-value-left]'].textContent, '90,00 €');
+    fields.amount.value = '690';
+    fields.amount.input();
+    agree();
+    assert.equal(submit.disabled, false);
+});
+
+test('pending credits over the old invoice balance show a warning and allow the original to be recorded', () => {
+    for (const [amount, advance, advanceNet, warning] of [
+        ['0', '120000', '100000', true], ['90', '111000', '92500', true], ['120', '108000', '90000', false]
+    ]) {
+        const { ui, fields, agree, submit } = saleForm(amount, {
+            data: { advance, advanceNet }, credits: [[326, '2026-03-12', 6000], [327, '2026-03-13', 6000]]
+        });
+        assert.equal(ui['[data-pending-warning]'].hidden, !warning);
+        if (amount === '0') {
+            fields.zeroConfirmed.checked = true;
+            fields.zeroConfirmed.change();
+        }
+        agree();
+        assert.equal(submit.disabled, false);
+    }
 });

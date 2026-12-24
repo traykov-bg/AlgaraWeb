@@ -46,6 +46,8 @@
             }
             else if (original.ReceiptN.HasValue)
             {
+                <a class="btn btn-outline-primary" asp-action="ExternalSale" asp-route-n="@original.ReceiptN"
+                   asp-route-recipientN="@Model.RecipientN" asp-route-methodN="@saleMethodN">Външна фактура по разписка</a>
                 <a class="btn btn-primary" asp-action="Invoice" asp-route-n="@original.ReceiptN"
                    asp-route-recipientN="@Model.RecipientN" asp-route-methodN="@saleMethodN">Фактура по разписка</a>
             }

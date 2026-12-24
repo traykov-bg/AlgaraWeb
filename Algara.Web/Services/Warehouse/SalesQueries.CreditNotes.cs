@@ -124,11 +124,11 @@ public sealed partial class SalesQueries
         return CreditSources(company.N, await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N);
     }
 
-    public async Task<List<CreditNoteLink>> InvoiceCreditLinksAsync(int invoiceN, CancellationToken ct)
+    public async Task<List<CreditNoteLink>> InvoiceCreditLinksAsync(int invoiceN, CancellationToken ct, bool all = false)
     {
         if (await ContextCreditsAsync(ct) is not { } sources) return [];
         return await sources.Where(s => s.SourceInvoiceN == invoiceN &&
-                (s.Status == CreditNoteLink.Waiting || s.NoteN != null))
+                (all || s.Status == CreditNoteLink.Waiting || s.NoteN != null))
             .OrderBy(s => s.Date).ThenBy(s => s.DocumentN).ThenBy(s => s.RefundN).ToListAsync(ct);
     }
 

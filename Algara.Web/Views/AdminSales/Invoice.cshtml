@@ -10,7 +10,8 @@
     var receipt = sale?.Receipt;
     var deductions = sale?.Deductions ?? [];
     var credits = sale?.CreditNumbers ?? [];
-    var heading = advance?.External != null ? "Външна авансова фактура" : advance != null ? "Авансова фактура" :
+    var heading = sale?.External != null ? "Външна фактура по разписка" :
+        advance?.External != null ? "Външна авансова фактура" : advance != null ? "Авансова фактура" :
         deductions.Length > 0 ? "Фактура по разписка" : "Фактура";
     ViewData["Title"] = issued ? $"{heading} №{Model.Number}" : heading == "Фактура" ? "Преглед на фактура" : heading;
     var reviewAction = advance == null ? "Invoice" : "Advance";
@@ -18,7 +19,7 @@
     var totals = Model.Totals;
     var externalCheck = check == "external" && sale is { NeedsAdvanceCheck: true, Conflict: null };
     var externalLinks = ViewData["ExternalLinks"] as Dictionary<long, AdvancePaymentLink>;
-    var showPaper = advance?.External == null &&
+    var showPaper = advance?.External == null && sale?.External == null &&
         (issued || Model.Conflict == null && totals.Net >= 0 && totals.Vat >= 0 && !externalCheck);
     var choose = Model.Recipient == null || !string.IsNullOrEmpty(Model.RecipientSearch);
     int? selectedMethod = Context.Request.Query.ContainsKey("methodN") ? Model.MethodN ?? 0 : null;
@@ -68,7 +69,7 @@
 {
     <partial name="_AdminSaveNotice" model="message" />
 }
-@if (ViewData["CreditLinks"] is List<CreditNoteLink> { Count: > 0 } links)
+@if (sale?.External == null && ViewData["CreditLinks"] is List<CreditNoteLink> { Count: > 0 } links)
 {
     <section class="aw-panel mb-3">
         <h2 class="h6">Корекции по фактурата</h2>
@@ -93,7 +94,11 @@
         }
     </section>
 }
-@if (advance?.External != null)
+@if (sale?.External is { } original)
+{
+    <partial name="_ExternalSale" model="new ExternalSalePage(sale, original.Credits, original.CurrentTotal, original.Paid)" />
+}
+else if (advance?.External != null)
 {
     <partial name="_ExternalAdvance" model="advance" />
 }
@@ -115,7 +120,7 @@ else if (advance != null)
         <div class="alert alert-warning">Има връщане, корекция или прехвърляне на сума. Проверете плащанията и свързаните известия.</div>
     }
 }
-@if (deductions.Length > 0)
+@if (deductions.Length > 0 && sale?.External == null)
 {
     <div class="aw-panel mb-3">
         <h2 class="h6">Авансови фактури по поръчка №@Model.OrderN</h2>

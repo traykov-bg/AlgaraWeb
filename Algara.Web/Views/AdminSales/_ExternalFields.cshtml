@@ -1,0 +1,27 @@
+﻿@model (InvoicePage Draft, DateOnly LatestDate, bool ShowAmount)
+@{
+    var draft = Model.Draft;
+    var showAmount = Model.ShowAmount && draft.Totals.Total >= 0;
+    var earliest = draft is InvoicePreview sale
+        ? sale.Deductions.SelectMany(a => (a.CreditNotes ?? []).Select(c => c.InvoiceDate).Append(a.InvoiceDate))
+            .Append(sale.TaxDate).Max()
+        : draft.TaxDate;
+}
+<div class="external-fields">
+    <label>Номер на фактурата <span class="external-star" aria-hidden="true">*</span>
+        @Html.TextBox("number", null, new { @class = "form-control", inputmode = "numeric", maxlength = 10,
+            pattern = "[0-9]{10}", required = "required", placeholder = "10 цифри с водещите нули" })
+    </label>
+    <label>Дата на фактурата <span class="external-star" aria-hidden="true">*</span>
+        @Html.TextBox("invoiceDate", null, new { @class = "form-control", type = "date", required = "required",
+            min = earliest.ToString("yyyy-MM-dd"), max = Model.LatestDate.ToString("yyyy-MM-dd") })
+    </label>
+</div>
+<div class="external-fields amounts">
+    <label>Общо с ДДС (€) <span class="external-star" aria-hidden="true">*</span>
+        @Html.TextBox("amount", showAmount ? draft.Totals.Total.ToString("F2") : "", new { @class = "form-control", inputmode = "decimal",
+            required = "required", maxlength = "18", pattern = "[0-9]+([,.][0-9]{1,2})?" })
+    </label>
+    <label>Данъчна основа (€)<input class="form-control" readonly data-net value="@(showAmount ? draft.Totals.Net.ToString("F2") : null)" /></label>
+    <label>ДДС 20% (€)<input class="form-control" readonly data-vat value="@(showAmount ? draft.Totals.Vat.ToString("F2") : null)" /></label>
+</div>

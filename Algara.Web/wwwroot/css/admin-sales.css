@@ -125,12 +125,31 @@
 }
 .external-confirm input[type=checkbox]:disabled:checked { background-color:#936957; }
 .external-confirm input[type=checkbox]:focus-visible { outline:2px solid var(--admin-ink); outline-offset:4px; }
+.external-sale .aw-labels dd { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.external-sale [hidden] { display:none !important; }
+.external-review { border:1px solid var(--admin-line); border-radius:10px; padding:13px; margin:14px 0 0; }
+.external-review legend { font-size:14px; font-weight:600; float:none; width:auto; padding-inline:4px; margin:0; }
+.external-options { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.external-options label {
+    display:flex; align-items:center; gap:8px; cursor:pointer; padding:8px 11px;
+    background:white; border:1px solid var(--admin-line); border-radius:8px;
+}
+.external-options label:has(input:checked) { color:var(--admin-accent); background:var(--admin-soft); border-color:currentColor; }
+.external-options input { width:16px; height:16px; margin:0; flex:none; accent-color:var(--admin-accent); }
+.external-review:has(input:invalid), .external-editor select:invalid { border-color:#b94425; background:#fff7f2; }
+.external-total dd { color:var(--admin-accent); font:normal clamp(1.25rem,2vw,1.8rem)/1.2 Georgia,serif; }
+.external-sale [data-match] { color:#386143; font-weight:500; }
+.external-lines { border-bottom:1px solid var(--admin-line); padding-bottom:10px; }
+.external-lines summary { color:var(--admin-accent); font-weight:500; cursor:pointer; padding-block:5px; }
+.external-lines dd del { display:block; font-size:12px; color:var(--admin-muted); }
+.external-lines [data-invalid] :is(dt,dd) { color:#993b1c; }
 @media (max-width:680px) {
     .external-parties, .external-fields { grid-template-columns:minmax(0,1fr); gap:10px; }
     .external-fields.amounts { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .external-fields.amounts > label:first-child { grid-column:1/-1; }
     .external-file { padding:12px; gap:9px; }
     .external-payment { font-size:1.6rem; }
+    .external-options label { flex-basis:100%; }
 }
 .invoice-paper .invoice-draft { color:var(--admin-accent); font-weight:600; }
 .credit-note-reason { margin:0 0 1.25rem; padding:.75rem 1rem; border-inline-start:3px solid var(--admin-accent); background:var(--admin-soft); overflow-wrap:anywhere; }

@@ -1,0 +1,98 @@
+﻿@model ExternalSalePage
+@{
+    var draft = Model.Draft;
+    var choose = draft.Recipient == null || !string.IsNullOrEmpty(draft.RecipientSearch);
+    var receipt = draft.Receipt;
+    var externalLinks = ViewData["ExternalLinks"] as Dictionary<long, AdvancePaymentLink>;
+    var methodMissing = !draft.Methods.Any(m => m.N == draft.MethodN);
+    var advance = draft.Deductions.Sum(d => d.RemainingTotal);
+    var advanceNet = draft.Deductions.Sum(d => d.RemainingNet);
+    string Cents(decimal amount) => (amount * 100).ToString("0", CultureInfo.InvariantCulture);
+}
+<section class="aw-panel external-editor">
+    <partial name="_ExternalRecipient" model="((InvoicePage)draft, draft.MethodN)" />
+    @if (draft.Error != null)
+    {
+        <div class="aw-warn" role="status">@draft.Error</div>
+    }
+    @if (!choose && draft.IssueToken == null && methodMissing && draft.Methods.Count > 0)
+    {
+        <form method="get" class="aw-tools mt-3" asp-action="ExternalSale" asp-route-n="@receipt.N">
+            <input type="hidden" name="recipientN" value="@draft.RecipientN" />
+            <label for="external-method">Начин на плащане <span class="external-star" aria-hidden="true">*</span></label>
+            <select class="form-select" name="methodN" id="external-method" required>
+                <option value="" selected disabled>Изберете начин на плащане</option>
+                @foreach (var method in draft.Methods) { <option value="@method.N">@method.Name</option> }
+            </select>
+            <button type="submit" class="btn btn-outline-primary">Продължи</button>
+        </form>
+    }
+    else if (!choose && draft.IssueToken != null)
+    {
+        <form asp-action="RegisterExternalSale" asp-route-n="@receipt.N" method="post" enctype="multipart/form-data"
+              data-external-sale data-receipt="@receipt.Number" data-counter="@draft.LastNumber"
+              data-gross="@Cents(draft.Totals.Total + advance)" data-advance="@Cents(advance)" data-advance-net="@Cents(advanceNet)"
+              data-check-number="@Url.Action("CheckExternalAdvanceNumber")" autocomplete="off">
+            <input type="hidden" name="token" value="@draft.IssueToken" />
+            <label class="sale-field">Начин на плащане <span class="external-star" aria-hidden="true">*</span>
+                <select class="form-select" name="methodN" required>
+                    @if (methodMissing) { <option value="" selected disabled>Изберете начин на плащане</option> }
+                    @foreach (var method in draft.Methods)
+                    {
+                        <option value="@method.N" selected="@(method.N == draft.MethodN)">@method.Name</option>
+                    }
+                </select>
+            </label>
+            <partial name="_ExternalFields" model="((InvoicePage)draft, draft.InvoiceDate, Model.Credits.Length == 0)" />
+            @if (draft.NeedsAdvanceCheck)
+            {
+                <fieldset class="external-review">
+                    <legend>Има ли друга авансова фактура за капарото? <span class="external-star" aria-hidden="true">*</span></legend>
+                    @foreach (var p in draft.UnbilledPayments)
+                    {
+                        <p class="mb-1">@(p.Transferred ? "Прехвърляне" : "Плащане") №@p.N от @p.PaidOn.ToString("dd.MM.yyyy") г. · @p.Amount.ToString("N2") €</p>
+                    }
+                    <div class="external-options">
+                        <label><input type="radio" name="advanceCheck" value="none" required /> Няма издадена фактура</label>
+                        <label><input type="radio" name="advanceCheck" value="external" required /> Да, има външна фактура</label>
+                        <label><input type="radio" name="advanceCheck" value="pending" required /> Ще проверя</label>
+                    </div>
+                    <div class="mt-2" data-advance-link hidden>
+                        @foreach (var p in draft.UnbilledPayments.Where(p => !p.Transferred && externalLinks?.GetValueOrDefault(p.N)?.CanRegisterExternal == true))
+                        {
+                            <a class="aw-link d-block" asp-action="ExternalAdvance" asp-route-paymentN="@p.N"
+                               asp-route-recipientN="@draft.RecipientN" asp-route-methodN="@draft.MethodN">Свържи авансова фактура с плащане №@p.N →</a>
+                        }
+                        <a class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@draft.OrderN">Виж авансите по поръчка №@draft.OrderN →</a>
+                    </div>
+                </fieldset>
+            }
+            @if (Model.Credits.Length > 0)
+            {
+                <h3 class="h6 mt-3">Кредитни разписки <span class="external-star" aria-hidden="true">*</span></h3>
+                <p class="text-muted mb-2">Сверете по артикули кои намаления са отразени в оригинала.</p>
+                @foreach (var c in Model.Credits)
+                {
+                    <fieldset class="external-review" data-credit="@c.N" data-date="@c.Date.ToString("yyyy-MM-dd")"
+                              data-value="@Cents(c.Amount)" data-item="@c.ItemN" data-quantity="@(c.ValueOnly ? 0 : c.Quantity)">
+                        <legend>Кредитна разписка №@c.Number · @c.Date.ToString("dd.MM.yyyy") г. · −@c.Amount.ToString("N2") €</legend>
+                        <p class="mb-1">@c.Name · @(c.ValueOnly ? "Намаление на стойността" : $"Върнато количество {c.Quantity} {c.Item.Unit}")</p>
+                        @if (!string.IsNullOrWhiteSpace(c.Item.Specification)) { <small class="d-block">@c.Item.Specification</small> }
+                        @if (!string.IsNullOrWhiteSpace(c.Reason)) { <small class="text-muted">@c.Reason</small> }
+                        <div class="external-options" data-options>
+                            <label><input type="radio" name="credit_@c.N" value="included" required /> Включена</label>
+                            <label><input type="radio" name="credit_@c.N" value="pending" required /> За кредитно известие</label>
+                        </div>
+                        <p class="text-muted mb-0" data-later hidden>За кредитно известие · Издадена е след датата на фактурата.</p>
+                        <p class="text-muted mb-0" data-missing-date hidden>Първо посочете валидна дата на фактурата.</p>
+                    </fieldset>
+                }
+            }
+            <partial name="_ExternalAttachment" model="draft" />
+        </form>
+    }
+    else if (!choose && draft.Error == null)
+    {
+        <p class="aw-warn">Нямате право да регистрирате фактура.</p>
+    }
+</section>

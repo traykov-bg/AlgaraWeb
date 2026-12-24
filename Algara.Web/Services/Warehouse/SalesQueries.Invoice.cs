@@ -12,14 +12,16 @@ public sealed partial class SalesQueries
             .Select(r => new WarehouseOption(r.InvoiceN, r.Invoice.Number)).SingleOrDefaultAsync(ct);
 
     public static IQueryable<Document> ReceiptsForInvoice(IQueryable<Document> documents, IQueryable<Order> orders,
-        IQueryable<InvoiceReceipt> invoiced) =>
-        documents.Where(d => d.DocumentTypeN == DocumentType.Sale && !invoiced.Any(r => r.DocumentN == d.N) &&
+        IQueryable<InvoiceReceipt> invoiced, bool externalSale = false) =>
+        documents.Where(d => d.DocumentTypeN == DocumentType.Sale && (!externalSale || d.Direction == DocumentDirection.Outgoing) &&
+            !invoiced.Any(r => r.DocumentN == d.N) &&
             orders.Any(o => o.N == d.OrderN &&
-            (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) && o.TotalAmount > o.CreditedAmount));
+            (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
+            o.TotalAmount > (externalSale ? 0m : o.CreditedAmount)));
 
-    public async Task<bool> IsInvoiceSourceAsync(int n, CancellationToken ct) =>
+    public async Task<bool> IsInvoiceSourceAsync(int n, CancellationToken ct, bool externalSale = false) =>
         await CompanyAsync(ct) is { } company && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N &&
-        await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts).AnyAsync(d => d.N == n, ct);
+        await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts, externalSale).AnyAsync(d => d.N == n, ct);
 
     public async Task<InvoicePage?> IssuedInvoiceAsync(int n, CancellationToken ct)
     {
@@ -30,7 +32,12 @@ public sealed partial class SalesQueries
                 (i.InvoiceTypeN == InvoiceType.Sale || i.InvoiceTypeN == InvoiceType.Advance) &&
                 i.Direction == DocumentDirection.Outgoing && i.Status == "Issued", ct);
         if (invoice == null) return null;
-        if (invoice.InvoiceTypeN == InvoiceType.Sale) return InvoiceIssuance.Read(invoice);
+        if (invoice.InvoiceTypeN == InvoiceType.Sale)
+        {
+            var sale = InvoiceIssuance.Read(invoice);
+            sale.External = await ExternalSaleInfoAsync(sale, n, invoice.CreatedAtUtc, ct);
+            return sale;
+        }
         if (invoice.Advance == null) return null;
         var page = InvoiceIssuance.ReadAdvance(invoice);
         var original = await db.ExternalAdvanceFiles.Where(f => f.InvoiceN == n)
@@ -55,11 +62,19 @@ public sealed partial class SalesQueries
 
     // Read a fresh projection for each preview. Nothing here allocates an invoice number or changes the sale.
     public async Task<InvoicePreview?> InvoiceAsync(int n, int? recipientN, string? recipientSearch,
-        int? methodN, CancellationToken ct, bool noExternalAdvance = false)
+        int? methodN, CancellationToken ct, bool noExternalAdvance = false) =>
+        (await LoadSaleAsync(n, recipientN, recipientSearch, methodN, ct, noExternalAdvance, external: false))?.Draft;
+
+    public Task<ExternalSalePage?> ExternalSaleAsync(int n, int? recipientN, string? recipientSearch,
+        int? methodN, CancellationToken ct) =>
+        LoadSaleAsync(n, recipientN, recipientSearch, methodN, ct, noExternalAdvance: false, external: true);
+
+    private async Task<ExternalSalePage?> LoadSaleAsync(int n, int? recipientN, string? recipientSearch,
+        int? methodN, CancellationToken ct, bool noExternalAdvance, bool external)
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
-        var receipt = await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts)
+        var receipt = await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts, external)
             .Include(d => d.Items).SingleOrDefaultAsync(d => d.N == n, ct);
         if (receipt == null) return null;
 
@@ -71,7 +86,18 @@ public sealed partial class SalesQueries
             o.InvoiceDetails, o.PaymentDueOn, o.TotalAmount, o.CreditedAmount,
             Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m
         }).SingleAsync(ct);
-        if (totals.Total <= 0m || totals.Total != order.TotalAmount - order.CreditedAmount) return null;
+        if (totals.Total != order.TotalAmount - order.CreditedAmount || totals.Total < 0 ||
+            !external && totals.Total == 0) return null;
+        var currentTotal = totals.Total;
+        ExternalSaleCredit[] corrections = [];
+        if (external)
+        {
+            // A late registration starts from the original lines, before any credit receipts.
+            totals = InvoiceDraftTotals.Calculate(receipt.Items, []);
+            if (totals.Total != order.TotalAmount || totals.Total != receipt.TotalAmount ||
+                credits.Sum(c => c.TotalAmount) != order.CreditedAmount ||
+                !TryReadCredits(receipt, credits, out corrections)) return null;
+        }
 
         // A delivery site can differ from its billing company. A retail placeholder is never a recipient.
         var orderN = receipt.OrderN!.Value;
@@ -90,7 +116,7 @@ public sealed partial class SalesQueries
         var lastNumber = await LastInvoiceNumberAsync(company.N, ct);
         var search = recipientSearch?.Trim();
         if (search?.Length > 120) search = search[..120];
-        return new InvoicePreview
+        var draft = new InvoicePreview
         {
             Receipt = new(receipt.N, receipt.OrderN!.Value, receipt.Number, receipt.DocumentDate, receipt.DepositAtIssue),
             Totals = totals.Deduct(deductions), InvoiceDate = PaymentRules.Today(clock), LastNumber = lastNumber,
@@ -104,7 +130,8 @@ public sealed partial class SalesQueries
             Recipient = billing == null ? null : InvoiceParty.From(billing), BillingPartnerN = billing?.N,
             RecipientN = partner?.N, RecipientSearch = search,
             Matches = string.IsNullOrEmpty(search) ? [] : await CustomersAsync(search, ct),
-            CreditNumbers = credits.Select(d => d.Number).ToArray()
+            CreditNumbers = external ? [] : credits.Select(d => d.Number).ToArray()
         };
+        return new(draft, corrections, currentTotal, order.Paid);
     }
 }

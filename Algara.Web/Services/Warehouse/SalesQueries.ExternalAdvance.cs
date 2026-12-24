@@ -37,11 +37,18 @@ public sealed partial class SalesQueries
     }
 
     // Load the bytes only on the dedicated, authorized original document route.
-    public async Task<ExternalAdvanceFile?> ExternalAdvanceOriginalAsync(int n, CancellationToken ct)
+    public async Task<(string FileName, byte[] Contents)?> ExternalOriginalAsync(int n, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company) return null;
         var issued = IssuedAdvances(company.N);
-        return await db.ExternalAdvanceFiles.AsNoTracking().SingleOrDefaultAsync(f => f.InvoiceN == n &&
-            issued.Any(a => a.InvoiceN == f.InvoiceN), ct);
+        var originals = db.ExternalAdvanceFiles.Where(f => f.InvoiceN == n &&
+                issued.Any(a => a.InvoiceN == f.InvoiceN))
+            .Select(f => new { f.FileName, f.Contents });
+        var sales = IssuedBy(company.N, InvoiceType.Sale);
+        var file = await originals.Concat(db.ExternalSaleFiles.Where(f => f.InvoiceN == n &&
+                f.Receipt.Document.Store.Partner.CompanyPartnerN == company.N &&
+                sales.Any(i => i.N == f.InvoiceN))
+            .Select(f => new { f.FileName, f.Contents })).SingleOrDefaultAsync(ct);
+        return file == null ? null : (file.FileName, file.Contents);
     }
 }

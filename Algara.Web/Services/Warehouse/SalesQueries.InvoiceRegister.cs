@@ -54,6 +54,7 @@ public sealed partial class SalesQueries
             {
                 i.N, i.Number, i.InvoiceDate, i.PartnerSnapshot, i.ActorName, i.TotalAmount, i.PaymentMethod,
                 HasDeductions = i.Deductions.Any(d => d.Advance.Invoice.CompanyN == company.N),
+                IsExternalSale = db.ExternalSaleFiles.Any(f => f.InvoiceN == i.N),
                 Credit = i.CreditNote == null ? null : new InvoiceRegisterCredit(i.CreditNote.OrderN,
                     i.CreditNote.SourceInvoiceN, i.CreditNote.SourceNumber, i.CreditNote.DocumentN,
                     i.CreditNote.DocumentNumber, i.CreditNote.RefundN),
@@ -77,7 +78,7 @@ public sealed partial class SalesQueries
             }
             return new InvoiceRegisterRow(i.N, i.Number, i.InvoiceDate,
                 JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.ActorName, i.TotalAmount,
-                i.Receipts, i.PaymentMethod, advance, i.HasDeductions, i.Credit);
+                i.Receipts, i.PaymentMethod, advance, i.HasDeductions, i.Credit, i.IsExternalSale);
         }).ToList();
         return new(company.SiteName, await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N,
             search, page, pageSize, count, rows, methods);

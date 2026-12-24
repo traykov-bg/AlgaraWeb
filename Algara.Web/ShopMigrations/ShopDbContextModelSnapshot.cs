@@ -672,6 +672,34 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.ExternalSaleFile", b =>
+                {
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Contents")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<int>("DocumentN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.HasKey("InvoiceN");
+
+                    b.HasIndex("InvoiceN", "DocumentN")
+                        .IsUnique();
+
+                    b.ToTable("ExternalSaleFiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExternalSaleFiles_Original", "DATALENGTH([Contents]) BETWEEN 1 AND 5242880 AND LEN(LTRIM([FileName])) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.Fabric", b =>
                 {
                     b.Property<int>("N")
@@ -3492,6 +3520,17 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Advance");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.ExternalSaleFile", b =>
+                {
+                    b.HasOne("Algara.Data.Models.InvoiceReceipt", "Receipt")
+                        .WithOne("ExternalFile")
+                        .HasForeignKey("Algara.Data.Models.ExternalSaleFile", "InvoiceN", "DocumentN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Receipt");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.FurnitureInquiry", b =>
                 {
                     b.HasOne("Algara.Data.Models.Order", null)
@@ -4255,6 +4294,11 @@ namespace Algara.Web.ShopMigrations
                 });
 
             modelBuilder.Entity("Algara.Data.Models.InvoiceAdvance", b =>
+                {
+                    b.Navigation("ExternalFile");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceReceipt", b =>
                 {
                     b.Navigation("ExternalFile");
                 });
