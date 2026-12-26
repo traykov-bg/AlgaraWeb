@@ -1,5 +1,6 @@
 ﻿@model Algara.Web.Services.Payments.CombinedPayments
 @using System.Globalization
+@using Algara.Web.Services
 @{
     string Euro(decimal amount) => amount.ToString("N2") + " €";
     string Cents(decimal amount) => (amount * 100).ToString("0", CultureInfo.InvariantCulture);
@@ -11,12 +12,13 @@
     </div>
     @foreach (var order in Model.Orders)
     {
+        var placed = OrderTime.Day(order.Placed).ToString("dd.MM.yyyy");
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 border-top"
-             data-payment-order="@order.OrderN" data-due="@Cents(order.Due)" data-placed="@order.Placed.ToString("dd.MM.yyyy")">
+             data-payment-order="@order.OrderN" data-due="@Cents(order.Due)" data-placed="@placed">
             <div>
                 <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.OrderN">Поръчка №@order.OrderN</a>
                 · <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@order.OrderN">Плащания</a>
-                <small class="d-block text-muted">@order.Placed.ToString("dd.MM.yyyy") · Стокова №@order.Number</small>
+                <small class="d-block text-muted">@placed · Стокова №@order.Number</small>
             </div>
             <div>Продажба @Euro(order.Sale) <span class="d-block text-muted">Платени @Euro(order.Paid)</span></div>
             <strong>@(order.Excess > 0 ? $"Надплатени {Euro(order.Excess)}" : order.Due > 0 ? $"Остатък {Euro(order.Due)}" : "Платено")</strong>

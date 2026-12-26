@@ -70,6 +70,9 @@ public partial class ShopDbContext
         }
     }
 
+    // The parent and item writes share the original SQL timestamp.
+    private bool writingOrderMetadata;
+
     // SQL Server may order item commands before the parent's update. The item trigger
     // would then invalidate that update's original rowversion. Persist parent metadata
     // first using an isolated tracker in the SAME transaction; all item/stock/audit
@@ -86,6 +89,7 @@ public partial class ShopDbContext
         }
         if (pending.Count == 0) return null;
         var writer = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer(Database.GetDbConnection()).Options);
+        writer.writingOrderMetadata = true;
         writer.Database.SetCommandTimeout(Database.GetCommandTimeout());
         foreach (var update in pending)
         {

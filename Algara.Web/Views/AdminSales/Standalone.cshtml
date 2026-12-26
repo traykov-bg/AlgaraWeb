@@ -1,0 +1,131 @@
+﻿@model StandaloneForm
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Самостоятелна фактура";
+    var input = Model.Input;
+    var preview = Model.Preview;
+    var products = Model.Products.ToDictionary(p => (p.ProductN, p.VariantN));
+    var rows = input.Lines.Select(line => new
+    {
+        line.ProductN, line.VariantN, line.Name, line.Quantity, line.UnitPrice, line.Discount,
+        product = products.GetValueOrDefault((line.ProductN ?? 0, line.VariantN))
+    });
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-standalone.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="Index" class="aw-link"><i class="bi bi-arrow-left"></i>Документи</a>
+        <a asp-action="Invoices" class="aw-link">Издадени фактури</a>
+    </div>
+</header>
+@if (preview != null)
+{
+    <section data-sale-preview>
+        <div class="aw-head mb-3">
+            <button type="button" class="btn btn-outline-primary" data-standalone-edit><i class="bi bi-pencil"></i> Към редакция</button>
+            <button type="button" class="btn btn-outline-secondary" data-standalone-print><i class="bi bi-printer"></i> Пробен печат</button>
+        </div>
+        <div data-draft-paper><partial name="_InvoicePaper" model="preview" /></div>
+        <form method="post" asp-action="IssueStandalone" class="aw-panel mt-3" data-standalone-confirm>
+            <input type="hidden" name="token" value="@preview.IssueToken" />
+            <div class="aw-head">
+                <label class="sale-check">
+                    <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                    <span>Проверих получателя, редовете и общата сума от <strong>@preview.Totals.Total.ToString("N2") €</strong>.</span>
+                </label>
+                <button type="submit" class="btn btn-primary" disabled>Издай фактура</button>
+            </div>
+            <small>Номерът се дава при издаване от общата поредица на фактурите и известията. Плащането и предаването се записват отделно.</small>
+        </form>
+    </section>
+}
+@if (Model.Error != null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+<form asp-action="PreviewStandalone" method="post" autocomplete="off" data-standalone-editor hidden="@(preview != null)">
+    <input type="hidden" name="SubmissionId" value="@input.SubmissionId" />
+    <input type="hidden" name="CompanyN" value="@input.CompanyN" />
+    <div class="standalone-layout">
+        <div>
+            <section class="aw-panel mb-3">
+                <header class="aw-head">
+                    <h2>Получател</h2>
+                    <a asp-controller="Admin" asp-action="SaleRecipient" data-sale-new target="_blank" rel="noopener"
+                       class="aw-link" staff-permission="Settings.Manage,Partners.View,Partners.Create,Orders.View,Payments.View">
+                        <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
+                    </a>
+                </header>
+                <input type="hidden" name="RecipientN" value="@input.RecipientN" />
+                <div class="wh-picker">
+                    <label class="sale-field">Търси по име, код или ЕИК *
+                        <input type="search" class="form-control" data-customer-query data-url="@Url.Action("Customers")"
+                               maxlength="120" value="@Model.Selected" required aria-controls="customer-matches" />
+                    </label>
+                    <div class="wh-options" id="customer-matches" hidden></div>
+                </div>
+                <div data-selected-customer data-url="@Url.Action("StandaloneRecipient")" aria-live="polite">
+                    @if (Model.Recipient != null)
+                    {
+                        <partial name="_InvoiceParty" model="Model.Recipient" />
+                    }
+                </div>
+            </section>
+            <section class="aw-panel">
+                <header class="aw-head">
+                    <h2>Стоки и услуги</h2>
+                    <button class="btn btn-outline-primary" type="button" data-custom-service>+ Услуга</button>
+                </header>
+                <div class="wh-picker">
+                    <label class="sale-field">От каталога
+                        <input type="search" class="form-control" data-product-query data-url="@Url.Action("StandaloneProducts")"
+                               placeholder="Търси по артикул или код на вариант" maxlength="120" aria-controls="product-matches" />
+                    </label>
+                    <div class="wh-options" id="product-matches" hidden></div>
+                </div>
+                <div data-invoice-lines data-initial="@Json.Serialize(rows).ToString()"></div>
+                <p class="wh-note mb-0" data-standalone-empty>Изберете стока или услуга от каталога. С „+ Услуга“ можете да въведете собствено описание.</p>
+            </section>
+        </div>
+        <aside class="aw-panel">
+            <header class="aw-head"><h2>Фактура</h2><span class="aw-tag muted">Без номер</span></header>
+            <strong>@Model.IssuerName</strong>
+            <small class="d-block">Издаване · @Model.Today.ToString("dd.MM.yyyy") г.</small>
+            <label class="sale-field">Дата на данъчното събитие *
+                <input class="form-control" type="date" name="TaxDate" required value="@input.TaxDate?.ToString("yyyy-MM-dd")" max="@Model.Today.ToString("yyyy-MM-dd")" />
+            </label>
+            <label class="sale-field">Очакван начин на плащане *
+                <select class="form-select" name="MethodN" required>
+                    <option value="">Изберете начин</option>
+                    @foreach (var method in Model.Methods)
+                    {
+                        <option value="@method.N" selected="@(method.N == input.MethodN)">@method.Name</option>
+                    }
+                </select>
+            </label>
+            <label class="sale-field">Падеж (по избор)
+                <input class="form-control" type="date" name="DueOn" value="@input.DueOn?.ToString("yyyy-MM-dd")" min="@Model.Today.ToString("yyyy-MM-dd")" />
+            </label>
+            <dl class="aw-labels mt-3" aria-live="polite">
+                <div><dt>Данъчна основа</dt><dd data-net></dd></div>
+                <div><dt>ДДС 20%</dt><dd data-vat></dd></div>
+                <div><dt>Общо с ДДС</dt><dd><strong data-total></strong></dd></div>
+            </dl>
+            <p class="wh-note" data-standalone-hint></p>
+            <p class="text-danger" role="status" data-standalone-error></p>
+            <button class="btn btn-primary w-100" type="submit" disabled>Преглед на фактурата</button>
+        </aside>
+    </div>
+</form>
+<noscript>Включете JavaScript за избор на получател и редове.</noscript>
+@section Scripts {
+    <script src="~/js/admin-partner-editor.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin-sale-recipient.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>
+}

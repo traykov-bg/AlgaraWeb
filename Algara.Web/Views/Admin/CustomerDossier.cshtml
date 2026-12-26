@@ -1,5 +1,6 @@
 ﻿@model Algara.Web.ViewModels.Admin.CustomerDossierViewModel
 @using Algara.Data.Models
+@using Algara.Web.Services
 @using Algara.Web.ViewModels.Admin
 @{
     Layout = "_AdminLayout";
@@ -292,7 +293,7 @@
                 <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.N" class="client-card client-option" data-admin-open="wide">
                     <i class="bi bi-bag" aria-hidden="true"></i>
                     <span><strong>Поръчка № @order.N@(string.IsNullOrWhiteSpace(order.FirstProductName) ? "" : $" · {order.FirstProductName}")</strong>
-                    <small>@OrderStatusLabel(order.Status) · @order.CreatedAt.ToString("dd.MM.yyyy HH:mm") · @order.TotalAmount.ToString("N2") €</small></span>
+                    <small>@OrderStatusLabel(order.Status) · @OrderTime.InSofia(order.CreatedAt).ToString("dd.MM.yyyy HH:mm") · @order.TotalAmount.ToString("N2") €</small></span>
                     <i class="bi bi-chevron-right" aria-hidden="true"></i>
                 </a>
             }

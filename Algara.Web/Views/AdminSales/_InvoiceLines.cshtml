@@ -1,0 +1,17 @@
+﻿@model IEnumerable<Algara.Web.Services.Warehouse.InvoiceDraftLine>
+@{ string Euro(decimal amount) => amount.ToString("N2") + " €"; }
+@foreach (var line in Model)
+{
+    <tr>
+        <td>
+            <strong>@line.Item.Name</strong>
+            @if (line.Item.Sku != null) { <small>Код @line.Item.Sku</small> }
+            @if (!string.IsNullOrWhiteSpace(line.Item.Specification)) { <small class="sale-spec">@line.Item.Specification</small> }
+        </td>
+        <td data-label="Количество">@line.Quantity @line.Item.Unit</td>
+        <td data-label="Ед. цена без ДДС">@line.UnitNet.ToString("#,##0.00####") €</td>
+        <td data-label="Отстъпка">@(line.Adjusted ? "В цената" : line.Discount > 0 ? line.Discount.ToString("0.##") + "%" : "—")</td>
+        <td data-label="Основа">@Euro(line.Net)<small>ДДС @line.Item.VatRate.ToString("0.##")%</small></td>
+        <td data-label="С ДДС"><strong>@Euro(line.Total)</strong></td>
+    </tr>
+}

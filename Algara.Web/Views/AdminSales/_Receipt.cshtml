@@ -12,6 +12,10 @@
         <div>
             <h2>@(credit ? "Кредитна разписка" : "Стокова разписка")</h2>
             <b>@(string.IsNullOrEmpty(d.Number) ? "Чернова" : $"№ {d.Number}")</b>
+            @if (d.StandaloneInvoiceN.HasValue && Model.Invoice != null)
+            {
+                <small>По фактура №@Model.Invoice.Name</small>
+            }
             @if (credit)
             {
                 <small>По стокова разписка №@Model.SourceNumber</small>
@@ -70,7 +74,11 @@
     <div class="sale-summary">
         <div>
             <p>Цените са с ДДС.</p>
-            @if (!credit && !string.IsNullOrWhiteSpace(d.PaymentMethod))
+            @if (d.StandaloneInvoiceN.HasValue)
+            {
+                <p>Стоката е фактурирана. Плащанията са по фактурата.</p>
+            }
+            else if (!credit && !string.IsNullOrWhiteSpace(d.PaymentMethod))
             {
                 <p>Очакван начин на плащане · @d.PaymentMethod</p>
             }
@@ -81,9 +89,12 @@
             <div><dt>Без ДДС</dt><dd>@Euro(sign * d.NetAmount)</dd></div>
             <div><dt>ДДС</dt><dd>@Euro(sign * d.VatAmount)</dd></div>
             <div><dt>Общо с ДДС</dt><dd><strong>@Euro(sign * d.TotalAmount)</strong></dd></div>
-            <div><dt>Платено общо</dt><dd>@Euro(Model.PaidAtIssue)</dd></div>
-            @if (Model.Deposit > 0) { <div><dt>В т.ч. капаро</dt><dd>@Euro(Model.Deposit)</dd></div> }
-            <div><dt>@(Model.DueAtIssue < 0 ? "За връщане" : "За доплащане")</dt><dd><strong>@Euro(Math.Abs(Model.DueAtIssue))</strong></dd></div>
+            @if (!d.StandaloneInvoiceN.HasValue)
+            {
+                <div><dt>Платено общо</dt><dd>@Euro(Model.PaidAtIssue)</dd></div>
+                @if (Model.Deposit > 0) { <div><dt>В т.ч. капаро</dt><dd>@Euro(Model.Deposit)</dd></div> }
+                <div><dt>@(Model.DueAtIssue < 0 ? "За връщане" : "За доплащане")</dt><dd><strong>@Euro(Math.Abs(Model.DueAtIssue))</strong></dd></div>
+            }
         </dl>
     </div>
     <footer>

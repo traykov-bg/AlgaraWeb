@@ -1,5 +1,6 @@
 ﻿@model Algara.Web.ViewModels.Admin.AdminOrderDetailViewModel
 @using Algara.Data.Models
+@using Algara.Web.Services
 @using Algara.Web.Services.Checkout
 @{
     var selectedStatus = ViewData["PostedOrderStatus"] as OrderStatus? ?? Model.Order.Status;
@@ -33,7 +34,7 @@
     @Html.ValidationMessage("status",null,new { @class="text-danger", tabindex="-1" })
     <div class="mb-2" data-delivery-date>
         <label for="deliveredOn">Дата на действително получаване (при Доставена)</label>
-        <input id="deliveredOn" type="date" name="deliveredOn" min="@Model.Order.CreatedAt.ToString("yyyy-MM-dd")" max="@today?.ToString("yyyy-MM-dd")" value="@(ViewData["PostedDeliveredOn"] ?? today?.ToString("yyyy-MM-dd"))" class="form-control @(ViewData.ModelState["deliveredOn"]?.Errors.Count>0?"input-validation-error":"")" />
+        <input id="deliveredOn" type="date" name="deliveredOn" min="@OrderTime.Day(Model.Order.CreatedAt).ToString("yyyy-MM-dd")" max="@today?.ToString("yyyy-MM-dd")" value="@(ViewData["PostedDeliveredOn"] ?? today?.ToString("yyyy-MM-dd"))" class="form-control @(ViewData.ModelState["deliveredOn"]?.Errors.Count>0?"input-validation-error":"")" />
         @Html.ValidationMessage("deliveredOn",null,new { @class="text-danger" })
     </div>
     @foreach (var notice in Model.PaymentNotices)

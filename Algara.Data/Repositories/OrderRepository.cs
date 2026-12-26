@@ -46,8 +46,9 @@ namespace Algara.Data.Repositories
             if (order != null)
             {
                 if (order.SubmissionId != null) throw new InvalidOperationException("Checkout orders require the reservation-aware lifecycle service.");
-                order.Status    = status;
-                order.UpdatedAt = DateTime.Now;
+                if (order.Status == status) return;
+                order.Status = status;
+                order.RecordUpdate("system", DateTime.UtcNow);
                 await _context.SaveChangesAsync();
             }
         }

@@ -33,6 +33,8 @@ public sealed partial class SalesQueries
     public async Task<InvoicePage?> IssuedInvoiceAsync(int n, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company) return null;
+        if (await StandaloneSales(company.N).AnyAsync(i => i.N == n, ct))
+            return await StandaloneAsync(company.N, n, ct);
         var invoice = await db.Invoices.AsNoTracking().Include(i => i.Items).Include(i => i.Receipts)
             .Include(i => i.Advance).Include(i => i.Deductions)
             .AsSplitQuery().SingleOrDefaultAsync(i => i.N == n && i.CompanyN == company.N &&
@@ -41,6 +43,7 @@ public sealed partial class SalesQueries
         if (invoice == null) return null;
         if (invoice.InvoiceTypeN == InvoiceType.Sale)
         {
+            if (invoice.Receipts.Count == 0) return null;
             var sale = InvoiceIssuance.Read(invoice);
             if (!sale.Combined) sale.External = await ExternalSaleInfoAsync(sale, n, invoice.CreatedAtUtc, ct);
             return sale;

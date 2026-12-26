@@ -82,8 +82,7 @@ public sealed partial class PaymentService
             foreach (var part in parts)
             {
                 var order = orders[part.OrderN];
-                order.UpdatedAt = now;
-                db.Entry(order).Property(o => o.UpdatedAt).IsModified = true;
+                AdvanceOrderVersion(db.Entry(order));
                 db.Set<OrderEvent>().Add(new OrderEvent
                 {
                     OrderN = order.N, Action = "PaymentRecorded", ActorId = ticket.Actor, OccurredAtUtc = now,

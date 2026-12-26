@@ -36,6 +36,8 @@ public sealed partial class SalesQueries
             var reference = !search.StartsWith('0') && long.TryParse(search, out var parsed) && parsed > 0 ? parsed : 0L;
             var orderN = reference <= int.MaxValue ? (int)reference : 0;
             invoices = invoices.Where(i => i.Number.Contains(search) || matches.Contains(i.N) ||
+                i.Standalone != null && (i.Standalone.Receipt != null && i.Standalone.Receipt.Number.Contains(search) ||
+                    reference != 0 && i.Standalone.Payments.Any(p => p.N == reference)) ||
                 reference != 0 && db.InvoiceAdvances.Any(a => a.InvoiceN == i.N &&
                     (a.OrderN == orderN || a.PaymentN == reference)) ||
                 db.InvoiceCreditNotes.Any(c => c.InvoiceN == i.N && (c.SourceNumber.Contains(search) ||
@@ -53,6 +55,10 @@ public sealed partial class SalesQueries
             .Select(i => new
             {
                 i.N, i.Number, i.InvoiceDate, i.PartnerSnapshot, i.ActorName, i.TotalAmount, i.PaymentMethod,
+                Standalone = i.Standalone == null ? null : new StandaloneRegistration(
+                    i.Standalone.Receipt == null ? null : i.Standalone.Receipt.N,
+                    i.Standalone.Receipt == null ? null : i.Standalone.Receipt.Number,
+                    i.Items.Any(l => !l.IsService), i.Standalone.Payments.Sum(p => p.Amount)),
                 HasDeductions = i.Deductions.Any(d => d.Advance.Invoice.CompanyN == company.N),
                 IsExternalSale = db.ExternalSaleFiles.Any(f => f.InvoiceN == i.N),
                 Credit = i.CreditNote == null ? null : new InvoiceRegisterCredit(i.CreditNote.OrderN,
@@ -78,7 +84,7 @@ public sealed partial class SalesQueries
             }
             return new InvoiceRegisterRow(i.N, i.Number, i.InvoiceDate,
                 JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.ActorName, i.TotalAmount,
-                i.Receipts, i.PaymentMethod, advance, i.HasDeductions, i.Credit, i.IsExternalSale);
+                i.Receipts, i.PaymentMethod, advance, i.HasDeductions, i.Credit, i.IsExternalSale, i.Standalone);
         }).ToList();
         return new(company.SiteName, await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N,
             search, page, pageSize, count, rows, methods);

@@ -1,0 +1,8 @@
+﻿@model string
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Плащане по самостоятелна фактура";
+}
+<h1 class="admin-title">@ViewData["Title"]</h1>
+<p class="alert alert-warning" role="alert">@Model</p>
+<a class="btn btn-primary" asp-action="Standalone" asp-route-search="@ViewData["InvoiceNumber"]">Към плащанията по фактури</a>

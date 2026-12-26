@@ -84,7 +84,7 @@
                                 }
                                 @if (row.MoreItems > 0) { <span>+ още @row.MoreItems</span> }
                             </small>
-                            <small>@order.CreatedAt.ToString("dd.MM.yyyy HH:mm") @if (!string.IsNullOrEmpty(order.ContactPhone)) { <text>· @order.ContactPhone</text> }</small>
+                            <small>@OrderTime.InSofia(order.CreatedAt).ToString("dd.MM.yyyy HH:mm") @if (!string.IsNullOrEmpty(order.ContactPhone)) { <text>· @order.ContactPhone</text> }</small>
                         </span>
                     </span>
                     <span>@AdminOrderRead.Label(delivery.Method())<small>@location</small></span>

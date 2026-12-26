@@ -54,7 +54,16 @@ namespace Algara.Web.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("OccurredAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("OccurredAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([OccurredAt], '+00:00'))");
+
+                    b.Property<DateTimeOffset>("ServerOccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("OccurredAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<string>("Target")
                         .IsRequired()
@@ -209,8 +218,10 @@ namespace Algara.Web.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<string>("DeviceInfo")
                         .IsRequired()
@@ -260,7 +271,10 @@ namespace Algara.Web.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<DateTime>("OccurredAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("OccurredAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([OccurredAt], '+00:00'))");
 
                     b.Property<int?>("PartnerN")
                         .HasColumnType("int");
@@ -269,6 +283,12 @@ namespace Algara.Web.Migrations
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("ServerOccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("OccurredAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<Guid?>("TokenId")
                         .HasColumnType("uniqueidentifier");
@@ -294,7 +314,10 @@ namespace Algara.Web.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<string>("CreatedById")
                         .HasMaxLength(128)
@@ -346,6 +369,12 @@ namespace Algara.Web.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
@@ -406,8 +435,10 @@ namespace Algara.Web.Migrations
                     b.Property<string>("Country")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<string>("DisplayName")
                         .IsRequired()
@@ -573,7 +604,10 @@ namespace Algara.Web.Migrations
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<DateTime?>("ExpiresAtUtc")
                         .HasColumnType("datetime2");
@@ -599,6 +633,12 @@ namespace Algara.Web.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<string>("State")
                         .IsRequired()
@@ -743,7 +783,16 @@ namespace Algara.Web.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("OccurredAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("OccurredAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([OccurredAt], '+00:00'))");
+
+                    b.Property<DateTimeOffset>("ServerOccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("OccurredAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.HasKey("Id");
 
@@ -818,7 +867,10 @@ namespace Algara.Web.Migrations
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -846,8 +898,21 @@ namespace Algara.Web.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<DateTimeOffset?>("ServerUpdatedAt")
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UpdatedAt");
+
                     b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UpdatedAt], '+00:00'))");
 
                     b.Property<int>("UserN")
                         .HasColumnType("int");

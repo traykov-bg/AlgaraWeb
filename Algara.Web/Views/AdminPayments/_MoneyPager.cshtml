@@ -7,6 +7,7 @@
     var end = Math.Min(Model.Pages, start + 2);
     string noun = Model.Action is "Movements" or "Register"
         ? (en ? "movements" : Model.Count == 1 ? "движение" : "движения")
+        : Model.Action == "Standalone" ? (en ? "invoices" : Model.Count == 1 ? "фактура" : "фактури")
         : (en ? "orders" : Model.Count == 1 ? "поръчка" : "поръчки");
 }
 <div class="mn-pager @(bottom ? "mn-end" : "")">

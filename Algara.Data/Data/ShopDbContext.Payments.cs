@@ -13,6 +13,7 @@ public partial class ShopDbContext
  public override int SaveChanges(bool acceptAllChangesOnSuccess)
  {
   ProtectPaymentLedger();
+  if (!writingOrderMetadata) Algara.Utils.DatabaseAuditClock.Stamp(this);
   var affected = OrdersAffectedByLineChanges();
   using var transaction = affected.Count > 0 && Database.IsRelational() && Database.CurrentTransaction == null
    ? Database.BeginTransaction() : null;
@@ -51,6 +52,7 @@ public partial class ShopDbContext
  public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken=default)
  {
   ProtectPaymentLedger();
+  if (!writingOrderMetadata) await Algara.Utils.DatabaseAuditClock.StampAsync(this, cancellationToken);
   var affected = OrdersAffectedByLineChanges();
   await using var transaction = affected.Count > 0 && Database.IsRelational() && Database.CurrentTransaction == null
    ? await Database.BeginTransactionAsync(cancellationToken) : null;
@@ -93,6 +95,9 @@ public partial class ShopDbContext
        e.Entity is Invoice invoice && (invoice.InvoiceTypeN == InvoiceType.SalesReport ||
          e.OriginalValues.GetValue<int>(nameof(Invoice.InvoiceTypeN)) == InvoiceType.SalesReport))))
    throw new InvalidOperationException("Closed sales reports and their sources are immutable.");
+  if(ChangeTracker.Entries().Any(e=>e.State is EntityState.Modified or EntityState.Deleted &&
+      e.Entity is StandaloneInvoice or StandalonePayment))
+   throw new InvalidOperationException("Standalone invoice recipients and posted payments are immutable.");
   if(ChangeTracker.Entries<OrderPayment>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
    throw new InvalidOperationException("Posted payments are immutable. Add a reversal instead.");
   if(ChangeTracker.Entries<OrderRevision>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))

@@ -27,6 +27,18 @@ namespace Algara.Identity.Data
         public DbSet<CourierConfiguration> CourierConfigurations { get; set; }
         public DbSet<TransportConfiguration> TransportConfigurations { get; set; }
 
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            Algara.Utils.DatabaseAuditClock.Stamp(this);
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            await Algara.Utils.DatabaseAuditClock.StampAsync(this, cancellationToken);
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             AccountEmailMapping.Configure(modelBuilder);
@@ -207,6 +219,7 @@ namespace Algara.Identity.Data
                 b.Property(ua => ua.Country).HasMaxLength(100).IsRequired();
             });
 
+            if (Database.IsSqlServer()) Algara.Utils.DatabaseAuditClock.Configure(modelBuilder, typeof(UserAddress));
             base.OnModelCreating(modelBuilder);
         }
     }

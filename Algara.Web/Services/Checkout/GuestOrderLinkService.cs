@@ -40,8 +40,10 @@ public sealed class GuestOrderLinkService(ShopDbContext db, TimeProvider clock)
         if (order?.GuestTokenHash == null || !AccountEmailRules.MatchesHash(secret, order.GuestTokenHash)) return false;
         var user = await EligibleOwnerAsync(db, identity, order, actor, ct);
         if (user == null) return false;
+        var now = clock.GetUtcNow().UtcDateTime;
         order.UserN = user.N;
-        db.Set<OrderEvent>().Add(new OrderEvent { OrderN = n, Action = "ClaimedByVerifiedOwner", ActorId = user.Id, Status = order.Status, OccurredAtUtc = clock.GetUtcNow().UtcDateTime });
+        order.RecordUpdate(user.Id, now);
+        db.Set<OrderEvent>().Add(new OrderEvent { OrderN = n, Action = "ClaimedByVerifiedOwner", ActorId = user.Id, Status = order.Status, OccurredAtUtc = now });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;

@@ -55,7 +55,19 @@
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public decimal AmountDue => TotalAmount - CreditedAmount;
         public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public string? CreateById { get; set; }
         public DateTime? UpdatedAt { get; set; }
+        public string? UpdateById { get; set; }
+        // The metadata writer copies CLR properties before the item trigger runs.
+        [System.Text.Json.Serialization.JsonIgnore]
+        public DateTimeOffset? ServerUpdatedAt { get; set; }
+
+        public void RecordUpdate(string actorId, DateTime at)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(actorId);
+            UpdateById = actorId;
+            UpdatedAt = at;
+        }
 
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
     }

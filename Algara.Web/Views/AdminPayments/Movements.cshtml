@@ -6,6 +6,7 @@
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = Text["Title"].Value;
+    bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
     var kinds = Enum.GetValues<PaymentEntryKind>();
     var route = Model.Filter.RouteValues();
     var filters = new Dictionary<string, string>(route);
@@ -97,7 +98,7 @@ else if (Model.Totals.Count > PaymentMovements.ExportLimit)
             <partial name="_MoneyPager" model="pager" />
             <p class="mn-intro">@Text["TotalsExplanation"]</p>
             <div class="mn-line mn-labels" aria-hidden="true">
-                <span>@Text["PaidOn"]</span><span>@Text["Order"]</span><span>@Text["Kind"]</span>
+                <span>@Text["PaidOn"]</span><span>@(en ? "Order or invoice" : "Поръчка или фактура")</span><span>@Text["Kind"]</span>
                 <span>@Text["Method"] · @Text["Location"]</span><span>@Text["Amount"]</span>
             </div>
             @foreach (var row in Model.Rows)
@@ -105,8 +106,17 @@ else if (Model.Totals.Count > PaymentMovements.ExportLimit)
                 <div class="mn-line">
                     <span>@row.PaidOn.ToString("dd.MM.yyyy")<small>@Text["Entry"] № @row.N</small></span>
                     <span>
-                        <a class="mn-primary" data-admin-open="drawer" asp-action="Order" asp-route-n="@row.OrderN">№ @row.OrderN</a>
-                        <small>@Model.Customers.GetValueOrDefault(row.OrderN)</small>
+                        @if (row.OrderN is int orderN)
+                        {
+                            <a class="mn-primary" data-admin-open="drawer" asp-action="Order" asp-route-n="@orderN">№ @orderN</a>
+                            <small>@Model.Customers.GetValueOrDefault(orderN)</small>
+                        }
+                        else
+                        {
+                            <strong>@(en ? "Invoice" : "Фактура") №@row.InvoiceNumber</strong>
+                            <a asp-action="Standalone" asp-route-search="@row.InvoiceNumber" staff-permission="Settings.Manage,Partners.View"
+                               class="mn-related">@(en ? "Invoice payments" : "Плащания по фактурата")</a>
+                        }
                     </span>
                     <span>
                         <strong>@Text[PaymentMovementText.KindKey(row.Kind)]</strong>

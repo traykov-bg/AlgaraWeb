@@ -82,7 +82,7 @@ public sealed partial class WarehousePostingService
                 draft = draft with { PairedInvoice = invoice };
             }
             var (d, order, method, source) = draft;
-            d.CreatedAtUtc = d.UpdatedAtUtc = p.Now;
+            d.CreatedAtUtc = p.Now;
             d.CreatedById = p.ActorId;
             d.CreatedByName = p.ActorName;
             if (source != null)
@@ -93,6 +93,7 @@ public sealed partial class WarehousePostingService
             {
                 if (input.OrderN == null)
                 {
+                    order.CreateById = p.ActorId;
                     order.CreatedByStaffId = p.ActorId;
                     order.CreatedAt = p.Now;
                     order.ConfirmedAtUtc = p.Now;
@@ -256,7 +257,8 @@ public sealed partial class WarehousePostingService
             .Where(s => !string.IsNullOrWhiteSpace(s)))
     };
 
-    private async Task CheckStockAsync(Document doc, int companyN, DateTime now, CancellationToken ct)
+    private async Task CheckStockAsync(Document doc, int companyN, DateTime now, CancellationToken ct,
+        Dictionary<(int Product, int? Variant), int>? availability = null)
     {
         var goods = doc.Items.Where(i => !i.IsService).ToList();
         var ids = goods.Select(i => i.ProductN).Distinct().ToArray();
@@ -269,6 +271,10 @@ public sealed partial class WarehousePostingService
             throw new Rejected("Първо прехвърлете всички запазени бройки в склада на предаване.");
         var included = await db.Stores.AnyAsync(s => s.N == doc.StoreN && s.IncludeInAvailability, ct);
         var free = included ? await WarehouseAvailability.FreeAsync(db, companyN, ids, now, ct) : null;
+        if (availability != null)
+            foreach (var (key, stock) in positions)
+                availability[key] = Math.Max(0, Math.Min(stock.Quantity - stock.ReservedQuantity,
+                    free?.GetValueOrDefault(key) ?? int.MaxValue));
         foreach (var group in goods.GroupBy(i => (i.ProductN, i.VariantN)))
         {
             if (!positions.TryGetValue(group.Key, out var stock) ||

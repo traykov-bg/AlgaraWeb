@@ -1,4 +1,5 @@
 ﻿@model IReadOnlyList<Algara.Web.ViewModels.ProfileOrderRowViewModel>
+@using Algara.Web.Services
 @{ var assistance = ViewData["Assistance"] as Algara.Web.ViewModels.CustomerAssistanceViewModel; }
 
 @if (Model.Any())
@@ -26,10 +27,10 @@
                         <td class="text-center">@order.ItemCount</td>
                         <td class="text-end fw-semibold">@order.TotalAmount.ToString("N2") €</td>
                         <td class="text-muted small">
-                            @order.CreatedAt.ToString("dd.MM.yyyy HH:mm")
+                            @OrderTime.InSofia(order.CreatedAt).ToString("dd.MM.yyyy HH:mm")
                             @if (order.UpdatedAt.HasValue)
                             {
-                                <span class="d-block">обновена @order.UpdatedAt.Value.ToString("dd.MM.yyyy HH:mm")</span>
+                                <span class="d-block">обновена @OrderTime.InSofia(order.UpdatedAt.Value).ToString("dd.MM.yyyy HH:mm")</span>
                             }
                         </td>
                         <td class="text-end">

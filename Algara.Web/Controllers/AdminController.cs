@@ -630,7 +630,7 @@ namespace Algara.Web.Controllers
                 vm.OfferTerms = offer?.Terms;
                 vm.OfferDescription = offer?.Description;
             }
-            var actorIds = vm.History.Select(e => e.ActorId).Append(order.CreatedByStaffId ?? "").Distinct().ToArray();
+            var actorIds = vm.History.Select(e => e.ActorId).Append(order.CreateById ?? order.CreatedByStaffId ?? "").Distinct().ToArray();
             var actors = await _identityDb.Users.AsNoTracking().Where(u => actorIds.Contains(u.Id))
                 .Select(u => new { u.Id, u.FirstName, u.LastName, u.DisplayName }).ToListAsync();
             vm.ActorNames = actors.ToDictionary(u => u.Id, u =>
@@ -745,7 +745,7 @@ namespace Algara.Web.Controllers
                 Algara.Web.Services.Checkout.OrderLifecycleService.WaitingForManufacture(current))
                 ModelState.AddModelError("status", "Първо отбележете готовността на всички индивидуални изделия.");
             var today=Algara.Web.Services.Payments.PaymentRules.Today(HttpContext.RequestServices.GetRequiredService<TimeProvider>());
-            if(status==OrderStatus.Delivered && (!deliveredOn.HasValue || deliveredOn>today || deliveredOn<DateOnly.FromDateTime(current.CreatedAt)))
+            if(status==OrderStatus.Delivered && (!deliveredOn.HasValue || deliveredOn>today || deliveredOn<OrderTime.Day(current.CreatedAt)))
                 ModelState.AddModelError("deliveredOn","Посочете действителна дата между създаването на поръчката и днес.");
             if (status is OrderStatus.Confirmed or OrderStatus.Shipped or OrderStatus.Delivered &&
                 Algara.Web.Services.Checkout.OrderLifecycleService.Allows(current.Status, status)) {

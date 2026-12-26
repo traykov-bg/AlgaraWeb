@@ -54,7 +54,9 @@ public sealed partial class SalesQueries
     internal async Task<SalesReportData> ReportDraftAsync(Partner company, DateOnly month, DateOnly today, CancellationToken ct)
     {
         var through = Last(month) < today ? Last(month) : today;
-        var documents = Documents(company.N).Where(d => d.Direction == DocumentDirection.Outgoing &&
+        // A later standalone handover has already been billed in full, including any services.
+        var documents = Documents(company.N).Where(d => d.StandaloneInvoiceN == null &&
+            d.Direction == DocumentDirection.Outgoing &&
             (d.DocumentTypeN == DocumentType.Sale || d.DocumentTypeN == DocumentType.Credit) &&
             d.DocumentDate >= month && d.DocumentDate <= through);
         var rows = await documents.Include(d => d.Items).Include(d => d.Partner)

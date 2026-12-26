@@ -6,6 +6,8 @@ namespace Algara.Data.Data;
 public partial class ShopDbContext
 {
     public DbSet<Invoice> Invoices { get; set; }
+    public DbSet<StandaloneInvoice> StandaloneInvoices { get; set; }
+    public DbSet<StandalonePayment> StandalonePayments { get; set; }
     public DbSet<InvoiceCreditNote> InvoiceCreditNotes { get; set; }
     public DbSet<ExternalCreditNoteFile> ExternalCreditNoteFiles { get; set; }
     public DbSet<InvoiceAdvance> InvoiceAdvances { get; set; }
@@ -41,7 +43,8 @@ public partial class ShopDbContext
             b.Property(i => i.NetAmount).HasPrecision(19, 2);
             b.Property(i => i.VatAmount).HasPrecision(19, 2);
             b.Property(i => i.TotalAmount).HasPrecision(19, 2);
-            b.Property(i => i.ActorId).HasMaxLength(128);
+            b.Property(i => i.ActorId).HasColumnName("CreateById").HasMaxLength(128);
+            b.Property(i => i.UpdateById).HasMaxLength(128);
             b.Property(i => i.ActorName).HasMaxLength(256);
             b.ToTable("Invoices", t =>
             {
@@ -57,6 +60,35 @@ public partial class ShopDbContext
                     "([InvoiceTypeN] NOT IN (1, 2, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
                     "AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
             });
+        });
+
+        model.Entity<StandaloneInvoice>(b =>
+        {
+            b.HasKey(s => s.InvoiceN);
+            b.HasOne(s => s.Invoice).WithOne(i => i.Standalone)
+                .HasForeignKey<StandaloneInvoice>(s => s.InvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Partner>().WithMany().HasForeignKey(s => s.RecipientN).OnDelete(DeleteBehavior.Restrict);
+            b.ToTable("StandaloneInvoices", t =>
+                t.HasCheckConstraint("CK_StandaloneInvoices_Recipient", "ISJSON([RecipientSnapshot]) = 1"));
+        });
+
+        model.Entity<StandalonePayment>(b =>
+        {
+            b.HasKey(p => p.N);
+            b.HasOne(p => p.StandaloneInvoice).WithMany(s => s.Payments)
+                .HasForeignKey(p => p.InvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<PaymentMethod>().WithMany().HasForeignKey(p => p.MethodN).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(p => p.SubmissionId).IsUnique();
+            b.HasIndex(p => new { p.InvoiceN, p.N });
+            b.HasIndex(p => new { p.PaidOn, p.N });
+            b.Property(p => p.Amount).HasPrecision(19, 2);
+            b.Property(p => p.MethodName).HasMaxLength(100);
+            b.Property(p => p.Location).HasMaxLength(200);
+            b.Property(p => p.ActorId).HasMaxLength(450);
+            b.Property(p => p.ActorName).HasMaxLength(256);
+            b.Property(p => p.Note).HasMaxLength(1000);
+            b.ToTable("StandalonePayments", t =>
+                t.HasCheckConstraint("CK_StandalonePayments_Receipt", "[Amount] > 0 AND LEN(LTRIM([MethodName])) > 0"));
         });
 
         model.Entity<SalesReport>(b =>
@@ -228,7 +260,10 @@ public partial class ShopDbContext
             b.HasOne<DocumentItem>().WithMany().HasForeignKey(i => i.DocumentItemN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Product>().WithMany().HasForeignKey(i => i.ProductN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<ProductVariant>().WithMany().HasForeignKey(i => i.VariantN).OnDelete(DeleteBehavior.Restrict);
-            b.HasIndex(i => new { i.InvoiceN, i.DocumentItemN }).IsUnique();
+            b.HasOne(i => i.StandaloneInvoice).WithMany()
+                .HasForeignKey(i => i.StandaloneInvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(i => new { i.InvoiceN, i.DocumentItemN }).IsUnique().HasFilter("[DocumentItemN] IS NOT NULL");
+            b.Property(i => i.GrossUnitPrice).HasPrecision(19, 2);
             b.Property(i => i.Name).HasMaxLength(800);
             b.Property(i => i.Sku).HasMaxLength(64);
             b.Property(i => i.Unit).HasMaxLength(20);
@@ -241,6 +276,11 @@ public partial class ShopDbContext
             b.ToTable("InvoiceItems", t =>
             {
                 t.HasCheckConstraint("CK_InvoiceItems_Amounts", amounts);
+                t.HasCheckConstraint("CK_InvoiceItems_Source",
+                    "([StandaloneInvoiceN] IS NULL AND [GrossUnitPrice] IS NULL AND [DocumentItemN] IS NOT NULL AND [ProductN] IS NOT NULL) OR " +
+                    "([StandaloneInvoiceN] IS NOT NULL AND [StandaloneInvoiceN] = [InvoiceN] AND [DocumentItemN] IS NULL " +
+                    "AND [ReceiptDocumentN] IS NULL AND [GrossUnitPrice] IS NOT NULL AND [GrossUnitPrice] >= 0 " +
+                    "AND ([ProductN] IS NOT NULL OR ([IsService] = 1 AND [VariantN] IS NULL)))");
                 t.HasCheckConstraint("CK_InvoiceItems_Values",
                     "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
             });

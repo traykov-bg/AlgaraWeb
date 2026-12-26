@@ -131,7 +131,7 @@
 .mn-pager select { border-radius: 9px; border: 1px solid var(--admin-line); }
 .mn-pager :is(a,span), .mn-primary, .mn-line:not(.mn-labels) { color: var(--admin-ink); }
 .mn-primary { font-weight: 600; }
-.mn-primary::after { content: ''; position: absolute; inset: 0; }
+.mn-line .mn-primary::after { content: ''; position: absolute; inset: 0; }
 .mn-related { position: relative; z-index: 1; }
 .mn-line { position: relative; }
 .mn-filters .text-danger, .mn-line small, .mn-ledger small, .mn-intro, .mn-lookup small { font-size: .82rem; color: var(--admin-muted); }
@@ -157,6 +157,28 @@
 .mn-lookup [data-money-matches] > a:hover { background: var(--admin-soft); }
 .mn-lookup [data-money-matches] small { display: block; }
 .mn-lookup [data-money-matches] > a > span:last-child { text-align: right; }
+.mn-bill { padding: 1.1rem 1.25rem; border-top: 1px solid var(--admin-line); font-size: .9rem; overflow-wrap: anywhere; }
+.mn-bill-line { display: grid; grid-template-columns: minmax(0,1.3fr) repeat(2, minmax(0,1fr)) auto; align-items: center; gap: .9rem; }
+.mn-bill small { color: var(--admin-muted); display: block; margin-top: .2rem; }
+.mn-bill summary:not(.btn) { color: var(--admin-accent); font-weight: 600; }
+.mn-bill-entry .mn-breakdown .mn-top:first-child { margin-top: 0; }
+.mn-bill-entry .mn-actions { justify-content: flex-end; }
+.mn-bill-entry [aria-invalid=true] { border-color: #b4492a; background-color: #fff6f1; }
+.mn-bill-entry [data-payment-preview]:empty { display: none; }
+.mn-bill-entry [data-pay-balance] { color: var(--admin-accent); font-size: .86rem; }
+.mn-bill-entry label { width: 100%; }
+@container (max-width:760px) {
+    .mn-bill-line { grid-template-columns: repeat(2, minmax(0,1fr)); gap: .6rem; }
+    .mn-bill-line > :first-child, .mn-bill-line > :last-child { grid-column: 1 / -1; }
+}
+@container (max-width:410px) {
+    .mn-bill { padding: .8rem; }
+    .mn-bill-line { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width:560px) {
+    .mn-bill-entry .mn-pair { grid-template-columns: minmax(0,1fr); }
+    .mn-bill-entry .mn-actions button { width: 100%; }
+}
 .mn-filters[data-live] [data-money-apply] { display: none; }
 [data-money-results][aria-busy] { opacity: .7; }
 @media (max-width: 480px) {

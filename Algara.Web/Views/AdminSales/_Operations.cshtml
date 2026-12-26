@@ -7,6 +7,7 @@
         ("Стокова разписка по поръчка", "file-earmark-text", PermissionCatalog.Orders.ChangeStatus, Url.Action("Orders")),
         ("Директна продажба", "shop", PermissionCatalog.Orders.Create, Url.Action("Prepare", new { storeN = Model.OperationStoreN })),
         ("Авансова фактура", "file-earmark-text", PermissionCatalog.Payments.View, Url.Action("Advances")),
+        ("Самостоятелна фактура", "file-earmark-plus", PermissionCatalog.Orders.ChangeStatus, Url.Action("Standalone")),
         ("Фактура по разписка", "receipt", PermissionCatalog.Payments.View, Url.Action("InvoiceReceipts")),
         ("Обща фактура", "files", PermissionCatalog.Payments.View, Url.Action("CombinedInvoice")),
         ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Payments.Correct, Url.Action("Receipts")),

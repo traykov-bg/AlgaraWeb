@@ -1,0 +1,51 @@
+﻿.standalone-layout, .standalone-status {
+    display:grid;
+    gap:18px;
+    grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr);
+    align-items:start;
+}
+.standalone-status { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+.standalone-layout :is(.aw-panel,.aw-head), .standalone-layout>*, .standalone-status>*, .standalone-row>* {
+    min-width:0;
+    overflow-wrap:anywhere;
+}
+.standalone-layout .aw-panel { overflow:visible; }
+.standalone-layout .wh-options { max-height:min(350px,48vh); overflow:auto; }
+.standalone-layout .wh-options button { white-space:normal; overflow-wrap:anywhere; text-align:left; }
+.standalone-layout .aw-head, [data-standalone-confirm].aw-head, [data-standalone-confirm] .aw-head {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    flex-wrap:wrap;
+}
+.standalone-layout [data-selected-customer] { font-size:14px; color:var(--admin-muted); }
+.standalone-layout [data-selected-customer] strong { color:var(--admin-ink); }
+.standalone-layout [data-total] { font-size:21px; color:var(--admin-accent); }
+.standalone-row { border-top:1px solid var(--admin-line); margin-top:16px; padding-top:16px; }
+.standalone-row .aw-head { margin:0; }
+.standalone-row small { display:block; font-size:13px; color:var(--admin-muted); }
+.standalone-fields {
+    display:grid;
+    grid-template-columns:minmax(0,.74fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.2fr);
+    align-items:end;
+    gap:10px;
+}
+.standalone-fields .sale-field { margin:10px 0 4px; font-size:13px; min-width:0; }
+.standalone-fields input { text-align:right; padding-inline:9px; }
+.standalone-fields strong { text-align:right; margin-bottom:12px; }
+.standalone-layout :is(input, select):invalid { border-color:#c48157; background-color:#fff8f1; }
+.standalone-layout [data-standalone-error]:empty { display:none; }
+.standalone-layout .aw-labels>div, .standalone-status .aw-labels>div { flex-wrap:wrap; gap:4px 8px; }
+@media screen and (max-width:1060px) {
+    .standalone-layout { grid-template-columns:minmax(0,1fr); }
+}
+@media screen and (max-width:720px) {
+    .standalone-status { grid-template-columns:minmax(0,1fr); }
+    .standalone-fields { grid-template-columns:minmax(0,.8fr) minmax(0,1.15fr) minmax(0,1fr); gap:5px; }
+    .standalone-fields strong { grid-column:1/-1; margin:4px 0; }
+    .standalone-fields input { padding-inline:6px; }
+    .standalone-layout .sale-field input { width:100%; min-width:0; }
+    .standalone-layout .wh-options { max-height:220px; }
+    [data-standalone-confirm] .btn { width:100%; }
+}

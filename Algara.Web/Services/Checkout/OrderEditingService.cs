@@ -271,15 +271,16 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         order.DepositRequired = preview.DepositRequired;
         if (order.Status == OrderStatus.Confirmed && PaymentRules.Deposit(preview, preview.DepositExempt == true) > oldDeposit)
             order.DepositRecheckRequired = true;
-        order.UpdatedAt = now;
+        var actorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        order.RecordUpdate(actorId, now);
         ApplyDetails(order, form.Details, deliverySnapshot);
         if (order.Status == OrderStatus.Confirmed)
-            await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, form.Reason.Trim(), ct, changed);
+            await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actorId, now, form.Reason.Trim(), ct, changed);
         db.Set<OrderRevision>().Add(new OrderRevision { Order = order, BeforeTotal = beforeTotal, AfterTotal = total,
             BeforeJson = before, AfterJson = WriteSnapshot(order, targets),
-            Reason = form.Reason.Trim(), ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, AgreedAtUtc = now });
+            Reason = form.Reason.Trim(), ActorId = actorId, AgreedAtUtc = now });
         db.Set<OrderEvent>().Add(new OrderEvent { Order = order, Action = "OrderEdited", Status = order.Status,
-            ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, OccurredAtUtc = now,
+            ActorId = actorId, OccurredAtUtc = now,
             Details = JsonSerializer.Serialize(new { BeforeTotal = beforeTotal, AfterTotal = total,
                 Reason = form.Reason.Trim(), CustomerAgreedAtUtc = now, order.InquiryOfferN, order.DepositRecheckRequired }, JsonOptions) });
         await db.SaveChangesAsync(ct);
@@ -287,7 +288,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         if (companyN.HasValue && order.Status == OrderStatus.Confirmed)
         {
             if (!await WarehouseReservations.AllocateAsync(db, companyN.Value, order, false,
-                    actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, ct)) return Fail("Changed");
+                    actorId, now, ct)) return Fail("Changed");
             await db.SaveChangesAsync(ct);
         }
         await tx.CommitAsync(ct);

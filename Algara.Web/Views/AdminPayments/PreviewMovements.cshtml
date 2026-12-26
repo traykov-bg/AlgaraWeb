@@ -30,7 +30,7 @@
             <article class="mn-item">
                 <div><b>@Text[PaymentMovementText.KindKey(entry.Kind)] № @entry.N</b>
                     <b class="@(entry.Amount < 0 ? "red" : "green")">@(entry.Amount > 0 ? "+" : "")@entry.Amount.ToString("N2") €</b></div>
-                <small>@entry.PaidOn.ToString("dd.MM.yyyy") · @entry.ActorName · @Text["Order"] № @entry.OrderN</small>
+                <small>@entry.PaidOn.ToString("dd.MM.yyyy") · @entry.ActorName · @(entry.OrderN is int orderN ? $"{Text["Order"]} № {orderN}" : (en ? "Invoice " : "Фактура №") + entry.InvoiceNumber)</small>
                 <p>@entry.MethodName · @entry.Location</p>
                 @if (entry.Note != null) { <small>@entry.Note</small> }
                 @if (entry.ReversesN is { } original) { <small>@Text["OriginalEntry"] № @original</small> }

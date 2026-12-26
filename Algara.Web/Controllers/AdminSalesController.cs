@@ -76,6 +76,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         }
         var issued = await queries.IssuedInvoiceAsync(n, ct);
         if (issued == null) return NotFound();
+        if (issued is StandalonePreview standalone) return View("StandaloneIssued", standalone);
         if (issued is AdvancePreview { External: not null } &&
             int.TryParse(Request.Query["methodN"], out var methodN) && methodN > 0)
             ViewData["SaleMethodN"] = methodN;

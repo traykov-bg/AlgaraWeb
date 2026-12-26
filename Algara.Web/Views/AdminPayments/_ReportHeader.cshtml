@@ -2,12 +2,13 @@
 @inject Algara.Identity.Authorization.StaffAccessService StaffAccess
 @{
     var balances = ViewContext.RouteData.Values["action"]?.ToString() == "Index";
+    var invoices = ViewContext.RouteData.Values["action"]?.ToString() == "Standalone";
     var register = ViewContext.RouteData.Values["action"]?.ToString() == "Register";
     bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
 }
 <header class="mn-top mn-header">
     <h1 class="admin-title">@(en ? "Payments" : "Плащания")</h1>
-    @if (await StaffAccess.HasPermissionAsync(User, "Payments.Record") || await StaffAccess.HasPermissionAsync(User, "Payments.Correct"))
+    @if (!invoices && (await StaffAccess.HasPermissionAsync(User, "Payments.Record") || await StaffAccess.HasPermissionAsync(User, "Payments.Correct")))
     {
         <details data-admin-preview="" data-admin-title="@(en ? "New entry" : "Нов запис")">
             <summary class="btn btn-primary"><i class="bi bi-plus-lg"></i> @(en ? "New entry" : "Нов запис")</summary>
@@ -18,6 +19,7 @@
                     <button class="btn btn-primary">@(en ? "Continue" : "Продължи")</button>
                 </form>
                 <small>@(en ? "Select an order. The amount is its outstanding balance." : "Изберете поръчка. До името е посочен остатъкът по нея.")</small>
+                <a asp-action="Standalone" staff-permission="Settings.Manage,Partners.View,Payments.Record">@(en ? "Pay a standalone invoice" : "Плащане по самостоятелна фактура")</a>
                 <div data-money-matches role="status"></div>
             </div>
         </details>
@@ -30,7 +32,7 @@
             <span aria-current="page">@(en ? "By order" : "По поръчки")</span>
             <a asp-action="Movements" asp-all-route-data="@Model.Other">@(en ? "Movements" : "Движения")</a>
         }
-        else if (!register)
+        else if (!register && !invoices)
         {
             <a asp-action="Index" asp-all-route-data="@Model.Other">@(en ? "By order" : "По поръчки")</a>
             <span aria-current="page">@(en ? "Movements" : "Движения")</span>
@@ -39,6 +41,14 @@
         {
             <a asp-action="Index">@(en ? "By order" : "По поръчки")</a>
             <a asp-action="Movements">@(en ? "Movements" : "Движения")</a>
+        }
+        @if (invoices)
+        {
+            <span aria-current="page">@(en ? "By invoice" : "По фактури")</span>
+        }
+        else
+        {
+            <a asp-action="Standalone" staff-permission="Settings.Manage,Partners.View">@(en ? "By invoice" : "По фактури")</a>
         }
         @if (register)
         {

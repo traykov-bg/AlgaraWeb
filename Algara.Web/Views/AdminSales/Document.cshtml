@@ -104,9 +104,16 @@
 }
 <section class="aw-panel mb-3">
     <header class="aw-head">
-        <h2>Плащания към момента</h2>
+        <h2>@(d.StandaloneInvoiceN.HasValue ? "Плащания по фактурата" : "Плащания към момента")</h2>
         <div class="aw-actions">
-            <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@d.OrderN" class="aw-link">Регистър на плащанията</a>
+            @if (d.StandaloneInvoiceN.HasValue)
+            {
+                <a asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@Model.Invoice?.Name" class="aw-link">Към плащанията по фактурата</a>
+            }
+            else
+            {
+                <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@d.OrderN" class="aw-link">Регистър на плащанията</a>
+            }
             @if (d.OrderN.HasValue)
             {
                 <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@d.OrderN" class="btn btn-sm btn-outline-primary">
@@ -122,7 +129,14 @@
             @(Model.Due == 0 ? "Изплатено" : Model.Due < 0 ? $"За връщане {Math.Abs(Model.Due):N2} €" : $"За доплащане {Model.Due:N2} €")
         </strong>
     </div>
-    <p class="text-muted mt-2 mb-0">При печат се запазват сумите към издаването.@if (credit) { <text> Връщането на пари се записва отделно.</text> }</p>
+    @if (d.StandaloneInvoiceN.HasValue)
+    {
+        <p class="text-muted mt-2 mb-0">Разписката съдържа само предадените стоки. Те вече са фактурирани и не участват повторно в месечния отчет.</p>
+    }
+    else
+    {
+        <p class="text-muted mt-2 mb-0">При печат се запазват сумите към издаването.@if (credit) { <text> Връщането на пари се записва отделно.</text> }</p>
+    }
     @if (Model.Related.Count > 0)
     {
         <div class="aw-foot">

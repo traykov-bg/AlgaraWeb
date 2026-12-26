@@ -274,12 +274,12 @@ public sealed partial class WarehousePostingService
             Direction = outgoing ? DocumentDirection.Outgoing : DocumentDirection.Incoming,
             PostedOn = type == Opening ? date : p.Today, DocumentDate = date, DueOn = delivery ? form.DueOn : null,
             Note = form.Note?.Trim(), PricesIncludeVat = delivery && form.PricesIncludeVat,
-            CreatedById = p.ActorId, CreatedByName = p.ActorName, CreatedAtUtc = p.Now, UpdatedAtUtc = p.Now,
+            CreatedById = p.ActorId, CreatedByName = p.ActorName, CreatedAtUtc = p.Now,
             IssuerSnapshot = Snapshot(p.Company, store), PartnerSnapshot = partner == null ? null : Snapshot(partner.Company ?? partner, partner)
         };
     }
 
-    private static string Snapshot(Partner company, Partner site) => JsonSerializer.Serialize(new
+    internal static string Snapshot(Partner company, Partner site) => JsonSerializer.Serialize(new
     {
         company.N, company.SiteName, company.CountryCode, company.RegistrationType, company.RegistrationNumber,
         company.VatNumber, company.City, company.Address,

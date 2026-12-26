@@ -26,8 +26,10 @@ public static class InvoiceIssuance
             return "За издаване са нужни име, регистрационен номер и адрес на получателя в „Контрагенти“.";
         if (draft.MethodN is null or <= 0 || string.IsNullOrWhiteSpace(draft.PaymentMethod))
             return "Изберете активен очакван начин на плащане за фактурата.";
+        if (draft is StandalonePreview && (draft.TaxDate == default || draft.DueOn < draft.InvoiceDate))
+            return "Проверете датата на данъчното събитие и падежа.";
         if (draft.TaxDate > draft.InvoiceDate)
-            return draft is AdvancePreview ? "Плащането е с бъдеща дата." : "Датата на разписката е след датата на издаване.";
+            return draft is AdvancePreview ? "Плащането е с бъдеща дата." : "Датата на данъчното събитие е след датата на издаване.";
         if (draft.LastNumber is null or < 0 or > InvoiceNumber.MaxIssuedNumber ||
             !registeringExternal && draft.LastNumber == InvoiceNumber.MaxIssuedNumber)
             return "Проверете фирмената номерация на фактурите в „Служебни регистри“.";
@@ -41,7 +43,7 @@ public static class InvoiceIssuance
                 t.Net == expected.Net && t.Vat == expected.Vat && t.Lines.Count == 0 &&
                 !string.IsNullOrWhiteSpace(advance.Name) ? null : "Проверете сумата на авансовото плащане.";
         }
-        var deductions = ((InvoicePreview)draft).Deductions;
+        var deductions = (draft as InvoicePreview)?.Deductions ?? [];
         if (t.Lines.Any(l => l.Item.VatRate != 20m))
             return "Издаването по разписка засега е достъпно само за продажби с 20% ДДС.";
         var sources = new HashSet<int>();
@@ -66,6 +68,7 @@ public static class InvoiceIssuance
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             draft.CompanyN, draft.Issuer, draft.RecipientN, draft.BillingPartnerN, draft.Recipient,
+            Standalone = (draft as StandalonePreview)?.RecipientSnapshot,
             Sale = draft is InvoicePreview sale ? new { sale.Receipt, sale.Store, sale.CreditNumbers,
                 sale.Deductions, sale.UnbilledPayments, sale.NoExternalAdvance } : null,
             Parts = draft is InvoicePreview { Combined: true } combined ? combined.Parts.Select(p => new
@@ -74,7 +77,7 @@ public static class InvoiceIssuance
                 Items = p.Lines.Select(l => l.Item.N), Advances = p.Deductions.Select(d => d.InvoiceN)
             }) : null,
             Advance = draft is AdvancePreview advance ? new { advance.Payment, advance.Name } : null,
-            draft.InvoiceDate, draft.DueOn,
+            draft.InvoiceDate, draft.TaxDate, draft.DueOn,
             draft.MethodN, draft.PaymentMethod, draft.Totals.Net, draft.Totals.Vat, draft.Totals.Total,
             Lines = draft.Totals.Lines.Select(CopyLine)
         })));
@@ -112,10 +115,27 @@ public static class InvoiceIssuance
             };
             audit.Details = JsonSerializer.Serialize(new { Number = number, advance.Payment, submissionId });
         }
+        else if (draft is StandalonePreview standalone)
+        {
+            invoice.Standalone = new StandaloneInvoice
+            {
+                RecipientN = standalone.RecipientN!.Value, RecipientSnapshot = standalone.RecipientSnapshot
+            };
+            foreach (var (item, line) in invoice.Items.Zip(draft.Totals.Lines))
+            {
+                item.DocumentItemN = null;
+                if (line.Item.ProductN == 0) item.ProductN = null;
+                item.GrossUnitPrice = line.Item.UnitPrice;
+                item.StandaloneInvoice = invoice.Standalone;
+            }
+            audit.Action = "StandaloneIssued";
+            audit.Details = JsonSerializer.Serialize(new { number, submissionId, standalone.RecipientN,
+                standalone.Totals.Total, Fingerprint = Fingerprint(standalone) });
+        }
         else
         {
             var sale = (InvoicePreview)draft;
-            var items = invoice.Items.ToDictionary(i => i.DocumentItemN);
+            var items = invoice.Items.ToDictionary(i => i.DocumentItemN!.Value);
             var sources = new Dictionary<int, int>();
             foreach (var part in sale.Groups)
             {
@@ -176,7 +196,7 @@ public static class InvoiceIssuance
         var deductions = invoice.Deductions.OrderBy(d => d.AdvanceInvoiceN).ToLookup(d => d.ReceiptDocumentN);
         static InvoiceDraftLine ReadLine(InvoiceItem i) => new(new DocumentItem
         {
-            N = i.DocumentItemN, ProductN = i.ProductN, VariantN = i.VariantN, Name = i.Name, Sku = i.Sku,
+            N = i.DocumentItemN!.Value, ProductN = i.ProductN!.Value, VariantN = i.VariantN, Name = i.Name, Sku = i.Sku,
             Specification = i.Specification, Unit = i.Unit, VatRate = i.VatRate, IsService = i.IsService
         }, i.Quantity, i.UnitPrice, i.Discount, i.Adjusted, i.NetAmount, i.VatAmount, i.TotalAmount);
         var parts = sources.Select(r =>

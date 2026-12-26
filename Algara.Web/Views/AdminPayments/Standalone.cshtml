@@ -1,0 +1,158 @@
+﻿@model Algara.Web.ViewModels.Admin.StandalonePaymentReport
+@using Algara.Web.ViewModels.Admin
+@using Algara.Web.Localization
+@using System.Globalization
+@{
+    Layout = "_AdminLayout";
+    bool en = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+    string L(string bg, string english) => en ? english : bg;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+    ViewData["Title"] = L("Плащания по самостоятелни фактури", "Standalone invoice payments");
+    var pager = Model?.Pager ?? new ReportPager("Standalone", 1, 1, 0, ReportPager.DefaultSize, new());
+    var tabs = new PaymentTabs(false, null, pager);
+}
+<partial name="_WorkDialog" />
+<script src="~/js/admin-money.js" asp-append-version="true" defer></script>
+<script src="~/js/admin-standalone-payment.js" asp-append-version="true" defer></script>
+<section class="mn">
+    <partial name="_ReportHeader" model="tabs" />
+    <form asp-action="Standalone" method="get" class="mn-filters" id="mn-filters">
+        <div>
+            <label for="search">@L("Самостоятелни фактури", "Standalone invoices")</label>
+            <input id="search" name="search" type="search" value="@Model?.Search" class="form-control" maxlength="120"
+                   placeholder="@L("Номер на фактура, получател или ЕИК", "Invoice number, recipient or registration no.")" />
+        </div>
+        <div class="mn-actions">
+            <button type="submit" class="btn btn-primary" data-money-apply>@L("Търси", "Search")</button>
+            <a asp-action="Standalone" asp-route-pageSize="@pager.PageSize" class="mn-link"><i class="bi bi-arrow-counterclockwise"></i> @L("Изчисти", "Clear")</a>
+        </div>
+    </form>
+    <div data-money-results aria-live="polite">
+        @if (TempData["StandalonePaymentSaved"] is string saved)
+        {
+            <p class="mn-saved" role="status">@saved</p>
+        }
+        @if (Model == null)
+        {
+            <p class="mn-empty">@L("Изберете фирма в „Служебни регистри“.", "Select a company in Registers.")</p>
+        }
+        else if (Model.Rows.Count == 0)
+        {
+            <p class="mn-empty">@L("Няма намерени самостоятелни фактури.", "No matching standalone invoices.")</p>
+        }
+        else
+        {
+            <section class="mn-report mn-bills">
+                <partial name="_MoneyPager" model="pager" />
+                @foreach (var row in Model.Rows)
+                {
+                    var invoiceLabel = $"{L("Фактура", "Invoice")} №{row.Number}";
+                    var state = row.Due <= 0 ? "Paid" : row.Paid > 0 ? "Partial" : "Unpaid";
+                    var party = row.Party;
+                    <article class="mn-bill" data-invoice="@row.Number">
+                        <div class="mn-bill-line">
+                            <div>
+                                <a class="mn-primary" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@row.InvoiceN">@invoiceLabel</a>
+                                <strong class="d-block">@party?.Name</strong>
+                                <small>@row.InvoiceDate.ToString("dd.MM.yyyy") · @Euro(row.Total)</small>
+                            </div>
+                            <div>
+                                <span class="mn-chip mn-@state">@(state == "Paid" ? L("Платена", "Paid") : state == "Partial" ? L("Частично платена", "Partially paid") : L("Неплатена", "Unpaid"))</span>
+                                <small>@L("За плащане", "Outstanding")</small>
+                                <strong>@Euro(row.Due)</strong>
+                            </div>
+                            <div>
+                                <strong>@L("Получени", "Received") @Euro(row.Paid)</strong>
+                                <small>@row.ExpectedMethod</small>
+                                @if (row.DueOn is { } due)
+                                {
+                                    <small class="@(row.Due > 0 && due < Model.Today ? "red" : "")">@L("Падеж", "Due") @due.ToString("dd.MM.yyyy")</small>
+                                }
+                            </div>
+                            @if (row.Ticket != null && Model.Methods.Count > 0)
+                            {
+                                <details data-admin-preview="" data-admin-title="@L("Ново плащане", "New payment")">
+                                    <summary class="btn btn-outline-primary">@L("Ново плащане", "New payment")</summary>
+                                    <div data-admin-preview-body>
+                                        <form asp-action="RecordStandalone" asp-route-n="@row.InvoiceN" method="post" class="mn-entry mn-bill-entry"
+                                              data-standalone-payment data-due="@((row.Due * 100).ToString("0", CultureInfo.InvariantCulture))">
+                                            <input name="ticket" value="@row.Ticket" type="hidden" />
+                                            <strong>@invoiceLabel · @party?.Name</strong>
+                                            <div class="mn-breakdown">
+                                                <div class="mn-top">@L("Общо с ДДС", "Total incl. VAT") <strong>@Euro(row.Total)</strong></div>
+                                                <div class="mn-top">@L("Вече платено", "Paid") <strong>@Euro(row.Paid)</strong></div>
+                                                <div class="mn-top">@L("За плащане", "Outstanding") <strong>@Euro(row.Due)</strong></div>
+                                            </div>
+                                            <div class="mn-pair">
+                                                <div>
+                                                    <label>@L("Получена сума, €", "Received amount, €") *
+                                                        <input name="amount" class="form-control" type="text" inputmode="decimal" maxlength="20"
+                                                               autocomplete="off" placeholder="0,00" required />
+                                                    </label>
+                                                    @if (row.Due <= 999999999m)
+                                                    {
+                                                        <button type="button" class="btn btn-link p-0" data-pay-balance>@L("Целият остатък", "Full balance")</button>
+                                                    }
+                                                </div>
+                                                <label>@L("Начин на плащане", "Payment method") *
+                                                    <select class="form-select" name="methodN" required>
+                                                        <option value="">@L("Изберете начин", "Select method")</option>
+                                                        @foreach (var method in Model.Methods)
+                                                        {
+                                                            <option value="@method.N" selected="@(row.ExpectedMethodN == method.N)">@PaymentMovementText.MethodName(method)</option>
+                                                        }
+                                                    </select>
+                                                </label>
+                                                <label>@L("Дата на плащане", "Paid on") *
+                                                    <input class="form-control" name="paidOn" type="date" min="@row.InvoiceDate.ToString("yyyy-MM-dd")"
+                                                           max="@Model.Today.ToString("yyyy-MM-dd")" value="@Model.Today.ToString("yyyy-MM-dd")" required />
+                                                </label>
+                                                <label>@L("Място на плащане", "Payment location") *
+                                                    <input class="form-control" name="location" maxlength="200" required />
+                                                </label>
+                                            </div>
+                                            <label>@L("Бележка (по избор)", "Note (optional)")
+                                                <input class="form-control" name="note" maxlength="1000" />
+                                            </label>
+                                            <div role="status" data-payment-preview></div>
+                                            <div class="mn-actions">
+                                                <button type="button" data-admin-dismiss class="btn btn-outline-secondary">@L("Отказ", "Cancel")</button>
+                                                <button type="submit" class="btn btn-primary">@L("Запиши плащане", "Save payment")</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </details>
+                            }
+                            else if (row.Ticket != null)
+                            {
+                                <small>@L("Няма активен начин на плащане.", "No active payment method.")</small>
+                            }
+                            else
+                            {
+                                <a class="btn btn-outline-secondary" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@row.InvoiceN">@L("Преглед", "View")</a>
+                            }
+                        </div>
+                        @if (row.History.Count > 0)
+                        {
+                            <details class="mt-2">
+                                <summary>@L("Плащания по", "Payments for") №@row.Number (@row.History.Count)</summary>
+                                @foreach (var entry in row.History)
+                                {
+                                    <div class="mn-item">
+                                        <div><strong>@entry.PaidOn.ToString("dd.MM.yyyy") · @entry.MethodName</strong><strong>@Euro(entry.Amount)</strong></div>
+                                        <small>@entry.Location · @entry.ActorName</small>
+                                        @if (!string.IsNullOrEmpty(entry.Note)) { <small>@entry.Note</small> }
+                                    </div>
+                                }
+                            </details>
+                        }
+                    </article>
+                }
+                @if (pager.Pages > 1)
+                {
+                    @await Html.PartialAsync("_MoneyPager", pager, new ViewDataDictionary(ViewData) { ["Bottom"] = true })
+                }
+            </section>
+        }
+    </div>
+</section>

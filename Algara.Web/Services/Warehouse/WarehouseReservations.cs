@@ -98,7 +98,10 @@ public static class WarehouseReservations
         if (!CanReserve(stock, item, allocations.Sum(r => (long)r.Quantity), quantity)) return InvalidQuantity;
         Add(db, allocations, item, stock, quantity, actorId, now);
         if (!item.IndividualManufacture && await WarehouseCutover.ActiveCompanyAsync(db, ct) != null)
+        {
             item.ReservedQuantity += quantity;
+            item.Order.RecordUpdate(actorId, now);
+        }
         Record(db, item, "WarehouseReserved", stock.StoreN, quantity, actorId, now);
         return null;
     }
@@ -130,7 +133,10 @@ public static class WarehouseReservations
             return "Резервацията е променена. Проверете запазените бройки.";
         Record(db, allocation.OrderItem, "WarehouseReleased", stock.StoreN, quantity, actorId, now);
         if (!allocation.OrderItem.IndividualManufacture && await WarehouseCutover.ActiveCompanyAsync(db, ct) != null)
+        {
             allocation.OrderItem.ReservedQuantity -= quantity;
+            allocation.OrderItem.Order.RecordUpdate(actorId, now);
+        }
         Remove(db, allocation, stock, quantity);
         return null;
     }

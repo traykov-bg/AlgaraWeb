@@ -36,6 +36,8 @@ public sealed class Document
     public int? PartnerN { get; set; }
     public int? OrderN { get; set; }
     public int? SourceDocumentN { get; set; }
+    public int? StandaloneInvoiceN { get; set; }
+    public StandaloneInvoice? StandaloneInvoice { get; set; }
     public DocumentDirection Direction { get; set; }
     public string Number { get; set; } = "";
     public string IssuerSnapshot { get; set; } = "";
@@ -52,7 +54,8 @@ public sealed class Document
     public int? PayType { get; set; }
     public string? PaymentMethod { get; set; }
     public DateTime CreatedAtUtc { get; set; }
-    public DateTime UpdatedAtUtc { get; set; }
+    public DateTime? UpdatedAtUtc { get; set; }
+    public string? UpdateById { get; set; }
     public Guid SubmissionId { get; set; }
     public decimal NetAmount { get; set; }
     public decimal VatAmount { get; set; }
@@ -79,6 +82,7 @@ public sealed class DocumentItem
     public int? VariantN { get; set; }
     public int? OrderItemN { get; set; }
     public int? SourceDocumentItemN { get; set; }
+    public int? SourceInvoiceItemN { get; set; }
     public string Name { get; set; } = "";
     public string? Sku { get; set; }
     public string? Specification { get; set; }

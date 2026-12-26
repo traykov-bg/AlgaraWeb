@@ -21,6 +21,8 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
     private sealed record Posting(Partner Company, string ActorId, string ActorName, DateTime Now, DateOnly Today,
         IdentityDbContext Identity);
     private const string Stale = "Данните са променени. Презаредете и проверете стойностите.";
+    private const string SchemaMismatch = "Базата данни не е актуализирана. Операцията не е записана. " +
+        "Помолете администратора да провери миграциите на ShopDbContext.";
     private const string Duplicate = "Вече има доставка от този доставчик със същия номер за избраната фирма.";
     private const string Reused = "Тази заявка вече е обработена. Проверете записания документ.";
 
@@ -74,6 +76,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
             var number = SupplierNumber(form.Number) ?? throw new Rejected("Въведете номера при доставчика.");
             await CheckReferenceAsync(p.Company.N, delivery.PartnerN!.Value, number, ct);
             Record(p, delivery, "SupplierNumber", new { Previous = delivery.Number, Number = number });
+            delivery.UpdateById = p.ActorId;
             delivery.Number = number;
             delivery.IsSupplierNumber = true;
             return delivery;
@@ -104,7 +107,6 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
 
     private static void Record(Posting p, Document document, string action, object data)
     {
-        document.UpdatedAtUtc = p.Now;
         document.History.Add(new DocumentHistory
         {
             ActorId = p.ActorId, ActorName = p.ActorName, CreatedAtUtc = p.Now,
@@ -165,6 +167,10 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
             return (key(document), null);
         }
         catch (Rejected e) { return (0, e.Message); }
+        // Missing columns (207) and tables (208) can surface on a read or inside SaveChanges.
+        catch (SqlException ex) when (ex.Number is 207 or 208) { return (0, SchemaMismatch); }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 207 or 208 })
+        { return (0, SchemaMismatch); }
         catch (DbUpdateException) { return (0, Stale); }
         catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51004)
         { return (0, "Обработва се друга промяна. Опитайте отново."); }

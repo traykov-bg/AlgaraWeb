@@ -47,6 +47,13 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
     {
         if (await CompanyAsync(ct) is not { } company ||
             await Stores(company.N).SingleOrDefaultAsync(s => s.N == storeN, ct) is not { } store) return [];
+        return await CatalogProductsAsync(q, ids, store, company.N, ct);
+    }
+
+    // A standalone invoice can be prepared before the goods reach any store.
+    internal async Task<List<SaleProduct>> CatalogProductsAsync(string? q, int[]? ids, Store? store, int companyN, CancellationToken ct)
+    {
+        var storeN = store?.N;
         var query = Catalog();
         if (ids != null) query = query.Where(p => ids.Contains(p.N));
         else if (q?.Trim() is { Length: >= 1 and <= 120 } term)
@@ -54,22 +61,22 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
                 EF.Functions.Collate(p.Sku, "Latin1_General_100_CI_AS").Contains(term) ||
                 p.Variants.Any(v => EF.Functions.Collate(v.Sku, "Latin1_General_100_CI_AS").Contains(term)));
         else if (string.IsNullOrWhiteSpace(q))
-            query = query.Where(p => p.IsService || db.StoreStocks.Any(s => s.StoreN == storeN &&
+            query = query.Where(p => storeN == null || p.IsService || db.StoreStocks.Any(s => s.StoreN == storeN &&
                 s.ProductN == p.N && s.Quantity > s.ReservedQuantity));
         else return [];
         var products = await query.OrderBy(p => p.Name).ThenBy(p => p.N).Take(ids?.Length ?? 24).ToListAsync(ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var keys = products.Select(p => p.N).ToArray();
-        var local = await db.StoreStocks.Where(s => s.StoreN == storeN && keys.Contains(s.ProductN))
+        var local = store == null ? null : await db.StoreStocks.Where(s => s.StoreN == storeN && keys.Contains(s.ProductN))
             .ToDictionaryAsync(s => (s.ProductN, s.VariantN), s => s.Quantity - s.ReservedQuantity, ct);
-        var free = store.IncludeInAvailability ? await WarehouseAvailability.FreeAsync(db, company.N, keys, now, ct) : null;
+        var free = store?.IncludeInAvailability == true ? await WarehouseAvailability.FreeAsync(db, companyN, keys, now, ct) : null;
         var result = new List<SaleProduct>();
         foreach (var product in products)
         {
             void Add(ProductVariant? variant)
             {
                 var key = (product.N, variant?.N);
-                var available = Math.Min(local.GetValueOrDefault(key), free?.GetValueOrDefault(key) ?? int.MaxValue);
+                var available = Math.Min(local?.GetValueOrDefault(key) ?? 0, free?.GetValueOrDefault(key) ?? int.MaxValue);
                 var name = variant == null ? product.Name : product.Name + " · " + VariantName(variant);
                 var price = variant == null ? product.GetDiscountedPrice(now) : product.GetVariantPrice(variant, now);
                 result.Add(new(product.N, variant?.N, name, variant?.Sku ?? product.Sku, price, available, product.IsService));
@@ -117,7 +124,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (input.SourceDocumentN is int sourceN)
         {
             var sale = await Documents(company.N).Include(d => d.Items).SingleOrDefaultAsync(d =>
-                d.N == sourceN && d.DocumentTypeN == DocumentType.Sale, ct);
+                d.N == sourceN && d.DocumentTypeN == DocumentType.Sale && d.OrderN != null, ct);
             if (sale == null) return null;
             input.StoreN = sale.StoreN;
             page.SourceNumber = sale.Number;
@@ -237,6 +244,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             if (term.Length > 120) term = term[..120];
             int.TryParse(term, out var orderN);
             query = query.Where(d => d.Number.Contains(term) || d.OrderN == orderN ||
+                d.StandaloneInvoice != null && d.StandaloneInvoice.Invoice.Number.Contains(term) ||
                 d.OrderN != null && db.Orders.Any(o => o.N == d.OrderN && o.ContactName != null && o.ContactName.Contains(term)) ||
                 d.Partner != null && d.Partner.SiteName.Contains(term) ||
                 d.PartnerSnapshot != null && d.PartnerSnapshot.Contains(term) ||
@@ -283,7 +291,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             page = Math.Clamp(page, 1, ReportPager.PageCount(count, pageSize));
             var rows = await orders.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.N)
                 .Skip((page - 1) * pageSize).Take(pageSize)
-                .Select(o => new SalesSource(o.N, DateOnly.FromDateTime(o.CreatedAt), o.ContactName, o.TotalAmount,
+                .Select(o => new SalesSource(o.N, OrderTime.Day(o.CreatedAt), o.ContactName, o.TotalAmount,
                     o.ContactPhone, o.OrderItems.Any(i => !i.IsService && i.IndividualManufacture && i.ReadyQuantity < i.Quantity),
                     null, null, null)).ToListAsync(ct);
             return new(purpose, search, page, pageSize, count, rows);
@@ -346,6 +354,16 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (doc == null) return null;
         if (doc.DocumentTypeN is not (DocumentType.Sale or DocumentType.Credit))
             return new SalesDocumentPage { Document = doc };
+        if (doc.StandaloneInvoiceN is int standaloneN)
+        {
+            var billed = await StandaloneSales(company.N).Where(i => i.N == standaloneN)
+                .Select(i => new { i.Number, i.TotalAmount, Paid = i.Standalone!.Payments.Sum(p => p.Amount) })
+                .SingleOrDefaultAsync(ct);
+            if (billed == null) return null;
+            var handover = Describe(doc, billed.Paid, billed.TotalAmount - billed.Paid, 0, null);
+            handover.Invoice = new(standaloneN, billed.Number);
+            return handover;
+        }
         var current = await db.Orders.Where(o => o.N == doc.OrderN)
             .Select(o => new { o.Status, o.TotalAmount, o.CreditedAmount, Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
             .SingleAsync(ct);

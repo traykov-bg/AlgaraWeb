@@ -299,6 +299,9 @@ namespace Algara.Data.Data
             ConfigureProductShipping(modelBuilder);
             ConfigureCheckout(modelBuilder);
             ConfigureInquiries(modelBuilder);
+            modelBuilder.Entity<Order>().Property(o => o.CreateById).HasMaxLength(450);
+            modelBuilder.Entity<Order>().Property(o => o.UpdateById).HasMaxLength(450);
+            if (Database.IsSqlServer()) Algara.Utils.DatabaseAuditClock.Configure(modelBuilder, typeof(Order));
             base.OnModelCreating(modelBuilder);
         }
     }

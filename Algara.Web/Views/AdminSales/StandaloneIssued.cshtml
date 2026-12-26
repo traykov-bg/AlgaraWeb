@@ -1,0 +1,70 @@
+﻿@model StandalonePreview
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = $"Фактура №{Model.Number}";
+    var origin = new Dictionary<string, string>();
+    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+        if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-standalone.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left"></i>Издадени фактури</a>
+        <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus">Нова фактура</a>
+        <button type="button" class="btn btn-primary" data-standalone-print><i class="bi bi-printer"></i> Печат / PDF</button>
+    </div>
+</header>
+@if (TempData["InvoiceSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+<div class="standalone-status mb-3">
+    <section class="aw-panel">
+        <header class="aw-head">
+            <h2>Плащания</h2>
+            <span class="aw-tag @(Model.Due == 0 ? "good" : "")">@(Model.Due == 0 ? "Платена" : Model.Paid > 0 ? "Частично платена" : "Неплатена")</span>
+        </header>
+        <dl class="aw-labels">
+            <div><dt>Получени</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
+            <div><dt>Остатък</dt><dd><strong>@Model.Due.ToString("N2") €</strong></dd></div>
+        </dl>
+        @foreach (var payment in Model.Payments)
+        {
+            <div class="aw-head"><small>@payment.PaidOn.ToString("dd.MM.yyyy") · @payment.MethodName</small><b>@payment.Amount.ToString("N2") €</b></div>
+        }
+        <a class="btn btn-outline-primary mt-3" asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@Model.Number">Към „Плащания“</a>
+    </section>
+    <section class="aw-panel">
+        <header class="aw-head">
+            <h2>Предаване на стоките</h2>
+            @if (Model.Goods > 0)
+            {
+                <span class="aw-tag @(Model.Handover != null ? "good" : "")">@(Model.Handover == null ? 0 : Model.Goods) от @Model.Goods бр.</span>
+            }
+        </header>
+        @if (Model.Handover is { } receipt)
+        {
+            <p>Всички стоки са предадени.</p>
+            <a class="btn btn-outline-primary" asp-action="Document" asp-route-n="@receipt.N">Стокова разписка №@receipt.Name</a>
+        }
+        else if (Model.Goods == 0)
+        {
+            <p class="wh-note">Фактурата съдържа само услуги. Не се изисква стокова разписка.</p>
+        }
+        else
+        {
+            <p>Всички @Model.Goods бр. се предават наведнъж с една стокова разписка от избран склад.</p>
+            <a class="btn btn-outline-primary" asp-action="Handover" asp-route-n="@Model.N"
+               staff-permission="Orders.Create,Orders.ChangeStatus">Предай стоки</a>
+        }
+    </section>
+</div>
+<partial name="_InvoicePaper" model="Model" />
+@section Scripts {
+    <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>
+}

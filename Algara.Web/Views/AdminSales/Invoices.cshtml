@@ -28,6 +28,7 @@
                 </nav>
             </div>
             <a class="btn btn-outline-primary" asp-action="Advances"><i class="bi bi-plus-lg" aria-hidden="true"></i> Авансова фактура</a>
+            <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Самостоятелна фактура</a>
             <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
             <a class="btn btn-outline-primary" asp-action="CombinedInvoice"><i class="bi bi-files" aria-hidden="true"></i> Обща фактура</a>
         </div>
@@ -84,7 +85,7 @@ else
                     ? new Dictionary<string, string>() : new Dictionary<string, string>(origin);
                 detailRoute["n"] = row.N.ToString(CultureInfo.InvariantCulture);
                 var title = row.Credit != null ? "Кредитно известие" : row.Advance != null ? "Авансова фактура" :
-                    row.Receipts.Count > 1 ? "Обща фактура" : "Фактура";
+                    row.Standalone != null ? "Самостоятелна фактура" : row.Receipts.Count > 1 ? "Обща фактура" : "Фактура";
                 <tr>
                     <td>
                         <a asp-action="IssuedInvoice" asp-all-route-data="@detailRoute">@title №@row.Number</a>
@@ -125,6 +126,16 @@ else
                             <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@advance.OrderN"
                                asp-fragment="payment-@advance.PaymentN">Плащане №@advance.PaymentN</a>
                             <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@advance.OrderN">Поръчка №@advance.OrderN</a></small>
+                        }
+                        @if (row.Standalone is { } own)
+                        {
+                            @if (own.DocumentN.HasValue)
+                            {
+                                <a asp-action="Document" asp-route-n="@own.DocumentN">Стокова разписка №@own.Number</a>
+                            }
+                            else if (own.Goods) { <span class="aw-tag">За предаване</span> }
+                            else { <span>Само услуги</span> }
+                            <small>@(own.Paid == row.Total ? "Платена" : $"За плащане {row.Total - own.Paid:N2} €")</small>
                         }
                         @foreach (var receipt in row.Receipts)
                         {

@@ -23,7 +23,7 @@ public sealed class OrderExpiryService(ShopDbContext db, TimeProvider clock, Ema
         foreach (var order in expired)
         {
             order.Status = OrderStatus.Cancelled;
-            order.UpdatedAt = now;
+            order.RecordUpdate("system", now);
             var message = OrderStatusEmail.Create(outbox, order, expired: true);
             if (message != null) identity.EmailOutboxMessages.Add(message);
             db.Set<OrderEvent>().Add(new OrderEvent { OrderN = order.N, Action = "Expired", ActorId = "system", Status = OrderStatus.Cancelled, OccurredAtUtc = now });

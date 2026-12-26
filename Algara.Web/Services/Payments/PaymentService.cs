@@ -10,6 +10,7 @@ using Algara.Web.ViewModels.Admin;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 namespace Algara.Web.Services.Payments;
 public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
 {
@@ -32,6 +33,11 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
   } catch(DbUpdateException) { db.ChangeTracker.Clear(); return "Записът е променен или вече съществува. Презаредете. / Reload and try again."; }
   catch(SqlException ex) when(ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear();return "Обработва се друга промяна. Опитайте отново. / Please retry."; }
  }
+ // A new payment invalidates old order forms without changing who last edited the order.
+ // SQL Server advances rowversion even for a write of the existing status.
+ public static void AdvanceOrderVersion(EntityEntry<Order> order) =>
+  order.Property(o => o.Status).IsModified = true;
+
  public Task<string?> RecordAsync(int n,PaymentForm f,ClaimsPrincipal actor,CancellationToken ct,PreparedPrivateDocument? document=null) => WriteAsync(actor,f.Kind==PaymentEntryKind.Receipt?PermissionCatalog.Payments.Record:PermissionCatalog.Payments.Correct,async()=> {
   if(!await CanViewPaymentsAsync(actor,ct)) return "Нямате право за преглед. / Permission denied.";
   var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -67,7 +73,7 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
   var payment=new OrderPayment{OrderN=n,SubmissionId=f.SubmissionId,Kind=f.Kind,Amount=amount,MethodN=methodN,MethodName=methodName,Location=f.Location.Trim(),PaidOn=f.PaidOn,RecordedAtUtc=now,ActorId=actorId,ActorName=actor.Identity?.Name??actorId,Note=f.Note?.Trim(),ReversesN=f.Kind==PaymentEntryKind.Receipt?null:f.ReversesN};
   db.OrderPayments.Add(payment);
   if(document!=null) db.OrderPaymentDocuments.Add(CreateDocument(payment,document,actorId,now));
-  o.UpdatedAt=now;db.Entry(o).Property(x=>x.UpdatedAt).IsModified=true;
+  AdvanceOrderVersion(db.Entry(o));
   db.Set<OrderEvent>().Add(new OrderEvent{OrderN=n,Action="PaymentRecorded",ActorId=actorId,OccurredAtUtc=now,Status=o.Status,Details=JsonSerializer.Serialize(new { f.Kind,f.SubmissionId,HasDocument=document!=null })});
   return null;
  },ct);

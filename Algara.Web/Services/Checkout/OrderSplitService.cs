@@ -135,7 +135,8 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    return null;
   }
   var guest=AccountEmailRules.Issue();var now=clock.GetUtcNow().UtcDateTime;
-  var child=new Order{InquiryN=order.InquiryN,InquiryOfferN=order.InquiryOfferN,SplitFromN=order.N,UserN=order.UserN,PartnerN=order.PartnerN,PartnerSnapshot=order.PartnerSnapshot,CreationChannel=order.CreationChannel,CreatedByStaffId=order.CreatedByStaffId,SubmissionId=guest.Id,GuestTokenHash=guest.Hash,ContactName=order.ContactName,
+  var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
+  var child=new Order{CreateById=actorId,InquiryN=order.InquiryN,InquiryOfferN=order.InquiryOfferN,SplitFromN=order.N,UserN=order.UserN,PartnerN=order.PartnerN,PartnerSnapshot=order.PartnerSnapshot,CreationChannel=order.CreationChannel,CreatedByStaffId=order.CreatedByStaffId,SubmissionId=guest.Id,GuestTokenHash=guest.Hash,ContactName=order.ContactName,
    ContactEmail=order.ContactEmail,ContactPhone=order.ContactPhone,Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
    Status=OrderStatus.Confirmed,CreatedAt=now,ConfirmedAtUtc=order.ConfirmedAtUtc,TermsAcceptedAtUtc=order.TermsAcceptedAtUtc,
    DeliverySnapshot=DestinationSnapshot(form.Separated,right.Quote)};
@@ -154,7 +155,7 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    var quantity=form.Quantities.GetValueOrDefault(item.N);if(quantity==0)continue;
    var separated = OrderSplitQuantities.Transfer(item,quantity);
    child.OrderItems.Add(separated);
-   if(activeWarehouse) await WarehouseReservations.SplitAsync(db, item, separated, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, ct);
+   if(activeWarehouse) await WarehouseReservations.SplitAsync(db, item, separated, actorId, now, ct);
    if(item.Quantity==0){db.OrderItems.Remove(item);order.OrderItems.Remove(item);}
   }
   foreach(var service in allocation) {
@@ -170,8 +171,8 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   if(rightDelivery!=null)child.OrderItems.Add(rightDelivery);
   var remainingDestination=DestinationSnapshot(form.Remaining,left.Quote);
   var deliveryAddressChanged=Scheduling.VisitRules.DeliveryDestinationChanged(order.DeliverySnapshot,remainingDestination);
-  order.DeliverySnapshot=remainingDestination;order.UpdatedAt=now;
-  await Scheduling.OrderVisitChanges.ReconcileAsync(db,order,actor.FindFirstValue(ClaimTypes.NameIdentifier)!,now,form.Reason,ct,deliveryAddressChanged);
+  order.DeliverySnapshot=remainingDestination;order.RecordUpdate(actorId, now);
+  await Scheduling.OrderVisitChanges.ReconcileAsync(db,order,actorId,now,form.Reason,ct,deliveryAddressChanged);
   child.DepositRequired=Algara.Web.Services.Payments.PaymentRules.RequiresDeposit(child);
   order.DepositRequired=Algara.Web.Services.Payments.PaymentRules.RequiresDeposit(order);
   // Both resulting deposits were checked above, or explicitly waived for this split.
@@ -180,10 +181,10 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   if(order.TotalAmount!=left.Quote.Total || child.TotalAmount!=right.Quote.Total)
    return Fail("Сумите са променени. Прегледайте и съгласувайте разделянето отново.");
   if(paymentAmount>0) {
-   foreach(var target in new[]{order,child}) db.OrderPayments.Add(new OrderPayment{OrderN=target.N,SubmissionId=Guid.NewGuid(),Kind=PaymentEntryKind.Allocation,Amount=target==child?paymentAmount:-paymentAmount,RelatedOrderN=target==child?order.N:child.N,Location="Разделяне / Split",MethodName="Разпределение / Allocation",PaidOn=Algara.Web.Services.Payments.PaymentRules.Today(clock),RecordedAtUtc=now,ActorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!,ActorName=actor.Identity?.Name??"",Note=form.Reason});
+   foreach(var target in new[]{order,child}) db.OrderPayments.Add(new OrderPayment{OrderN=target.N,SubmissionId=Guid.NewGuid(),Kind=PaymentEntryKind.Allocation,Amount=target==child?paymentAmount:-paymentAmount,RelatedOrderN=target==child?order.N:child.N,Location="Разделяне / Split",MethodName="Разпределение / Allocation",PaidOn=Algara.Web.Services.Payments.PaymentRules.Today(clock),RecordedAtUtc=now,ActorId=actorId,ActorName=actor.Identity?.Name??"",Note=form.Reason});
   }
   var details=JsonSerializer.Serialize(new { Parent=order.N,Child=child.N,BeforeTotal=beforeTotal,RemainingTotal=order.TotalAmount,SeparatedTotal=child.TotalAmount,IsTest=testQuote,Services=form.ServiceAmounts,ZeroServices=form.ZeroServiceItems,PaymentAllocation=paymentAmount,PaymentException=insufficient?form.PaymentException:null,form.Reason });
-  foreach(var target in new[]{order,child}) db.Set<OrderEvent>().Add(new OrderEvent{OrderN=target.N,Action="Split",Status=target.Status,ActorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!,OccurredAtUtc=now,Details=details});
+  foreach(var target in new[]{order,child}) db.Set<OrderEvent>().Add(new OrderEvent{OrderN=target.N,Action="Split",Status=target.Status,ActorId=actorId,OccurredAtUtc=now,Details=details});
   if(email != null) identity.EmailOutboxMessages.Add(outbox.Create(email,(testQuote ? "[TEST] " : "")+"Algara / Алгара — разделяне на поръчка #"+order.N,
    (testQuote ? "Тестова куриерска калкулация. / Test courier quote. " : "") + $"По съгласуване с Вас поръчка #{order.N} е разделена. Оставаща поръчка: {order.TotalAmount:N2} EUR. Нова поръчка #{child.N}: {child.TotalAmount:N2} EUR. / Your order was split as agreed. Remaining order: {order.TotalAmount:N2} EUR. New order #{child.N}: {child.TotalAmount:N2} EUR.",site+"/Checkout/Access#"+guest.LinkValue,null,null));
   await db.SaveChangesAsync(ct);await identity.SaveChangesAsync(ct);await tx.CommitAsync(ct);return child.N;

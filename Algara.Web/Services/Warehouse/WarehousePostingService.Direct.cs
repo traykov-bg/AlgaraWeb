@@ -128,7 +128,7 @@ public sealed partial class WarehousePostingService
             Move(original.StoreStock, line, line.Quantity, SaleRules.Share(basis, remaining, line.Quantity, 6));
         }
         order.CreditedAmount = draft.Credited;
-        order.UpdatedAt = p.Now;
+        order.RecordUpdate(p.ActorId, p.Now);
         Record(p, source!, "Credited", new { doc.SubmissionId, line.SourceDocumentItemN, line.ValueOnly, doc.TotalAmount, doc.Note });
     }
 }

@@ -50,13 +50,17 @@ public partial class ShopDbContext
             b.HasOne(d => d.Partner).WithMany().HasForeignKey(d => d.PartnerN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<DocumentType>().WithMany().HasForeignKey(d => d.DocumentTypeN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Order>().WithMany().HasForeignKey(d => d.OrderN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(d => d.StandaloneInvoice).WithOne(s => s.Receipt)
+                .HasForeignKey<Document>(d => d.StandaloneInvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(d => d.StandaloneInvoiceN).IsUnique().HasFilter("[StandaloneInvoiceN] IS NOT NULL");
             b.HasOne<PaymentMethod>().WithMany().HasForeignKey(d => d.PayType).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(d => d.PayType);
             b.Property(d => d.PaymentMethod).HasMaxLength(256);
             b.HasOne(d => d.SourceDocument).WithMany().HasForeignKey(d => d.SourceDocumentN).OnDelete(DeleteBehavior.Restrict);
             b.Property(d => d.Number).HasMaxLength(64);
             b.Property(d => d.Note).HasMaxLength(2000);
-            b.Property(d => d.CreatedById).HasMaxLength(128);
+            b.Property(d => d.CreatedById).HasColumnName("CreateById").HasMaxLength(128);
+            b.Property(d => d.UpdateById).HasMaxLength(128);
             b.Property(d => d.CreatedByName).HasMaxLength(256);
             b.Property(d => d.NetAmount).HasPrecision(19, 2);
             b.Property(d => d.VatAmount).HasPrecision(19, 2);
@@ -80,7 +84,12 @@ public partial class ShopDbContext
                 t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
                 t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] <> 3 OR [PartnerN] IS NOT NULL");
                 t.HasCheckConstraint("CK_Documents_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount]");
-                t.HasCheckConstraint("CK_Documents_Sale", "[DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL)))");
+                t.HasCheckConstraint("CK_Documents_Sale",
+                    "([StandaloneInvoiceN] IS NULL AND ([DocumentTypeN] NOT IN (1, 2) OR " +
+                    "([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR " +
+                    "([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL))))) OR " +
+                    "([StandaloneInvoiceN] IS NOT NULL AND [DocumentTypeN] = 1 AND [Direction] = 2 AND " +
+                    "[OrderN] IS NULL AND [SourceDocumentN] IS NULL AND [PartnerN] IS NOT NULL)");
                 t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR " + RequiredPaymentMethod);
             });
         });
@@ -91,6 +100,9 @@ public partial class ShopDbContext
             b.HasOne(i => i.Product).WithMany().HasForeignKey(i => i.ProductN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(i => i.Variant).WithMany().HasForeignKey(i => i.VariantN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(i => i.SourceDocumentItem).WithMany().HasForeignKey(i => i.SourceDocumentItemN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<InvoiceItem>().WithOne().HasForeignKey<DocumentItem>(i => i.SourceInvoiceItemN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(i => i.SourceInvoiceItemN).IsUnique().HasFilter("[SourceInvoiceItemN] IS NOT NULL");
             // The order editor can replace historical lines. Only active reservations need a live FK.
             b.HasIndex(i => i.OrderItemN);
             b.HasIndex(i => new { i.ProductN, i.VariantN, i.DocumentN });
@@ -102,6 +114,8 @@ public partial class ShopDbContext
             b.Property(i => i.VatRate).HasPrecision(5, 2);
             b.ToTable("DocumentItems", t =>
             {
+                t.HasCheckConstraint("CK_DocumentItems_InvoiceSource", "[SourceInvoiceItemN] IS NULL OR " +
+                    "([OrderItemN] IS NULL AND [SourceDocumentItemN] IS NULL AND [ValueOnly] = 0 AND [IsService] = 0)");
                 t.HasTrigger("TR_DocumentItems_Totals");
                 t.UseSqlOutputClause(false);
                 t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");

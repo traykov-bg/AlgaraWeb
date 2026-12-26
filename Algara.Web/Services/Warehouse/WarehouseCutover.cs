@@ -59,7 +59,7 @@ public static class WarehouseCutover
 
         var since = await db.Documents.Where(d => d.Store.Partner.CompanyPartnerN == companyN)
             .MinAsync(d => (DateOnly?)d.DocumentDate, ct);
-        var start = (since ?? DateOnly.FromDateTime(now)).ToDateTime(TimeOnly.MinValue);
+        var start = OrderTime.StartUtc(since ?? OrderTime.Day(now));
         var handoffs = await db.Orders.Where(o => (o.Status == OrderStatus.Shipped || o.Status == OrderStatus.Delivered) &&
                 (o.DeliveredOn >= since || (o.UpdatedAt ?? o.CreatedAt) >= start) &&
                 !db.Documents.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale))
@@ -101,7 +101,7 @@ public static class WarehouseCutover
                     OrderN = group.Key.N, Action = "WarehouseActivated", Status = group.Key.Status,
                     ActorId = actorId, OccurredAtUtc = now, Details = JsonSerializer.Serialize(new { companyN, Lines = lines })
                 });
-            group.Key.UpdatedAt = now;
+            group.Key.RecordUpdate(actorId, now);
             foreach (var item in group)
             {
                 item.DeductedQuantity = 0;

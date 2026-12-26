@@ -15,7 +15,7 @@
         PaymentMovementText.MethodName(m) + (m.IsActive ? "" : $" ({Text["Inactive"]})"), m.N.ToString(), m.N == Model.Filter.MethodN));
     var tabs = new PaymentTabs(false, null, Model.Pager);
     var advances = await Sales.PaymentAdvanceLinksAsync(
-        Model.Rows.Where(r => r.Kind == PaymentRegisterKind.Receipt).Select(r => r.N), Context.RequestAborted);
+        Model.Rows.Where(r => r.OrderN.HasValue && r.Kind == PaymentRegisterKind.Receipt).Select(r => r.N), Context.RequestAborted);
     var creditLinks = await Sales.RefundCreditLinksAsync(
         Model.Rows.Where(r => r.Kind == PaymentRegisterKind.Refund).Select(r => r.N), Context.RequestAborted);
 }
@@ -147,6 +147,11 @@
                                         </a>
                                     }
                                 }
+                            }
+                            @if (row.InvoiceN is int invoiceN)
+                            {
+                                <a class="mn-primary" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@invoiceN">@L("Фактура", "Invoice") №@row.InvoiceNumber</a>
+                                <a class="mn-related" asp-action="Standalone" asp-route-search="@row.InvoiceNumber">@L("По фактурата", "Invoice payments")</a>
                             }
                             @if (row.DocumentN is int documentN)
                             {

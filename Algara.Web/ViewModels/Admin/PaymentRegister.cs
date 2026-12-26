@@ -43,6 +43,8 @@ public enum PaymentRegisterKind
 public sealed class PaymentRegisterRow
 {
     public long N { get; init; }
+    public int? InvoiceN { get; init; }
+    public string? InvoiceNumber { get; init; }
     public int? OrderN { get; init; }
     public int? DocumentN { get; init; }
     public string? Number { get; init; }

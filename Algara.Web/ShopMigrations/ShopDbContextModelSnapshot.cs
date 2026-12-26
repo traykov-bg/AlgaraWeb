@@ -90,8 +90,10 @@ namespace Algara.Web.ShopMigrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
@@ -197,8 +199,17 @@ namespace Algara.Web.ShopMigrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTimeOffset>("ServerUpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UpdatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
                     b.Property<DateTime>("UpdatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UpdatedAt], '+00:00'))");
 
                     b.HasKey("UserId");
 
@@ -239,12 +250,21 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(4000)");
 
                     b.Property<DateTime>("OccurredAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("OccurredAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([OccurredAt], '+00:00'))");
 
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("ServerOccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("OccurredAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<int>("UserN")
                         .HasColumnType("int");
@@ -269,12 +289,16 @@ namespace Algara.Web.ShopMigrations
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<string>("CreatedById")
                         .IsRequired()
                         .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("CreateById");
 
                     b.Property<string>("CreatedByName")
                         .IsRequired()
@@ -353,7 +377,20 @@ namespace Algara.Web.ShopMigrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<DateTimeOffset?>("ServerUpdatedAt")
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UpdatedAt");
+
                     b.Property<int?>("SourceDocumentN")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StandaloneInvoiceN")
                         .HasColumnType("int");
 
                     b.Property<int>("StoreN")
@@ -366,8 +403,15 @@ namespace Algara.Web.ShopMigrations
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
 
-                    b.Property<DateTime>("UpdatedAtUtc")
-                        .HasColumnType("datetime2");
+                    b.Property<string>("UpdateById")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UpdatedAt], '+00:00'))");
 
                     b.Property<decimal>("VatAmount")
                         .HasPrecision(19, 2)
@@ -376,6 +420,10 @@ namespace Algara.Web.ShopMigrations
                     b.HasKey("N");
 
                     b.HasIndex("PayType");
+
+                    b.HasIndex("StandaloneInvoiceN")
+                        .IsUnique()
+                        .HasFilter("[StandaloneInvoiceN] IS NOT NULL");
 
                     b.HasIndex("SubmissionId")
                         .IsUnique();
@@ -409,7 +457,7 @@ namespace Algara.Web.ShopMigrations
 
                             t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
 
-                            t.HasCheckConstraint("CK_Documents_Sale", "[DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL)))");
+                            t.HasCheckConstraint("CK_Documents_Sale", "([StandaloneInvoiceN] IS NULL AND ([DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL))))) OR ([StandaloneInvoiceN] IS NOT NULL AND [DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NULL AND [SourceDocumentN] IS NULL AND [PartnerN] IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
                         });
@@ -439,13 +487,22 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<string>("Details")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("DocumentN")
                         .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.HasKey("N");
 
@@ -493,6 +550,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int?>("SourceDocumentItemN")
                         .HasColumnType("int");
 
+                    b.Property<int?>("SourceInvoiceItemN")
+                        .HasColumnType("int");
+
                     b.Property<string>("Specification")
                         .HasColumnType("nvarchar(max)");
 
@@ -526,6 +586,10 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("SourceDocumentItemN");
 
+                    b.HasIndex("SourceInvoiceItemN")
+                        .IsUnique()
+                        .HasFilter("[SourceInvoiceItemN] IS NOT NULL");
+
                     b.HasIndex("VariantN");
 
                     b.HasIndex("ProductN", "VariantN", "DocumentN");
@@ -533,6 +597,8 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("DocumentItems", null, t =>
                         {
                             t.HasTrigger("TR_DocumentItems_Totals");
+
+                            t.HasCheckConstraint("CK_DocumentItems_InvoiceSource", "[SourceInvoiceItemN] IS NULL OR ([OrderItemN] IS NULL AND [SourceDocumentItemN] IS NULL AND [ValueOnly] = 0 AND [IsService] = 0)");
 
                             t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
                         });
@@ -804,7 +870,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(121)");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<string>("CreatedByStaffId")
                         .HasMaxLength(128)
@@ -867,6 +936,18 @@ namespace Algara.Web.ShopMigrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<DateTimeOffset>("ServerUpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UpdatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -874,7 +955,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("UpdatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UpdatedAt], '+00:00'))");
 
                     b.Property<int?>("VariantN")
                         .HasColumnType("int");
@@ -937,8 +1021,10 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(2048)
                         .HasColumnType("nvarchar(2048)");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<int>("DisplayOrder")
                         .HasColumnType("int");
@@ -1025,7 +1111,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTime>("AtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("AtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([At], '+00:00'))");
 
                     b.Property<int>("InquiryN")
                         .HasColumnType("int");
@@ -1034,6 +1123,12 @@ namespace Algara.Web.ShopMigrations
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("ServerAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("At")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -1059,7 +1154,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<DateTime>("AtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("AtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([At], '+00:00'))");
 
                     b.Property<decimal?>("DeliveryAmount")
                         .HasPrecision(18, 2)
@@ -1079,6 +1177,12 @@ namespace Algara.Web.ShopMigrations
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset>("ServerAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("At")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<string>("ServicesJson")
                         .HasColumnType("nvarchar(max)");
@@ -1109,7 +1213,8 @@ namespace Algara.Web.ShopMigrations
                     b.Property<string>("ActorId")
                         .IsRequired()
                         .HasMaxLength(128)
-                        .HasColumnType("nvarchar(128)");
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("CreateById");
 
                     b.Property<string>("ActorName")
                         .IsRequired()
@@ -1120,7 +1225,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<int>("Direction")
                         .HasColumnType("int");
@@ -1164,6 +1272,16 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<DateTimeOffset?>("ServerUpdatedAt")
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UpdatedAt");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1178,6 +1296,16 @@ namespace Algara.Web.ShopMigrations
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
+
+                    b.Property<string>("UpdateById")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UpdatedAt], '+00:00'))");
 
                     b.Property<decimal>("VatAmount")
                         .HasPrecision(19, 2)
@@ -1406,13 +1534,22 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<string>("Details")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("InvoiceN")
                         .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.HasKey("N");
 
@@ -1436,8 +1573,12 @@ namespace Algara.Web.ShopMigrations
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 
-                    b.Property<int>("DocumentItemN")
+                    b.Property<int?>("DocumentItemN")
                         .HasColumnType("int");
+
+                    b.Property<decimal?>("GrossUnitPrice")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
 
                     b.Property<int>("InvoiceN")
                         .HasColumnType("int");
@@ -1454,7 +1595,7 @@ namespace Algara.Web.ShopMigrations
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
 
-                    b.Property<int>("ProductN")
+                    b.Property<int?>("ProductN")
                         .HasColumnType("int");
 
                     b.Property<int>("Quantity")
@@ -1469,6 +1610,9 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<string>("Specification")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("StandaloneInvoiceN")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(19, 2)
@@ -1500,16 +1644,21 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("ProductN");
 
+                    b.HasIndex("StandaloneInvoiceN");
+
                     b.HasIndex("VariantN");
 
                     b.HasIndex("InvoiceN", "DocumentItemN")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[DocumentItemN] IS NOT NULL");
 
                     b.HasIndex("InvoiceN", "ReceiptDocumentN");
 
                     b.ToTable("InvoiceItems", null, t =>
                         {
                             t.HasCheckConstraint("CK_InvoiceItems_Amounts", "[NetAmount] >= 0 AND [VatAmount] >= 0 AND [NetAmount] + [VatAmount] = [TotalAmount]");
+
+                            t.HasCheckConstraint("CK_InvoiceItems_Source", "([StandaloneInvoiceN] IS NULL AND [GrossUnitPrice] IS NULL AND [DocumentItemN] IS NOT NULL AND [ProductN] IS NOT NULL) OR ([StandaloneInvoiceN] IS NOT NULL AND [StandaloneInvoiceN] = [InvoiceN] AND [DocumentItemN] IS NULL AND [ReceiptDocumentN] IS NULL AND [GrossUnitPrice] IS NOT NULL AND [GrossUnitPrice] >= 0 AND ([ProductN] IS NOT NULL OR ([IsService] = 1 AND [VariantN] IS NULL)))");
 
                             t.HasCheckConstraint("CK_InvoiceItems_Values", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
                         });
@@ -1698,8 +1847,15 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("CreateById")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<string>("CreatedByStaffId")
                         .HasMaxLength(128)
@@ -1776,6 +1932,16 @@ namespace Algara.Web.ShopMigrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<DateTimeOffset?>("ServerUpdatedAt")
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UpdatedAt");
+
                     b.Property<int?>("SplitFromN")
                         .HasColumnType("int");
 
@@ -1793,8 +1959,15 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("decimal(18,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<string>("UpdateById")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UpdatedAt], '+00:00'))");
 
                     b.Property<int?>("UserN")
                         .HasColumnType("int");
@@ -1856,10 +2029,19 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(4000)");
 
                     b.Property<DateTime>("OccurredAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("OccurredAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([OccurredAt], '+00:00'))");
 
                     b.Property<int>("OrderN")
                         .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ServerOccurredAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("OccurredAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -2019,13 +2201,22 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("date");
 
                     b.Property<DateTime>("RecordedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("RecordedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([RecordedAt], '+00:00'))");
 
                     b.Property<int?>("RelatedOrderN")
                         .HasColumnType("int");
 
                     b.Property<long?>("ReversesN")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ServerRecordedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("RecordedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<Guid>("SubmissionId")
                         .HasColumnType("uniqueidentifier");
@@ -2071,8 +2262,17 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<DateTimeOffset>("ServerUploadedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UploadedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
                     b.Property<DateTime>("UploadedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UploadedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UploadedAt], '+00:00'))");
 
                     b.Property<string>("UploadedById")
                         .IsRequired()
@@ -2353,7 +2553,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<int>("EntityN")
                         .HasColumnType("int");
@@ -2362,6 +2565,12 @@ namespace Algara.Web.ShopMigrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.HasKey("N");
 
@@ -2526,8 +2735,10 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int?>("CategoryN")
                         .HasColumnType("int");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<decimal?>("DepthCm")
                         .HasColumnType("decimal(10,2)");
@@ -2854,8 +3065,10 @@ namespace Algara.Web.ShopMigrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<DateTime>("EndDate")
                         .HasColumnType("datetime2");
@@ -3126,6 +3339,12 @@ namespace Algara.Web.ShopMigrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<DateTimeOffset>("ServerUpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("UpdatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -3140,7 +3359,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(120)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("UpdatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([UpdatedAt], '+00:00'))");
 
                     b.HasKey("N");
 
@@ -3192,7 +3414,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime>("AtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("AtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([At], '+00:00'))");
 
                     b.Property<string>("Details")
                         .HasColumnType("nvarchar(max)");
@@ -3200,6 +3425,12 @@ namespace Algara.Web.ShopMigrations
                     b.Property<string>("Reason")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("ServerAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("At")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<int>("VisitN")
                         .HasColumnType("int");
@@ -3269,6 +3500,105 @@ namespace Algara.Web.ShopMigrations
                         new
                         {
                             Register = "Stoka.DrugaUsluga"
+                        });
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.StandaloneInvoice", b =>
+                {
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RecipientN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecipientSnapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("InvoiceN");
+
+                    b.HasIndex("RecipientN");
+
+                    b.ToTable("StandaloneInvoices", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StandaloneInvoices_Recipient", "ISJSON([RecipientSnapshot]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.StandalonePayment", b =>
+                {
+                    b.Property<long>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("N"));
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("MethodN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MethodName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("RecordedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([RecordedAt], '+00:00'))");
+
+                    b.Property<DateTimeOffset>("ServerRecordedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("RecordedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("MethodN");
+
+                    b.HasIndex("SubmissionId")
+                        .IsUnique();
+
+                    b.HasIndex("InvoiceN", "N");
+
+                    b.HasIndex("PaidOn", "N");
+
+                    b.ToTable("StandalonePayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StandalonePayments_Receipt", "[Amount] > 0 AND LEN(LTRIM([MethodName])) > 0");
                         });
                 });
 
@@ -3356,7 +3686,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(128)");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<int>("OrderItemN")
                         .HasColumnType("int");
@@ -3369,6 +3702,12 @@ namespace Algara.Web.ShopMigrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<int>("StoreStockN")
                         .HasColumnType("int");
@@ -3447,8 +3786,10 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("CategoryN")
                         .HasColumnType("int");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -3493,7 +3834,10 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("decimal(19,2)");
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("datetime2");
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
 
                     b.Property<int>("DocumentN")
                         .HasColumnType("int");
@@ -3512,6 +3856,12 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<DateOnly>("PaidOn")
                         .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
                     b.Property<Guid>("SubmissionId")
                         .HasColumnType("uniqueidentifier");
@@ -3593,6 +3943,11 @@ namespace Algara.Web.ShopMigrations
                         .HasForeignKey("SourceDocumentN")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Algara.Data.Models.StandaloneInvoice", "StandaloneInvoice")
+                        .WithOne("Receipt")
+                        .HasForeignKey("Algara.Data.Models.Document", "StandaloneInvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Algara.Data.Models.Store", "Store")
                         .WithMany()
                         .HasForeignKey("StoreN")
@@ -3602,6 +3957,8 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Partner");
 
                     b.Navigation("SourceDocument");
+
+                    b.Navigation("StandaloneInvoice");
 
                     b.Navigation("Store");
                 });
@@ -3634,6 +3991,11 @@ namespace Algara.Web.ShopMigrations
                     b.HasOne("Algara.Data.Models.DocumentItem", "SourceDocumentItem")
                         .WithMany()
                         .HasForeignKey("SourceDocumentItemN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.InvoiceItem", null)
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.DocumentItem", "SourceInvoiceItemN")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Algara.Data.Models.ProductVariant", "Variant")
@@ -3879,8 +4241,7 @@ namespace Algara.Web.ShopMigrations
                     b.HasOne("Algara.Data.Models.DocumentItem", null)
                         .WithMany()
                         .HasForeignKey("DocumentItemN")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Algara.Data.Models.Invoice", "Invoice")
                         .WithMany("Items")
@@ -3891,8 +4252,12 @@ namespace Algara.Web.ShopMigrations
                     b.HasOne("Algara.Data.Models.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductN")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.StandaloneInvoice", "StandaloneInvoice")
+                        .WithMany()
+                        .HasForeignKey("StandaloneInvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Algara.Data.Models.ProductVariant", null)
                         .WithMany()
@@ -3905,6 +4270,8 @@ namespace Algara.Web.ShopMigrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Invoice");
+
+                    b.Navigation("StandaloneInvoice");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.InvoiceNumber", b =>
@@ -4357,6 +4724,40 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.StandaloneInvoice", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Invoice", "Invoice")
+                        .WithOne("Standalone")
+                        .HasForeignKey("Algara.Data.Models.StandaloneInvoice", "InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.StandalonePayment", b =>
+                {
+                    b.HasOne("Algara.Data.Models.StandaloneInvoice", "StandaloneInvoice")
+                        .WithMany("Payments")
+                        .HasForeignKey("InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.PaymentMethod", null)
+                        .WithMany()
+                        .HasForeignKey("MethodN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("StandaloneInvoice");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.StockMovement", b =>
                 {
                     b.HasOne("Algara.Data.Models.DocumentItem", "DocumentItem")
@@ -4514,6 +4915,8 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Items");
 
                     b.Navigation("Receipts");
+
+                    b.Navigation("Standalone");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.InvoiceAdvance", b =>
@@ -4577,6 +4980,13 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Events");
 
                     b.Navigation("Members");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.StandaloneInvoice", b =>
+                {
+                    b.Navigation("Payments");
+
+                    b.Navigation("Receipt");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.SubCategory", b =>

@@ -30,8 +30,22 @@ public sealed class PaymentMovementFilter
     }
 }
 
-public sealed record PaymentMovementRow(long N, int OrderN, DateOnly PaidOn, PaymentEntryKind Kind,
-    decimal Amount, string MethodName, string Location, string ActorName, string? Note, long? ReversesN, int? RelatedOrderN);
+public sealed class PaymentMovementRow
+{
+    public long N { get; init; }
+    public int? OrderN { get; init; }
+    public string? InvoiceNumber { get; init; }
+    public DateOnly PaidOn { get; init; }
+    public PaymentEntryKind Kind { get; init; }
+    public decimal Amount { get; init; }
+    public int? MethodN { get; init; }
+    public required string MethodName { get; init; }
+    public required string Location { get; init; }
+    public required string ActorName { get; init; }
+    public string? Note { get; init; }
+    public long? ReversesN { get; init; }
+    public int? RelatedOrderN { get; init; }
+}
 
 public sealed record PaymentMovementSubtotal(PaymentEntryKind Kind, int Count, decimal Amount);
 

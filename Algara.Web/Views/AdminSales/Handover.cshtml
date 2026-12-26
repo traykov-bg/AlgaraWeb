@@ -1,0 +1,78 @@
+﻿@model HandoverForm
+@{
+    Layout = "_AdminLayout";
+    var bill = Model.Invoice;
+    ViewData["Title"] = "Предаване на стоките";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-standalone.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@bill.N"><i class="bi bi-arrow-left"></i>Фактура №@bill.Number</a>
+</header>
+<section class="aw-panel mb-3">
+    <header class="aw-head">
+        <h2>Фактура №@bill.Number · @bill.Recipient?.Name</h2>
+        <strong>За плащане по фактурата @bill.Due.ToString("N2") €</strong>
+    </header>
+    @if (bill.Handover != null)
+    {
+        <a class="aw-link" asp-action="Document" asp-route-n="@bill.Handover.N">Стокова разписка №@bill.Handover.Name</a>
+    }
+    else if (bill.Goods > 0)
+    {
+        <form method="get" asp-action="Handover" asp-route-n="@bill.N" class="aw-actions align-items-end mb-3">
+            <label class="sale-field my-0">
+                Склад на предаване
+                <select class="form-select" name="storeN" data-handover-store required>
+                    @foreach (var store in Model.Stores)
+                    {
+                        <option value="@store.N" selected="@(store.N == Model.StoreN)">@store.Name</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="btn btn-outline-secondary">Провери наличността</button>
+        </form>
+    }
+    @if (!string.IsNullOrEmpty(Model.Error))
+    {
+        <div class="alert alert-warning mt-3" role="alert">@Model.Error</div>
+    }
+    @if (Model.Receipt is { } receipt)
+    {
+        <dl class="aw-labels">
+            @foreach (var group in receipt.Document.Items.GroupBy(i => (i.ProductN, i.VariantN)))
+            {
+                var available = Model.Available.GetValueOrDefault(group.Key);
+                var quantity = group.Sum(i => i.Quantity);
+                <div><dt>@group.First().Name</dt><dd class="@(available < quantity ? "text-danger" : "")">Нужни @quantity бр. · Свободни @available бр.</dd></div>
+            }
+        </dl>
+        @if (bill.Totals.Lines.Any(l => l.Item.IsService))
+        {
+            <p>Услугите за @((bill.Totals.Total - receipt.Document.TotalAmount).ToString("N2")) € остават само във фактурата.</p>
+        }
+        <p class="wh-note mb-0">Всички стоки се изписват с една разписка. Остатъкът по фактурата не се променя.</p>
+    }
+</section>
+@if (Model.Receipt != null)
+{
+    <partial name="_Receipt" model="Model.Receipt" />
+}
+@if (Model.Token != null && Model.Receipt != null)
+{
+    <form method="post" asp-action="IssueHandover" asp-route-n="@bill.N" class="aw-panel mt-3 aw-head" data-standalone-confirm>
+        <input type="hidden" name="token" value="@Model.Token" />
+        <label class="sale-check">
+            <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+            <span>Потвърждавам предаването на всички @bill.Goods бр. от „@Model.Receipt.StoreName“.</span>
+        </label>
+        <button type="submit" class="btn btn-primary" disabled>Издай стокова разписка</button>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>
+}

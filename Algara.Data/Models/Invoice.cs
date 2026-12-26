@@ -24,12 +24,15 @@ public sealed class Invoice
     public string ActorId { get; set; } = "";
     public string ActorName { get; set; } = "";
     public DateTime CreatedAtUtc { get; set; }
+    public DateTime? UpdatedAtUtc { get; set; }
+    public string? UpdateById { get; set; }
     public List<InvoiceItem> Items { get; set; } = [];
     public List<InvoiceHistory> History { get; set; } = [];
     public List<InvoiceReceipt> Receipts { get; set; } = [];
     public InvoiceAdvance? Advance { get; set; }
     public List<InvoiceAdvanceDeduction> Deductions { get; set; } = [];
     public InvoiceCreditNote? CreditNote { get; set; }
+    public StandaloneInvoice? Standalone { get; set; }
 }
 
 public sealed class InvoiceCreditNote
@@ -131,8 +134,12 @@ public sealed class InvoiceItem
     public int? ReceiptDocumentN { get; set; }
     public int N { get; set; }
     public int InvoiceN { get; set; }
-    public int DocumentItemN { get; set; }
-    public int ProductN { get; set; }
+    public int? DocumentItemN { get; set; }
+    public int? ProductN { get; set; }
+    public int? StandaloneInvoiceN { get; set; }
+    public StandaloneInvoice? StandaloneInvoice { get; set; }
+    // Preserve the actual catalog or agreed price before discount for later stock issue.
+    public decimal? GrossUnitPrice { get; set; }
     public int? VariantN { get; set; }
     public string Name { get; set; } = "";
     public string? Sku { get; set; }

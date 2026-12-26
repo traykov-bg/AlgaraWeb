@@ -19,7 +19,7 @@ public static class PaymentRegisterQuery
             where d == null || companyN.HasValue && d.Store.Partner.CompanyPartnerN == companyN
             select new PaymentRegisterRow
             {
-                N = p.N, OrderN = p.OrderN, DocumentN = d == null ? null : d.N,
+                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = p.OrderN, DocumentN = d == null ? null : d.N,
                 Number = d == null ? null : d.Number, Store = d == null ? null : d.Store.Partner.SiteName,
                 Party = p.Order.ContactName, PartnerN = p.Order.PartnerN, PaidOn = p.PaidOn,
                 Kind = (PaymentRegisterKind)p.Kind, Amount = p.Amount, MethodN = p.MethodN,
@@ -36,13 +36,31 @@ public static class PaymentRegisterQuery
                 p.Document.Store.Partner.CompanyPartnerN == companyN)
             .Select(p => new PaymentRegisterRow
             {
-                N = p.N, OrderN = null, DocumentN = p.DocumentN, Number = p.Document.Number,
+                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = null, DocumentN = p.DocumentN, Number = p.Document.Number,
                 Store = p.Document.Store.Partner.SiteName, Party = p.Document.Partner!.SiteName,
                 PartnerN = p.Document.PartnerN, PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Supplier,
                 Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
                 Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
             });
-        return customer.Concat(supplier);
+        // One invoice payment is one customer movement. The optional handover is
+        // just a link, even when the receipt covers only the goods on a mixed bill.
+        var standalone =
+            from p in db.StandalonePayments.AsNoTracking()
+            let source = p.StandaloneInvoice
+            let i = source.Invoice
+            let receipt = source.Receipt
+            join partner in db.Partners on i.PartnerN equals partner.N
+            where i.CompanyN == companyN
+            select new PaymentRegisterRow
+            {
+                N = p.N, InvoiceN = i.N, InvoiceNumber = i.Number, OrderN = null,
+                DocumentN = receipt == null ? null : receipt.N, Number = receipt == null ? null : receipt.Number,
+                Store = receipt == null ? null : receipt.Store.Partner.SiteName,
+                Party = partner.SiteName, PartnerN = i.PartnerN, PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Receipt,
+                Amount = p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = p.Location,
+                Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
+            };
+        return customer.Concat(supplier).Concat(standalone);
     }
 
     public static IQueryable<PaymentRegisterRow> Filter(IQueryable<PaymentRegisterRow> rows, PaymentRegisterFilter filter)
@@ -56,8 +74,11 @@ public static class PaymentRegisterQuery
         if (filter.DocumentN is { } document) rows = rows.Where(p => p.DocumentN == document);
         if (filter.Search?.Trim() is { Length: > 0 } search)
         {
-            int.TryParse(search.TrimStart('#', '№'), out var n);
+            var reference = search.TrimStart('#', '№', ' ');
+            int.TryParse(reference, out var n);
+            if (reference.StartsWith('0')) n = 0;
             rows = rows.Where(p => p.OrderN == n || p.Number != null && p.Number.Contains(search)
+                || reference != "" && p.InvoiceNumber != null && p.InvoiceNumber.Contains(reference)
                 || p.Party != null && p.Party.Contains(search) || p.Location != null && p.Location.Contains(search)
                 || p.Store != null && p.Store.Contains(search) || p.Note != null && p.Note.Contains(search));
         }
@@ -68,6 +89,6 @@ public static class PaymentRegisterQuery
         rows.GroupBy(r => r.Kind).Select(g => new PaymentRegisterSubtotal(g.Key, g.Count(), g.Sum(r => r.Amount)));
 
     public static IQueryable<PaymentRegisterRow> Page(IQueryable<PaymentRegisterRow> rows, int page, int pageSize) =>
-        rows.OrderByDescending(r => r.PaidOn).ThenByDescending(r => r.N).ThenBy(r => r.Kind)
+        rows.OrderByDescending(r => r.PaidOn).ThenByDescending(r => r.N).ThenBy(r => r.Kind).ThenBy(r => r.InvoiceN)
             .Skip((page - 1) * pageSize).Take(pageSize);
 }

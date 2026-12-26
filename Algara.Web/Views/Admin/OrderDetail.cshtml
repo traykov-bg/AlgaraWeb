@@ -36,7 +36,7 @@
     <div class="aw-intro">
         <div class="aw-actions">
             <span class="aw-tag @AdminOrderRead.Tone(order.Status)">@AdminOrderRead.Status(order.Status)</span>
-            <small>@order.CreatedAt.ToString("dd.MM.yyyy HH:mm") · @channel</small>
+            <small>@OrderTime.InSofia(order.CreatedAt).ToString("dd.MM.yyyy HH:mm") · @channel</small>
         </div>
         <div class="aw-actions">
             @if (OrderEditingService.CanEdit(order))

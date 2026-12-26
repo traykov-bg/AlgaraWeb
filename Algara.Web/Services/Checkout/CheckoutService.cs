@@ -100,9 +100,10 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
             }
             AccountEmailRules.TryParse(ticket.GuestSecret, out _, out var secret);
             var now = clock.GetUtcNow().UtcDateTime;
+            var actorId = Owner(actor);
             var order = new Order
             {
-                UserN = userN, PartnerN = partner?.N,
+                CreateById = actorId, UserN = userN, PartnerN = partner?.N,
                 PartnerSnapshot = partner == null ? null : OrderPartnerSnapshot.Create(partner),
                 SubmissionId = ticket.Id, GuestTokenHash = Convert.ToHexString(SHA256.HashData(secret)),
                 ContactName = form.FirstName.Trim() + " " + form.LastName.Trim(), ContactEmail = AccountEmailRules.NormalizeEmail(form.Email), ContactPhone = form.Phone.Trim(),
@@ -134,7 +135,7 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
             }
             await Algara.Web.Services.Payments.PaymentRules.InitializeAsync(db,order,ct);
             db.Orders.Add(order);
-            db.Set<OrderEvent>().Add(new OrderEvent { Order = order, Action = "Submitted", ActorId = Owner(actor), Status = OrderStatus.Pending, OccurredAtUtc = now });
+            db.Set<OrderEvent>().Add(new OrderEvent { Order = order, Action = "Submitted", ActorId = actorId, Status = OrderStatus.Pending, OccurredAtUtc = now });
             await db.SaveChangesAsync(ct);
             identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, "Algara / Алгара — #" + order.N,
                 "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation.",

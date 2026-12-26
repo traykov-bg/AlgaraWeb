@@ -1,4 +1,5 @@
 ﻿@model Algara.Web.ViewModels.ProfileOrderDetailViewModel
+@using Algara.Web.Services
 @{
     Layout = "_CustomerAssistanceLayout";
     ViewData["Assistance"] = Model.Assistance;
@@ -16,7 +17,7 @@
         <div class="algara-profile-panel__header">
             <div>
                 <h1 class="h4 mb-1">Поръчка #@Model.Order.N</h1>
-                <div class="text-muted small">@Model.Order.CreatedAt.ToString("dd.MM.yyyy HH:mm")</div>
+                <div class="text-muted small">@OrderTime.InSofia(Model.Order.CreatedAt).ToString("dd.MM.yyyy HH:mm")</div>
             </div>
             <span class="badge @Model.StatusCssClass">@Model.StatusLabel</span>
         </div>
@@ -37,7 +38,7 @@
             <div class="col-md-4">
                 <div class="algara-order-stat">
                     <span class="text-muted small">Последна промяна</span>
-                    <strong>@(Model.Order.UpdatedAt?.ToString("dd.MM.yyyy HH:mm") ?? "няма")</strong>
+                    <strong>@(Model.Order.UpdatedAt is { } updated ? OrderTime.InSofia(updated).ToString("dd.MM.yyyy HH:mm") : "няма")</strong>
                 </div>
             </div>
         </div>

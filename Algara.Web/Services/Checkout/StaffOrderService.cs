@@ -214,8 +214,9 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         if(email!=null&&site==null) return Fail("Настройте изпращането на имейли преди запис на поръчка с имейл.");
         AccountEmailRules.TryParse(ticket.GuestSecret,out _,out var secret);
         var now=clock.GetUtcNow().UtcDateTime;
+        var actorId=CheckoutService.Owner(actor);
         var order=new Order { InquiryN=inquiry?.N,InquiryOfferN=acceptedOffer?.N,PartnerN=partner.N,PartnerSnapshot=partnerSnapshot,UserN=form.CustomerUserN,
-            CreatedByStaffId=CheckoutService.Owner(actor),CreationChannel=form.Channel,SubmissionId=ticket.Id,
+            CreateById=actorId,CreatedByStaffId=actorId,CreationChannel=form.Channel,SubmissionId=ticket.Id,
             GuestTokenHash=email==null?null:Convert.ToHexString(SHA256.HashData(secret)),
             ContactName=form.ContactName.Trim(),ContactEmail=email,ContactPhone=form.Phone.Trim(),
             Comment=form.Comment?.Trim(),InvoiceDetails=form.InvoiceDetails?.Trim(),CreatedAt=now,ExpiresAtUtc=now.AddDays(7),

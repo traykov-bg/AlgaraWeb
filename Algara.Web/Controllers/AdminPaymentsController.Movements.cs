@@ -33,8 +33,7 @@ public sealed partial class AdminPaymentsController
         ValidateMovementFilter(filter, methods, labels);
         if (!ModelState.IsValid) return await RenderMovementsAsync(filter, methods, 1, ct);
 
-        var query = PaymentMovements.Filter(db.OrderPayments.AsNoTracking(), filter);
-        var rows = await PaymentMovements.Rows(query).Take(PaymentMovements.ExportLimit + 1).ToListAsync(ct);
+        var rows = await PaymentMovements.Rows(MovementQuery(filter)).Take(PaymentMovements.ExportLimit + 1).ToListAsync(ct);
         if (rows.Count > PaymentMovements.ExportLimit)
             return await RenderMovementsAsync(filter, methods, 1, ct);
         return View(new PaymentMovementReport { Filter = filter, Methods = methods, Rows = rows, Totals = PaymentMovementTotals.FromRows(rows) });
@@ -53,8 +52,7 @@ public sealed partial class AdminPaymentsController
             return await RenderMovementsAsync(filter, methods, 1, ct);
         }
 
-        var query = PaymentMovements.Filter(db.OrderPayments.AsNoTracking(), filter);
-        var rows = await PaymentMovements.Rows(query).Take(PaymentMovements.ExportLimit + 1).ToListAsync(ct);
+        var rows = await PaymentMovements.Rows(MovementQuery(filter)).Take(PaymentMovements.ExportLimit + 1).ToListAsync(ct);
         if (rows.Count <= PaymentMovements.ExportLimit)
         {
             try
@@ -78,6 +76,14 @@ public sealed partial class AdminPaymentsController
         return await RenderMovementsAsync(filter, methods, 1, ct);
     }
 
+    private IQueryable<PaymentMovementRow> MovementQuery(PaymentMovementFilter filter)
+    {
+        var invoices = db.StandalonePayments.AsNoTracking().Where(p => db.OwnCompanyRegisters.Any(r =>
+            r.CompanyN == p.StandaloneInvoice.Invoice.CompanyN && r.Company != null &&
+            r.Company.IsActive && r.Company.CompanyPartnerN == r.CompanyN));
+        return PaymentMovements.Filter(db.OrderPayments.AsNoTracking(), filter, invoices);
+    }
+
     private Task<List<PaymentMethod>> MovementMethodsAsync(CancellationToken ct)
         => db.PaymentMethods.AsNoTracking().OrderBy(m => m.Name).ToListAsync(ct);
 
@@ -98,7 +104,7 @@ public sealed partial class AdminPaymentsController
     {
         if (!ModelState.IsValid) return View("Movements", new PaymentMovementReport { Filter = filter, Methods = methods, PageSize = pageSize });
 
-        var query = PaymentMovements.Filter(db.OrderPayments.AsNoTracking(), filter);
+        var query = MovementQuery(filter);
         var subtotals = await query.GroupBy(p => p.Kind)
             .Select(g => new PaymentMovementSubtotal(g.Key, g.Count(), g.Sum(p => p.Amount))).ToListAsync(ct);
         var totals = new PaymentMovementTotals(subtotals);
@@ -106,7 +112,7 @@ public sealed partial class AdminPaymentsController
         page = Math.Clamp(page, 1, pages);
         var rows = await PaymentMovements.Rows(query)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        var orders = rows.Select(r => r.OrderN).Distinct().ToList();
+        var orders = rows.Select(r => r.OrderN).OfType<int>().Distinct().ToList();
         var customers = await db.Orders.AsNoTracking().Where(o => orders.Contains(o.N))
             .ToDictionaryAsync(o => o.N, o => o.ContactName, ct);
         return View("Movements", new PaymentMovementReport

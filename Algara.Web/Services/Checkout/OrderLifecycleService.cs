@@ -88,11 +88,15 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         if (order == null || Convert.ToBase64String(order.RowVersion) != version) return false;
         var companyN = await WarehouseCutover.ActiveCompanyAsync(db, ct);
         if (!ValidHandover(order.Status, status, companyN.HasValue, issuingReceipt)) return false;
+        var actorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
         if(readyItem.HasValue) {
             var item=order.OrderItems.SingleOrDefault(i=>i.N==readyItem);
             if(item == null || !CanMarkReady(order, item, readyQuantity) || string.IsNullOrWhiteSpace(readyNote) || readyNote.Length>1000) return false;
-            var previous=item.ReadyQuantity; item.ReadyQuantity=readyQuantity; order.UpdatedAt=clock.GetUtcNow().UtcDateTime;
-            db.Add(new OrderEvent { OrderN=n,Action="ManufactureReady",ActorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!,Status=order.Status,OccurredAtUtc=order.UpdatedAt.Value,
+            var previous = item.ReadyQuantity;
+            var readyAt = clock.GetUtcNow().UtcDateTime;
+            item.ReadyQuantity = readyQuantity;
+            if (previous != readyQuantity) order.RecordUpdate(actorId, readyAt);
+            db.Add(new OrderEvent { OrderN=n,Action="ManufactureReady",ActorId=actorId,Status=order.Status,OccurredAtUtc=readyAt,
                 Details=System.Text.Json.JsonSerializer.Serialize(new { ItemN=item.N,Previous=previous,Ready=readyQuantity,Note=readyNote }) });
             return true;
         }
@@ -113,7 +117,7 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
             if (string.IsNullOrWhiteSpace(paymentException) || paymentException.Length > 1000 ||
                 !await access.HasPermissionAsync(actor, PermissionCatalog.Payments.Override, ct)) return false;
             db.Add(new OrderEvent { OrderN = n, Action = "PaymentException", Status = status,
-                ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, OccurredAtUtc = now,
+                ActorId = actorId, OccurredAtUtc = now,
                 Details = System.Text.Json.JsonSerializer.Serialize(new { Reason = paymentException.Trim(), Stage = "RevisedOrderDispatchDeposit" }) });
         }
         if(!trackingOnly && status is OrderStatus.Confirmed or OrderStatus.Delivered)
@@ -123,18 +127,18 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
                 var partner=await Algara.Web.Services.Payments.PaymentRules.PartnerAsync(db,order,ct);
                 order.DepositExempt=partner?.DepositExempt??false;
                 order.DeferredPaymentDays=partner?.DeferredPaymentDays??0;
-                db.Add(new OrderEvent{OrderN=n,Action="PaymentTermsConfirmed",Status=status,ActorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!,OccurredAtUtc=now,Details=System.Text.Json.JsonSerializer.Serialize(new { PartnerN=partner?.N,PartnerCode=partner?.Code,PartnerName=partner?.SiteName,order.DepositPercent,order.DepositRequired,order.DepositExempt,order.DeferredPaymentDays })});
+                db.Add(new OrderEvent{OrderN=n,Action="PaymentTermsConfirmed",Status=status,ActorId=actorId,OccurredAtUtc=now,Details=System.Text.Json.JsonSerializer.Serialize(new { PartnerN=partner?.N,PartnerCode=partner?.Code,PartnerName=partner?.SiteName,order.DepositPercent,order.DepositRequired,order.DepositExempt,order.DeferredPaymentDays })});
             }
             var insufficient=status==OrderStatus.Confirmed
                 ? paid<Algara.Web.Services.Payments.PaymentRules.Deposit(order,order.DepositExempt==true)
                 : paid<order.AmountDue && order.DeferredPaymentDays.GetValueOrDefault()==0;
             if(insufficient) {
                 if(string.IsNullOrWhiteSpace(paymentException) || paymentException.Length>1000 || !await access.HasPermissionAsync(actor,PermissionCatalog.Payments.Override,ct)) return false;
-                db.Add(new OrderEvent{OrderN=n,Action="PaymentException",Status=status,ActorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!,OccurredAtUtc=now,Details=System.Text.Json.JsonSerializer.Serialize(new { Reason=paymentException.Trim(),Stage=status.ToString() })});
+                db.Add(new OrderEvent{OrderN=n,Action="PaymentException",Status=status,ActorId=actorId,OccurredAtUtc=now,Details=System.Text.Json.JsonSerializer.Serialize(new { Reason=paymentException.Trim(),Stage=status.ToString() })});
             }
             if(status==OrderStatus.Delivered) {
                 var today=Algara.Web.Services.Payments.PaymentRules.Today(clock);
-                if(!deliveredOn.HasValue || deliveredOn>today || deliveredOn<DateOnly.FromDateTime(order.CreatedAt)) return false;
+                if(!deliveredOn.HasValue || deliveredOn>today || deliveredOn<OrderTime.Day(order.CreatedAt)) return false;
                 order.DeliveredOn=deliveredOn;
                 order.PaymentDueOn=deliveredOn.Value.AddDays(order.DeferredPaymentDays.GetValueOrDefault());
             }
@@ -177,18 +181,18 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
                 await db.SaveChangesAsync(ct);
             }
         }
-        db.Set<OrderEvent>().Add(new OrderEvent { OrderN = order.N, Action = trackingOnly ? "WaybillUpdated" : "StatusChanged", ActorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!, Status = status, OccurredAtUtc = now });
+        db.Set<OrderEvent>().Add(new OrderEvent { OrderN = order.N, Action = trackingOnly ? "WaybillUpdated" : "StatusChanged", ActorId = actorId, Status = status, OccurredAtUtc = now });
         var firstHandoff = order.Status == OrderStatus.Confirmed && status is OrderStatus.Shipped or OrderStatus.Delivered;
         order.Status = status;
         if (companyN.HasValue && !trackingOnly && status == OrderStatus.Confirmed &&
-            !await WarehouseReservations.AllocateAsync(db, companyN.Value, order, true, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, ct))
+            !await WarehouseReservations.AllocateAsync(db, companyN.Value, order, true, actorId, now, ct))
             return false;
         if (firstHandoff || status == OrderStatus.Cancelled)
-            await WarehouseReservations.ReleaseOrderAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, ct);
+            await WarehouseReservations.ReleaseOrderAsync(db, order, actorId, now, ct);
         if (status == OrderStatus.Cancelled)
-            await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actor.FindFirstValue(ClaimTypes.NameIdentifier)!, now, null, ct);
+            await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actorId, now, null, ct);
         if (recheckDeposit || status == OrderStatus.Cancelled) order.DepositRecheckRequired = false;
-        order.UpdatedAt = now;
+        order.RecordUpdate(actorId, now);
         if (!trackingOnly && status == OrderStatus.Confirmed) order.ConfirmedAtUtc = now;
         var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order);
         if (message != null) identity.EmailOutboxMessages.Add(message);

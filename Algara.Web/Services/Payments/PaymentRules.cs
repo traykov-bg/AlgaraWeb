@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Algara.Web.Services.Payments;
 public static class PaymentRules
 {
- public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia")).DateTime);
+ public static DateOnly Today(TimeProvider clock) => OrderTime.Day(clock.GetUtcNow().UtcDateTime);
  public static bool RequiresDeposit(Order order)
  {
   if(order.OrderItems.Any(i => !i.IsService && (i.IndividualManufacture || i.RequiresManufacturing))) return true;
