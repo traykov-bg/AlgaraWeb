@@ -32,6 +32,7 @@ public sealed class Invoice
     public InvoiceAdvance? Advance { get; set; }
     public List<InvoiceAdvanceDeduction> Deductions { get; set; } = [];
     public InvoiceCreditNote? CreditNote { get; set; }
+    public Proforma? Proforma { get; set; }
     public StandaloneInvoice? Standalone { get; set; }
 }
 
@@ -136,6 +137,8 @@ public sealed class InvoiceItem
     public int InvoiceN { get; set; }
     public int? DocumentItemN { get; set; }
     public int? ProductN { get; set; }
+    public int? ProformaN { get; set; }
+    public Proforma? Proforma { get; set; }
     public int? StandaloneInvoiceN { get; set; }
     public StandaloneInvoice? StandaloneInvoice { get; set; }
     // Preserve the actual catalog or agreed price before discount for later stock issue.

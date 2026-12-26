@@ -1335,6 +1335,8 @@ namespace Algara.Web.ShopMigrations
 
                             t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
 
+                            t.HasCheckConstraint("CK_Invoices_Proforma", "[InvoiceTypeN] <> 5 OR ([Direction] = 2 AND [InvoiceNumberN] = 2 AND [DueOn] IS NOT NULL AND [DueOn] >= [InvoiceDate] AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND TRY_CONVERT(bigint,[Number]) IS NOT NULL AND TRY_CONVERT(bigint,[Number]) > 0 AND ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL))");
+
                             t.HasCheckConstraint("CK_Invoices_ReportSeries", "[InvoiceTypeN] <> 6 OR ([Direction] = 2 AND [InvoiceNumberN] = 3)");
 
                             t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 2, 4) OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
@@ -1598,6 +1600,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int?>("ProductN")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ProformaN")
+                        .HasColumnType("int");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
@@ -1644,6 +1649,8 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("ProductN");
 
+                    b.HasIndex("ProformaN");
+
                     b.HasIndex("StandaloneInvoiceN");
 
                     b.HasIndex("VariantN");
@@ -1658,7 +1665,7 @@ namespace Algara.Web.ShopMigrations
                         {
                             t.HasCheckConstraint("CK_InvoiceItems_Amounts", "[NetAmount] >= 0 AND [VatAmount] >= 0 AND [NetAmount] + [VatAmount] = [TotalAmount]");
 
-                            t.HasCheckConstraint("CK_InvoiceItems_Source", "([StandaloneInvoiceN] IS NULL AND [GrossUnitPrice] IS NULL AND [DocumentItemN] IS NOT NULL AND [ProductN] IS NOT NULL) OR ([StandaloneInvoiceN] IS NOT NULL AND [StandaloneInvoiceN] = [InvoiceN] AND [DocumentItemN] IS NULL AND [ReceiptDocumentN] IS NULL AND [GrossUnitPrice] IS NOT NULL AND [GrossUnitPrice] >= 0 AND ([ProductN] IS NOT NULL OR ([IsService] = 1 AND [VariantN] IS NULL)))");
+                            t.HasCheckConstraint("CK_InvoiceItems_Source", "([ProformaN] IS NULL AND [StandaloneInvoiceN] IS NULL AND [GrossUnitPrice] IS NULL AND [DocumentItemN] IS NOT NULL AND [ProductN] IS NOT NULL) OR ((([ProformaN] IS NULL AND [StandaloneInvoiceN] IS NOT NULL AND [StandaloneInvoiceN] = [InvoiceN]) OR ([StandaloneInvoiceN] IS NULL AND [ProformaN] IS NOT NULL AND [ProformaN] = [InvoiceN])) AND [DocumentItemN] IS NULL AND [ReceiptDocumentN] IS NULL AND [GrossUnitPrice] IS NOT NULL AND [GrossUnitPrice] >= 0 AND ([ProductN] IS NOT NULL OR ([IsService] = 1 AND [VariantN] IS NULL)))");
 
                             t.HasCheckConstraint("CK_InvoiceItems_Values", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
                         });
@@ -3057,6 +3064,60 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.Proforma", b =>
+                {
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ConvertedOrderN")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int?>("OrderN")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("OrderTotal")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("PaidAtIssue")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("RecipientN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecipientSnapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.HasKey("InvoiceN");
+
+                    b.HasIndex("ConvertedOrderN")
+                        .IsUnique()
+                        .HasFilter("[ConvertedOrderN] IS NOT NULL");
+
+                    b.HasIndex("OrderN");
+
+                    b.HasIndex("RecipientN");
+
+                    b.ToTable("Proformas", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Proformas_Recipient", "ISJSON([RecipientSnapshot]) = 1");
+
+                            t.HasCheckConstraint("CK_Proformas_Source", "[PaidAtIssue] >= 0 AND [OrderTotal] > [PaidAtIssue] AND (([OrderN] IS NULL AND [Kind] = N'Full' AND [PaidAtIssue] = 0) OR ([OrderN] IS NOT NULL AND [ConvertedOrderN] IS NULL AND [Kind] IN (N'Full',N'Deposit',N'Balance')))");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.Promotion", b =>
                 {
                     b.Property<int>("N")
@@ -4254,6 +4315,11 @@ namespace Algara.Web.ShopMigrations
                         .HasForeignKey("ProductN")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Algara.Data.Models.Proforma", "Proforma")
+                        .WithMany()
+                        .HasForeignKey("ProformaN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Algara.Data.Models.StandaloneInvoice", "StandaloneInvoice")
                         .WithMany()
                         .HasForeignKey("StandaloneInvoiceN")
@@ -4270,6 +4336,8 @@ namespace Algara.Web.ShopMigrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Invoice");
+
+                    b.Navigation("Proforma");
 
                     b.Navigation("StandaloneInvoice");
                 });
@@ -4597,6 +4665,35 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.Proforma", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Order", "ConvertedOrder")
+                        .WithMany()
+                        .HasForeignKey("ConvertedOrderN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.Invoice", "Invoice")
+                        .WithOne("Proforma")
+                        .HasForeignKey("Algara.Data.Models.Proforma", "InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ConvertedOrder");
+
+                    b.Navigation("Invoice");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.RetailPartnerRegister", b =>
                 {
                     b.HasOne("Algara.Data.Models.Partner", "Partner")
@@ -4913,6 +5010,8 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("History");
 
                     b.Navigation("Items");
+
+                    b.Navigation("Proforma");
 
                     b.Navigation("Receipts");
 

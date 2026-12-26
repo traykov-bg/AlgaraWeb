@@ -7,6 +7,7 @@
         ("Стокова разписка по поръчка", "file-earmark-text", PermissionCatalog.Orders.ChangeStatus, Url.Action("Orders")),
         ("Директна продажба", "shop", PermissionCatalog.Orders.Create, Url.Action("Prepare", new { storeN = Model.OperationStoreN })),
         ("Авансова фактура", "file-earmark-text", PermissionCatalog.Payments.View, Url.Action("Advances")),
+        ("Проформа", "file-earmark-ruled", PermissionCatalog.Orders.ChangeStatus, Url.Action("Proforma")),
         ("Самостоятелна фактура", "file-earmark-plus", PermissionCatalog.Orders.ChangeStatus, Url.Action("Standalone")),
         ("Фактура по разписка", "receipt", PermissionCatalog.Payments.View, Url.Action("InvoiceReceipts")),
         ("Обща фактура", "files", PermissionCatalog.Payments.View, Url.Action("CombinedInvoice")),
@@ -56,6 +57,9 @@
             <h2 class="dropdown-header">Преглед</h2>
             <a class="dropdown-item" asp-action="Invoices">
                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Издадени фактури
+            </a>
+            <a class="dropdown-item" asp-action="Proformas">
+                <i class="bi bi-file-earmark-ruled" aria-hidden="true"></i>Издадени проформи
             </a>
             <a class="dropdown-item" asp-controller="Admin" asp-action="Orders">
                 <i class="bi bi-bag" aria-hidden="true"></i>Към поръчките

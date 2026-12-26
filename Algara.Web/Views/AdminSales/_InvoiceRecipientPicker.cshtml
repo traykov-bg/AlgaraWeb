@@ -1,0 +1,24 @@
+﻿@model (string? Selected, int? RecipientN, InvoiceParty? Recipient)
+<section class="aw-panel mb-3">
+    <header class="aw-head">
+        <h2>Получател</h2>
+        <a asp-controller="Admin" asp-action="SaleRecipient" data-sale-new target="_blank" rel="noopener"
+           class="aw-link" staff-permission="Settings.Manage,Partners.View,Partners.Create,Orders.View,Payments.View">
+            <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
+        </a>
+    </header>
+    <input type="hidden" name="RecipientN" value="@Model.RecipientN" />
+    <div class="wh-picker">
+        <label class="sale-field">Търси по име, код или ЕИК *
+            <input type="search" class="form-control" data-customer-query data-url="@Url.Action("Customers")"
+                   maxlength="120" value="@Model.Selected" required aria-controls="customer-matches" />
+        </label>
+        <div class="wh-options" id="customer-matches" hidden></div>
+    </div>
+    <div data-selected-customer data-url="@Url.Action("StandaloneRecipient")" aria-live="polite">
+        @if (Model.Recipient != null)
+        {
+            <partial name="_InvoiceParty" model="Model.Recipient" />
+        }
+    </div>
+</section>

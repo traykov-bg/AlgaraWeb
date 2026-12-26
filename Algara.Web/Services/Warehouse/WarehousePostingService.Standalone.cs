@@ -22,7 +22,7 @@ public sealed partial class WarehousePostingService
             {
                 if (prior.CompanyN != p.Company.N || prior.ActorId != p.ActorId ||
                     !prior.History.Any(h => h.Action == "StandaloneIssued" && h.Details != null &&
-                        JsonSerializer.Deserialize<StandaloneAudit>(h.Details)?.Fingerprint == fingerprint))
+                        JsonSerializer.Deserialize<IssueAudit>(h.Details)?.Fingerprint == fingerprint))
                     throw new Rejected(Reused);
                 return prior;
             }
@@ -34,7 +34,7 @@ public sealed partial class WarehousePostingService
             return await AddInvoiceAsync(invoice, input.SubmissionId, p, ct);
         }, i => i.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
 
-    private sealed record StandaloneAudit(string Fingerprint);
+    private sealed record IssueAudit(string Fingerprint);
 
     private static string HandoverFingerprint(Document d) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new

@@ -45,12 +45,11 @@ public static class StandaloneInvoiceRules
 
         var totals = InvoiceDraftTotals.Calculate(items, []);
         return PaymentRules.Money(totals.Total) ? (totals, null) :
-            (null, "Общата стойност на фактурата трябва да е положителна и в допустимия диапазон.");
+            (null, "Общата стойност трябва да е положителна и в допустимия диапазон.");
     }
 
-    public static StandalonePreview Read(Invoice invoice)
+    internal static InvoiceDraftTotals ReadLines(Invoice invoice)
     {
-        var sale = invoice.Standalone ?? throw new InvalidOperationException("Липсва самостоятелна фактура.");
         var lines = invoice.Items.OrderBy(i => i.N).Select(i => new InvoiceDraftLine(new DocumentItem
         {
             ProductN = i.ProductN ?? 0, VariantN = i.VariantN, IsService = i.IsService,
@@ -58,6 +57,12 @@ public static class StandaloneInvoiceRules
             UnitPrice = i.GrossUnitPrice!.Value, Quantity = i.Quantity, Discount = i.Discount,
             UnitPriceIncludesVat = true, VatRate = i.VatRate
         }, i.Quantity, i.UnitPrice, i.Discount, i.Adjusted, i.NetAmount, i.VatAmount, i.TotalAmount)).ToList();
+        return new(lines, invoice.NetAmount, invoice.VatAmount, invoice.TotalAmount);
+    }
+
+    public static StandalonePreview Read(Invoice invoice)
+    {
+        var sale = invoice.Standalone ?? throw new InvalidOperationException("Липсва самостоятелна фактура.");
         return new StandalonePreview
         {
             N = invoice.N, CompanyN = invoice.CompanyN, Number = invoice.Number, InvoiceDate = invoice.InvoiceDate,
@@ -66,7 +71,7 @@ public static class StandaloneInvoiceRules
             RecipientSnapshot = sale.RecipientSnapshot,
             Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,
             Recipient = JsonSerializer.Deserialize<InvoiceParty>(invoice.PartnerSnapshot)!,
-            Totals = new(lines, invoice.NetAmount, invoice.VatAmount, invoice.TotalAmount),
+            Totals = ReadLines(invoice),
             Handover = sale.Receipt == null ? null : new(sale.Receipt.N, sale.Receipt.Number),
             Payments = sale.Payments.OrderBy(p => p.PaidOn).ThenBy(p => p.N).ToList()
         };

@@ -54,7 +54,10 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         // Distinct specifications may share a variant. Only the standard rows consume stock.
         return AccountCartStore.ValidIdentities(form.Lines.Where((_, i) => !form.Specifications[i].IndividualManufacture).ToList());
     }
-    public static bool Valid(StaffOrderForm form)
+    public static bool Valid(StaffOrderForm form) =>
+        ValidDetails(form) && ValidLines(form) && AgreedOffer.ValidServices(form.Services);
+
+    private static bool ValidDetails(StaffOrderForm form)
     {
         if (string.IsNullOrWhiteSpace(form.Email)) form.Email=null;
         return Validator.TryValidateObject(form, new ValidationContext(form), null, true) &&
@@ -62,8 +65,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         form.Channel is "Phone" or "InStore" && Enum.IsDefined(form.Destination.Method) &&
         !string.IsNullOrWhiteSpace(form.ContactName) && !string.IsNullOrWhiteSpace(form.Phone) && !string.IsNullOrWhiteSpace(form.Reason) &&
         !form.ContactName.Any(char.IsControl) && !form.Phone.Any(char.IsControl) && !form.Reason.Any(c => char.IsControl(c) && c is not ('\r' or '\n')) &&
-        (string.IsNullOrWhiteSpace(form.Email) || AccountEmailRules.NormalizeEmail(form.Email) != null) &&
-        ValidLines(form) && AgreedOffer.ValidServices(form.Services);
+        (string.IsNullOrWhiteSpace(form.Email) || AccountEmailRules.NormalizeEmail(form.Email) != null);
     }
 
     public async Task<CartSnapshot> ReadCartAsync(IReadOnlyList<CartEntry> entries)
@@ -86,21 +88,25 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             form.Comment,form.InvoiceDetails,form.Specifications,destination.AddressDetails,partnerSnapshot,linkVersion
         }))));
     }
-    public async Task<int?> RunAsync(StaffOrderForm form, ClaimsPrincipal actor, bool submit, CancellationToken ct)
+    public Task<int?> RunAsync(StaffOrderForm form, ClaimsPrincipal actor, bool submit, CancellationToken ct) =>
+        RunAsync(form, actor, submit, null, ct);
+
+    private async Task<int?> RunAsync(StaffOrderForm form, ClaimsPrincipal actor, bool submit, int? proformaN, CancellationToken ct)
     {
         form.Error=null; form.Quote=null;
-        try { return await RunCoreAsync(form,actor,submit,ct); }
+        try { return await RunCoreAsync(form,actor,submit,proformaN,ct); }
         catch(ServiceProductConfigurationException ex) { db.ChangeTracker.Clear();form.Error=ex.Message;form.PreviewToken=null;return null; }
         catch(DbUpdateException) { db.ChangeTracker.Clear();form.Error="Данните са променени. Изчислете отново.";form.PreviewToken=null;return null; }
         catch(SqlException ex) when(ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear();form.Error="Поръчката се обработва. Опитайте отново.";form.PreviewToken=null;return null; }
     }
-    private async Task<int?> RunCoreAsync(StaffOrderForm form, ClaimsPrincipal actor, bool submit, CancellationToken ct)
+    private async Task<int?> RunCoreAsync(StaffOrderForm form, ClaimsPrincipal actor, bool submit, int? proformaN, CancellationToken ct)
     {
         int? Fail(string message) { form.Error=message;form.PreviewToken=null;return null; }
-        var ticket=tokens.Read(form.SubmissionToken,Owner(actor));
+        var ticket=tokens.Read(form.SubmissionToken,proformaN.HasValue ? ProformaOwner(actor, proformaN.Value) : Owner(actor));
         if(ticket==null) return Fail("Формата е изтекла. Отворете нова служебна поръчка.");
         if(form.InquiryN.HasValue) form.Cart=await ReadCartAsync(form);
-        if(!Valid(form)) return Fail("Проверете клиента, контакта, основанието и артикулите.");
+        // Proforma lines are never supplied by the browser. Rebuild them below from the locked source.
+        if(!(proformaN.HasValue ? ValidDetails(form) : Valid(form))) return Fail("Проверете клиента, контакта, основанието и артикулите.");
         if(submit && form.Destination.Method==DeliveryMethod.OwnTransport &&
             (string.IsNullOrWhiteSpace(form.Destination.Address) || form.Destination.Address.Any(char.IsControl))) return Fail("Въведете адрес за доставка.");
         await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
@@ -118,6 +124,9 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         var access=new StaffAccessService(identity);
         foreach(var permission in new[]{PermissionCatalog.Orders.View,PermissionCatalog.Orders.Create,PermissionCatalog.Partners.View})
             if(!await access.HasPermissionAsync(actor,permission,ct)) return Fail("Нямате право за служебно създаване на поръчки.");
+        if (proformaN.HasValue && (!await access.HasPermissionAsync(actor, PermissionCatalog.Settings.Manage, ct) ||
+            !await access.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct)))
+            return Fail("Нямате право за подготовка на поръчка по проформа.");
         db.ChangeTracker.Clear();
         var existing=await db.Orders.AsNoTracking().SingleOrDefaultAsync(o=>o.SubmissionId==ticket.Id,ct);
         if(existing!=null) return existing.CreatedByStaffId==CheckoutService.Owner(actor)?existing.N:Fail("Невалидна поръчка.");
@@ -153,7 +162,8 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         {
             var linkedIds=await db.ActivePartnerLinks().Where(l=>l.PartnerN==partner.N).Select(l=>l.UserN).ToListAsync(ct);
             var activeIds=await identity.Users.Where(u=>linkedIds.Contains(u.N)&&u.IsActive).Select(u=>u.N).ToListAsync(ct);
-            form.DefaultSingleCustomer(activeIds);
+            // The account on a proforma was selected explicitly on its review page.
+            if (!proformaN.HasValue) form.DefaultSingleCustomer(activeIds);
             if(activeIds.Count>0 && (!form.CustomerUserN.HasValue || !activeIds.Contains(form.CustomerUserN.Value)))
                 return Fail("Изберете активен акаунт на контрагента. Поръчка без акаунт не е разрешена за този контрагент.");
         }
@@ -167,6 +177,12 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             var targetRoles=await identity.UserRoles.Where(r=>r.UserN==target.N).Select(r=>r.Role.Name).ToListAsync(ct);
             if(!StaffAccountManagementRules.CanManage(actorRoles,targetRoles)) return Fail("Нямате право да обслужвате този акаунт.");
             linkVersion=Convert.ToBase64String(link.RowVersion);
+        }
+        if (proformaN is int sourceN)
+        {
+            var n = await SaveProformaOrderAsync(sourceN, partner, form, ticket, identity, actor, ct);
+            if (n.HasValue) await tx.CommitAsync(ct);
+            return n;
         }
         var partnerSnapshot=OrderPartnerSnapshot.Create(partner);
         form.Cart=await ReadCartAsync(form);
@@ -252,10 +268,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
                 AtUtc=now,ActorId=order.CreatedByStaffId! };
             db.Add(finalized);await db.SaveChangesAsync(ct);order.InquiryOfferN=finalized.N;
         }
-        db.Orders.Add(order);
-        await Algara.Web.Services.Payments.PaymentRules.InitializeAsync(db,order,ct);
-        db.Set<OrderEvent>().Add(new OrderEvent { Order=order,Action="StaffCreated",ActorId=order.CreatedByStaffId,
-            Status=OrderStatus.Pending,OccurredAtUtc=now,Details=JsonSerializer.Serialize(new { form.Channel,form.Reason,form.InquiryN,order.InquiryOfferN,form.CopiedFromOrderN,form.PartnerN,form.CustomerUserN,result.Quote.IsTest,CustomerAgreedAtUtc=now }) });
+        await RegisterStaffOrderAsync(order, new { form.Channel,form.Reason,form.InquiryN,order.InquiryOfferN,form.CopiedFromOrderN,form.PartnerN,form.CustomerUserN,result.Quote.IsTest,CustomerAgreedAtUtc=now }, ct);
         // Only the first successful storefront submission consumes the staff member's cart.
         // Duplicate submissions return above, and failures roll this change back with the order.
         if(form.Storefront)await AccountCartStore.ClearAsync(db,order.CreatedByStaffId!,now,ct);
@@ -274,5 +287,16 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         }
         await tx.CommitAsync(ct);
         return order.N;
+    }
+
+    private async Task RegisterStaffOrderAsync(Order order, object details, CancellationToken ct)
+    {
+        db.Orders.Add(order);
+        await Payments.PaymentRules.InitializeAsync(db, order, ct);
+        db.Set<OrderEvent>().Add(new OrderEvent
+        {
+            Order = order, Action = "StaffCreated", ActorId = order.CreatedByStaffId!,
+            Status = OrderStatus.Pending, OccurredAtUtc = order.CreatedAt, Details = JsonSerializer.Serialize(details)
+        });
     }
 }

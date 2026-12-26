@@ -1,0 +1,64 @@
+﻿@model ProformaPreview
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = $"Проформа №{Model.Number}";
+    var origin = new Dictionary<string, string>();
+    foreach (var key in new[] { "q", "status", "orderN", "page", "pageSize" })
+        if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-standalone.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-proforma.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="Proformas" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left"></i>Издадени проформи</a>
+        <a class="btn btn-outline-primary" asp-action="Proforma" staff-permission="Orders.ChangeStatus">Нова проформа</a>
+        <button type="button" class="btn btn-primary" data-standalone-print><i class="bi bi-printer"></i> Печат / PDF</button>
+    </div>
+</header>
+@if (TempData["ProformaSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+<section class="aw-panel proforma-status mb-3">
+    @if (Model.LinkedOrderN is int orderN)
+    {
+        <div>
+            <h2>Поръчка №@orderN</h2>
+            @if (Model.CurrentPaid is decimal paid && Model.CurrentBalance is decimal balance)
+            {
+                <span>Платено @paid.ToString("N2") € · @(balance < 0 ? "За връщане" : "За доплащане") @Math.Abs(balance).ToString("N2") €</span>
+            }
+        </div>
+        <div class="aw-actions">
+            <a class="btn btn-outline-primary" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@orderN">Виж поръчката</a>
+            <a class="btn btn-primary" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@orderN">Плащания по поръчката</a>
+        </div>
+    }
+    else if (Model.Expired)
+    {
+        <h2>Срокът на проформата е изтекъл.</h2>
+        <a asp-action="Proforma" asp-route-copyN="@Model.N" class="btn btn-primary" staff-permission="Orders.ChangeStatus">Нова по образец</a>
+    }
+    else
+    {
+        <div>
+            <h2>Самостоятелна проформа</h2>
+            <span>След приемане прехвърлете редовете в поръчка. Плащанията се записват по нея.</span>
+        </div>
+        <a asp-action="ProformaOrder" asp-route-n="@Model.N" class="btn btn-primary"
+           staff-permission="Orders.Create">Подготви поръчка</a>
+    }
+</section>
+<div class="aw-actions mb-3">
+    <span class="aw-tag @(Model.Expired ? "muted" : "good")">@(Model.ConvertedOrderN.HasValue ? "Създадена поръчка" : Model.Expired ? "Изтекла" : "Валидна")</span>
+    <small class="text-muted">Оригинал към издаването · @Model.InvoiceDate.ToString("dd.MM.yyyy") г.</small>
+</div>
+<partial name="_InvoicePaper" model="Model" />
+@section Scripts {
+    <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>
+}

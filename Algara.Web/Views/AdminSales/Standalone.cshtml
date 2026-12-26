@@ -4,12 +4,6 @@
     ViewData["Title"] = "Самостоятелна фактура";
     var input = Model.Input;
     var preview = Model.Preview;
-    var products = Model.Products.ToDictionary(p => (p.ProductN, p.VariantN));
-    var rows = input.Lines.Select(line => new
-    {
-        line.ProductN, line.VariantN, line.Name, line.Quantity, line.UnitPrice, line.Discount,
-        product = products.GetValueOrDefault((line.ProductN ?? 0, line.VariantN))
-    });
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
@@ -54,44 +48,8 @@
     <input type="hidden" name="CompanyN" value="@input.CompanyN" />
     <div class="standalone-layout">
         <div>
-            <section class="aw-panel mb-3">
-                <header class="aw-head">
-                    <h2>Получател</h2>
-                    <a asp-controller="Admin" asp-action="SaleRecipient" data-sale-new target="_blank" rel="noopener"
-                       class="aw-link" staff-permission="Settings.Manage,Partners.View,Partners.Create,Orders.View,Payments.View">
-                        <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
-                    </a>
-                </header>
-                <input type="hidden" name="RecipientN" value="@input.RecipientN" />
-                <div class="wh-picker">
-                    <label class="sale-field">Търси по име, код или ЕИК *
-                        <input type="search" class="form-control" data-customer-query data-url="@Url.Action("Customers")"
-                               maxlength="120" value="@Model.Selected" required aria-controls="customer-matches" />
-                    </label>
-                    <div class="wh-options" id="customer-matches" hidden></div>
-                </div>
-                <div data-selected-customer data-url="@Url.Action("StandaloneRecipient")" aria-live="polite">
-                    @if (Model.Recipient != null)
-                    {
-                        <partial name="_InvoiceParty" model="Model.Recipient" />
-                    }
-                </div>
-            </section>
-            <section class="aw-panel">
-                <header class="aw-head">
-                    <h2>Стоки и услуги</h2>
-                    <button class="btn btn-outline-primary" type="button" data-custom-service>+ Услуга</button>
-                </header>
-                <div class="wh-picker">
-                    <label class="sale-field">От каталога
-                        <input type="search" class="form-control" data-product-query data-url="@Url.Action("StandaloneProducts")"
-                               placeholder="Търси по артикул или код на вариант" maxlength="120" aria-controls="product-matches" />
-                    </label>
-                    <div class="wh-options" id="product-matches" hidden></div>
-                </div>
-                <div data-invoice-lines data-initial="@Json.Serialize(rows).ToString()"></div>
-                <p class="wh-note mb-0" data-standalone-empty>Изберете стока или услуга от каталога. С „+ Услуга“ можете да въведете собствено описание.</p>
-            </section>
+            <partial name="_InvoiceRecipientPicker" model="(Model.Selected, input.RecipientN, Model.Recipient)" />
+            <partial name="_InvoiceLineEditor" model="(input.Lines, Model.Products)" />
         </div>
         <aside class="aw-panel">
             <header class="aw-head"><h2>Фактура</h2><span class="aw-tag muted">Без номер</span></header>

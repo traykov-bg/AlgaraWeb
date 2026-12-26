@@ -155,6 +155,19 @@
                         <i class="bi bi-receipt" aria-hidden="true"></i>@invoice.Name
                     </a></div>
                 }
+                @if (Model.SalesActive)
+                {
+                    @if (order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
+                    {
+                        <div><a class="aw-link" asp-controller="AdminSales" asp-action="Proforma" asp-route-orderN="@order.N"
+                                staff-permission="Orders.ChangeStatus">
+                            <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>Нова проформа
+                        </a></div>
+                    }
+                    <div><a class="aw-link" asp-controller="AdminSales" asp-action="Proformas" asp-route-orderN="@order.N">
+                        <i class="bi bi-file-earmark-ruled" aria-hidden="true"></i>Проформи по поръчката
+                    </a></div>
+                }
                 @if (ViewData["ShowAdvances"] is true)
                 {
                     <div><a class="aw-link" asp-controller="AdminSales" asp-action="Advances" asp-route-orderN="@order.N">
@@ -171,7 +184,9 @@
                 {
                     @if (Model.SalesActive)
                     {
-                        <p>Преди предаване съберете всички изделия в един склад. Разписката изписва бройките при издаване.</p>
+                        <p>@(order.OrderItems.Any(item => !item.IsService)
+                            ? "Преди предаване съберете всички изделия в един склад. Разписката изписва бройките при издаване."
+                            : "Изберете склад за номерацията на разписката. Услугите не променят наличностите.")</p>
                         <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSales" asp-action="Prepare"
                            asp-route-orderN="@order.N" staff-permission="Orders.ChangeStatus">Преглед и издаване</a>
                     }

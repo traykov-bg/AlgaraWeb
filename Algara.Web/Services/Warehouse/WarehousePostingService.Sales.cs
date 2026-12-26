@@ -230,22 +230,24 @@ public sealed partial class WarehousePostingService
             }
             doc.DueOn = doc.DocumentDate.AddDays(order.DeferredPaymentDays.Value);
         }
-        foreach (var row in order.OrderItems.OrderBy(i => i.N))
-        {
-            var item = ReceiptItem(row);
-            // Retain an exact discount only if it reproduces the agreed unit price.
-            if (row.CatalogUnitPrice is decimal gross && gross > row.UnitPrice && row.UnitPrice >= 0)
-            {
-                var discount = decimal.Round(100m * (gross - row.UnitPrice) / gross, 2, MidpointRounding.AwayFromZero);
-                if (decimal.Round(gross * (100m - discount) / 100m, 2, MidpointRounding.AwayFromZero) == row.UnitPrice)
-                {
-                    item.UnitPrice = gross;
-                    item.Discount = discount;
-                }
-            }
-            doc.Items.Add(item);
-        }
+        doc.Items.AddRange(order.OrderItems.OrderBy(i => i.N).Select(AgreedItem));
         return new(doc, order);
+    }
+
+    internal static DocumentItem AgreedItem(OrderItem row)
+    {
+        var item = ReceiptItem(row);
+        // Retain an exact discount only if it reproduces the agreed unit price.
+        if (row.CatalogUnitPrice is decimal gross && gross > row.UnitPrice && row.UnitPrice >= 0)
+        {
+            var discount = decimal.Round(100m * (gross - row.UnitPrice) / gross, 2, MidpointRounding.AwayFromZero);
+            if (decimal.Round(gross * (100m - discount) / 100m, 2, MidpointRounding.AwayFromZero) == row.UnitPrice)
+            {
+                item.UnitPrice = gross;
+                item.Discount = discount;
+            }
+        }
+        return item;
     }
 
     private static DocumentItem ReceiptItem(OrderItem row) => new()

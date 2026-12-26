@@ -60,13 +60,21 @@ public sealed partial class WarehousePostingService
 
     private async Task<Invoice> AddInvoiceAsync(InvoicePage draft, Guid submissionId, Posting p, CancellationToken ct)
     {
-        var type = draft is AdvancePreview ? InvoiceType.Advance : InvoiceType.Sale;
+        var type = draft is ProformaPreview ? InvoiceType.Proforma :
+            draft is AdvancePreview ? InvoiceType.Advance : InvoiceType.Sale;
+        var series = draft is ProformaPreview ? InvoiceNumber.Proforma : InvoiceNumber.Issued;
         if (!await db.InvoiceTypes.AnyAsync(t => t.N == type && t.Direction == DocumentDirection.Outgoing &&
-                t.InvoiceNumberN == InvoiceNumber.Issued, ct))
-            throw new Rejected("Проверете поредицата за издадените фактури.");
+                t.InvoiceNumberN == series, ct))
+            throw new Rejected(draft is ProformaPreview
+                ? "Проверете поредицата за проформи." : "Проверете поредицата за издадените фактури.");
         string number;
         try { number = await numbers.AllocateInvoiceAsync(p.Company.N, type, ct: ct); }
-        catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на фактурите."); }
+        catch (InvalidOperationException)
+        {
+            throw new Rejected(draft is ProformaPreview
+                ? "Проверете фирмената номерация на проформите." : "Проверете фирмената номерация на фактурите.");
+        }
+        if (draft is ProformaPreview) number = number.PadLeft(10, '0');
         var invoice = InvoiceIssuance.Create(draft, submissionId, number, p.ActorId, p.ActorName, p.Now);
         db.Invoices.Add(invoice);
         return invoice;

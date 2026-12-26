@@ -1,0 +1,67 @@
+﻿@model ProformaSources
+@using Algara.Web.Services
+@{
+    var filters = new Dictionary<string, string>();
+    if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
+    var pager = new ReportPager("Proforma", Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
+        Model.Count, Model.PageSize, filters);
+}
+<form asp-action="Proforma" method="get" class="aw-tools" role="search">
+    <input type="hidden" name="pageSize" value="@Model.PageSize" />
+    <input name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
+           aria-label="Търсене на поръчка" placeholder="№ на поръчка, клиент или артикул" />
+    <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Търси</button>
+    @if (!string.IsNullOrEmpty(Model.Search))
+    {
+        <a class="aw-link" asp-action="Proforma" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+    }
+</form>
+@if (Model.Count == 0)
+{
+    <section class="wh-empty wh-panel">
+        <h2>@(filters.Count == 0 ? "Няма поръчки за проформа" : "Няма поръчки по избраните условия")</h2>
+        <a asp-action="Proforma" asp-route-standalone="true">Самостоятелна проформа</a>
+    </section>
+}
+else
+{
+    <section class="wh-panel" aria-label="Поръчки за проформа">
+        <div class="wh-count">
+            <strong>Изберете поръчка · @Model.Count</strong>
+            <small>Цяла стойност, капаро или неплатен остатък</small>
+        </div>
+        <table class="wh-table">
+            <thead>
+                <tr><th>Поръчка</th><th>Клиент</th><th class="text-end">Стойност</th><th class="text-end">Платено</th>
+                    <th class="text-end">Остатък</th><th><span class="visually-hidden">Избор</span></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td>
+                        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.N">Поръчка №@row.N</a>
+                        <small>@OrderTime.InSofia(row.CreatedAt).ToString("dd.MM.yyyy") г.</small>
+                    </td>
+                    <td data-label="Клиент">@row.Customer</td>
+                    <td data-label="Стойност" class="text-end">@row.Total.ToString("N2") €</td>
+                    <td data-label="Платено" class="text-end">@row.Paid.ToString("N2") €</td>
+                    <td data-label="Остатък" class="text-end">
+                        <strong>@row.Balance.ToString("N2") €</strong>
+                        @if (row.DepositDue > 0) { <small>От тях капаро @row.DepositDue.ToString("N2") €</small> }
+                    </td>
+                    <td class="text-end">
+                        @if (row.Balance > 0)
+                        {
+                            <a class="btn btn-outline-primary btn-sm" asp-action="Proforma" asp-route-orderN="@row.N"
+                               aria-label="Избери поръчка №@row.N">Избери</a>
+                        }
+                        else { <span class="aw-tag good">Платена</span> }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <partial name="_ReportPager" model="pager" />
+    </section>
+}

@@ -289,21 +289,6 @@ public partial class AdminController
             form.CustomerUserN = null;
             return;
         }
-        var linkedIds=await _shopDb.ActivePartnerLinks().Where(l=>l.PartnerN==form.PartnerN).Select(l=>l.UserN).ToListAsync(ct);
-        var activeIds = await _identityDb.Users.Where(u => linkedIds.Contains(u.N) && u.IsActive).Select(u => u.N).ToListAsync(ct);
-        form.ActiveAccountCount = activeIds.Count;
-        var access=new StaffAccessService(_identityDb);
-        if(form.Partner is { AllowAccountLinks:true } &&
-            await access.HasPermissionAsync(User,PermissionCatalog.Users.View,ct)&&await access.HasPermissionAsync(User,PermissionCatalog.Users.ViewDossier,ct))
-        {
-            var actorId=User.FindFirstValue(ClaimTypes.NameIdentifier);
-            var actorRoles=await _identityDb.UserRoles.Where(r=>r.User.Id==actorId).Select(r=>r.Role.Name).ToListAsync(ct);
-            foreach(var user in await _identityDb.Users.AsNoTracking().Where(u=>linkedIds.Contains(u.N)&&u.IsActive).OrderBy(u=>u.FirstName).ToListAsync(ct))
-            {
-                var roles=await _identityDb.UserRoles.Where(r=>r.UserN==user.N).Select(r=>r.Role.Name).ToListAsync(ct);
-                if(StaffAccountManagementRules.CanManage(actorRoles,roles)) form.Customers.Add(new(user.N,(user.FirstName+" "+user.LastName).Trim()+" — "+user.Email,(user.FirstName+" "+user.LastName).Trim(),user.PhoneNumber,user.Email));
-            }
-        }
-        if (form.ActiveAccountCount == form.Customers.Count) form.DefaultSingleCustomer(activeIds);
+        await StaffOrderService.LoadCustomersAsync(form, _shopDb, _identityDb, User, ct);
     }
 }

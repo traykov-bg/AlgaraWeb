@@ -13,7 +13,14 @@
         return { unit, total: unit * quantity };
     }
     function basis(total) { return Math.floor((total * 5 + 3) / 6); }
-    if (typeof module !== 'undefined' && module.exports) module.exports = { cents, calculate, basis };
+    // A partial request already represents the outstanding amount. Only a full
+    // order proforma includes the original value and a separate payment credit.
+    function proformaSummary(kind, amount, paid) {
+        const applied = kind === 'Full' ? paid : 0;
+        const net = basis(amount);
+        return { net, vat: amount - net, applied, requested: amount - applied };
+    }
+    if (typeof module !== 'undefined' && module.exports) module.exports = { cents, calculate, basis, proformaSummary };
     if (typeof document === 'undefined') return;
 
     const get = selector => document.querySelector(selector);
@@ -36,6 +43,8 @@
     get('[data-standalone-edit]')?.addEventListener('click', () => {
         get('[data-sale-preview]').remove();
         editor.hidden = false;
+        const source = get('[data-proforma-source]');
+        if (source) source.hidden = false;
         window.scrollTo(0, 0);
     });
 
@@ -51,7 +60,41 @@
     const buyer = get('[data-customer-query]'), products = get('[data-product-query]');
     const recipient = editor.elements.RecipientN, selected = get('[data-selected-customer]');
 
+    const proforma = get('[data-proforma]'), order = get('[data-proforma-order]');
+
     function refresh() {
+        let error = order ? refreshOrder() : refreshLines();
+        const ready = order || rows.length;
+        if (buyer && (buyer.value || ready) && !recipient.value) error ||= 'Изберете получател от „Контрагенти“.';
+        if (ready && !editor.elements.MethodN.value) error ||= 'Изберете начин на плащане.';
+        if (proforma && !editor.elements.DueOn.validity.valid) error ||= 'Проверете срока на валидност на проформата.';
+        errors.textContent = error;
+        editor.querySelector('[type=submit]').disabled = !!error || !recipient.value || !ready;
+    }
+
+    function refreshOrder() {
+        const selectedKind = order.querySelector('input:checked:not(:disabled)');
+        const kind = selectedKind?.value;
+        const summary = proformaSummary(kind, Number(selectedKind?.dataset.amount ?? 0), Number(order.dataset.paid));
+        get('[data-net]').textContent = money(summary.net);
+        get('[data-vat]').textContent = money(summary.vat);
+        get('[data-total]').textContent = money(summary.requested);
+        if (get('[data-proforma-paid]')) {
+            get('[data-proforma-paid]').hidden = !summary.applied;
+            get('[data-proforma-gross]').hidden = !summary.applied;
+        }
+        const note = get('[data-proforma-explanation]');
+        if (kind === 'Full') {
+            note.textContent = 'Всички стоки и услуги се показват поотделно. Платеното се приспада от сумата за превод.';
+        } else {
+            const title = kind === 'Deposit' ? 'Капаро' : 'Остатък';
+            note.textContent = kind ? 'На проформата ще има един ред „' + title + ' по поръчка №' + order.dataset.proformaOrder + '“.' : '';
+        }
+        if (+order.dataset.balance <= 0) return 'Поръчката е платена изцяло. Няма сума за плащане.';
+        return summary.requested > 0 ? '' : 'Изберете сума на проформата.';
+    }
+
+    function refreshLines() {
         let total = 0, error = '';
         rows.forEach((row, i) => {
             for (const [name, field] of Object.entries(row.fields)) field.name = 'Lines[' + i + '].' + name;
@@ -67,22 +110,20 @@
             }
             total += sum?.total || 0;
         });
-        if (!error && rows.length && (!total || total > 99999999900)) error = 'Проверете общата стойност на фактурата.';
+        if (!error && rows.length && (!total || total > 99999999900)) error = 'Проверете общата стойност на документа.';
         const net = basis(total);
         get('[data-net]').textContent = money(net);
         get('[data-vat]').textContent = money(total - net);
         get('[data-total]').textContent = money(total);
         get('[data-standalone-empty]').hidden = rows.length > 0;
-        get('[data-standalone-hint]').textContent = rows.some(r => !r.service)
-            ? 'При издаване няма движение в склада. Всички стоки се предават наведнъж с една стокова разписка.'
-            : 'Получените суми се записват отделно в „Плащания“ по номера на фактурата.';
-        if (buyer.value && !recipient.value) error ||= 'Изберете получател от резултатите.';
-        if (rows.length && !recipient.value) error ||= 'Изберете получател от „Контрагенти“.';
-        if (rows.length && !editor.elements.MethodN.value) error ||= 'Изберете начин на плащане.';
-        errors.textContent = error;
-        editor.querySelector('[type=submit]').disabled = !!error || !recipient.value || !rows.length;
+        if (!proforma) {
+            get('[data-standalone-hint]').textContent = rows.some(r => !r.service)
+                ? 'При издаване няма движение в склада. Всички стоки се предават наведнъж с една стокова разписка.'
+                : 'Получените суми се записват отделно в „Плащания“ по номера на фактурата.';
+        }
         get('[data-custom-service]').disabled = rows.length >= 100;
         products.disabled = rows.length >= 100;
+        return error;
     }
 
     function add(product, line, focus = true) {
@@ -213,14 +254,18 @@
             if (recipient.value === String(match.n)) selected.textContent = 'Проверете данните на получателя в прегледа.';
         }
     }
-    buyer.addEventListener('input', () => { recipient.value = ''; selected.replaceChildren(); });
-    const closeBuyer = picker(buyer, match => match.name, selectBuyer);
-    get('[data-sale-new]')?.addEventListener('sale-recipient-created', e => { closeBuyer(); selectBuyer(e.detail); });
-    picker(products, p => [p.name, p.sku, p.isService ? 'Услуга' : '', money(cents(p.price))].filter(Boolean).join(' · '),
-        product => { products.value = ''; add(product); });
-    get('[data-custom-service]').addEventListener('click', () => add(null));
+    if (buyer) {
+        buyer.addEventListener('input', () => { recipient.value = ''; selected.replaceChildren(); });
+        const closeBuyer = picker(buyer, match => match.name, selectBuyer);
+        get('[data-sale-new]')?.addEventListener('sale-recipient-created', e => { closeBuyer(); selectBuyer(e.detail); });
+    }
+    if (products) {
+        picker(products, p => [p.name, p.sku, p.isService ? 'Услуга' : '', money(cents(p.price))].filter(Boolean).join(' · '),
+            product => { products.value = ''; add(product); });
+        get('[data-custom-service]').addEventListener('click', () => add(null));
+        for (const line of JSON.parse(list.dataset.initial)) add(line.product, line, false);
+    }
     editor.addEventListener('input', refresh);
     editor.addEventListener('change', refresh);
-    for (const line of JSON.parse(list.dataset.initial)) add(line.product, line, false);
     refresh();
 })();

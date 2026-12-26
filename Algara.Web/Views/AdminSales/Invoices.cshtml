@@ -28,6 +28,7 @@
                 </nav>
             </div>
             <a class="btn btn-outline-primary" asp-action="Advances"><i class="bi bi-plus-lg" aria-hidden="true"></i> Авансова фактура</a>
+            <a class="btn btn-outline-primary" asp-action="Proforma" staff-permission="Orders.ChangeStatus"><i class="bi bi-file-earmark-ruled" aria-hidden="true"></i> Проформа</a>
             <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Самостоятелна фактура</a>
             <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
             <a class="btn btn-outline-primary" asp-action="CombinedInvoice"><i class="bi bi-files" aria-hidden="true"></i> Обща фактура</a>
@@ -37,6 +38,7 @@
 <nav class="wh-tabs" aria-label="Регистри на документи">
     <a asp-action="Index">Стокови документи</a>
     <a asp-action="Invoices" aria-current="page">Издадени фактури</a>
+    <a asp-action="Proformas">Издадени проформи</a>
     @if (Model.SalesActive) { <a asp-action="CreditNotes">Кредитни известия</a> }
     @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>

@@ -1,0 +1,115 @@
+﻿@model ProformaOrderForm
+@{
+    Layout = "_AdminLayout";
+    var bill = Model.Source.Invoice;
+    var partner = Model.Staff.Partner;
+    ViewData["Title"] = $"Поръчка от проформа №{bill.Number}";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <a class="aw-link" asp-action="IssuedProforma" asp-route-n="@bill.N"><i class="bi bi-arrow-left"></i>Към проформата</a>
+</header>
+@if (Model.Error != null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+else if (partner != null)
+{
+    <section class="aw-panel mb-3">
+        <header class="aw-head">
+            <h2>@((partner.Company ?? partner).SiteName)</h2>
+            <span>Валидна до @bill.DueOn?.ToString("dd.MM.yyyy") г.</span>
+        </header>
+        @if (partner.N != bill.PartnerN)
+        {
+            <p>Обект · @partner.SiteName</p>
+        }
+        @foreach (var line in bill.Items.OrderBy(i => i.N))
+        {
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 border-bottom py-3">
+                <div class="text-break">
+                    <strong>@line.Name</strong>
+                    <small class="d-block text-muted">
+                        @(line.IsService ? "Услуга" : "Стока") · @line.Quantity бр. × @line.GrossUnitPrice?.ToString("N2") €
+                        @if (line.Discount != 0m)
+                        {
+                            <span> · Отстъпка @line.Discount.ToString("0.##")%</span>
+                        }
+                    </small>
+                </div>
+                <strong>@line.TotalAmount.ToString("N2") €</strong>
+            </div>
+        }
+        <dl class="aw-labels mt-3">
+            <div><dt>Данъчна основа</dt><dd>@bill.NetAmount.ToString("N2") €</dd></div>
+            <div><dt>ДДС</dt><dd>@bill.VatAmount.ToString("N2") €</dd></div>
+            <div><dt>Общо с ДДС</dt><dd>@bill.TotalAmount.ToString("N2") €</dd></div>
+        </dl>
+        @if (Model.Source.Remarks != null)
+        {
+            <p class="text-break mb-0">@Model.Source.Remarks</p>
+        }
+    </section>
+    <form method="post" asp-action="CreateProformaOrder" asp-route-n="@bill.N" class="aw-panel">
+        <input type="hidden" asp-for="SubmissionToken" />
+        <input type="hidden" asp-for="PreviewToken" />
+        <header class="aw-head"><h2>Данни за поръчката</h2></header>
+        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+        @if (!string.IsNullOrEmpty(Model.Staff.Error))
+        {
+            <p class="alert alert-warning" role="alert">
+                @Model.Staff.Error
+                <a class="aw-link" asp-action="ProformaOrder" asp-route-n="@bill.N">Нов преглед</a>
+            </p>
+        }
+        <div class="row g-3">
+            @if (Model.Staff.ActiveAccountCount > 0)
+            {
+                <label class="col-12 sale-field">
+                    Акаунт на клиента *
+                    <select class="form-select" asp-for="CustomerUserN" required>
+                        <option value="">Изберете акаунт</option>
+                        @foreach (var user in Model.Staff.Customers)
+                        {
+                            <option value="@user.N">@user.Name</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="col-md-4 sale-field">
+                Лице за контакт *
+                <input class="form-control" asp-for="ContactName" required maxlength="121" />
+            </label>
+            <label class="col-md-4 sale-field">
+                Телефон *
+                <input class="form-control" type="tel" asp-for="Phone" required maxlength="20" />
+            </label>
+            <label class="col-md-4 sale-field">
+                Приета *
+                <select class="form-select" asp-for="Channel" required>
+                    <option value="InStore">В магазина</option>
+                    <option value="Phone">По телефона</option>
+                </select>
+            </label>
+        </div>
+        <p class="wh-note mt-3">Получаване от магазина. Поръчката запазва договорените цени и отстъпки и очаква потвърждение. Плащанията се записват отделно по поръчката.</p>
+        @if (Algara.Web.Services.Checkout.ProformaOrderRules.EditingNotice(bill.Items) is { } notice)
+        {
+            <p class="alert alert-warning" role="note">@notice</p>
+        }
+        <div class="aw-head mb-0">
+            <label class="sale-check">
+                <input type="checkbox" class="form-check-input" asp-for="CustomerAgreed" required />
+                <span>Клиентът потвърди условията за @bill.TotalAmount.ToString("N2") €.</span>
+            </label>
+            <div class="aw-actions">
+                <a asp-action="IssuedProforma" asp-route-n="@bill.N" class="btn btn-outline-secondary">Назад</a>
+                <button type="submit" class="btn btn-primary">Създай поръчка</button>
+            </div>
+        </div>
+    </form>
+}

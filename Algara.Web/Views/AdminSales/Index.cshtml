@@ -29,6 +29,7 @@
 <nav class="wh-tabs" aria-label="Регистри на документи">
     <a asp-action="Index" aria-current="page">Стокови документи</a>
     <a asp-action="Invoices">Издадени фактури</a>
+    <a asp-action="Proformas" asp-route-orderN="@f.OrderN">Издадени проформи</a>
     @if (Model.SalesActive) { <a asp-action="CreditNotes" asp-route-orderN="@f.OrderN" asp-route-state="waiting">Кредитни известия</a> }
     @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>

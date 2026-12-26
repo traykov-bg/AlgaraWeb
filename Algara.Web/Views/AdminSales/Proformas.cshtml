@@ -1,0 +1,118 @@
+﻿@model ProformaRegister
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Издадени проформи";
+    var statuses = new Dictionary<string, string>
+    {
+        ["Valid"] = "Валидна", ["Expired"] = "Изтекла", ["Converted"] = "Създадена поръчка"
+    };
+    var filters = new Dictionary<string, string>();
+    if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
+    if (!string.IsNullOrEmpty(Model.Status)) filters["status"] = Model.Status;
+    if (Model.OrderN.HasValue) filters["orderN"] = Model.OrderN.Value.ToString(CultureInfo.InvariantCulture);
+    var pager = new ReportPager("Proformas", Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
+        Model.Count, Model.PageSize, filters);
+    var origin = new Dictionary<string, string>(filters) { ["page"] = Model.Page.ToString(), ["pageSize"] = Model.PageSize.ToString() };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+}
+<header class="wh-head">
+    <div><h1 class="admin-title">Документи</h1><span class="wh-company">@Model.CompanyName</span></div>
+    @if (Model.SalesActive)
+    {
+        <a asp-action="Proforma" class="btn btn-primary" staff-permission="Orders.ChangeStatus"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нова проформа</a>
+    }
+</header>
+<nav class="wh-tabs" aria-label="Регистри на документи">
+    <a asp-action="Index" asp-route-orderN="@Model.OrderN">Стокови документи</a>
+    <a asp-action="Invoices">Издадени фактури</a>
+    <a asp-action="Proformas" aria-current="page">Издадени проформи</a>
+    @if (Model.SalesActive)
+    {
+        <a asp-action="CreditNotes" asp-route-orderN="@Model.OrderN">Кредитни известия</a>
+        <a asp-action="SalesReports">Отчети за продажбите</a>
+    }
+</nav>
+@if (Model.OrderN.HasValue)
+{
+    <div class="aw-actions mb-3">
+        <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN</a>
+        <a class="aw-link" asp-action="Proformas">Всички проформи</a>
+    </div>
+}
+<form asp-action="Proformas" method="get" class="wh-filters" role="search">
+    @if (Model.OrderN.HasValue) { <input type="hidden" name="orderN" value="@Model.OrderN" /> }
+    <input type="hidden" name="pageSize" value="@Model.PageSize" />
+    <div class="wh-search">
+        <label for="q">Търсене на проформа</label>
+        <input id="q" name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
+               placeholder="№ на проформа или поръчка, клиент, артикул" />
+    </div>
+    <div>
+        <label for="status">Състояние</label>
+        <select id="status" name="status" class="form-select">
+            <option value="">Всички</option>
+            @foreach (var state in statuses)
+            {
+                <option value="@state.Key" selected="@(Model.Status == state.Key)">@state.Value</option>
+            }
+        </select>
+    </div>
+    <div class="wh-actions">
+        <button class="btn btn-primary" type="submit">Филтрирай</button>
+        <a asp-action="Proformas" asp-route-orderN="@Model.OrderN" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+    </div>
+</form>
+@if (Model.Count == 0)
+{
+    <div class="wh-empty wh-panel">
+        <h2>@(filters.Count == 0 ? "За тази фирма още няма издадени проформи" : "Няма проформи по избраните условия")</h2>
+        @if (filters.Count != 0) { <a asp-action="Proformas" asp-route-pageSize="@Model.PageSize">Покажи всички</a> }
+    </div>
+}
+else
+{
+    <section class="wh-panel" aria-label="Издадени проформи">
+        <div class="wh-count">
+            <strong>Издадени проформи · @Model.Count</strong>
+            @if (Model.LastNumber.HasValue) { <small>Поредица „Проформи“ · Последен №@Model.LastNumber.Value.ToString("D10")</small> }
+        </div>
+        <table class="wh-table">
+            <thead>
+                <tr><th>Проформа</th><th>Получател</th><th>Основание</th><th>Състояние</th><th class="text-end">За плащане при издаване</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                var linked = row.SourceOrderN ?? row.ConvertedOrderN;
+                var kind = row.Kind switch { "Balance" => "Неплатен остатък", "Deposit" => "Капаро", _ => "Цяла стойност" };
+                <tr>
+                    <td>
+                        <a asp-action="IssuedProforma" asp-all-route-data="@origin" asp-route-n="@row.N">Проформа №@row.Number</a>
+                        <small>@row.Date.ToString("dd.MM.yyyy") г.</small>
+                    </td>
+                    <td data-label="Получател">@row.Recipient</td>
+                    <td data-label="Основание">
+                        @(row.SourceOrderN.HasValue ? kind : "Самостоятелна")
+                        @if (linked.HasValue)
+                        {
+                            <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@linked">Поръчка №@linked</a></small>
+                        }
+                    </td>
+                    <td data-label="Състояние">
+                        <span class="aw-tag @(row.Status == "Expired" ? "muted" : "good")">@statuses[row.Status]</span>
+                        <small>Валидна до @row.DueOn.ToString("dd.MM.yyyy") г.</small>
+                    </td>
+                    <td data-label="За плащане при издаване" class="text-end">
+                        <strong>@row.Requested.ToString("N2") €</strong>
+                        @if (row.Total != row.Requested) { <small>От @row.Total.ToString("N2") €</small> }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        <partial name="_ReportPager" model="pager" />
+    </section>
+}

@@ -25,13 +25,15 @@ public static class InvoiceIssuance
         if (!Registered(draft.Recipient))
             return "За издаване са нужни име, регистрационен номер и адрес на получателя в „Контрагенти“.";
         if (draft.MethodN is null or <= 0 || string.IsNullOrWhiteSpace(draft.PaymentMethod))
-            return "Изберете активен очакван начин на плащане за фактурата.";
+            return "Изберете активен очакван начин на плащане.";
         if (draft is StandalonePreview && (draft.TaxDate == default || draft.DueOn < draft.InvoiceDate))
             return "Проверете датата на данъчното събитие и падежа.";
         if (draft.TaxDate > draft.InvoiceDate)
             return draft is AdvancePreview ? "Плащането е с бъдеща дата." : "Датата на данъчното събитие е след датата на издаване.";
-        if (draft.LastNumber is null or < 0 or > InvoiceNumber.MaxIssuedNumber ||
-            !registeringExternal && draft.LastNumber == InvoiceNumber.MaxIssuedNumber)
+        if (draft is ProformaPreview && draft.LastNumber is null or < 0 or long.MaxValue)
+            return "Проверете фирмената номерация на проформите в „Служебни регистри“.";
+        if (draft is not ProformaPreview && (draft.LastNumber is null or < 0 or > InvoiceNumber.MaxIssuedNumber ||
+            !registeringExternal && draft.LastNumber == InvoiceNumber.MaxIssuedNumber))
             return "Проверете фирмената номерация на фактурите в „Служебни регистри“.";
         var t = draft.Totals;
         if (draft is AdvancePreview advance)
@@ -64,7 +66,18 @@ public static class InvoiceIssuance
         !string.IsNullOrWhiteSpace(party.RegistrationNumber) && !string.IsNullOrWhiteSpace(party.Address);
 
     // Hash only detached values. A later credit, changed recipient or a new day requires another review.
-    public static string Fingerprint(InvoicePage draft) =>
+    public static string Fingerprint(InvoicePage draft)
+    {
+        var common = DocumentFingerprint(draft);
+        if (draft is not ProformaPreview p) return common;
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            common, p.SourceOrderN, p.OrderVersion, p.Kind, p.Remarks, p.OrderTotal, p.PaidAtIssue,
+            p.RecipientSnapshot, Prices = p.Totals.Lines.Select(l => l.Item.UnitPrice)
+        })));
+    }
+
+    private static string DocumentFingerprint(InvoicePage draft) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
             draft.CompanyN, draft.Issuer, draft.RecipientN, draft.BillingPartnerN, draft.Recipient,
@@ -97,7 +110,9 @@ public static class InvoiceIssuance
         var invoice = new Invoice
         {
             CompanyN = draft.CompanyN, PartnerN = draft.BillingPartnerN!.Value,
-            InvoiceTypeN = draft is AdvancePreview ? InvoiceType.Advance : InvoiceType.Sale, InvoiceNumberN = InvoiceNumber.Issued, Number = number,
+            InvoiceTypeN = draft is ProformaPreview ? InvoiceType.Proforma :
+                draft is AdvancePreview ? InvoiceType.Advance : InvoiceType.Sale,
+            InvoiceNumberN = draft is ProformaPreview ? InvoiceNumber.Proforma : InvoiceNumber.Issued, Number = number,
             Direction = DocumentDirection.Outgoing, InvoiceDate = draft.InvoiceDate, TaxDate = draft.TaxDate,
             DueOn = draft.DueOn, PayType = draft.MethodN, PaymentMethod = draft.PaymentMethod,
             IssuerSnapshot = JsonSerializer.Serialize(draft.Issuer), PartnerSnapshot = JsonSerializer.Serialize(draft.Recipient),
@@ -115,22 +130,36 @@ public static class InvoiceIssuance
             };
             audit.Details = JsonSerializer.Serialize(new { Number = number, advance.Payment, submissionId });
         }
-        else if (draft is StandalonePreview standalone)
+        else if (draft is StandalonePreview or ProformaPreview)
         {
-            invoice.Standalone = new StandaloneInvoice
+            if (draft is ProformaPreview proforma)
             {
-                RecipientN = standalone.RecipientN!.Value, RecipientSnapshot = standalone.RecipientSnapshot
-            };
+                invoice.Proforma = new Proforma
+                {
+                    RecipientN = proforma.RecipientN!.Value, RecipientSnapshot = proforma.RecipientSnapshot,
+                    OrderN = proforma.SourceOrderN, Kind = proforma.Kind, Remarks = proforma.Remarks,
+                    OrderTotal = proforma.OrderTotal, PaidAtIssue = proforma.PaidAtIssue
+                };
+                audit.Action = "ProformaIssued";
+            }
+            else
+            {
+                invoice.Standalone = new StandaloneInvoice
+                {
+                    RecipientN = draft.RecipientN!.Value, RecipientSnapshot = ((StandalonePreview)draft).RecipientSnapshot
+                };
+                audit.Action = "StandaloneIssued";
+            }
             foreach (var (item, line) in invoice.Items.Zip(draft.Totals.Lines))
             {
                 item.DocumentItemN = null;
                 if (line.Item.ProductN == 0) item.ProductN = null;
                 item.GrossUnitPrice = line.Item.UnitPrice;
                 item.StandaloneInvoice = invoice.Standalone;
+                item.Proforma = invoice.Proforma;
             }
-            audit.Action = "StandaloneIssued";
-            audit.Details = JsonSerializer.Serialize(new { number, submissionId, standalone.RecipientN,
-                standalone.Totals.Total, Fingerprint = Fingerprint(standalone) });
+            audit.Details = JsonSerializer.Serialize(new { number, submissionId, draft.RecipientN,
+                draft.Totals.Total, Fingerprint = Fingerprint(draft) });
         }
         else
         {

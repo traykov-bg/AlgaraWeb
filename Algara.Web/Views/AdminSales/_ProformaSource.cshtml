@@ -1,0 +1,88 @@
+﻿@model ProformaForm
+@{
+    var order = Model.Order!;
+    var choices = new[]
+    {
+        ("Full", "Цяла стойност", order.Total, "Всички редове"),
+        ("Deposit", "Капаро", order.DepositDue, order.Deposit <= 0 ? "Не е уговорено" :
+            order.DepositDue == 0 ? "Внесено" : order.Paid > 0 ? $"От {order.Deposit:N2} €" : "По уговорка"),
+        ("Balance", "Неплатен остатък", order.Balance, "След плащанията")
+    };
+    string Cents(decimal value) => (value * 100).ToString("0", CultureInfo.InvariantCulture);
+}
+<input type="hidden" name="OrderN" value="@order.N" />
+<section class="aw-panel mb-3">
+    <header class="aw-head">
+        <h2>Поръчка №@order.N</h2>
+        <a class="aw-link" asp-action="Proforma">Смени поръчката</a>
+    </header>
+    @if (Model.FixedRecipient)
+    {
+        @if (Model.Recipient is { } party)
+        {
+            <input type="hidden" name="RecipientN" value="@Model.Input.RecipientN" />
+            <partial name="_InvoiceParty" model="party" />
+            @if (Model.Selected != null) { <small>@Model.Selected</small> }
+        }
+        else
+        {
+            <input type="hidden" name="RecipientN" value="" />
+            <strong>@order.Customer</strong>
+            <p class="text-danger mb-0">Проверете дали фирмата и обектът на поръчката са активни в „Контрагенти“.</p>
+        }
+    }
+    else
+    {
+        <strong>@order.Customer</strong>
+        <small class="d-block text-muted">Избраният получател ще се използва само за проформата.</small>
+    }
+    <dl class="proforma-balance">
+        <div><dt>Стойност</dt><dd>@order.Total.ToString("N2") €</dd></div>
+        <div><dt>Вече платено</dt><dd>@order.Paid.ToString("N2") €</dd></div>
+        <div><dt>Остатък</dt><dd>@order.Balance.ToString("N2") €</dd></div>
+    </dl>
+    @if (Model.Previous is { } previous)
+    {
+        <div class="alert alert-warning mb-0 mt-3">
+            Има валидна <a asp-action="IssuedProforma" asp-route-n="@previous.N" class="alert-link"
+                            target="_blank" rel="noopener">проформа №@previous.Name</a> за тази поръчка. Проверете я преди ново издаване.
+        </div>
+    }
+</section>
+@if (!Model.FixedRecipient)
+{
+    <partial name="_InvoiceRecipientPicker" model="(Model.Selected, Model.Input.RecipientN, Model.Recipient)" />
+}
+<section class="aw-panel mb-3">
+    <header class="aw-head"><h2 id="proforma-amount">Сума на проформата</h2></header>
+    <div class="proforma-amounts" role="radiogroup" aria-labelledby="proforma-amount"
+         data-proforma-order="@order.N" data-paid="@Cents(order.Paid)" data-balance="@Cents(order.Balance)">
+        @foreach (var (kind, title, value, note) in choices)
+        {
+            var unavailable = order.Balance <= 0 || value <= 0;
+            <label>
+                <input type="radio" class="form-check-input" name="Kind" value="@kind" data-amount="@Cents(value)"
+                       checked="@(!unavailable && Model.Input.Kind == kind)" required disabled="@unavailable" />
+                <span>@title<strong>@value.ToString("N2") €</strong><small>@note</small></span>
+            </label>
+        }
+    </div>
+    <p class="wh-note mb-0 mt-3" data-proforma-explanation></p>
+</section>
+@if (Model.OrderLines is { } lines)
+{
+    <section class="aw-panel">
+        <header class="aw-head"><h2>Редове на поръчката</h2><small>С включен ДДС</small></header>
+        @foreach (var line in lines.Lines)
+        {
+            <div class="proforma-line">
+                <div>
+                    <strong>@line.Item.Name</strong>
+                    @if (line.Item.Specification != null) { <small class="sale-spec">@line.Item.Specification</small> }
+                    <small>@line.Quantity @line.Item.Unit × @line.Item.UnitPrice.ToString("N2") €@if (line.Discount > 0) { <text> · отстъпка @line.Discount.ToString("0.##")%</text> }</small>
+                </div>
+                <strong>@line.Total.ToString("N2") €</strong>
+            </div>
+        }
+    </section>
+}

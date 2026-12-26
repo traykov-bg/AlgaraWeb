@@ -3,6 +3,8 @@
     var issued = Model.Number != null;
     var sale = Model as InvoicePreview;
     var advance = Model as AdvancePreview;
+    var proforma = Model as ProformaPreview;
+    var document = proforma == null ? "Фактура" : "Проформа фактура";
     var combined = sale?.Combined == true;
     var receipt = combined ? null : sale?.Receipt;
     var deductions = sale?.Deductions ?? [];
@@ -10,14 +12,18 @@
     var totals = Model.Totals;
     string Euro(decimal amount) => amount.ToString("N2") + " €";
 }
-<article class="aw-panel sale-paper invoice-paper" aria-label="@(issued ? $"Фактура №{Model.Number}" : "Проект на фактура")">
+<article class="aw-panel sale-paper invoice-paper" aria-label="@(issued ? $"{document} №{Model.Number}" : proforma == null ? "Проект на фактура" : "Проект на проформа")">
     <header>
         <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
         <div>
-            <h2>Фактура</h2>
+            <h2>@document</h2>
             @if (issued) { <strong>№@Model.Number</strong> }
             else { <strong class="invoice-draft">Проект без номер</strong> }
             @if (combined) { <small>По @sale!.Parts.Length стокови разписки</small> }
+            else if (proforma != null)
+            {
+                @if (proforma.SourceOrderN.HasValue) { <small>По поръчка №@proforma.SourceOrderN</small> }
+            }
             else if (Model is not StandalonePreview)
             {
                 @if (Model.OrderN > 0) { <small>Поръчка №@Model.OrderN</small> }
@@ -43,10 +49,15 @@
             <div>
                 <small>@title</small>
                 <partial name="_InvoiceParty" model="party" />
+                @if (proforma?.SiteName != null && title == "Получател")
+                {
+                    <small>Обект · @proforma.SiteName</small>
+                }
             </div>
         }
         <div class="invoice-tax-date">
-            @if (combined) { <small>Датата на данъчното събитие е посочена за всяка разписка.</small> }
+            @if (proforma != null) { <small>Валидна до</small><time>@proforma.DueOn?.ToString("dd.MM.yyyy") г.</time> }
+            else if (combined) { <small>Датата на данъчното събитие е посочена за всяка разписка.</small> }
             else
             {
                 <small>@(advance != null ? "Дата на получаване на аванса" : "Дата на данъчното събитие")</small><time>@Model.TaxDate.ToString("dd.MM.yyyy") г.</time>
@@ -72,7 +83,7 @@
                 <td data-label="С ДДС"><strong>@Euro(totals.Total)</strong></td>
             </tr>
         }
-        @if (Model is StandalonePreview)
+        @if (Model is StandalonePreview or ProformaPreview)
         {
             <partial name="_InvoiceLines" model="totals.Lines" />
         }
@@ -121,7 +132,21 @@
         <div>
             @if (!issued) { <p class="invoice-draft">Само за преглед и пробен печат</p> }
             @if (Model.PaymentMethod != null) { <p>Начин на плащане · @Model.PaymentMethod</p> }
-            @if (Model.DueOn.HasValue) { <p>Падеж · @Model.DueOn.Value.ToString("dd.MM.yyyy") г.</p> }
+            @if (proforma != null)
+            {
+                @if (issued)
+                {
+                    <p>Основание · Проформа №@(Model.Number)@if (proforma.SourceOrderN.HasValue) { <text> по поръчка №@proforma.SourceOrderN</text> }</p>
+                }
+                @if (proforma.Kind != "Full")
+                {
+                    <small>Поръчка за @Euro(proforma.OrderTotal) · Платени @Euro(proforma.PaidAtIssue)</small>
+                    <small>Остатък след исканото плащане · @Euro(proforma.OrderTotal - proforma.PaidAtIssue - proforma.Requested)</small>
+                }
+                @if (proforma.Remarks != null) { <p class="sale-spec">@proforma.Remarks</p> }
+                <small>Проформа · искане за плащане</small>
+            }
+            else if (Model.DueOn.HasValue) { <p>Падеж · @Model.DueOn.Value.ToString("dd.MM.yyyy") г.</p> }
         </div>
         <dl class="aw-labels">
             <div><dt>Данъчна основа</dt><dd>@Euro(totals.Net)</dd></div>
@@ -136,7 +161,19 @@
                     <div><dt>ДДС @rate.Key.ToString("0.##")%</dt><dd>@Euro(rate.Sum(l => l.Vat))</dd></div>
                 }
             }
-            <div><dt>Общо с ДДС</dt><dd><strong>@Euro(totals.Total)</strong></dd></div>
+            @if (proforma != null)
+            {
+                @if (proforma.Kind == "Full" && proforma.PaidAtIssue > 0)
+                {
+                    <div><dt>Общо с ДДС</dt><dd>@Euro(totals.Total)</dd></div>
+                    <div><dt>Приспаднато плащане</dt><dd>−@Euro(proforma.PaidAtIssue)</dd></div>
+                }
+                <div><dt>За плащане с ДДС</dt><dd><strong>@Euro(proforma.Requested)</strong></dd></div>
+            }
+            else
+            {
+                <div><dt>Общо с ДДС</dt><dd><strong>@Euro(totals.Total)</strong></dd></div>
+            }
         </dl>
     </div>
     <footer><span>Съставил @Model.IssuedBy ................................</span><span>Получил ................................</span></footer>

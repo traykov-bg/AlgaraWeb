@@ -1,0 +1,128 @@
+﻿@model ProformaForm
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Нова проформа";
+    var input = Model.Input;
+    var preview = Model.Preview;
+    var standalone = !input.OrderN.HasValue && Model.Orders == null;
+    var day = Model.Today.ToString("yyyy-MM-dd");
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-standalone.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-proforma.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="Index" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
+        <a asp-action="Proformas" class="aw-link">Издадени проформи</a>
+    </div>
+</header>
+@if (preview != null)
+{
+    <section data-sale-preview>
+        <div class="aw-head mb-3">
+            <div class="aw-actions">
+                <button type="button" class="btn btn-outline-primary" data-standalone-edit><i class="bi bi-pencil"></i> Към редакция</button>
+                <button type="button" class="btn btn-outline-secondary" data-standalone-print><i class="bi bi-printer"></i> Пробен печат</button>
+            </div>
+            @if (Model.LastNumber.HasValue)
+            {
+                <small class="text-muted">Следващ №@((Model.LastNumber.Value + 1).ToString("D10")) при издаване</small>
+            }
+        </div>
+        <div data-draft-paper><partial name="_InvoicePaper" model="preview" /></div>
+        <form method="post" asp-action="IssueProforma" class="aw-panel mt-3" data-standalone-confirm>
+            <input type="hidden" name="token" value="@preview.IssueToken" />
+            <div class="aw-head mb-0">
+                <label class="sale-check">
+                    <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                    <span>Проверих получателя, срока и сумата за плащане от <strong>@preview.Requested.ToString("N2") €</strong>.</span>
+                </label>
+                <button type="submit" class="btn btn-primary" disabled>Издай проформата</button>
+            </div>
+        </form>
+    </section>
+}
+@if (Model.Error != null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+<div data-proforma-source hidden="@(preview != null)">
+    <div class="aw-head proforma-tabs">
+        <nav class="wh-tabs mb-0" aria-label="Източник на проформата">
+            <a asp-action="Proforma" aria-current="@(!standalone ? "page" : null)">По поръчка</a>
+            <a asp-action="Proforma" asp-route-standalone="true" aria-current="@(standalone ? "page" : null)">Самостоятелна</a>
+        </nav>
+        <small class="text-muted">@Model.IssuerName · Поредица „Проформи“
+            @if (Model.LastNumber.HasValue) { <text> · Последен №@Model.LastNumber.Value.ToString("D10")</text> }
+        </small>
+    </div>
+</div>
+@if (Model.Orders is { } orders)
+{
+    <partial name="_ProformaOrders" model="orders" />
+}
+else if (standalone || Model.Order != null)
+{
+    <form asp-action="PreviewProforma" method="post" autocomplete="off" data-standalone-editor data-proforma hidden="@(preview != null)">
+        <input type="hidden" name="SubmissionId" value="@input.SubmissionId" />
+        <input type="hidden" name="CompanyN" value="@input.CompanyN" />
+        <div class="standalone-layout">
+            <div>
+                @if (standalone)
+                {
+                    <input type="hidden" name="Kind" value="Full" />
+                    <partial name="_InvoiceRecipientPicker" model="(Model.Selected, input.RecipientN, Model.Recipient)" />
+                    <partial name="_InvoiceLineEditor" model="(input.Lines, Model.Products)" />
+                }
+                else
+                {
+                    <partial name="_ProformaSource" model="Model" />
+                }
+            </div>
+            <aside class="aw-panel">
+                <header class="aw-head"><h2>Условия</h2><span class="aw-tag muted">Проект без номер</span></header>
+                <small>Издаване · @Model.Today.ToString("dd.MM.yyyy") г.</small>
+                <label class="sale-field">Валидна до *
+                    <input class="form-control" type="date" name="DueOn" required value="@input.DueOn?.ToString("yyyy-MM-dd")" min="@day" />
+                </label>
+                <label class="sale-field">Начин на плащане *
+                    <select class="form-select" name="MethodN" required>
+                        <option value="">Изберете начин</option>
+                        @foreach (var method in Model.Methods)
+                        {
+                            <option value="@method.N" selected="@(method.N == input.MethodN)">@method.Name</option>
+                        }
+                    </select>
+                </label>
+                <label class="sale-field">Бележка за клиента
+                    <textarea class="form-control" name="Remarks" rows="2" maxlength="250" placeholder="Например срок на доставка">@input.Remarks</textarea>
+                </label>
+                <dl class="aw-labels mt-3" aria-live="polite">
+                    <div><dt>Данъчна основа</dt><dd data-net></dd></div>
+                    <div><dt>ДДС 20%</dt><dd data-vat></dd></div>
+                    @if (Model.Order is { Paid: > 0 } source)
+                    {
+                        <div data-proforma-gross hidden><dt>Общо с ДДС</dt><dd>@source.Total.ToString("N2") €</dd></div>
+                        <div data-proforma-paid hidden><dt>Приспаднато плащане</dt><dd>−@source.Paid.ToString("N2") €</dd></div>
+                    }
+                    <div><dt>За плащане с ДДС</dt><dd><strong data-total></strong></dd></div>
+                </dl>
+                <p class="text-danger" role="status" data-standalone-error></p>
+                <button class="btn btn-primary w-100" type="submit" disabled>Преглед на проформата</button>
+                <small class="wh-note d-block mt-2">Издаването не записва плащане и не променя наличностите.</small>
+            </aside>
+        </div>
+    </form>
+    <noscript>Включете JavaScript за избор на получател, редове и сума.</noscript>
+}
+@section Scripts {
+    <script src="~/js/admin-partner-editor.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin-sale-recipient.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>
+}

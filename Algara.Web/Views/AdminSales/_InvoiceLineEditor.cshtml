@@ -1,0 +1,24 @@
+﻿@model (List<StandaloneLine> Lines, List<SaleProduct> Products)
+@{
+    var products = Model.Products.ToDictionary(p => (p.ProductN, p.VariantN));
+    var rows = Model.Lines.Select(line => new
+    {
+        line.ProductN, line.VariantN, line.Name, line.Quantity, line.UnitPrice, line.Discount,
+        product = products.GetValueOrDefault((line.ProductN ?? 0, line.VariantN))
+    });
+}
+<section class="aw-panel">
+    <header class="aw-head">
+        <h2>Стоки и услуги</h2>
+        <button class="btn btn-outline-primary" type="button" data-custom-service>+ Услуга</button>
+    </header>
+    <div class="wh-picker">
+        <label class="sale-field">От каталога
+            <input type="search" class="form-control" data-product-query data-url="@Url.Action("StandaloneProducts")"
+                   placeholder="Търси по артикул или код на вариант" maxlength="120" aria-controls="product-matches" />
+        </label>
+        <div class="wh-options" id="product-matches" hidden></div>
+    </div>
+    <div data-invoice-lines data-initial="@Json.Serialize(rows).ToString()"></div>
+    <p class="wh-note mb-0" data-standalone-empty>Изберете стока или услуга от каталога. С „+ Услуга“ можете да въведете собствено описание.</p>
+</section>
