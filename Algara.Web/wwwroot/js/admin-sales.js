@@ -52,6 +52,7 @@
                 document.getElementById(tab.dataset.paper).hidden = tab !== button;
             }
         });
+        if (button.dataset.paper === 'single-report' && window.location.hash === '#single-report') button.click();
     }
     document.querySelector('#invoice-method')?.addEventListener('change', event => {
         // Changing the payment label needs a new, server-reviewed invoice ticket.
@@ -148,6 +149,111 @@
         };
     }
 
+    function buyerPicker(owner, onChoose, onTyping) {
+        const get = selector => owner.querySelector(selector);
+        const buyer = get('[data-sale-buyer]');
+        if (!buyer) return;
+        const customers = get('[data-sale-customers]');
+        const options = get('[data-sale-options]'), retail = get('[data-sale-retail-option]');
+        const loadBuyers = lookup(customers, data => {
+            customers.replaceChildren();
+            if (!data.length) customers.textContent = 'Няма намерени клиенти.';
+            for (const option of data) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = option.name;
+                button.addEventListener('click', () => choose(option));
+                customers.append(button);
+            }
+        });
+        function close() {
+            loadBuyers(null);
+            if (options) options.hidden = true;
+        }
+        function choose(option) {
+            buyer.value = option?.name ?? '';
+            onChoose(option);
+            if (!owner.hidden && owner.isConnected !== false) buyer.focus();
+            close();
+        }
+        if (options) {
+            const picker = buyer.closest('.wh-picker');
+            const open = () => { if (!retail.hidden) options.hidden = false; };
+            buyer.addEventListener('focus', open);
+            buyer.addEventListener('click', open);
+            retail.addEventListener('click', () => choose(null));
+            picker.addEventListener('focusout', event => {
+                if (event.relatedTarget && !picker.contains(event.relatedTarget)) close();
+            });
+            document.addEventListener('pointerdown', event => {
+                if (!options.hidden && !picker.contains(event.target)) close();
+            });
+        }
+        buyer.addEventListener('input', () => {
+            const q = buyer.value.trim();
+            loadBuyers(q ? { q } : null, q ? 'Търсене…' : '');
+            if (options) options.hidden = !q && retail.hidden;
+            onTyping();
+        });
+        buyer.addEventListener('keydown', e => {
+            if (e.key === 'Escape') close();
+            if (e.key === 'Enter' && !(options || customers).hidden) e.preventDefault();
+            if (e.key === 'ArrowDown' && options && !options.hidden) {
+                e.preventDefault();
+                options.querySelector('button:not([hidden])')?.focus();
+            }
+        });
+        get('[data-sale-retail]').addEventListener('click', () => choose(null));
+        const requested = get('[data-sale-requested]');
+        requested?.addEventListener('click', () => choose(requested.dataset));
+        get('[data-sale-new]')?.addEventListener('sale-recipient-created', event => choose(event.detail));
+    }
+
+    function advice(owner, paired, retail) {
+        const button = owner.querySelector('[data-sale-requested]');
+        const same = button && String(field('PartnerN').value) === button.dataset.n;
+        if (button) button.hidden = !paired || same;
+        const note = owner.querySelector('[data-sale-advice]');
+        if (note) note.textContent = !paired ? 'Ще се издаде само стоковата разписка.'
+            : retail ? 'За фактура изберете фирма. Сега е избран „Отчет продажба“.'
+            : same ? 'Избраният получател съвпада със заявката.'
+            : button && field('PartnerN').value ? 'Избраният получател е различен от заявения. Сверете данните.'
+            : 'Сверете данните с избрания получател.';
+    }
+
+    function syncRecipient() {
+        const buyer = find('[data-sale-buyer]'), payment = field('Payment');
+        const required = !!payment && payment.value !== 'full';
+        const selected = !!field('PartnerN')?.value;
+        const retail = !!buyer && !required && !selected;
+        const paired = !!field('IssueInvoice')?.checked;
+        if (buyer) {
+            buyer.required = required;
+            const current = find('[data-sale-current]');
+            if (current) current.hidden = !retail || !!buyer.value;
+            const retailOption = find('[data-sale-retail-option]');
+            if (retailOption) retailOption.hidden = required;
+            buyer.setCustomValidity(!selected && buyer.value ? 'Изберете клиент от резултатите.' : '');
+            find('[data-sale-retail]').hidden = required || !buyer.value;
+            find('#sale-buyer-hint').textContent = required
+                ? 'При неплатен остатък изберете конкретен клиент от резултатите.'
+                : 'Потърсете контрагент или изберете „Клиент на дребно“.';
+            const label = find('[data-sale-buyer-label]');
+            if (label) label.textContent = paired ? 'Получател на двата документа' : 'Получател на разписката';
+        }
+        advice(form, paired, retail);
+        if (!field('IssueInvoice')) return;
+        find('[data-sale-pair-label]').textContent = retail ? 'Издай и „Отчет продажба“' : 'Издай и фактура';
+        find('[data-sale-pair-hint]').textContent = retail ? 'За фактура изберете регистриран получател.'
+            : paired ? 'Двата документа ще се издадат заедно.' : 'Можете да фактурирате разписката и по-късно.';
+        find('[data-sale-report-hint]').hidden = !retail || !paired;
+        const method = field('InvoiceMethodN'), expected = field('PayType');
+        show(method, paired && !retail);
+        method.options[0].textContent = expected.value
+            ? 'От разписката · ' + expected.selectedOptions[0].textContent : 'От разписката';
+        review.textContent = paired ? 'Преглед на двата документа' : 'Преглед на разписката';
+    }
+
     function direct() {
         const store = field('StoreN'), search = find('[data-sale-search]'), catalog = find('[data-sale-catalog]');
         const list = find('[data-sale-lines]'), draft = JSON.parse(list.dataset.draft);
@@ -160,8 +266,6 @@
         function suggestMethod() {
             if (followMethod) expected.value = payment.value === 'none' ? '' : method.value;
         }
-        const buyer = find('[data-sale-buyer]'), customers = find('[data-sale-customers]');
-        const partner = field('PartnerN'), retail = find('[data-sale-retail]');
         const template = document.getElementById('sale-line').content;
         function update() {
             let total = 0, valid = true;
@@ -188,13 +292,6 @@
             show(field('DueOn'), terms.due);
             amount.max = Math.max(0, total - 1) / 100;
             find('[data-sale-remainder]').textContent = terms.due ? 'За доплащане · ' + money(terms.balance) : '';
-            buyer.required = terms.due;
-            retail.hidden = terms.due || !buyer.value;
-            buyer.placeholder = terms.due ? 'Име или код на клиент' : 'Клиент на дребно';
-            buyer.setCustomValidity(!partner.value && buyer.value ? 'Изберете клиент от резултатите.' : '');
-            find('#sale-buyer-hint').textContent = terms.due
-                ? 'При неплатен остатък изберете конкретен клиент от резултатите.'
-                : 'Оставете празно за клиент на дребно или потърсете по име или код.';
         }
         function nameFields() {
             let index = 0;
@@ -265,35 +362,10 @@
             loadCatalog(store.value ? { storeN: store.value, q: search.value.trim() } : null,
                 store.value ? 'Зареждане…' : 'Изберете склад за търсене.');
         }
-        const loadBuyers = lookup(customers, data => {
-            customers.replaceChildren();
-            if (!data.length) customers.textContent = 'Няма намерени клиенти.';
-            for (const option of data) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.textContent = option.name;
-                button.addEventListener('click', () => choose(option));
-                customers.append(button);
-            }
-        });
-        function choose(option) {
-            partner.value = option?.n ?? '';
-            buyer.value = option?.name ?? '';
-            loadBuyers(null);
-            update();
-            buyer.focus();
-        }
-        buyer.addEventListener('input', () => {
-            partner.value = '';
-            loadBuyers(buyer.value.trim() ? { q: buyer.value.trim() } : null, buyer.value.trim() ? 'Търсене…' : '');
-            update();
-        });
-        buyer.addEventListener('keydown', e => { if (e.key === 'Escape') loadBuyers(null); });
-        retail.addEventListener('click', () => choose(null));
         list.addEventListener('input', update);
-        expected.addEventListener('change', () => { followMethod = false; });
-        method.addEventListener('change', suggestMethod);
-        payment.addEventListener('change', () => { suggestMethod(); update(); });
+        expected.addEventListener('change', () => { followMethod = false; syncRecipient(); });
+        method.addEventListener('change', () => { suggestMethod(); syncRecipient(); });
+        payment.addEventListener('change', () => { suggestMethod(); update(); syncRecipient(); });
         amount.addEventListener('input', update);
         search.addEventListener('input', refresh);
         store.addEventListener('change', () => {
@@ -311,20 +383,69 @@
     }
 
     function init() {
-        if (field('SourceDocumentItemN')) credit();
-        else if (find('[data-sale-lines]')) direct();
+        if (field('SourceDocumentItemN')) return credit();
+        const setBuyer = option => {
+            field('PartnerN').value = option?.n ?? '';
+            syncRecipient();
+        };
+        buyerPicker(form, setBuyer, () => setBuyer(null));
+        field('IssueInvoice')?.addEventListener('change', syncRecipient);
+        if (find('[data-sale-lines]')) direct();
         else {
             const status = field('Status');
             const update = () => show(field('Waybill'), status.value === 'Shipped');
             status.addEventListener('change', update);
+            field('PayType')?.addEventListener('change', syncRecipient);
             update();
         }
+        syncRecipient();
     }
-    if (!form.hidden) init();
-    else document.querySelector('[data-sale-edit]').addEventListener('click', () => {
+
+    function edit() {
         document.querySelector('[data-sale-preview]').remove();
         form.hidden = false;
         init();
         document.getElementById('sale-title').focus();
+    }
+
+    if (!form.hidden) return init();
+    document.querySelector('[data-sale-edit]').addEventListener('click', edit);
+    const confirmed = document.querySelector('[data-sale-confirm]');
+    if (!confirmed) return;
+    const preview = document.querySelector('[data-sale-preview]');
+    const prerequisites = [...document.querySelectorAll('[data-sale-prerequisite]')];
+    const submit = document.querySelector('[data-sale-issue]');
+    let selecting = false;
+    function validate() {
+        confirmed.disabled = selecting || prerequisites.some(input => !input.checked);
+        if (confirmed.disabled) confirmed.checked = false;
+        submit.disabled = confirmed.disabled || !confirmed.checked;
+    }
+    for (const input of prerequisites) input.addEventListener('change', () => {
+        confirmed.checked = false;
+        validate();
+    });
+    confirmed.addEventListener('change', validate);
+    confirmed.checked = false;
+    validate();
+
+    const buyer = preview.querySelector('[data-sale-buyer]');
+    if (!buyer) return;
+    const allowRetail = !field('Payment') || field('Payment').value === 'full';
+    advice(preview, true, allowRetail && !field('PartnerN').value);
+    const hint = preview.querySelector('#sale-preview-buyer-hint');
+    hint.textContent = 'При смяна на получателя двата проекта се обновяват.';
+    buyerPicker(preview, option => {
+        // Never issue on the old ticket after a recipient or document type change.
+        // Restoring the editor also restores the complete direct sale cart.
+        field('PartnerN').value = option?.n ?? '';
+        find('[data-sale-buyer]').value = option?.name ?? '';
+        edit();
+        form.requestSubmit();
+    }, () => {
+        selecting = true;
+        validate();
+        hint.textContent = 'Изберете получател от резултатите или се върнете с „Назад“.';
+        preview.querySelector('[data-sale-retail]').hidden = !allowRetail;
     });
 })();

@@ -4,6 +4,7 @@
     var d = Model.Document;
     var credit = d.DocumentTypeN == DocumentType.Credit;
     var creditLink = Model.CreditLink;
+    var salePair = Model.PairedInvoice != null || Model.SingleReport != null;
     ViewData["Title"] = $"{(credit ? "Кредитна" : "Стокова")} разписка №{d.Number}";
     var origin = new Dictionary<string, string>();
     foreach (var key in new[] { "q", "typeN", "storeN", "method", "orderN", "from", "to", "page", "pageSize" })
@@ -22,7 +23,11 @@
         {
             <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@d.OrderN" class="btn btn-outline-secondary">Поръчка №@d.OrderN</a>
         }
-        @if (Model.ReportMonth != null)
+        @if (Model.SingleReport is { } singleReport)
+        {
+            <a asp-action="Document" asp-route-n="@d.N" asp-route-paper="report" class="btn btn-outline-primary">Отчет продажба №@singleReport.Number</a>
+        }
+        else if (Model.ReportMonth != null)
         {
             <a asp-action="SalesReport" asp-route-month="@Model.ReportMonth" class="btn btn-outline-primary">
                 <i class="bi bi-calendar3" aria-hidden="true"></i>Отчет за продажбите №@Model.ReportNumber
@@ -73,7 +78,10 @@
             <a class="aw-link" asp-action="ExternalCreditNote" asp-route-documentN="@d.N"
                staff-permission="Payments.Correct,Orders.ChangeStatus">Свържи външно известие</a>
         }
-        <button type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer"></i>Печат / PDF</button>
+        @if (!salePair)
+        {
+            <button type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer"></i>Печат / PDF</button>
+        }
         @if (Model.PairedNote != null)
         {
             <button type="button" class="btn btn-outline-primary" data-print-both>Печат на двата документа</button>
@@ -127,7 +135,21 @@
         </div>
     }
 </section>
-<partial name="_Receipt" model="Model" />
+@if (Model.SingleReport is { } report)
+{
+    <p class="wh-note">
+        Продажбата е включена в „Отчет продажба“ №@report.Number и не се отчита повторно в месечната сума.
+        <a asp-action="SalesReport" asp-route-month="@report.Month" class="aw-link">Към месечния отчет</a>
+    </p>
+}
+@if (salePair)
+{
+    <section data-sale-preview><partial name="_SalePapers" model="Model" /></section>
+}
+else
+{
+    <partial name="_Receipt" model="Model" />
+}
 @if (Model.PairedNote != null)
 {
     <div class="paired-print"><partial name="_CreditNotePaper" model="Model.PairedNote" /></div>

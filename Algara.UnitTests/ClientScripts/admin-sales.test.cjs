@@ -1,4 +1,4 @@
-const test = require('node:test');
+﻿const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
@@ -198,6 +198,13 @@ function cashier(draft, expected = '2', suggestion = true) {
     for (const name of ['lines', 'catalog', 'search', 'review', 'total', 'empty', 'remainder', 'buyer', 'customers', 'retail'])
         elements['[data-sale-' + name + ']'] = node();
     const get = name => elements['[data-sale-' + name + ']'];
+    controls.IssueInvoice = node();
+    controls.InvoiceMethodN = Object.assign(node(), { options: [{}] });
+    controls.PayType.selectedOptions = [{ textContent: 'Карта' }];
+    for (const name of ['pair-label','pair-hint','buyer-label','report-hint','retail-option','options','current'])
+        elements['[data-sale-' + name + ']'] = node();
+    get('buyer').label.addEventListener = () => {};
+    get('options').hidden = true;
     get('catalog').dataset.url = '/products';
     get('customers').dataset.url = '/customers';
     get('lines').dataset.draft = JSON.stringify(draft);
@@ -218,7 +225,8 @@ function cashier(draft, expected = '2', suggestion = true) {
     };
     let timer, result;
     runInNewContext(readFileSync(script, 'utf8'), {
-        document: { querySelector, querySelectorAll: () => [], getElementById: () => ({ content: { cloneNode } }), createElement: () => node() },
+        document: { querySelector, querySelectorAll: () => [], addEventListener() {},
+            getElementById: () => ({ content: { cloneNode } }), createElement: () => node() },
         setTimeout(callback) { timer = callback; }, clearTimeout() { timer = null; }, URL, URLSearchParams,
         location: { href: 'https://example.test/' }, fetch: async () => ({ ok: true, json: () => result })
     });
@@ -322,5 +330,236 @@ test('a restored draft does not replace an expected or missing method with a rea
         MethodN.value = '4';
         MethodN.change();
         assert.equal(PayType.value, previous);
+    }
+});
+
+test('only a fully settled direct sale permits a retail report, a named buyer switches the second paper', async () => {
+    const ui = cashier({ products: [], lines: [] });
+    const { Payment, IssueInvoice, InvoiceMethodN, PartnerN } = ui.controls;
+    const title = () => ui.get('pair-label').textContent;
+    assert.equal(title(), 'Издай и „Отчет продажба“');
+    assert.equal(ui.get('review').textContent, 'Преглед на разписката');
+    assert.equal(ui.get('report-hint').hidden, true);
+    IssueInvoice.checked = true;
+    IssueInvoice.change();
+    assert.equal(ui.get('review').textContent, 'Преглед на двата документа');
+    assert.equal(ui.get('report-hint').hidden, false);
+    assert.equal(InvoiceMethodN.disabled, true);
+    for (const mode of ['partial','none']) {
+        Payment.value = mode;
+        Payment.change();
+        assert.equal(title(), 'Издай и фактура');
+        assert.equal(ui.get('report-hint').hidden, true);
+        assert.equal(ui.get('buyer').required, true);
+        assert.equal(ui.get('retail').hidden, true);
+        assert.equal(ui.get('retail-option').hidden,true);
+        assert.equal(ui.get('current').hidden,true);
+        ui.get('buyer').focus();
+        assert.equal(ui.get('options').hidden,true);
+        assert.equal(InvoiceMethodN.disabled, false);
+    }
+    ui.get('buyer').value = 'Фирма';
+    ui.get('buyer').input();
+    await ui.respond([{ n: 9, name:'Фирма ООД' }]);
+    ui.get('customers').children[0].click();
+    Payment.value = 'full';
+    Payment.change();
+    assert.equal(PartnerN.value, 9);
+    assert.equal(title(), 'Издай и фактура');
+    assert.equal(InvoiceMethodN.disabled, false);
+    assert.match(InvoiceMethodN.options[0].textContent, /Карта/);
+    ui.get('retail').click();
+    assert.equal(PartnerN.value, '');
+    assert.equal(title(), 'Издай и „Отчет продажба“');
+    assert.equal(InvoiceMethodN.disabled, true);
+});
+
+function orderForm({ partner = '', paired = true, preview = false, checks = 0, fixed = false } = {}) {
+    const node = value => Object.assign(field(value), {
+        dataset: {}, focus() {}, setCustomValidity(message) { this.message = message; }
+    });
+    const controls = {
+        Status: node('Delivered'), Waybill: node(), PayType: Object.assign(node('1'), { selectedOptions:[{ textContent:'Банков превод' }] }),
+        InvoiceMethodN: Object.assign(node('2'), { options:[{}] }), IssueInvoice:Object.assign(node(), { checked:paired })
+    };
+    if (!fixed) controls.PartnerN = node(partner);
+    function container(id) {
+        const refs = {};
+        const keys = ['review','pair-label','pair-hint','report-hint','advice'];
+        if (!fixed) keys.push('buyer','buyer-label','customers','retail','requested','new','retail-option','options','current');
+        for (const k of keys) refs['[data-sale-' + k + ']'] = node();
+        const get = name => refs['[data-sale-' + name + ']'];
+        refs['#' + id + '-buyer-hint'] = node();
+        if (!fixed) {
+            get('requested').dataset = { n:'25',name:'Комфорт Про ООД' };
+            get('buyer').value = partner ? 'Комфорт Про ООД' : '';
+            get('buyer').label.addEventListener = () => {};
+            get('options').hidden = true;
+            get('retail-option').hidden = false;
+        }
+        return { get, querySelector: key => refs[key], remove() { this.removed = true; } };
+    }
+    const editor = Object.assign(container('sale'), {
+        hidden:preview, elements:{ namedItem:name => controls[name] }, reviews:0, requestSubmit() { this.reviews++; }
+    });
+    const draft = container('sale-preview');
+    const confirmed = node(), issue = node(), edit = node();
+    const prerequisites = Array.from({length:checks}, () => node());
+    const document = {
+        querySelector: key => ({
+            '[data-sale-editor]':editor, '[data-sale-preview]':draft, '[data-sale-confirm]':confirmed,
+            '[data-sale-edit]':edit, '[data-sale-issue]':issue
+        })[key],
+        querySelectorAll: key => key === '[data-sale-prerequisite]' ? prerequisites : [],
+        addEventListener() {},
+        getElementById: () => node()
+    };
+    runInNewContext(readFileSync(script, 'utf8'), { document, clearTimeout() {}, setTimeout() {} });
+    return { controls, editor, draft, prerequisites, confirmed, issue, edit };
+}
+
+test('an invoice request is a hint, a firm is chosen only explicitly, and disabling the pair keeps it', () => {
+    const { controls, editor } = orderForm();
+    const get = editor.get;
+    assert.equal(get('pair-label').textContent, 'Издай и „Отчет продажба“');
+    assert.equal(get('buyer').required, false);
+    assert.equal(controls.PartnerN.value, '');
+    assert.match(get('advice').textContent,/изберете фирма/);
+    assert.equal(get('requested').hidden,false);
+    get('requested').click();
+    assert.equal(controls.PartnerN.value, '25');
+    assert.equal(get('buyer').value, 'Комфорт Про ООД');
+    assert.equal(get('pair-label').textContent, 'Издай и фактура');
+    assert.equal(get('requested').hidden,true);
+    assert.match(get('advice').textContent,/съвпада/);
+    assert.equal(controls.InvoiceMethodN.disabled, false);
+    controls.IssueInvoice.checked = false;
+    controls.IssueInvoice.change();
+    assert.equal(controls.InvoiceMethodN.disabled, true);
+    assert.equal(controls.PartnerN.value,'25');
+    assert.equal(controls.InvoiceMethodN.value,'2');
+    assert.equal(get('buyer-label').textContent,'Получател на разписката');
+    assert.match(get('advice').textContent,/само стоковата разписка/);
+    controls.IssueInvoice.checked = true;
+    controls.IssueInvoice.change();
+    assert.equal(controls.InvoiceMethodN.disabled, false);
+    assert.equal(get('buyer-label').textContent,'Получател на двата документа');
+    get('retail').click();
+    assert.equal(controls.PartnerN.value, '');
+    assert.equal(get('pair-label').textContent, 'Издай и „Отчет продажба“');
+    assert.equal(controls.InvoiceMethodN.disabled, true);
+});
+
+test('a firm order without a recipient picker uses the normal invoice even on an initially unchecked sale', () => {
+    const { controls, editor } = orderForm({ fixed:true, paired:false });
+    assert.equal(editor.get('pair-label').textContent,'Издай и фактура');
+    assert.equal(controls.InvoiceMethodN.disabled,true);
+    controls.IssueInvoice.checked = true;
+    controls.IssueInvoice.change();
+    assert.equal(controls.InvoiceMethodN.disabled,false);
+    assert.equal(editor.get('report-hint').hidden,true);
+    controls.PayType.selectedOptions[0].textContent = 'Карта';
+    controls.PayType.change();
+    assert.equal(controls.InvoiceMethodN.options[0].textContent,'От разписката · Карта');
+});
+
+test('the retail buyer remains selectable above search results, including during an unfinished lookup', () => {
+    const { editor,controls } = orderForm();
+    const get = editor.get;
+    assert.equal(get('current').hidden,false);
+    get('requested').click();
+    assert.equal(get('current').hidden,true);
+    get('buyer').focus();
+    assert.equal(get('options').hidden,false);
+    assert.equal(get('retail-option').hidden,false);
+    get('buyer').value = 'Фирм';
+    get('buyer').input();
+    assert.equal(get('options').hidden,false);
+    assert.equal(get('retail-option').hidden,false);
+    assert.ok(get('buyer').message);
+    get('retail-option').click();
+    assert.equal(get('buyer').message,'');
+    assert.equal(controls.PartnerN.value,'');
+    assert.equal(get('options').hidden,true);
+    assert.equal(get('current').hidden,false);
+    assert.equal(get('pair-label').textContent,'Издай и „Отчет продажба“');
+    get('buyer').click();
+    get('buyer').keydown({ key:'Escape' });
+    assert.equal(get('options').hidden,true);
+});
+
+test('the preview retail search option triggers a fresh report and drops the invoice override', () => {
+    const { draft,editor,confirmed,controls } = orderForm({ partner:'25',preview:true });
+    confirmed.checked = true;
+    confirmed.change();
+    draft.get('buyer').focus();
+    assert.equal(draft.get('options').hidden,false);
+    draft.get('buyer').value = 'друг';
+    draft.get('buyer').input();
+    assert.equal(confirmed.disabled,true);
+    draft.get('retail-option').click();
+    assert.equal(controls.PartnerN.value,'');
+    assert.equal(controls.InvoiceMethodN.disabled,true);
+    assert.equal(editor.get('current').hidden,false);
+    assert.equal(editor.reviews,1);
+});
+
+test('selecting a new recipient from the dialog updates the editor without auto-submission', () => {
+    const { controls, editor } = orderForm();
+    editor.get('new')['sale-recipient-created']({ detail:{ n:17, name:'Нова фирма' } });
+    assert.equal(controls.PartnerN.value,17);
+    assert.equal(editor.get('buyer').value,'Нова фирма');
+    assert.match(editor.get('advice').textContent,/различен/);
+    assert.equal(editor.reviews,0);
+    assert.equal(editor.get('pair-label').textContent,'Издай и фактура');
+});
+
+test('advance and zero approvals must precede final confirmation and changes revoke it', () => {
+    for (const checks of [1,2]) {
+        const { confirmed,issue,prerequisites } = orderForm({ preview:true, fixed:true, checks });
+        assert.equal(confirmed.disabled,true);
+        assert.equal(issue.disabled,true);
+        for (const input of prerequisites) {
+            assert.equal(confirmed.disabled,true);
+            input.checked = true;
+            input.change();
+        }
+        assert.equal(confirmed.disabled,false);
+        assert.equal(issue.disabled,true);
+        confirmed.checked = true;
+        confirmed.change();
+        assert.equal(issue.disabled,false);
+        prerequisites[0].checked = false;
+        prerequisites[0].change();
+        assert.equal(confirmed.checked,false);
+        assert.equal(confirmed.disabled,true);
+        assert.equal(issue.disabled,true);
+        prerequisites[0].checked = true;
+        prerequisites[0].change();
+        assert.equal(confirmed.disabled,false);
+        assert.equal(issue.disabled,true);
+    }
+});
+
+test('a buyer change in preview discards the old ticket and submits a fresh preview only', () => {
+    for (const action of ['requested','retail','new']) {
+        const { draft,editor,confirmed,issue,controls } = orderForm({ preview:true, partner:action==='retail'?'25':'' });
+        assert.equal(confirmed.disabled,false);
+        confirmed.checked = true;
+        confirmed.change();
+        assert.equal(issue.disabled,false);
+        draft.get('buyer').value = 'Кли';
+        draft.get('buyer').input();
+        assert.equal(issue.disabled,true);
+        assert.equal(confirmed.checked,false);
+        assert.equal(confirmed.disabled,true);
+        assert.equal(editor.reviews,0);
+        if (action==='new') draft.get('new')['sale-recipient-created']({ detail:{ n:17, name:'Нова фирма' } });
+        else draft.get(action).click();
+        assert.equal(editor.reviews,1);
+        assert.equal(draft.removed,true);
+        assert.equal(controls.PartnerN.value,action==='new'?17:action==='retail'?'':'25');
+        assert.equal(controls.InvoiceMethodN.disabled,action==='retail');
+        assert.equal(controls.IssueInvoice.checked,true);
     }
 });

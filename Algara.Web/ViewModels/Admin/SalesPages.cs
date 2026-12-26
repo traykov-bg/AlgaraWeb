@@ -25,6 +25,8 @@ public sealed class SaleInput
     public int? SourceDocumentN { get; set; }
     public int? SourceDocumentItemN { get; set; }
     public bool ValueOnly { get; set; }
+    public bool IssueInvoice { get; set; }
+    public int? InvoiceMethodN { get; set; }
     public bool IssueCreditNote { get; set; }
     public int? SourceInvoiceN { get; set; }
     public int? Quantity { get; set; }
@@ -52,6 +54,9 @@ public sealed class SalesPage
     public List<WarehouseOption> Methods { get; set; } = [];
     public DateOnly Today { get; set; }
     public bool SalesActive { get; set; }
+    public bool CanChoosePartner { get; set; }
+    public bool CanIssueInvoice { get; set; }
+    public WarehouseOption? RequestedPartner { get; set; }
     public string? PartnerName { get; set; }
     public string? SourceNumber { get; set; }
     public WarehouseOption? SourceInvoice { get; set; }
@@ -66,6 +71,8 @@ public sealed class SalesPage
 
 public sealed class SalesDocumentPage
 {
+    public InvoicePreview? PairedInvoice { get; set; }
+    public SalesReportData? SingleReport { get; set; }
     public CreditNotePreview? PairedNote { get; set; }
     public CreditNoteLink? CreditLink { get; set; }
     public required Document Document { get; init; }

@@ -65,7 +65,7 @@ public partial class ShopDbContext
             b.HasOne(r => r.Invoice).WithOne()
                 .HasForeignKey<SalesReport>(r => new { r.InvoiceN, r.CompanyN })
                 .HasPrincipalKey<Invoice>(i => new { i.N, i.CompanyN }).OnDelete(DeleteBehavior.Restrict);
-            b.HasIndex(r => new { r.CompanyN, r.Period }).IsUnique();
+            b.HasIndex(r => new { r.CompanyN, r.Period }).IsUnique().HasFilter("[IsSingle] = 0");
             b.Property(r => r.Fingerprint).HasMaxLength(64);
             b.ToTable("SalesReports", t =>
             {

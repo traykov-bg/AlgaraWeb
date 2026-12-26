@@ -185,6 +185,7 @@
             case '': return true;
             case 'review': return d.review;
             case 'invoice': return !!d.invoice;
+            case 'single': return !!d.singleNumber;
             case 'manual': return d.manual;
             case 'credits': return correction(d);
             case 'advances': return d.type === 'deposit' || automatic(d);
@@ -198,7 +199,7 @@
             : [...report.rows, ...report.outside].filter(inSelection).sort(dayOrder);
         return rows.filter(d => (!state.store || d.store === state.store) && inCategory(d)
             && (!state.dateFrom || d.day >= state.dateFrom) && (!state.dateTo || d.day <= state.dateTo)
-            && matches([d.no, d.order, d.buyer, d.origin, d.invoice, d.note, d.reason, title(d), d.store, date(d.day)]));
+            && matches([d.no, d.order, d.buyer, d.origin, d.invoice, d.singleNumber, d.note, d.reason, title(d), d.store, date(d.day)]));
     }
 
     function filters() {
@@ -217,7 +218,7 @@
             ${outside ? '' : select('selection', 'Включване в отчета', [['', 'Допустими документи'], ['included', 'Включени в отчета'],
                 ['unchecked', 'Неотметнати'], ['blocked', 'Без право на избор'], ['all', 'Всички документи']])}
             ${select('filter', outside ? 'Статус' : 'Вид документ', outside
-                ? [['', 'Всички причини'], ['review', 'За проверка'], ['manual', 'Изключени ръчно'], ['invoice', 'Свързани с фактура']]
+                ? [['', 'Всички причини'], ['review', 'За проверка'], ['manual', 'Изключени ръчно'], ['invoice', 'Свързани с фактура'], ['single', 'Отчет продажба']]
                 : [['', 'Всички видове'], ['sale', 'Стокови разписки'], ['credits', 'Кредитни разписки'], ['advances', 'Капаро и корекции']])}
             ${select('store', 'Склад', [['', 'Всички складове'], ...stores.map(s => [s, s])])}
             <div class="dates">${boundary('dateFrom', 'От')}${boundary('dateTo', 'До')}${clear}</div></div>`;
@@ -275,6 +276,12 @@
             aria-label="Включи в отчета · ${escape(title(d))}" ${d.reason ? '' : 'checked'} ${editable(d) ? '' : 'disabled'}></label>`;
     }
 
+    function singleReportLink(d) {
+        if (!d.singleNumber || !d.singleDocumentN) return '';
+        const url = root.dataset.document.replace(/\/0$/, '/' + d.singleDocumentN) + '?paper=report';
+        return `<a class="aw-link" href="${escape(url)}" target="_blank" rel="noopener">Отчет продажба №${escape(d.singleNumber)} ${icon('box-arrow-up-right')}</a>`;
+    }
+
     function documentTable(rows, outside = false, choices = false) {
         function documentCell(d) {
             const check = choices && (!outside || allowed.has(d.key)) ? selectionBox(d) : '';
@@ -290,7 +297,7 @@
             `<div>${escape(d.buyer)}<small>Поръчка №${d.order}${d.kind === 'contact' ? ' · На дребно' : ''}</small></div>`,
             escape(d.store || '—'),
             ...(outside ? [`<span>${d.review ? badge(closed ? 'Прегледано' : 'За проверка', '') : badge('Извън отчета')}
-                <small>${escape(d.reason)}</small></span>`] : [amount(d.net), amount(d.vat)]),
+                <small>${singleReportLink(d) || escape(d.reason)}</small></span>`] : [amount(d.net), amount(d.vat)]),
             amount(d.gross, true)
         ]), outside ? [4] : [3, 4, 5]);
     }
@@ -451,6 +458,7 @@
                 + (d.invoiceDay ? ' от ' + date(d.invoiceDay) + ' г.' : ''));
             if (siblings.length > 1) sections.push(siblings.map(source).join(' · '));
         }
+        if (d.singleNumber) sections.push(singleReportLink(d));
         if (d.note) sections.push('Кредитно известие №' + escape(d.note));
         if (closed && !d.reason && d.type === 'sale')
             sections.push(icon('lock') + ' Разписката е в приключен отчет и е защитена от последващо фактуриране.');

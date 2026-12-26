@@ -114,14 +114,14 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
 
     private Task<(int DocumentN, string? Error)> WriteAsync(int companyN, ClaimsPrincipal actor, CancellationToken ct,
         Func<Posting, Task<Document>> action, bool orders = false, bool payment = false, string? salePermission = null,
-        bool creditNote = false) =>
-        WriteCoreAsync(companyN, actor, ct, action, d => d.N, orders, payment, salePermission, creditNote);
+        bool requireChangeStatus = false) =>
+        WriteCoreAsync(companyN, actor, ct, action, d => d.N, orders, payment, salePermission, requireChangeStatus);
 
     // Sales, credits and invoices share the same locks and permission checks. Read the
     // generated key only after SaveChanges, while the number and document are still atomic.
     private async Task<(int N, string? Error)> WriteCoreAsync<T>(int companyN, ClaimsPrincipal actor, CancellationToken ct,
         Func<Posting, Task<T>> action, Func<T, int> key, bool orders, bool payment, string? salePermission,
-        bool creditNote = false)
+        bool requireChangeStatus = false)
     {
         try
         {
@@ -144,7 +144,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                 !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct) ||
                 orders && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct) ||
                 salePermission != null && !await permissions.HasPermissionAsync(actor, salePermission, ct) ||
-                creditNote && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.ChangeStatus, ct) ||
+                requireChangeStatus && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.ChangeStatus, ct) ||
                 payment && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.Record, ct))
                 throw new Rejected("Нямате право за тази операция.");
 
@@ -159,17 +159,8 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
 
             // The database computes totals from the stored lines. Verify at the same precision
             // as the stock ledger before committing the documents and their numbers.
-            var documents = db.ChangeTracker.Entries<Document>().Where(e => e.State == EntityState.Added)
-                .Select(e => e.Entity).ToList();
-            await db.SaveChangesAsync(ct);
+            await SaveAndVerifyDocumentsAsync(ct);
             if (identity.ChangeTracker.HasChanges()) await identity.SaveChangesAsync(ct);
-            foreach (var created in documents)
-            {
-                var amounts = WarehouseValuation.Calculate(created.Items);
-                await db.Entry(created).ReloadAsync(ct);
-                if (created.NetAmount != amounts.Net || created.TotalAmount != amounts.Total || created.VatAmount != amounts.Vat)
-                    throw new Rejected("Сумите по документа не съвпадат с редовете. Операцията беше отменена.");
-            }
             await tx.CommitAsync(ct);
             return (key(document), null);
         }
@@ -178,5 +169,19 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
         catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51004)
         { return (0, "Обработва се друга промяна. Опитайте отново."); }
         finally { db.ChangeTracker.Clear(); }
+    }
+
+    private async Task SaveAndVerifyDocumentsAsync(CancellationToken ct)
+    {
+        var documents = db.ChangeTracker.Entries<Document>().Where(e => e.State == EntityState.Added)
+            .Select(e => e.Entity).ToList();
+        await db.SaveChangesAsync(ct);
+        foreach (var created in documents)
+        {
+            var amounts = WarehouseValuation.Calculate(created.Items);
+            await db.Entry(created).ReloadAsync(ct);
+            if (created.NetAmount != amounts.Net || created.TotalAmount != amounts.Total || created.VatAmount != amounts.Vat)
+                throw new Rejected("Сумите по документа не съвпадат с редовете. Операцията беше отменена.");
+        }
     }
 }

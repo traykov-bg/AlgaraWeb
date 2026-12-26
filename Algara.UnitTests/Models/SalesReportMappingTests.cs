@@ -22,7 +22,7 @@ public sealed class SalesReportMappingTests
         Assert.Equal(new[] { "InvoiceN", "CompanyN" }, invoice.Properties.Select(p => p.Name));
         Assert.Equal(new[] { "N", "CompanyN" }, invoice.PrincipalKey.Properties.Select(p => p.Name));
         Assert.Equal(DeleteBehavior.Restrict, invoice.DeleteBehavior);
-        Assert.Contains(type.GetIndexes(), i => i.IsUnique &&
+        Assert.Contains(type.GetIndexes(), i => i.IsUnique && i.GetFilter() == "[IsSingle] = 0" &&
             i.Properties.Select(p => p.Name).SequenceEqual(["CompanyN", "Period"]));
         Assert.Contains(type.GetCheckConstraints(), c => c.Sql.Contains("DAY([Period]) = 1"));
         Assert.Contains(type.GetCheckConstraints(), c => c.Sql.Contains("ISJSON([Snapshot])"));

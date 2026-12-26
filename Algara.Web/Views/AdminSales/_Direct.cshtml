@@ -60,13 +60,3 @@
     </label>
 </div>
 <p class="sale-remainder" data-sale-remainder aria-live="polite"></p>
-<div class="wh-picker">
-    <input type="hidden" name="PartnerN" value="@input.PartnerN" />
-    <label class="sale-field">Получател
-        <input type="search" class="form-control" data-sale-buyer value="@Model.PartnerName" maxlength="120"
-               placeholder="Клиент на дребно" aria-describedby="sale-buyer-hint" />
-    </label>
-    <div class="wh-options" data-sale-customers data-url="@Url.Action("Customers")" hidden></div>
-    <small class="text-muted d-block" id="sale-buyer-hint"></small>
-    <button class="wh-text" type="button" data-sale-retail>Клиент на дребно</button>
-</div>

@@ -17,8 +17,10 @@
         credit ? Url.Action("Document", new { n = input.SourceDocumentN }) :
         direct ? Url.Action("Index") : Url.Action("OrderDetail", "Admin", new { n = input.OrderN });
     var preview = Model.Preview != null && !string.IsNullOrEmpty(Model.Token) && Model.Error == null;
+    var pair = Model.Preview?.PairedInvoice != null || Model.Preview?.SingleReport != null;
 }
 @section Styles {
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
 }
@@ -57,7 +59,48 @@ else
                     <text>При издаване ще се изпишат стоките и поръчката ще се отбележи като „@(input.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена")“.</text>
                 }
             </p>
-            @if (Model.Preview?.PairedNote is { } paired)
+            @if (pair && Model.Preview is { } draft)
+            {
+                var report = draft.SingleReport;
+                var invoice = draft.PairedInvoice;
+                var total = invoice?.Totals.Total ?? report!.Documents.Sum(d => d.Gross) / 100m;
+                <div class="sale-grid mb-3">
+                    <partial name="_SaleRecipient" model="(Model, true)" />
+                    <section class="aw-panel">
+                        <dl class="aw-labels mb-0">
+                            <div><dt>Стокова разписка</dt><dd>@draft.Document.TotalAmount.ToString("N2") €</dd></div>
+                            @foreach (var advance in invoice?.Deductions ?? [])
+                            {
+                                <div><dt>Авансова фактура №@advance.Number</dt><dd>@((-advance.Total).ToString("N2")) €</dd></div>
+                                @foreach (var correction in advance.CreditNotes ?? [])
+                                {
+                                    <div><dt>Кредитно известие №@correction.Number</dt><dd>+@((-correction.Total).ToString("N2")) €</dd></div>
+                                }
+                            }
+                            @if (report != null)
+                            {
+                                @foreach (var row in report.Documents.Where(d => d.Type == "deduct"))
+                                {
+                                    <div><dt>Капаро от отчет №@row.FromNumber</dt><dd>@((row.Gross / 100m).ToString("N2")) €</dd></div>
+                                }
+                            }
+                            <div><dt>@(report != null ? "Отчет продажба" : "Фактура с ДДС")</dt><dd><strong>@total.ToString("N2") €</strong></dd></div>
+                            <div><dt>@(direct ? "Плащане сега" : "Платено общо")</dt><dd>@draft.PaidAtIssue.ToString("N2") €</dd></div>
+                            <div><dt>@(draft.DueAtIssue < 0 ? "За връщане" : "За доплащане")</dt><dd>@Math.Abs(draft.DueAtIssue).ToString("N2") €</dd></div>
+                        </dl>
+                        @if (report != null)
+                        {
+                            <p class="wh-note mt-2 mb-0">„Отчет продажба“ използва номер от поредицата на отчетите. Продажбата не се отчита повторно в месечната сума.</p>
+                        }
+                        else if (direct && draft.PaidAtIssue > 0)
+                        {
+                            <small>Плащането сега е по продажбата. По фактурата се включват всички редове.</small>
+                        }
+                    </section>
+                </div>
+                <partial name="_SalePapers" model="draft" />
+            }
+            else if (Model.Preview?.PairedNote is { } paired)
             {
                 <div class="aw-actions mb-3">
                     <button type="button" class="btn btn-outline-primary" data-paper="receipt" aria-pressed="true" aria-controls="receipt">Кредитна разписка</button>
@@ -70,11 +113,22 @@ else
             }
             else
             {
-                <partial name="_Receipt" model="Model.Preview" />
+                @if (!credit && !string.IsNullOrWhiteSpace(Model.Order?.InvoiceDetails))
+                {
+                    <p class="alert alert-warning">Клиентът е поискал фактура. Избрали сте издаване само на стокова разписка.</p>
+                }
+                <div class="aw-actions justify-content-end mb-3">
+                    <button type="button" class="btn btn-outline-secondary" data-print-sale>Пробен печат</button>
+                </div>
+                <div data-draft-paper><partial name="_Receipt" model="Model.Preview" /></div>
             }
             <form method="post" asp-action="Issue" class="aw-actions justify-content-end mt-3">
                 <input type="hidden" name="token" value="@Model.Token" />
-                @if (Model.Preview?.PairedNote is { } checkedNote)
+                @if (pair)
+                {
+                    <partial name="_SaleConfirmation" model="Model.Preview" />
+                }
+                else if (Model.Preview?.PairedNote is { } checkedNote)
                 {
                     <label class="form-check me-auto">
                         <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
@@ -82,8 +136,8 @@ else
                     </label>
                 }
                 <button type="button" class="btn btn-outline-secondary" data-sale-edit>Назад</button>
-                <button type="submit" class="btn btn-primary">
-                    @(Model.Preview?.PairedNote != null ? "Издай двата документа" : credit ? "Издай кредитна разписка" : "Издай стокова разписка")
+                <button type="submit" class="btn btn-primary" data-sale-issue disabled="@pair">
+                    @(pair || Model.Preview?.PairedNote != null ? "Издай двата документа" : credit ? "Издай кредитна разписка" : "Издай стокова разписка")
                 </button>
             </form>
         </section>
@@ -99,48 +153,54 @@ else
         else
         {
             <div class="sale-grid @(direct ? "sale-direct" : null)">
-                <section class="aw-panel">
-                    <header class="aw-head">
-                        <h2>@(direct ? "Каталог" : "Артикули и услуги")</h2>
-                        <span class="text-muted">@Model.Today.ToString("dd.MM.yyyy")</span>
-                    </header>
-                    <label class="sale-field">
-                        Склад на предаване
-                        <select name="StoreN" class="form-select" required>
-                            <option value="">Изберете склад</option>
-                            @foreach (var store in Model.Stores)
-                            {
-                                <option value="@store.N" selected="@(store.N == input.StoreN)">@store.Name</option>
-                            }
-                        </select>
-                    </label>
-                    @if (direct)
+                <div class="d-flex flex-column gap-3">
+                    @if (!direct)
                     {
-                        <label class="sale-field">Артикул или услуга
-                            <input class="form-control" type="search" data-sale-search maxlength="120" placeholder="Код, модел или вариант" />
+                        <partial name="_SaleRecipient" model="(Model, false)" />
+                    }
+                    <section class="aw-panel">
+                        <header class="aw-head">
+                            <h2>@(direct ? "Каталог" : "Артикули и услуги")</h2>
+                            <span class="text-muted">@Model.Today.ToString("dd.MM.yyyy")</span>
+                        </header>
+                        <label class="sale-field">
+                            Склад на предаване
+                            <select name="StoreN" class="form-select" required>
+                                <option value="">Изберете склад</option>
+                                @foreach (var store in Model.Stores)
+                                {
+                                    <option value="@store.N" selected="@(store.N == input.StoreN)">@store.Name</option>
+                                }
+                            </select>
                         </label>
-                        <small class="text-muted">Свободни бройки в избрания склад. Цените са с ДДС.</small>
-                        <div class="sale-catalog" data-sale-catalog data-url="@Url.Action("Products")" aria-live="polite"></div>
-                    }
-                    else if (Model.Order is { } order)
-                    {
-                        <dl class="aw-labels">
-                            @foreach (var item in order.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N))
-                            {
-                                <div>
-                                    <dt>
-                                        <strong>@(item.ProductName ?? $"Артикул №{item.ProductN}")</strong>
-                                        <small class="d-block">@item.Sku @item.VariantName</small>
-                                        @if (item.ExecutionComment != null) { <small class="sale-spec">@item.ExecutionComment</small> }
-                                    </dt>
-                                    <dd>@item.Quantity × @item.UnitPrice.ToString("N2") €</dd>
-                                </div>
-                            }
-                        </dl>
-                        <div class="aw-total">Общо с ДДС<strong>@order.TotalAmount.ToString("N2") €</strong></div>
-                        <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@input.OrderN" class="aw-link mt-2">Сверяване и резервации</a>
-                    }
-                </section>
+                        @if (direct)
+                        {
+                            <label class="sale-field">Артикул или услуга
+                                <input class="form-control" type="search" data-sale-search maxlength="120" placeholder="Код, модел или вариант" />
+                            </label>
+                            <small class="text-muted">Свободни бройки в избрания склад. Цените са с ДДС.</small>
+                            <div class="sale-catalog" data-sale-catalog data-url="@Url.Action("Products")" aria-live="polite"></div>
+                        }
+                        else if (Model.Order is { } order)
+                        {
+                            <dl class="aw-labels">
+                                @foreach (var item in order.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N))
+                                {
+                                    <div>
+                                        <dt>
+                                            <strong>@(item.ProductName ?? $"Артикул №{item.ProductN}")</strong>
+                                            <small class="d-block">@item.Sku @item.VariantName</small>
+                                            @if (item.ExecutionComment != null) { <small class="sale-spec">@item.ExecutionComment</small> }
+                                        </dt>
+                                        <dd>@item.Quantity × @item.UnitPrice.ToString("N2") €</dd>
+                                    </div>
+                                }
+                            </dl>
+                            <div class="aw-total">Общо с ДДС<strong>@order.TotalAmount.ToString("N2") €</strong></div>
+                            <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@input.OrderN" class="aw-link mt-2">Сверяване и резервации</a>
+                        }
+                    </section>
+                </div>
                 <section class="aw-panel">
                     <header class="aw-head"><h2>@(direct ? "Стокова разписка" : "Предаване на поръчката")</h2></header>
                     @if (direct)
@@ -151,7 +211,7 @@ else
                     {
                         <input type="hidden" name="OrderN" value="@input.OrderN" />
                         <input type="hidden" name="Version" value="@input.Version" />
-                        <p>@Model.PartnerName</p>
+                        <p>@(Model.CanChoosePartner ? Model.Order?.ContactName : Model.PartnerName)</p>
                         <label class="sale-field">Статус при издаване
                             <select class="form-select" name="Status">
                                 <option value="Delivered" selected="@(input.Status == OrderStatus.Delivered)">Доставена · получена от клиента днес</option>
@@ -175,6 +235,10 @@ else
                     {
                         <p class="aw-warn">Добавете активен начин на плащане в „Настройки за плащания“.</p>
                     }
+                    @if (direct)
+                    {
+                        <partial name="_SaleRecipient" model="(Model, false)" />
+                    }
                     @if (!direct)
                     {
                         <p class="text-muted">Издаването използва вече записаните суми по поръчката.</p>
@@ -194,10 +258,15 @@ else
         }
         <footer class="aw-actions justify-content-end mt-3">
             <a href="@back" class="aw-link">Отказ</a>
-            <button type="submit" class="btn btn-primary" data-sale-review>@(joint ? "Преглед на двата документа" : "Преглед на разписката")</button>
+            <button type="submit" class="btn btn-primary" data-sale-review>@(joint || input.IssueInvoice ? "Преглед на двата документа" : "Преглед на разписката")</button>
         </footer>
     </form>
 }
 @section Scripts {
     <script src="~/js/admin-sales.js" asp-append-version="true" defer></script>
+    @if (Model.CanChoosePartner)
+    {
+        <script src="~/js/admin-partner-editor.js" asp-append-version="true" defer></script>
+        <script src="~/js/admin-sale-recipient.js" asp-append-version="true" defer></script>
+    }
 }

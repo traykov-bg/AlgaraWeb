@@ -15,7 +15,7 @@ public sealed partial class WarehousePostingService
             if (request.SubmissionId == Guid.Empty || request.Period.Day != 1)
                 throw new Rejected(Stale);
             var prior = await db.SalesReports.AsNoTracking().Include(r => r.Invoice)
-                .SingleOrDefaultAsync(r => r.CompanyN == p.Company.N && r.Period == request.Period, ct);
+                .SingleOrDefaultAsync(r => !r.IsSingle && r.CompanyN == p.Company.N && r.Period == request.Period, ct);
             if (prior != null)
             {
                 if (prior.Invoice.SubmissionId != request.SubmissionId)
@@ -37,16 +37,20 @@ public sealed partial class WarehousePostingService
             var selected = SalesReportRules.Select(data, request.Omitted, request.Included)
                 ?? throw new Rejected("Проверете избраните документи. За приключване е нужен поне един допустим запис.");
 
-            if (!await db.InvoiceTypes.AnyAsync(t => t.N == InvoiceType.SalesReport &&
-                    t.Direction == DocumentDirection.Outgoing && t.InvoiceNumberN == InvoiceNumber.SalesReport, ct))
-                throw new Rejected("Проверете поредицата за отчети за продажбите.");
-            string number;
-            try { number = await numbers.AllocateInvoiceAsync(p.Company.N, InvoiceType.SalesReport, ct: ct); }
-            catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на отчетите за продажбите."); }
+            var number = await AllocateReportNumberAsync(p.Company.N, ct);
 
             var report = SalesReportRules.Create(data, request, selected, InvoiceParty.From(p.Company),
                 number, p.ActorId, p.ActorName, p.Now);
             db.SalesReports.Add(report);
             return report;
         }, report => report.InvoiceN, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+
+    private async Task<string> AllocateReportNumberAsync(int companyN, CancellationToken ct)
+    {
+        if (!await db.InvoiceTypes.AnyAsync(t => t.N == InvoiceType.SalesReport &&
+                t.Direction == DocumentDirection.Outgoing && t.InvoiceNumberN == InvoiceNumber.SalesReport, ct))
+            throw new Rejected("Проверете поредицата за отчети за продажбите.");
+        try { return await numbers.AllocateInvoiceAsync(companyN, InvoiceType.SalesReport, ct: ct); }
+        catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на отчетите за продажбите."); }
+    }
 }

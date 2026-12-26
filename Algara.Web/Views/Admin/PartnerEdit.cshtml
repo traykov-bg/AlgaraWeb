@@ -6,13 +6,14 @@
     var saved = Model.N.HasValue;
     var receiptN = ViewData["InvoiceReceiptN"] as int?;
     var paymentN = ViewData["InvoicePaymentN"] as long?;
+    var fromSale = ViewData["SaleRecipient"] is true;
     var forInvoice = receiptN.HasValue || paymentN.HasValue;
     var externalAdvance = ViewData["ExternalAdvance"] is true;
     var externalSale = ViewData["ExternalSale"] is true;
     var saleMethodN = ViewData["SaleMethodN"] as int?;
     var backAction = externalSale ? "ExternalSale" : externalAdvance ? "ExternalAdvance" : paymentN.HasValue ? "Advance" : "Invoice";
-    var saveAction = saved ? "PartnerEdit" : forInvoice ? backAction + "Recipient" : "PartnerCreate";
-    ViewData["Title"] = saved ? "Редакция на контрагент" : forInvoice ? "Нов получател на фактура" : "Нов контрагент";
+    var saveAction = fromSale ? "SaleRecipient" : saved ? "PartnerEdit" : forInvoice ? backAction + "Recipient" : "PartnerCreate";
+    ViewData["Title"] = fromSale ? "Нов получател" : saved ? "Редакция на контрагент" : forInvoice ? "Нов получател на фактура" : "Нов контрагент";
     var canMove = !saved || await StaffAccess.HasPermissionAsync(User, "Partners.Move");
     var canDeactivateCompany = await StaffAccess.HasPermissionAsync(User, "Companies.Deactivate");
     var canChangeActive = !Model.IsStore && !Model.IsOwnCompany && await StaffAccess.HasPermissionAsync(User, "Partners.Deactivate") && (!Model.WasCompany || canDeactivateCompany);
@@ -85,6 +86,14 @@
                 <a class="aw-link d-block" asp-controller="AdminSales" asp-action="@backAction" asp-route-n="@receiptN" asp-route-paymentN="@paymentN"
                    asp-route-methodN="@saleMethodN" asp-route-recipientN="@match.N" data-discard-changes>Избери съществуващ получател · @match.Name</a>
             }
+        }
+    }
+    @if (fromSale && ViewData["InvoiceMatches"] is List<Algara.Web.ViewModels.Admin.WarehouseOption> existing)
+    {
+        @foreach (var match in existing)
+        {
+            <button type="button" class="btn btn-outline-primary me-1 mb-2" data-sale-match="@match.N"
+                    data-name="@match.Name">Избери съществуващ получател · @match.Name</button>
         }
     }
     <form asp-action="@saveAction"
@@ -175,7 +184,7 @@
             <label class="partner-check partner-wide"><input disabled="@(!canChangeActive)" asp-for="IsActive" class="form-check-input" /> Активен контрагент</label>
         </div>
         <div class="partner-sheet-actions">
-            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i> @(forInvoice ? "Запиши и избери получателя" : "Запиши")</button>
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i> @(forInvoice || fromSale ? "Запиши и избери получателя" : "Запиши")</button>
             @if (saved)
             {
                 <a asp-action="PartnerDetails" asp-route-n="@Model.N" class="btn btn-outline-secondary" data-partner-link="@Model.N" data-discard-changes>Откажи</a>

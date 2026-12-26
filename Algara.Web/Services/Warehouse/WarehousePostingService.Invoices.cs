@@ -55,12 +55,20 @@ public sealed partial class WarehousePostingService
             if (draft.InvoiceDate != p.Today || InvoiceIssuance.Fingerprint(draft) != request.Fingerprint)
                 throw new Rejected(Stale);
 
-            string number;
-            var type = request.PaymentN.HasValue ? InvoiceType.Advance : InvoiceType.Sale;
-            try { number = await numbers.AllocateInvoiceAsync(p.Company.N, type, ct: ct); }
-            catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на фактурите."); }
-            var invoice = InvoiceIssuance.Create(draft, request.SubmissionId, number, p.ActorId, p.ActorName, p.Now);
-            db.Invoices.Add(invoice);
-            return invoice;
+            return await AddInvoiceAsync(draft, request.SubmissionId, p, ct);
         }, invoice => invoice.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+
+    private async Task<Invoice> AddInvoiceAsync(InvoicePage draft, Guid submissionId, Posting p, CancellationToken ct)
+    {
+        var type = draft is AdvancePreview ? InvoiceType.Advance : InvoiceType.Sale;
+        if (!await db.InvoiceTypes.AnyAsync(t => t.N == type && t.Direction == DocumentDirection.Outgoing &&
+                t.InvoiceNumberN == InvoiceNumber.Issued, ct))
+            throw new Rejected("Проверете поредицата за издадените фактури.");
+        string number;
+        try { number = await numbers.AllocateInvoiceAsync(p.Company.N, type, ct: ct); }
+        catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на фактурите."); }
+        var invoice = InvoiceIssuance.Create(draft, submissionId, number, p.ActorId, p.ActorName, p.Now);
+        db.Invoices.Add(invoice);
+        return invoice;
+    }
 }

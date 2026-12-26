@@ -2925,6 +2925,9 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<bool>("IsSingle")
+                        .HasColumnType("bit");
+
                     b.Property<DateOnly>("Period")
                         .HasColumnType("date");
 
@@ -2935,7 +2938,8 @@ namespace Algara.Web.ShopMigrations
                     b.HasKey("InvoiceN");
 
                     b.HasIndex("CompanyN", "Period")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsSingle] = 0");
 
                     b.HasIndex("InvoiceN", "CompanyN")
                         .IsUnique();

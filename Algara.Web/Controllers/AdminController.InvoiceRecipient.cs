@@ -9,6 +9,27 @@ namespace Algara.Web.Controllers;
 
 public partial class AdminController
 {
+    [HttpGet("documents/prepare/recipient")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> SaleRecipient()
+    {
+        if (!await CanAsync("Orders.Create") && !await CanAsync("Orders.ChangeStatus")) return Forbid();
+        ViewData["SaleRecipient"] = true;
+        return await PartnerCreate(isCompany: await CanCreateCompany());
+    }
+
+    [HttpPost("documents/prepare/recipient"), ValidateAntiForgeryToken]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    public async Task<IActionResult> SaleRecipient([FromForm] PartnerForm form,
+        [FromServices] SalesQueries queries, CancellationToken ct)
+    {
+        if (!await CanAsync("Orders.Create") && !await CanAsync("Orders.ChangeStatus")) return Forbid();
+        ViewData["SaleRecipient"] = true;
+        return await SaveInvoiceRecipientAsync(null, null, form, queries, ct);
+    }
+
     [HttpGet("documents/external-sales/{receiptN:int}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
@@ -122,6 +143,13 @@ public partial class AdminController
         var result = await PartnerCreate(form);
         if (result is RedirectToActionResult redirect && redirect.RouteValues?["partnerN"] is int id)
         {
+            if (receiptN == null && paymentN == null)
+            {
+                if (Request.Headers["X-Requested-With"] != "XMLHttpRequest") return result;
+                var recipient = await queries.Customers(company.N).Where(p => p.N == id)
+                    .Select(p => new WarehouseOption(p.N, p.SiteName)).SingleOrDefaultAsync(ct);
+                return recipient == null ? NotFound() : Json(recipient);
+            }
             if (external && receiptN.HasValue)
                 return RedirectToAction(nameof(AdminSalesController.ExternalSale), "AdminSales",
                     new { n = receiptN, recipientN = id, methodN });

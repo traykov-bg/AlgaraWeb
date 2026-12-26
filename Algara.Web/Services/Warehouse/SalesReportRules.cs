@@ -98,6 +98,44 @@ public static class SalesReportRules
         };
     }
 
+    // A direct sale has no order, document or item keys during preview. Bind them only
+    // after the receipt is saved, in the caller's still-uncommitted posting transaction.
+    public static SalesReport CreateSingle(SalesReportData data, Document document, Partner company,
+        Guid submissionId, string number, string actorId, string actorName, DateTime utc)
+    {
+        if (document.N <= 0 || document.OrderN is not > 0 || document.PartnerN is not > 0 ||
+            document.DocumentTypeN != DocumentType.Sale || string.IsNullOrWhiteSpace(document.Number) ||
+            document.DocumentDate != data.Through || data.CompanyN != company.N || data.Number != null ||
+            data.Documents is not [{ Type: "sale", Kind: "retail", Reason: null } preview, ..] ||
+            data.Documents.Skip(1).Any(d => d.Type != "deduct" || d.Reason != null ||
+                d.FromNumber == null || d.PaymentN == null || d.Order != document.OrderN))
+            throw new InvalidOperationException("Проверете стоковата разписка за отчета.");
+
+        var receipt = ReportAccount.Receipt(document, new("retail", preview.Buyer), null);
+        if (receipt.Reason != null || receipt.Gross != preview.Gross || receipt.Net != preview.Net ||
+            receipt.PartnerN != preview.PartnerN || receipt.StoreN != preview.StoreN ||
+            receipt.Paid != preview.Paid || receipt.Lines.Length != preview.Lines.Length ||
+            receipt.Lines.Any(l => l.ItemN <= 0) || preview.Order != 0 && preview.Order != receipt.Order ||
+            preview.DocumentN.HasValue && preview.DocumentN != receipt.DocumentN)
+            throw new InvalidOperationException("Разписката не съвпада с прегледания отчет.");
+
+        SalesReportDocument[] rows = [receipt, .. data.Documents.Skip(1).Select(d => d with
+        {
+            OriginN = receipt.DocumentN, Origin = receipt.No, Requires = [receipt.Key]
+        })];
+        var request = new SalesReportRequest(submissionId, company.N, First(data.Through),
+            data.Through, data.Version, [], rows.Select(r => r.Key).ToArray());
+        var report = Create(data with { Documents = rows }, request, rows, InvoiceParty.From(company),
+            number, actorId, actorName, utc);
+        report.IsSingle = true;
+        report.Invoice.PartnerN = document.PartnerN.Value;
+        report.Invoice.PartnerSnapshot = JsonSerializer.Serialize(new { Name = receipt.Buyer });
+        var audit = report.Invoice.History.Single();
+        audit.Action = "SingleSalesReportIssued";
+        audit.Details = JsonSerializer.Serialize(new { data.Version, receipt.DocumentN, receipt.No, receipt.Order });
+        return report;
+    }
+
     public static SalesReportData Read(string snapshot) =>
         JsonSerializer.Deserialize<SalesReportData>(snapshot) ?? throw new InvalidOperationException("Липсват данни за отчета.");
 }

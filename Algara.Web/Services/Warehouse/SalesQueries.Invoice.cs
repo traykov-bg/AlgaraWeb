@@ -106,15 +106,31 @@ public sealed partial class SalesQueries
                 !TryReadCredits(receipt, credits, out corrections)) return null;
         }
 
+        var draft = await BuildSaleDraftAsync(company, receipt, totals, external ? [] : credits.Select(d => d.Number).ToArray(),
+            order.Paid, order.PaymentDueOn, order.InvoiceDetails, recipientN, recipientSearch, methodN, noExternalAdvance, ct);
+        return draft == null ? null : new(draft, corrections, currentTotal, order.Paid);
+    }
+
+    // A direct sale has no order key until posting. A payment collected at the till
+    // belongs to the handover and is never an advance against the new invoice.
+    internal Task<InvoicePreview?> JointInvoiceAsync(Partner company, Document receipt, Order order,
+        int? methodN, CancellationToken ct) =>
+        BuildSaleDraftAsync(company, receipt, InvoiceDraftTotals.Calculate(receipt.Items, []), [],
+            receipt.PaidAtIssue, receipt.DueOn, order.InvoiceDetails, receipt.PartnerN, null, methodN, false, ct);
+
+    private async Task<InvoicePreview?> BuildSaleDraftAsync(Partner company, Document receipt, InvoiceDraftTotals totals,
+        string[] credits, decimal paid, DateOnly? paymentDue, string? requested, int? recipientN, string? recipientSearch,
+        int? methodN, bool noExternalAdvance, CancellationToken ct)
+    {
         // A delivery site can differ from its billing company. A retail placeholder is never a recipient.
-        var orderN = receipt.OrderN!.Value;
-        var advances = await InvoicedAdvancesAsync(company.N, [orderN], ct);
+        var orderN = receipt.OrderN.GetValueOrDefault();
+        var advances = orderN == 0 ? [] : await InvoicedAdvancesAsync(company.N, [orderN], ct);
         var selected = recipientN ?? advances.FirstOrDefault()?.PartnerN ?? receipt.PartnerN;
         var partner = await RecipientAsync(company.N, selected, ct);
         if (recipientN.HasValue && partner == null) return null;
         var billing = partner?.Company ?? partner;
-        var conflict = await AdvanceConflictAsync(company.N, orderN, advances, billing, null, ct);
-        var unbilled = await UnbilledAsync(receipt, advances, ct);
+        var conflict = orderN == 0 ? null : await AdvanceConflictAsync(company.N, orderN, advances, billing, null, ct);
+        var unbilled = orderN == 0 ? [] : await UnbilledAsync(receipt, advances, ct);
         var deductions = advances.Select(a => a.Deduction).ToArray();
         var methods = await db.PaymentMethods.Where(m => m.IsActive).OrderBy(m => m.N)
             .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
@@ -123,22 +139,21 @@ public sealed partial class SalesQueries
         var lastNumber = await LastInvoiceNumberAsync(company.N, ct);
         var search = recipientSearch?.Trim();
         if (search?.Length > 120) search = search[..120];
-        var draft = new InvoicePreview
+        return new InvoicePreview
         {
-            Receipt = new(receipt.N, receipt.OrderN!.Value, receipt.Number, receipt.DocumentDate, receipt.DepositAtIssue),
+            Receipt = new(receipt.N, orderN, receipt.Number, receipt.DocumentDate, receipt.DepositAtIssue),
             Totals = totals.Deduct(deductions), InvoiceDate = PaymentRules.Today(clock), LastNumber = lastNumber,
             Deductions = deductions, UnbilledPayments = unbilled, Conflict = conflict,
             NoExternalAdvance = noExternalAdvance &&
                 (unbilled.Length > 0 || receipt.DepositAtIssue > deductions.Sum(a => a.Total)),
-            DueOn = totals.Total > order.Paid ? order.PaymentDueOn ?? receipt.DueOn : null,
+            DueOn = totals.Total > paid ? paymentDue ?? receipt.DueOn : null,
             Store = Party(receipt.IssuerSnapshot, true), Methods = methods,
             MethodN = method?.N, PaymentMethod = method?.Name, CompanyN = company.N,
-            Issuer = InvoiceParty.From(company), RequestedDetails = order.InvoiceDetails,
+            Issuer = InvoiceParty.From(company), RequestedDetails = requested,
             Recipient = billing == null ? null : InvoiceParty.From(billing), BillingPartnerN = billing?.N,
             RecipientN = partner?.N, RecipientSearch = search,
             Matches = string.IsNullOrEmpty(search) ? [] : await CustomersAsync(search, ct),
-            CreditNumbers = external ? [] : credits.Select(d => d.Number).ToArray()
+            CreditNumbers = credits
         };
-        return new(draft, corrections, currentTotal, order.Paid);
     }
 }

@@ -1,0 +1,103 @@
+﻿@model SalesDocumentPage
+@{
+    var report = Model.SingleReport!;
+    var sale = report.Documents.Single(d => d.Type == "sale");
+    var deductions = report.Documents.Where(d => d.Type == "deduct").ToList();
+    var taxes = sale.Lines.Select(l => (l.Rate, l.Vat)).Concat(deductions.Select(d => (d.Rate, d.Vat)));
+    var issued = report.Number != null;
+    var receipt = Model.Document;
+    string Euro(long cents) => (cents / 100m).ToString("N2") + " €";
+}
+<article class="aw-panel sale-paper invoice-paper" aria-label="Отчет продажба">
+    <header>
+        <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
+        <div>
+            <h2>Отчет продажба</h2>
+            @if (issued) { <strong>№@report.Number</strong> }
+            else { <strong class="invoice-draft">Проект без номер</strong> }
+            @if (sale.Order > 0) { <small>Поръчка №@sale.Order</small> }
+            else { <small>Директна продажба</small> }
+            @if (issued) { <small>По стокова разписка №@receipt.Number</small> }
+            else { <small>По подготвяната стокова разписка</small> }
+        </div>
+        <div><small>Дата</small><time>@((report.Created ?? sale.Day).ToString("dd.MM.yyyy")) г.</time></div>
+    </header>
+    <div class="sale-parties">
+        <div>
+            <small>Издател</small>
+            <strong>@report.Company</strong>
+            <div>@report.Address</div>
+            <div>ЕИК @report.Registration</div>
+            @if (!string.IsNullOrEmpty(report.VatNumber)) { <div>ДДС № @report.VatNumber</div> }
+        </div>
+        <div>
+            <small>Получател</small><strong>@sale.Buyer</strong>
+            <small class="mt-2">Търговски обект</small>@sale.Store
+        </div>
+        <div class="invoice-tax-date"><small>Дата на данъчното събитие</small><time>@sale.Day.ToString("dd.MM.yyyy") г.</time></div>
+    </div>
+    <table class="wh-table">
+        <thead>
+            <tr>
+                <th>Артикул или услуга</th><th>Количество</th><th>Ед. цена с ДДС</th>
+                <th>Отстъпка</th><th>Основа</th><th>С ДДС</th>
+            </tr>
+        </thead>
+        <tbody>
+        @foreach (var line in sale.Lines)
+        {
+            <tr>
+                <td>
+                    <strong>@line.Name</strong>
+                    @if (line.Sku.Length > 0) { <small>Код @line.Sku</small> }
+                    @if (line.Variant.Length > 0) { <small class="sale-spec">@line.Variant</small> }
+                </td>
+                <td data-label="Количество">@line.Qty @line.Unit</td>
+                <td data-label="Ед. цена с ДДС">@line.UnitPrice.ToString("#,##0.00####") €</td>
+                <td data-label="Отстъпка">@(line.Discount > 0 ? line.Discount.ToString("0.##") + "%" : "—")</td>
+                <td data-label="Основа">@Euro(line.Net)<small>ДДС @line.Rate%</small></td>
+                <td data-label="С ДДС"><strong>@Euro(line.Gross)</strong></td>
+            </tr>
+        }
+        @if (deductions.Count > 0)
+        {
+            <tr class="invoice-source">
+                <td colspan="4"><strong>Общо по стоковата разписка</strong></td>
+                <td data-label="Основа">@Euro(sale.Net)</td>
+                <td data-label="С ДДС"><strong>@Euro(sale.Gross)</strong></td>
+            </tr>
+        }
+        @foreach (var row in deductions)
+        {
+            <tr>
+                <td>
+                    <strong>Приспадане на отчетено капаро</strong>
+                    @if (row.PaymentN != null) { <small>Плащане №@row.PaymentN</small> }
+                    <small>По отчет №@row.FromNumber</small>
+                </td>
+                <td data-label="Количество">—</td>
+                <td data-label="Ед. цена с ДДС">—</td>
+                <td data-label="Отстъпка">—</td>
+                <td data-label="Основа">@Euro(row.Net)<small>ДДС @row.Rate%</small></td>
+                <td data-label="С ДДС"><strong>@Euro(row.Gross)</strong></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="sale-summary">
+        <div>
+            @if (!issued) { <p class="invoice-draft">Само за преглед и пробен печат</p> }
+            @if (receipt.PaymentMethod != null) { <p>Начин на плащане · @receipt.PaymentMethod</p> }
+            @if (receipt.DueOn.HasValue) { <p>Падеж · @receipt.DueOn.Value.ToString("dd.MM.yyyy") г.</p> }
+        </div>
+        <dl class="aw-labels">
+            <div><dt>Данъчна основа</dt><dd>@Euro(report.Documents.Sum(d => d.Net))</dd></div>
+            @foreach (var rate in taxes.GroupBy(t => t.Rate).OrderBy(g => g.Key))
+            {
+                <div><dt>ДДС @rate.Key%</dt><dd>@Euro(rate.Sum(t => t.Vat))</dd></div>
+            }
+            <div><dt>Общо с ДДС</dt><dd><strong>@Euro(report.Documents.Sum(d => d.Gross))</strong></dd></div>
+        </dl>
+    </div>
+    <footer><span>Съставил @report.Author ................................</span><span>Получил ................................</span></footer>
+</article>

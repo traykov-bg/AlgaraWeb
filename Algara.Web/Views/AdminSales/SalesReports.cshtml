@@ -43,8 +43,17 @@ else
             @foreach (var row in Model.Reports)
             {
                 <tr>
-                    <td data-label="Отчет"><a asp-action="SalesReport" asp-route-month="@row.Month">№@row.Number</a></td>
-                    <td data-label="Период">@row.Period.ToString("MMMM yyyy", bg)</td>
+                    <td data-label="Отчет">
+                        @if (row.SingleDocumentN is int n)
+                        {
+                            <a asp-action="Document" asp-route-n="@n" asp-route-paper="report">Отчет продажба №@row.Number</a>
+                        }
+                        else
+                        {
+                            <a asp-action="SalesReport" asp-route-month="@row.Month">Месечен отчет №@row.Number</a>
+                        }
+                    </td>
+                    <td data-label="Период">@(row.SingleDocumentN.HasValue ? row.Created.ToString("dd.MM.yyyy") : row.Period.ToString("MMMM yyyy", bg))</td>
                     <td data-label="Съставен на">@row.Created.ToString("dd.MM.yyyy")</td>
                     <td data-label="Съставил">@row.Author</td>
                     <td data-label="Основа" class="text-end">@row.Net.ToString("N2", bg) €</td>

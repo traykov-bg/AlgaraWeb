@@ -659,6 +659,10 @@ namespace Algara.Web.Controllers
                     orderby document.CreatedAtUtc, document.N
                     select new WarehouseOption(document.N, type.Name + " №" + document.Number + " · " +
                         document.Store.Partner.SiteName)).ToListAsync(HttpContext.RequestAborted);
+                vm.SingleReport = await shop.SalesReportSources.Where(s => s.OrderN == n && s.DocumentN != null &&
+                        s.Kind == "Sale" && s.Report.IsSingle && shop.OwnCompanyRegisters.Any(c => c.CompanyN == s.Report.CompanyN))
+                    .Select(s => new WarehouseOption(s.DocumentN!.Value, s.Report.Invoice.Number))
+                    .SingleOrDefaultAsync(HttpContext.RequestAborted);
                 var invoices = await shop.Invoices.Where(i => i.Direction == DocumentDirection.Outgoing &&
                         i.Status == "Issued" && shop.OwnCompanyRegisters.Any(c => c.CompanyN == i.CompanyN) &&
                         (i.InvoiceTypeN == InvoiceType.Advance && i.Advance != null && i.Advance.OrderN == n ||
@@ -671,7 +675,7 @@ namespace Algara.Web.Controllers
                     (i.InvoiceTypeN == InvoiceType.Advance ? "Авансова фактура" :
                         i.InvoiceTypeN == InvoiceType.Credit ? "Кредитно известие" : i.Combined ? "Обща фактура" : "Фактура") +
                     " №" + i.Number)).ToList();
-                ViewData["ShowAdvances"] = vm.SalesActive && order.CreationChannel != "DirectSale" &&
+                ViewData["ShowAdvances"] = vm.SalesActive && vm.SingleReport == null && order.CreationChannel != "DirectSale" &&
                     (invoices.Any(i => i.InvoiceTypeN == InvoiceType.Advance) ||
                      await shop.OrderPayments.AnyAsync(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
                          p.Amount > 0 && p.CombinedInvoiceN == null && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Confirmed ||

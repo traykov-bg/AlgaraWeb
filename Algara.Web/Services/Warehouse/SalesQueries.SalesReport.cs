@@ -19,9 +19,11 @@ public sealed partial class SalesQueries
         pageSize = ReportPager.Normalize(pageSize);
         var pages = ReportPager.PageCount(count, pageSize);
         page = Math.Clamp(page, 1, pages);
-        var reports = await query.OrderByDescending(r => r.Period).Skip((page - 1) * pageSize).Take(pageSize)
+        var reports = await query.OrderByDescending(r => r.InvoiceN).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(r => new SalesReportRegistration(r.Period, r.Invoice.Number, r.Invoice.InvoiceDate,
-                r.Invoice.ActorName, r.Invoice.NetAmount, r.Invoice.VatAmount, r.Invoice.TotalAmount)).ToArrayAsync(ct);
+                r.Invoice.ActorName, r.Invoice.NetAmount, r.Invoice.VatAmount, r.Invoice.TotalAmount,
+                r.IsSingle ? r.Sources.Where(s => s.Kind == "Sale").Select(s => s.DocumentN).FirstOrDefault() : null))
+            .ToArrayAsync(ct);
         return new(company.SiteName, reports, count, page, pages, pageSize);
     }
 
@@ -29,12 +31,23 @@ public sealed partial class SalesQueries
     {
         var today = ReportToday;
         if (period.Day != 1 || period > today || await CompanyAsync(ct) is not { } company) return null;
-        var saved = await db.SalesReports.Where(r => r.CompanyN == company.N && r.Period == period)
+        var saved = await db.SalesReports.Where(r => !r.IsSingle && r.CompanyN == company.N && r.Period == period)
             .Select(r => r.Snapshot).SingleOrDefaultAsync(ct);
         if (saved != null) return Read(saved);
         if (await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
         return await ReportDraftAsync(company, period, today, ct);
     }
+
+    private IQueryable<ReportPayment> ReportPayments(int[] orders, DateOnly through) =>
+        db.OrderPayments.AsNoTracking().Where(p => orders.Contains(p.OrderN) &&
+            p.CombinedInvoiceN == null && p.PaidOn <= through)
+        .OrderBy(p => p.PaidOn).ThenBy(p => p.N).Select(p => new ReportPayment(p.N, p.OrderN, p.Kind,
+            p.PaidOn, p.RecordedAtUtc, p.SubmissionId, p.Amount, p.ReversesN, p.Location));
+
+    private IQueryable<ReportEntry> ReportHistory(int companyN, int[] orders) =>
+        db.SalesReportSources.Where(s => orders.Contains(s.OrderN) && s.Report.CompanyN == companyN)
+            .Select(s => new ReportEntry(s.OrderN, s.DocumentN, s.PaymentN, s.Kind, s.Report.Period, s.Report.Invoice.Number,
+                s.NetAmount, s.TotalAmount, s.Report.IsSingle));
 
     // Fetch payments for the orders involved in this period, including the original receipts
     // of advances paid before this month. Never fetch invoice file contents or customer contacts.
@@ -59,7 +72,7 @@ public sealed partial class SalesQueries
             .Concat(await payOrders.Distinct().ToArrayAsync(ct)).Distinct().Order().ToArray();
         var report = new List<SalesReportDocument>();
         var retail = await RetailPartnerRegistry.Assigned(db).Select(p => (int?)p.N).SingleOrDefaultAsync(ct);
-        var closed = (await db.SalesReports.Where(r => r.CompanyN == company.N && r.Period != month)
+        var closed = (await db.SalesReports.Where(r => !r.IsSingle && r.CompanyN == company.N && r.Period != month)
             .Select(r => r.Period).ToArrayAsync(ct)).ToHashSet();
         var byOrder = rows.ToLookup(d => d.OrderN);
         foreach (var group in ids.Chunk(500))
@@ -74,13 +87,9 @@ public sealed partial class SalesQueries
                 .Select(p => new { p.N, p.CompanyPartnerN, p.SiteName }).ToDictionaryAsync(p => p.N, ct);
             var sales = (await Documents(company.N).Where(d => d.OrderN.HasValue && group.Contains(d.OrderN.Value) &&
                     d.DocumentTypeN == DocumentType.Sale && d.Direction == DocumentDirection.Outgoing)
-                .Select(d => new ReportHandover(d.N, d.OrderN!.Value, d.Number, d.DocumentDate, d.CreatedAtUtc, d.SubmissionId))
+                .Select(d => new ReportHandover(d.N, d.OrderN!.Value, d.Number, d.DocumentDate, d.CreatedAtUtc, d.SubmissionId, d.PartnerN))
                 .ToListAsync(ct)).ToLookup(d => d.OrderN);
-            var payments = (await db.OrderPayments.AsNoTracking().Where(p => group.Contains(p.OrderN) &&
-                    p.CombinedInvoiceN == null && p.PaidOn <= through)
-                .OrderBy(p => p.PaidOn).ThenBy(p => p.N).Select(p => new ReportPayment(p.N, p.OrderN, p.Kind,
-                    p.PaidOn, p.RecordedAtUtc, p.SubmissionId, p.Amount, p.ReversesN, p.Location)).ToListAsync(ct))
-                .ToLookup(p => p.OrderN);
+            var payments = (await ReportPayments(group, through).ToListAsync(ct)).ToLookup(p => p.OrderN);
             var bills = (await db.InvoiceReceipts.Where(r => group.Contains(r.OrderN) && r.Invoice.CompanyN == company.N)
                 .Select(r => new ReportBill(r.OrderN, r.DocumentN, r.Invoice.Number, r.Invoice.InvoiceDate,
                     r.ExternalFile != null ? "Външна фактура" : r.Invoice.Receipts.Count > 1 ? "Обща фактура" : "Фактура",
@@ -93,9 +102,7 @@ public sealed partial class SalesQueries
             var notes = (await db.InvoiceCreditNotes.Where(c => group.Contains(c.OrderN) && c.Invoice.CompanyN == company.N)
                 .Select(c => new ReportNote(c.OrderN, c.DocumentN, c.RefundN, c.Invoice.Number)).ToListAsync(ct))
                 .ToLookup(c => c.OrderN);
-            var history = (await db.SalesReportSources.Where(s => group.Contains(s.OrderN) && s.Report.CompanyN == company.N)
-                .Select(s => new ReportEntry(s.OrderN, s.DocumentN, s.PaymentN, s.Kind, s.Report.Period, s.Report.Invoice.Number,
-                    s.NetAmount, s.TotalAmount)).ToListAsync(ct)).ToLookup(s => s.OrderN);
+            var history = (await ReportHistory(company.N, group).ToListAsync(ct)).ToLookup(s => s.OrderN);
             var legacy = (await db.InvoiceItems.Where(i => i.Invoice.CompanyN == company.N &&
                     i.Invoice.InvoiceTypeN == InvoiceType.SalesReport &&
                     (i.Invoice.Status == "Issued" || i.Invoice.Status == "Closed"))
@@ -106,8 +113,11 @@ public sealed partial class SalesQueries
             {
                 var partner = partners.GetValueOrDefault(order.PartnerN ?? 0);
                 var receipts = byOrder[order.N].ToArray();
-                var customer = ReportBuyer.For(order.PartnerN, partner?.CompanyPartnerN, retail, partner?.SiteName,
-                    order.ContactName, order.HasPhone);
+                var recipient = receipts.FirstOrDefault()?.Partner;
+                var customer = recipient != null
+                    ? ReportBuyer.For(recipient.N, recipient.CompanyPartnerN, retail, recipient.SiteName, null, false)
+                    : ReportBuyer.For(order.PartnerN, partner?.CompanyPartnerN, retail, partner?.SiteName,
+                        order.ContactName, order.HasPhone);
                 var account = new ReportAccount(month, order, customer, sales[order.N].ToArray(), bills[order.N].ToArray(),
                     advanceBills[order.N].ToArray(), notes[order.N].ToArray(), history[order.N].ToArray(), closed, legacy);
                 report.AddRange(account.Build(receipts, payments[order.N].ToArray()));

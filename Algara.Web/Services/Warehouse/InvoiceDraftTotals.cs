@@ -27,15 +27,18 @@ public sealed record InvoiceDraftTotals(List<InvoiceDraftLine> Lines, decimal Ne
             throw new ArgumentOutOfRangeException(nameof(original));
         var corrections = credits.ToArray();
         var adjusted = corrections.Where(i => i.ValueOnly).Select(i => i.SourceDocumentItemN).ToHashSet();
-        var remaining = SaleRules.Remaining(source, corrections).ToDictionary(r => r.N);
+        // New receipt lines share N = 0 until the receipt is saved. With no corrections
+        // the line itself is the source, including repeated products and free services.
+        var remaining = corrections.Length == 0 ? null : SaleRules.Remaining(source, corrections).ToDictionary(r => r.N);
         var lines = new List<InvoiceDraftLine>();
         foreach (var item in source)
         {
             // A free service is printable even though it has no credit option.
-            if (!remaining.TryGetValue(item.N, out var rest) && !(item.IsService && item.SaleLineTotal == 0m))
+            CreditOption? rest = null;
+            if (remaining != null && !remaining.TryGetValue(item.N, out rest) && !(item.IsService && item.SaleLineTotal == 0m))
                 continue;
             var quantity = rest?.Quantity ?? item.Quantity;
-            var total = rest?.Amount ?? 0m;
+            var total = rest?.Amount ?? item.SaleLineTotal;
             var reduced = adjusted.Contains(item.N);
             var unitNet = reduced
                 ? total * 100m / (quantity * (100m + item.VatRate))

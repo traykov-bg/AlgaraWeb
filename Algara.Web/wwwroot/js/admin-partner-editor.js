@@ -82,6 +82,7 @@
     const page = document.querySelector('[data-partner-move]');
     const standalone = document.querySelector('[data-partner-page]');
     if (standalone) prepare(standalone);
+    document.addEventListener('partner-editor-open', event => prepare(event.target));
     // Detached drafts exist only while this directory stays open. Reattaching
     // the same form also preserves the original concurrency and antiforgery tokens.
     const drafts = new Map();

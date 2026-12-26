@@ -11,11 +11,11 @@ public sealed record InvoiceRequest(Guid SubmissionId, int CompanyN, int? Receip
 
 public static class InvoiceIssuance
 {
-    public static string? BlockReason(InvoicePage draft, bool registeringExternal = false)
+    public static string? BlockReason(InvoicePage draft, bool registeringExternal = false, bool reviewingAdvance = false)
     {
         if (draft.Number != null) return "Фактурата вече е издадена.";
         if (draft.Conflict != null) return draft.Conflict;
-        if (draft is InvoicePreview { NeedsAdvanceCheck: true, NoExternalAdvance: false })
+        if (!reviewingAdvance && draft is InvoicePreview { NeedsAdvanceCheck: true, NoExternalAdvance: false })
             return "Има капаро или предварително плащане. Проверете за авансова фактура от друга програма.";
         if (draft.Recipient == null || draft.RecipientN == null || draft.BillingPartnerN == null)
             return "Изберете получател с регистрационни данни.";

@@ -19,16 +19,17 @@ public sealed partial class SalesQueries
         return sales.Where(d => SaleRules.Remaining(d.Items, credits[d.N]).Count > 0).Select(d => d.N).ToHashSet();
     }
 
-    // Resolve the original buyer through the current, active company relationship.
-    // The operator cannot assign an unrelated receipt to the chosen billing partner.
+    // A named receipt can be issued at handover without changing the order's
+    // retail contact. A firm already linked to the order must still match.
     private IQueryable<Document> CompanySales(int companyN)
     {
         var customers = Customers(companyN).Where(p => p.CompanyPartnerN != null);
         return Documents(companyN).Where(d => d.DocumentTypeN == DocumentType.Sale &&
             d.Direction == DocumentDirection.Outgoing && d.OrderN.HasValue &&
             customers.Any(p => p.N == d.PartnerN) &&
-            db.Orders.Any(o => o.N == d.OrderN && customers.Any(p => p.N == o.PartnerN &&
-                p.CompanyPartnerN == d.Partner!.CompanyPartnerN)));
+            db.Orders.Any(o => o.N == d.OrderN && (o.PartnerN == null ||
+                db.Partners.Any(p => p.N == o.PartnerN && p.CompanyPartnerN == null) ||
+                customers.Any(p => p.N == o.PartnerN && p.CompanyPartnerN == d.Partner!.CompanyPartnerN))));
     }
 
     // New reports reserve whole selected documents. Legacy reports may identify a

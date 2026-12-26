@@ -26,6 +26,8 @@ public sealed record SalesReportDocument
     public string? Origin { get; init; }
     public DateOnly? OriginalDay { get; init; }
     public string? FromNumber { get; init; }
+    public string? SingleNumber { get; init; }
+    public int? SingleDocumentN { get; init; }
     public string? Category { get; init; }
     public string? Invoice { get; init; }
     public DateOnly? InvoiceDay { get; init; }
@@ -56,7 +58,7 @@ public sealed record SalesReportPage(SalesReportData Data, DateOnly Today, bool 
     string ActorKey, string? Error);
 
 public sealed record SalesReportRegistration(DateOnly Period, string Number, DateOnly Created, string Author,
-    decimal Net, decimal Vat, decimal Total)
+    decimal Net, decimal Vat, decimal Total, int? SingleDocumentN)
 {
     public string Month => Period.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 }

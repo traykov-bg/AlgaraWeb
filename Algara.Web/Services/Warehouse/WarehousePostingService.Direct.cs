@@ -1,5 +1,4 @@
-﻿using Algara.Data.Data;
-using Algara.Data.Models;
+﻿using Algara.Data.Models;
 using Algara.Web.Services.Checkout;
 using Algara.Web.Services.Payments;
 using Algara.Web.Services.Shipping;
@@ -17,12 +16,7 @@ public sealed partial class WarehousePostingService
         var queries = new SalesQueries(db, clock);
         if (input.Payment != "full" && input.PartnerN == null)
             throw new Rejected("При неплатен остатък посочете конкретен клиент.");
-        var partner = input.PartnerN == null
-            ? await RetailPartnerRegistry.ResolveAsync(db, ct) ?? throw new Rejected(InquiryOrderCustomer.ConfigureRetail)
-            : await queries.Customers(input.CompanyN).Include(p => p.Company).SingleOrDefaultAsync(p => p.N == input.PartnerN, ct)
-                ?? throw new Rejected("Изберете активен клиент от „Контрагенти“.");
-        doc.PartnerN = partner.N;
-        doc.PartnerSnapshot = Snapshot(partner.Company ?? partner, partner);
+        var partner = await SetSaleBuyerAsync(doc, input.CompanyN, input.PartnerN, ct);
         var order = new Order
         {
             CreationChannel = "DirectSale", Status = OrderStatus.Delivered, SubmissionId = input.SubmissionId,
@@ -96,6 +90,10 @@ public sealed partial class WarehousePostingService
         var sale = await db.Documents.Include(d => d.Items).SingleOrDefaultAsync(d => d.N == input.SourceDocumentN &&
             d.DocumentTypeN == DocumentType.Sale && d.StoreN == input.StoreN && d.OrderN != null, ct)
             ?? throw new Rejected("Изберете оригиналната стокова разписка и нейния склад.");
+        var period = SalesReportRules.First(doc.DocumentDate);
+        if (await db.SalesReportSources.AnyAsync(s => s.DocumentN == sale.N && s.Report.CompanyN == input.CompanyN, ct) &&
+            await db.SalesReports.AnyAsync(r => !r.IsSingle && r.CompanyN == input.CompanyN && r.Period == period, ct))
+            throw new Rejected("Месечният отчет за датата на кредитната разписка вече е приключен.");
         var options = await new SalesQueries(db, clock).OptionsAsync(sale, ct);
         var option = options.SingleOrDefault(i => i.N == input.SourceDocumentItemN)
             ?? throw new Rejected("Изберете ред с оставаща стойност или бройки за връщане.");

@@ -1,0 +1,47 @@
+﻿@model SalesDocumentPage
+@{
+    var invoice = Model.PairedInvoice;
+    var report = Model.SingleReport;
+    var total = invoice?.Totals.Total ?? report!.Documents.Sum(d => d.Gross) / 100m;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+}
+<div class="sale-verification" data-sale-verification>
+    @if (invoice is { NeedsAdvanceCheck: true })
+    {
+        <div class="sale-request mb-2">
+            <strong>Проверете капарото и предварителните плащания за авансова фактура.</strong>
+            @foreach (var payment in invoice.UnbilledPayments)
+            {
+                <div class="aw-actions">
+                    <span>@(payment.Transferred ? "Прехвърляне" : "Плащане") №@payment.N от @payment.PaidOn.ToString("dd.MM.yyyy") г. · @Euro(payment.Amount)</span>
+                    @if (payment.Transferred)
+                    {
+                        <span>Проверете постъплението по първоначалната поръчка.</span>
+                    }
+                    else
+                    {
+                        <a asp-action="ExternalAdvance" asp-route-paymentN="@payment.N" asp-route-recipientN="@invoice.RecipientN"
+                           asp-route-methodN="@invoice.MethodN" target="_blank" rel="noopener" class="aw-link">Свържи външна авансова фактура</a>
+                    }
+                </div>
+            }
+            <small class="d-block">Ако фактурата е издадена в друга програма, първо я регистрирайте във „Външни документи“. След това се върнете с „Назад“ и прегледайте отново.</small>
+            <label class="sale-check">
+                <input type="checkbox" class="form-check-input" name="noExternalAdvance" value="true" data-sale-prerequisite required />
+                <span>@(invoice.Deductions.Length == 0 ? "Проверих, че няма авансова фактура. Ще фактурирам цялата продажба." : "Проверих, че няма други авансови фактури за приспадане.")</span>
+            </label>
+        </div>
+    }
+    @if (invoice != null && total == 0)
+    {
+        <label class="sale-check">
+            <input type="checkbox" class="form-check-input" name="confirmZero" value="true" data-sale-prerequisite required />
+            <span>Цялата продажба е покрита с аванс. Потвърждавам крайна фактура за <strong>0,00 €</strong>.</span>
+        </label>
+    }
+    <label class="sale-check">
+        <input type="checkbox" class="form-check-input" name="confirmed" value="true" data-sale-confirm required />
+        <span>Проверих двата проекта, получателя и сумата @(report != null ? "на „Отчет продажба“" : "на фактурата") от <strong>@Euro(total)</strong>.</span>
+    </label>
+    <small>Номерата се дават при успешно издаване. При неуспех не се записва нито един от двата документа.</small>
+</div>

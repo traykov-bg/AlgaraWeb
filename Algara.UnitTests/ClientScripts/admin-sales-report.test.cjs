@@ -88,6 +88,29 @@ test('preselection uses signed document totals, manual exclusions affect all tab
     assert.deepEqual(p.omitted(), []);
 });
 
+test('single sales stay outside the month and their later credits link to the original report', () => {
+    const link = { singleNumber: '926', singleDocumentN: 314 };
+    const documents = [
+        source(314, 120000, { ...link, reason: 'Отчет продажба №926' }),
+        source(315, -6000, { ...link, type: 'credit', origin: '314', originN: 314 }),
+        source(316, 11000, { reason: 'Фактура', invoice: 'INV-10' })
+    ];
+    const p = page(documents);
+    assert.deepEqual(p.included(), ['d315']);
+    p.click('doc:d315');
+    assert.match(p.html('report-detail'), /documents\/314\?paper=report/);
+    p.click('tab:outside');
+    p.field('filter', 'single');
+    assert.match(p.results(), /Отчет продажба №926/);
+    assert.match(p.results(), /documents\/314\?paper=report/);
+    assert.doesNotMatch(p.results(), /№316/);
+    p.click('select-filtered');
+    assert.deepEqual(p.included(), ['d315']);
+    const copy = page(documents, { number: '927', included: ['d315'] });
+    copy.click('tab:outside');
+    assert.match(copy.view(), /documents\/314\?paper=report/);
+});
+
 test('filter dates are inclusive, bulk actions respect date, selection and alphanumeric search', () => {
     const p = page(sample);
     p.field('dateFrom', '2026-12-02');

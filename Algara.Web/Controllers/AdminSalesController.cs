@@ -20,7 +20,8 @@ namespace Algara.Web.Controllers;
 public sealed partial class AdminSalesController(SalesQueries queries, WarehousePostingService service,
     StaffAccessService access, IDataProtectionProvider protection) : Controller
 {
-    private sealed record Ticket(string Actor, SaleInput Input, string Fingerprint);
+    private sealed record Ticket(string Actor, SaleInput Input, string Fingerprint, bool SingleReport,
+        bool CheckAdvance, bool ZeroInvoice);
     private ITimeLimitedDataProtector Protector => protection.CreateProtector("Algara.Sales.Preview.v1").ToTimeLimitedDataProtector();
 
     [HttpGet("")]
@@ -245,6 +246,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (!await access.HasPermissionAsync(User, WarehousePostingService.SalePermission(input), ct)) return Forbid();
         var page = await queries.FormAsync(input, true, ct);
         if (page == null) return NotFound();
+        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
         if (!await access.HasPermissionAsync(User, PermissionCatalog.Payments.Record, ct)) input.Payment = "none";
         return View(page);
     }
@@ -260,54 +262,67 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     public async Task<IActionResult> Products(int storeN, string? q, CancellationToken ct) =>
         Json(await queries.ProductsAsync(storeN, q, ct));
 
-    [HttpGet("customers"), RequirePermission(PermissionCatalog.Orders.Create)]
-    public async Task<IActionResult> Customers(string? q, CancellationToken ct) =>
-        Json(await queries.CustomersAsync(q, ct));
+    [HttpGet("customers")]
+    public async Task<IActionResult> Customers(string? q, CancellationToken ct)
+    {
+        if (!await access.HasPermissionAsync(User, PermissionCatalog.Orders.Create, ct) &&
+            !await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct)) return Forbid();
+        return Json(await queries.CustomersAsync(q, ct));
+    }
 
     [HttpPost("preview"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Preview([FromForm] SaleInput input, CancellationToken ct)
     {
-        if (input.SourceInvoiceN.HasValue && (!input.IssueCreditNote || !input.SourceDocumentN.HasValue))
+        if (input.SourceInvoiceN.HasValue && (!input.IssueCreditNote || !input.SourceDocumentN.HasValue) ||
+            input.IssueInvoice && (input.IssueCreditNote || input.SourceDocumentN.HasValue))
             return BadRequest();
+        var canIssue = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
         if (!await access.HasPermissionAsync(User, WarehousePostingService.SalePermission(input), ct) ||
-            input.IssueCreditNote && !await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct) ||
+            (input.IssueCreditNote || input.IssueInvoice) && !canIssue ||
             WarehousePostingService.RecordsPayment(input) && !await access.HasPermissionAsync(User, PermissionCatalog.Payments.Record, ct))
             return Forbid();
         var page = await queries.FormAsync(input, false, ct);
         if (input.SourceInvoiceN.HasValue && page?.CreditSource == null)
             return CreditProblem("Фактурата или остатъкът за кредитиране са променени. Изберете фактурата отново.", 409);
         if (page == null) return Conflict("Данните са променени. Отворете формуляра отново.");
+        page.CanIssueInvoice = canIssue;
         if (!ModelState.IsValid || !page.SalesActive || page.Error != null) return View(nameof(Prepare), page);
         var (preview, fingerprint, error) = await service.PreviewAsync(input, ct);
         page.Error = error;
         if (preview != null && fingerprint != null)
         {
             page.Preview = preview;
-            var ticket = new Ticket(User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, fingerprint);
+            var ticket = new Ticket(User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, fingerprint,
+                preview.SingleReport != null, preview.PairedInvoice?.NeedsAdvanceCheck == true,
+                preview.PairedInvoice?.Totals.Total == 0);
             page.Token = Protector.Protect(JsonSerializer.Serialize(ticket), TimeSpan.FromMinutes(30));
         }
         return View(nameof(Prepare), page);
     }
 
     [HttpPost("issue"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> Issue([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct)
+    public async Task<IActionResult> Issue([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct,
+        [FromForm] bool noExternalAdvance = false, [FromForm] bool confirmZero = false)
     {
         Ticket? preview;
         try { preview = JsonSerializer.Deserialize<Ticket>(Protector.Unprotect(token ?? "")); }
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
         { return BadRequest("Прегледът липсва или е изтекъл. Прегледайте разписката отново."); }
         if (preview == null || preview.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
-        if (preview.Input.IssueCreditNote && (!confirmed || !ModelState.IsValid)) return BadRequest();
-        var (n, error) = await service.IssueAsync(preview.Input, preview.Fingerprint, User, ct);
+        if (!ModelState.IsValid || !confirmed && (preview.Input.IssueCreditNote || preview.Input.IssueInvoice) ||
+            preview.CheckAdvance && !noExternalAdvance || preview.ZeroInvoice && !confirmZero) return BadRequest();
+        var (n, error) = await service.IssueAsync(preview.Input, preview.Fingerprint, User, ct, noExternalAdvance, confirmZero);
         if (error == null)
         {
-            TempData["SaleSaved"] = preview.Input.IssueCreditNote
-                ? "Кредитната разписка и кредитното известие са издадени." : "Разписката е издадена.";
+            TempData["SaleSaved"] = preview.Input.IssueCreditNote ? "Кредитната разписка и кредитното известие са издадени." :
+                preview.SingleReport ? "Стоковата разписка и „Отчет продажба“ са издадени." :
+                preview.Input.IssueInvoice ? "Стоковата разписка и фактурата са издадени." : "Разписката е издадена.";
             return RedirectToAction(nameof(Document), new { n });
         }
         var page = await queries.FormAsync(preview.Input, false, ct);
         if (preview.Input.SourceInvoiceN.HasValue && page?.CreditSource == null) return CreditProblem(error, 409);
         if (page == null) return Conflict(error);
+        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
         page.Error = error;
         return View(nameof(Prepare), page);
     }

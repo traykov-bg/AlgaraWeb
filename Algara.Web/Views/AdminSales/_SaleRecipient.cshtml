@@ -1,0 +1,93 @@
+﻿@model (SalesPage Page, bool Preview)
+@{
+    var page = Model.Page;
+    var input = page.Input;
+    var canChoose = page.CanChoosePartner;
+    var selected = canChoose && input.PartnerN.HasValue;
+    var allowsRetail = canChoose && (input.OrderN.HasValue || input.Payment == "full");
+    var retail = allowsRetail && !selected;
+    var pair = input.IssueInvoice && page.CanIssueInvoice;
+    var hint = Model.Preview ? "sale-preview-buyer-hint" : "sale-buyer-hint";
+    var choices = Model.Preview ? "sale-preview-buyers" : "sale-buyers";
+    var requested = page.RequestedPartner;
+}
+<section class="sale-recipient" data-sale-recipient aria-label="Получател и документи">
+    @if (canChoose)
+    {
+        @if (!Model.Preview)
+        {
+            <input type="hidden" name="PartnerN" value="@input.PartnerN" />
+        }
+        <div class="wh-picker">
+            <label class="sale-field">
+                <span data-sale-buyer-label>@(pair ? "Получател на двата документа" : "Получател на разписката")</span>
+                <strong data-sale-current hidden="@(!retail)">Клиент на дребно</strong>
+                <input type="search" class="form-control" data-sale-buyer value="@(selected ? page.PartnerName : null)"
+                       placeholder="Търси по име, код или ЕИК" maxlength="120" autocomplete="off"
+                       aria-describedby="@hint" aria-controls="@choices" />
+            </label>
+            <div class="wh-options" data-sale-options id="@choices" hidden>
+                <button type="button" data-sale-retail-option hidden="@(!allowsRetail)">Клиент на дребно</button>
+                <div data-sale-customers data-url="@Url.Action("Customers")" aria-live="polite" hidden></div>
+            </div>
+        </div>
+        <small class="text-muted d-block" id="@hint"></small>
+        <div class="aw-actions">
+            <button type="button" class="wh-text" data-sale-retail hidden="@(!selected || !allowsRetail)">Върни „Клиент на дребно“</button>
+            <a asp-controller="Admin" asp-action="SaleRecipient" data-sale-new target="_blank" rel="noopener"
+               class="aw-link" staff-permission="Settings.Manage,Partners.View,Partners.Create,Orders.View,Payments.View">
+                <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
+            </a>
+        </div>
+        @if (page.Order is { } source)
+        {
+            <small class="text-muted d-block">В поръчка №@source.N остава @(source.ContactName ?? "Клиент на дребно").</small>
+        }
+    }
+    else
+    {
+        <small>@(Model.Preview ? "Получател на двата документа" : "Получател")</small>
+        <strong class="d-block">@(page.Preview?.PartnerName ?? page.PartnerName)</strong>
+    }
+    @if (!Model.Preview && page.CanIssueInvoice)
+    {
+        <label class="sale-check">
+            <input type="checkbox" class="form-check-input" name="IssueInvoice" value="true" checked="@pair" />
+            <span>
+                <strong data-sale-pair-label>@(retail ? "Издай и „Отчет продажба“" : "Издай и фактура")</strong>
+                <small class="d-block" data-sale-pair-hint>
+                    @(retail ? "За фактура изберете регистриран получател." : pair ? "Двата документа ще се издадат заедно." : "Можете да фактурирате разписката и по-късно.")
+                </small>
+            </span>
+        </label>
+    }
+    @if (!string.IsNullOrWhiteSpace(page.Order?.InvoiceDetails))
+    {
+        <div class="sale-request mt-2">
+            <strong>Поискана фактура</strong>
+            <div class="sale-spec">@(page.Order.InvoiceDetails)</div>
+            <small data-sale-advice aria-live="polite"></small>
+            @if (canChoose && requested != null)
+            {
+                <button type="button" class="wh-text" data-sale-requested data-n="@requested.N" data-name="@requested.Name"
+                        hidden="@(!pair || input.PartnerN == requested.N)">Избери @requested.Name</button>
+            }
+        </div>
+    }
+    @if (!Model.Preview && page.CanIssueInvoice)
+    {
+        <label class="sale-field" hidden="@(!pair || retail)">
+            Начин на плащане по фактурата
+            <select class="form-select" name="InvoiceMethodN" disabled="@(!pair || retail)">
+                <option value="">От разписката</option>
+                @foreach (var method in page.Methods)
+                {
+                    <option value="@method.N" selected="@(method.N == input.InvoiceMethodN)">@method.Name</option>
+                }
+            </select>
+        </label>
+        <p class="wh-note mt-2 mb-0" data-sale-report-hint hidden="@(!pair || !retail)">
+            „Отчет продажба“ получава номер от поредицата на отчетите. Продажбата няма да се включи повторно в месечния отчет.
+        </p>
+    }
+</section>

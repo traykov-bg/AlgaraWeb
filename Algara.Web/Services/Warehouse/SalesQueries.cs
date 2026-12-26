@@ -136,9 +136,16 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         {
             page.Order = await db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == orderN, ct);
             if (page.Order == null) return null;
-            page.PartnerName = page.Order.ContactName;
+            page.CanChoosePartner = await CanChooseBuyerAsync(page.Order, ct);
+            if (!page.CanChoosePartner)
+            {
+                if (input.PartnerN.HasValue && input.PartnerN != page.Order.PartnerN)
+                    page.Error = "Получателят трябва да съвпада с фирмата или обекта по поръчката.";
+                input.PartnerN = page.Order.PartnerN;
+            }
             if (initial)
             {
+                input.IssueInvoice = !string.IsNullOrWhiteSpace(page.Order.InvoiceDetails);
                 input.Version = Convert.ToBase64String(page.Order.RowVersion);
                 input.Waybill = page.Order.WaybillNumber;
                 var held = await db.StoreReservations.Where(r => r.OrderItem.OrderN == orderN)
@@ -149,11 +156,22 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         }
         else
         {
+            page.CanChoosePartner = true;
             if (initial) input.MethodN = page.Methods.FirstOrDefault()?.N;
-            if (input.PartnerN.HasValue) page.PartnerName = await Customers(company.N).Where(p => p.N == input.PartnerN)
-                .Select(p => EF.Functions.Collate(p.Code, "Cyrillic_General_CI_AS") + " · " + p.SiteName).SingleOrDefaultAsync(ct);
             if (input.Lines.Count is > 0 and <= 100)
                 page.Products = await ProductsAsync(input.StoreN, null, ct, input.Lines.Select(x => x.ProductN).Distinct().ToArray());
+        }
+        if (!input.SourceDocumentN.HasValue)
+        {
+            if (input.PartnerN.HasValue)
+            {
+                page.PartnerName = await Customers(company.N).Where(p => p.N == input.PartnerN)
+                    .Select(p => EF.Functions.Collate(p.Code, "Cyrillic_General_CI_AS") + " · " + p.SiteName)
+                    .SingleOrDefaultAsync(ct);
+                if (page.PartnerName == null) page.Error ??= "Проверете дали избраният контрагент е активен.";
+            }
+            if (page.CanChoosePartner && !string.IsNullOrWhiteSpace(page.Order?.InvoiceDetails))
+                page.RequestedPartner = await RequestedPartnerAsync(company.N, page.Order.InvoiceDetails, ct);
         }
         if (initial && input.StoreN == 0 && (stores.Count == 1 || stores.Count(s => s.StoreType == StoreType.Shop) == 1))
             input.StoreN = stores[0].N;
@@ -335,12 +353,19 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             current.CreditedAmount, doc.SourceDocument?.Number);
         page.Invoice = await InvoiceLinkAsync(doc.SourceDocumentN ?? n, company.N, ct);
         var report = await db.SalesReportSources.Where(s => s.DocumentN == n && s.Report.CompanyN == company.N)
-            .Select(s => new { s.Report.Period, s.Report.Invoice.Number }).SingleOrDefaultAsync(ct);
-        if (report != null)
+            .Select(s => new { s.Report.Period, s.Report.Invoice.Number,
+                Single = s.Report.IsSingle ? s.Report.Snapshot : null }).SingleOrDefaultAsync(ct);
+        if (report?.Single != null)
+            page.SingleReport = SalesReportRules.Read(report.Single);
+        else if (report != null)
         {
             page.ReportMonth = SalesReportRules.Month(report.Period);
             page.ReportNumber = report.Number;
         }
+        if (doc.DocumentTypeN == DocumentType.Sale && page.Invoice != null &&
+            await db.Invoices.AnyAsync(i => i.N == page.Invoice.N && i.SubmissionId == doc.SubmissionId &&
+                i.InvoiceTypeN == InvoiceType.Sale && !db.ExternalSaleFiles.Any(f => f.InvoiceN == i.N), ct))
+            page.PairedInvoice = await IssuedInvoiceAsync(page.Invoice.N, ct) as InvoicePreview;
         if (doc.DocumentTypeN == DocumentType.Sale && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N)
         {
             page.CanCredit = (await OptionsAsync(doc, ct)).Count != 0;

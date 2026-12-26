@@ -143,6 +143,12 @@
                         <i class="bi bi-file-earmark-text" aria-hidden="true"></i>@entry.Name
                     </a></div>
                 }
+                @if (Model.SingleReport is { } single)
+                {
+                    <div><a asp-controller="AdminSales" asp-action="Document" asp-route-n="@single.N" asp-route-paper="report" class="aw-link">
+                        <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>Отчет продажба №@single.Name
+                    </a></div>
+                }
                 @foreach (var invoice in Model.Invoices)
                 {
                     <div><a asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@invoice.N" class="aw-link">

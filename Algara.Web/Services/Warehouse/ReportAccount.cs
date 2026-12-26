@@ -8,11 +8,11 @@ namespace Algara.Web.Services.Warehouse;
 
 internal sealed record ReportOrder(int N, int? PartnerN, string? ContactName, bool HasPhone, OrderStatus Status,
     bool Direct, decimal Total, bool InvoiceRequested, bool Split);
-internal sealed record ReportHandover(int N, int OrderN, string Number, DateOnly Day, DateTime Created, Guid SubmissionId);
+internal sealed record ReportHandover(int N, int OrderN, string Number, DateOnly Day, DateTime Created, Guid SubmissionId, int? PartnerN);
 internal sealed record ReportPayment(long N, int OrderN, PaymentEntryKind Kind, DateOnly Day, DateTime Recorded,
     Guid SubmissionId, decimal Amount, long? ReversesN, string Location);
 internal sealed record ReportEntry(int OrderN, int? DocumentN, long? PaymentN, string Kind, DateOnly Period,
-    string Number, decimal Net, decimal Gross);
+    string Number, decimal Net, decimal Gross, bool IsSingle);
 internal sealed record ReportNote(int OrderN, int? DocumentN, long? RefundN, string Number);
 internal sealed record ReportBill(int OrderN, long SourceN, string Number, DateOnly Day, string Label, string? CreditNumbers);
 
@@ -35,11 +35,18 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
     HashSet<DateOnly> closed, HashSet<int> legacy)
 {
     private readonly ReportHandover? sale = sales.Length == 1 ? sales[0] : null;
+    private readonly ReportEntry? single = history.SingleOrDefault(h => h.IsSingle && h.Kind == "Sale");
     private static string DocumentKey(int n) => "d" + n.ToString(CultureInfo.InvariantCulture);
     private static string PaymentKey(long n) => "p" + n.ToString(CultureInfo.InvariantCulture);
     private bool Current(DateOnly day) => First(day) == month;
     private static SalesReportDocument Hold(SalesReportDocument row, string reason) =>
         row with { Review = true, Reason = reason };
+
+    private SalesReportDocument LinkedToSingle(SalesReportDocument row, bool exclude) => row with
+    {
+        SingleNumber = single!.Number, SingleDocumentN = single.DocumentN,
+        Reason = exclude ? "Отчет продажба №" + single.Number : row.Reason
+    };
 
     private SalesReportDocument Billed(SalesReportDocument row, ReportBill bill, string? note)
     {
@@ -74,7 +81,8 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
         var lines = Lines(d);
         var row = new SalesReportDocument
         {
-            Key = DocumentKey(d.N), DocumentN = d.N, Order = d.OrderN ?? 0, No = d.Number, Day = d.DocumentDate,
+            Key = DocumentKey(d.N), DocumentN = d.N > 0 ? d.N : null,
+            Order = d.OrderN ?? 0, No = d.Number, Day = d.DocumentDate,
             Type = sign > 0 ? "sale" : d.Items.All(i => i.ValueOnly) ? "credit" : "return",
             OriginN = original?.N, Origin = original?.Number, OriginalDay = original?.Day,
             Kind = party.Kind, Buyer = string.IsNullOrWhiteSpace(name) ? party.Name : name,
@@ -133,7 +141,10 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
             var row = Describe(credit);
             if (row.Reason == null && sale != null)
             {
-                if (Current(sale.Day))
+                // A separately reported sale is already final, even in this same month.
+                if (single?.DocumentN == sale.N)
+                    row = LinkedToSingle(row, false);
+                else if (Current(sale.Day))
                     row = handover is { Reason: null }
                         ? row with { Requires = [handover.Key] }
                         : Hold(row, "Проверете изходната стокова разписка");
@@ -150,9 +161,12 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
         var row = Receipt(d, buyer, original);
         var bill = bills.FirstOrDefault(b => b.SourceN == (d.SourceDocumentN ?? d.N));
         if (bill != null) return Billed(row, bill, notes.FirstOrDefault(n => n.DocumentN == d.N)?.Number);
+        if (single?.DocumentN == d.N) return LinkedToSingle(row, true);
         if (history.Any(h => h.DocumentN == d.N) || legacy.Contains(d.N))
             return Hold(row, "Включена в предишен отчет");
-        if (sale == null || d.PartnerN != order.PartnerN || d.Partner?.CompanyPartnerN != null && buyer.Kind != "firm" ||
+        // The receipt can name a different firm or retail customer from the original order.
+        // A credit must always retain the original receipt's recipient.
+        if (sale == null || d.PartnerN != sale.PartnerN || d.Partner?.CompanyPartnerN != null && buyer.Kind != "firm" ||
             (d.SourceDocumentN ?? d.N) != sale.N || d.DocumentDate < sale.Day || original != null && d.SourceDocumentN == null)
             return Hold(row, "Проверете връзката с продажбата и получателя");
         return Classify(row);
@@ -194,6 +208,15 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
                     notes.FirstOrDefault(n => n.RefundN == reversal.N)?.Number));
             return null;
         }
+        // The single report includes the entire handover. Payments received this month
+        // were never reported separately, so neither they nor their reversals contribute again.
+        if (current && single?.Period == month)
+        {
+            ledger.Add(LinkedToSingle(deposit, true));
+            foreach (var reversal in changes.Where(p => Current(p.Day)))
+                ledger.Add(LinkedToSingle(Reversal(reversal, deposit, AdvanceNet(Cents(reversal.Amount))), true));
+            return null;
+        }
         // An omitted payment in an already closed period contributes nothing. Its later
         // handover is included at full value. Never deduct a mere order deposit estimate.
         if (!current && prior == null && closed.Contains(First(payment.Day))) return null;
@@ -207,7 +230,9 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
             issue = "Първо сверете капарото за " + Month(payment.Day) + " в предишния отчет";
         if (prior != null && (prior.Period != First(payment.Day) || Cents(prior.Gross) != deposit.Gross))
             issue = "Капарото се различава от приключения отчет";
-        if (history.Any(h => h.PaymentN == payment.N && h.Kind == "Deduction"))
+        // A refund before a separately reported handover still belongs to the month of
+        // the refund. The single report deducted only the balance after that refund.
+        if (history.Any(h => h.PaymentN == payment.N && h.Kind == "Deduction" && !h.IsSingle))
             issue = "Капарото вече е приспаднато";
         if (changes.Any(p => p.Day < payment.Day || p.Amount >= 0 || reversals[p.N].Any()) ||
             payment.Amount + changes.Sum(p => p.Amount) < 0)

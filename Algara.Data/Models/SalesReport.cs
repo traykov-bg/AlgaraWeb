@@ -8,6 +8,8 @@ public sealed class SalesReport
     public Invoice Invoice { get; set; } = null!;
     public int CompanyN { get; set; }
     public DateOnly Period { get; set; }
+    // Both report types share a number series. Only a monthly report closes a period.
+    public bool IsSingle { get; set; }
     public string Snapshot { get; set; } = "";
     public string Fingerprint { get; set; } = "";
     public List<SalesReportSource> Sources { get; set; } = [];

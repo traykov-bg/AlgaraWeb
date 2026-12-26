@@ -52,6 +52,57 @@ public sealed class InvoiceIssuanceTests
     }
 
     [Fact]
+    public void JointDraftKeepsIdenticalUnsavedLinesSeparateUntilReceiptKeysAreAssigned()
+    {
+        DocumentItem NewLine(bool service = false) => new()
+        {
+            ProductN = service ? 22 : 14, Name = service ? "Доставка" : "Маса",
+            IsService = service, UnitPrice = service ? 0 : 190.05m, Discount = service ? 0 : 10,
+            UnitPriceIncludesVat = true, VatRate = 20, Quantity = 1
+        };
+        var rows = new[] { NewLine(), NewLine(), NewLine(true) };
+        var draft = Draft(days: 0) with
+        {
+            Receipt = new(0, 0, "", SaleDate, 0), CreditNumbers = [],
+            Totals = InvoiceDraftTotals.Calculate(rows, [])
+        };
+        Assert.Null(InvoiceIssuance.BlockReason(draft));
+        Assert.Equal(342.10m, draft.Totals.Total);
+        Assert.Equal([171.05m, 171.05m, 0m], draft.Totals.Lines.Select(l => l.Total));
+        Assert.Equal(WarehouseValuation.Calculate(rows.Select(l => new DocumentItem
+        {
+            UnitPrice = l.SaleLineTotal, Quantity = 1, UnitPriceIncludesVat = true, VatRate = 20
+        }).ToList()).NetByLine, draft.Totals.Lines.Select(l => l.Net));
+        var digest = InvoiceIssuance.Fingerprint(draft);
+        Assert.NotEqual(digest, InvoiceIssuance.Fingerprint(draft with { RecipientN = 35 }));
+        Assert.NotEqual(digest, InvoiceIssuance.Fingerprint(draft with { MethodN = 2 }));
+        for (var i = 0; i < rows.Length; i++)
+        {
+            Assert.Same(rows[i], draft.Totals.Lines[i].Item);
+            rows[i].N = 100 + i;
+        }
+        var bound = draft with { Receipt = new(35, 40, "325", SaleDate, 0) };
+        var saved = InvoiceIssuance.Create(bound, Guid.NewGuid(), "0000000105", "user", "Ива", DateTime.UnixEpoch);
+        Assert.Equal([100, 101, 102], saved.Items.Select(i => i.DocumentItemN));
+        var copy = InvoiceIssuance.Read(saved);
+        Assert.Equal(bound.Receipt, copy.Receipt);
+        Assert.Equal(342.10m, copy.Totals.Total);
+        Assert.True(copy.Totals.Lines.Last().Item.IsService);
+    }
+
+    [Fact]
+    public void PreviewCanRequestAdvanceVerificationWithoutSkippingOtherIssueRules()
+    {
+        var draft = Draft(deposit: 360);
+        Assert.True(draft.NeedsAdvanceCheck);
+        Assert.Null(InvoiceIssuance.BlockReason(draft, reviewingAdvance: true));
+        Assert.NotNull(InvoiceIssuance.BlockReason(draft));
+        Assert.NotNull(InvoiceIssuance.BlockReason(draft with { Recipient = null }, reviewingAdvance: true));
+        Assert.NotNull(InvoiceIssuance.BlockReason(draft with { Conflict = "Аванс" }, reviewingAdvance: true));
+        Assert.Null(InvoiceIssuance.BlockReason(draft with { NoExternalAdvance = true }));
+    }
+
+    [Fact]
     public void ReprintUsesOnlyTheFrozenDocumentValues()
     {
         var draft = Draft();

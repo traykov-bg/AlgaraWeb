@@ -1,0 +1,28 @@
+﻿@model SalesDocumentPage
+@{
+    var report = Model.SingleReport != null;
+    var second = report ? "single-report" : "invoice";
+    var issued = !string.IsNullOrEmpty(Model.Document.Number);
+    var showSecond = issued && Context.Request.Query["paper"] == (report ? "report" : "invoice");
+}
+<div class="aw-actions sale-paper-tabs mb-3">
+    <div class="aw-actions" role="group" aria-label="Документ за преглед">
+        <button type="button" class="btn btn-outline-primary" data-paper="receipt" aria-pressed="@(showSecond ? "false" : "true")" aria-controls="receipt">Стокова разписка</button>
+        <button type="button" class="btn btn-outline-primary" data-paper="@second" aria-pressed="@(showSecond ? "true" : "false")" aria-controls="@second">
+            @(report ? "Отчет продажба" : "Фактура")
+        </button>
+    </div>
+    <div class="aw-actions">
+        <button type="button" class="btn btn-outline-secondary" data-print-sale>
+            <i class="bi bi-printer" aria-hidden="true"></i>@(issued ? "Печат / PDF" : "Пробен печат")
+        </button>
+        <button type="button" class="btn btn-outline-secondary" data-print-both>
+            @(issued ? "Печат на двата документа" : "Печат на двата проекта")
+        </button>
+    </div>
+</div>
+<div id="receipt" data-draft-paper hidden="@showSecond"><partial name="_Receipt" model="Model" /></div>
+<div id="@second" data-draft-paper hidden="@(!showSecond)">
+    @if (report) { <partial name="_SingleSaleReport" model="Model" /> }
+    else { <partial name="_InvoicePaper" model="Model.PairedInvoice" /> }
+</div>
