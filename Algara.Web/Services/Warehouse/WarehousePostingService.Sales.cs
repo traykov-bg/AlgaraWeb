@@ -168,7 +168,7 @@ public sealed partial class WarehousePostingService
             var queries = new SalesQueries(db, clock);
             if (input.SourceInvoiceN is int invoiceN)
             {
-                var source = await queries.CreditInvoiceSourceAsync(false, invoiceN, ct);
+                var source = await queries.CreditInvoiceSourceAsync(false, invoiceN, ct, input.SourceDocumentN);
                 if (source == null || source.ReceiptN != doc.SourceDocumentN || doc.TotalAmount > source.Available)
                     throw new Rejected("Проверете фактурата и оставащата сума за кредитиране.");
             }

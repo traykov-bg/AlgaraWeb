@@ -7,4 +7,4 @@ public sealed record CreditInvoiceSources(string CompanyName, bool Advances, int
 // or refund, even when that correction has consumed the entire remaining invoice amount.
 public sealed record CreditInvoiceSource(int InvoiceN, string Number, DateOnly Date, string? Recipient,
     int OrderN, int? ReceiptN, string? ReceiptNumber, string? Store, long? PaymentN,
-    decimal Total, decimal Available, List<CreditNoteLink> Pending);
+    decimal Total, decimal Available, List<CreditNoteLink> Pending, bool Combined = false);

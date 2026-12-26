@@ -1,0 +1,43 @@
+﻿@model InvoicePreview
+@{
+    var creditable = ViewData["CreditReceipts"] as HashSet<int>;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+}
+<section class="aw-panel mb-3 d-print-none">
+    <h2 class="h5">Включени разписки (@Model.Parts.Length)</h2>
+    @foreach (var part in Model.Parts)
+    {
+        <div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-top">
+            <div>
+                <a asp-action="Document" asp-route-n="@part.Receipt.N" class="aw-link">Стокова разписка №@part.Receipt.Number</a>
+                · @part.Receipt.DocumentDate.ToString("dd.MM.yyyy") · @part.Store ·
+                <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@part.Receipt.OrderN" class="aw-link">Поръчка №@part.Receipt.OrderN</a>
+                @foreach (var d in part.Deductions)
+                {
+                    <a class="aw-link d-block" asp-action="IssuedInvoice" asp-route-n="@d.InvoiceN">Авансова фактура №@d.Number · @Euro(d.Total)</a>
+                    @foreach (var c in d.CreditNotes ?? [])
+                    {
+                        <a class="aw-link d-block" asp-action="IssuedInvoice" asp-route-n="@c.InvoiceN">Кредитно известие №@c.Number · @Euro(c.Total)</a>
+                    }
+                }
+                @if (part.NoExternalAdvance) { <small class="d-block">Проверено · няма друга авансова фактура</small> }
+            </div>
+            @if (Model.Number == null)
+            {
+                <span>Продажба @Euro(part.Sale) · Платени @Euro(part.Paid) ·
+                    @(part.Paid > part.Sale ? $"Надплатени {Euro(part.Paid - part.Sale)}" : $"Остават {Euro(part.Due)}")</span>
+            }
+            else if (creditable?.Contains(part.Receipt.N) == true)
+            {
+                <a asp-action="Credit" asp-route-n="@part.Receipt.N" class="btn btn-outline-primary btn-sm"
+                   staff-permission="Payments.Correct">Кредитна разписка по №@part.Receipt.Number</a>
+            }
+        </div>
+    }
+    @if (Model.Number == null)
+    {
+        <div class="border-top pt-2 text-end">
+            Платени @Euro(Model.Parts.Sum(p => p.Paid)) · <strong>За доплащане @Euro(Model.Parts.Sum(p => p.Due))</strong>
+        </div>
+    }
+</section>

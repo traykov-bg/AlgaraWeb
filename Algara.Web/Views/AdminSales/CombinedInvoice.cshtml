@@ -1,0 +1,146 @@
+﻿@model CombinedInvoicePage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Обща фактура";
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+    string Cents(decimal amount) => (amount * 100).ToString("0", CultureInfo.InvariantCulture);
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-combined-invoice.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">Обща фактура</h1>
+    <div class="aw-actions">
+        <a asp-action="Index" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
+        <a asp-action="Invoices" class="aw-link">Издадени фактури</a>
+    </div>
+</header>
+@if (Model.Warning != null) { <p class="alert alert-warning" role="status">@Model.Warning</p> }
+<section class="aw-panel mb-3">
+    <form method="get" asp-action="CombinedInvoice" class="ci-company">
+        <label for="ci-company" class="fw-semibold">Получател</label>
+        <select id="ci-company" name="recipientN" class="form-select" required>
+            <option value="">Изберете фирма</option>
+            @foreach (var firm in Model.Companies)
+            {
+                <option value="@firm.N" selected="@(firm.N == Model.RecipientN)">@firm.Name</option>
+            }
+        </select>
+        <button class="btn btn-outline-primary" type="submit">Покажи разписките</button>
+    </form>
+    <p class="text-muted mt-2 mb-0">Можете да обедините разписки от различни месеци за една фирма и нейните обекти. Продажбите на дребно и разписките в приключен отчет са извън избора.</p>
+    @if (Model.Companies.Count == 0) { <p class="mt-2 mb-0">Още няма стокови разписки към фирми.</p> }
+</section>
+@if (Model.RecipientN.HasValue)
+{
+<form method="post" asp-action="PreviewCombinedInvoice" class="ci-layout" data-combined>
+    <input type="hidden" name="recipientN" value="@Model.RecipientN" />
+    <section class="aw-panel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h5 mb-0">Стокови разписки</h2>
+            <span class="aw-tag" data-ci-count></span>
+        </div>
+        <input type="search" class="form-control mb-2" placeholder="№ разписка, поръчка или обект" aria-label="Търсене на разписка" data-ci-filter />
+        @foreach (var row in Model.Rows)
+        {
+            var draft = row.Draft;
+            var receipt = draft.Receipt;
+            var id = receipt.N;
+            var advances = draft.Deductions.Sum(a => a.RemainingTotal);
+            <div class="ci-row" data-ci-row data-method="@draft.MethodN" data-sale="@Cents(row.Sale)"
+                 data-advance="@Cents(advances)" data-advance-net="@Cents(draft.Deductions.Sum(a => a.RemainingNet))"
+                 data-paid="@Cents(row.Paid)" data-due="@Cents(row.Due)" data-search="@receipt.Number @receipt.OrderN @row.Buyer">
+                <label class="ci-choice">
+                    <input type="checkbox" class="form-check-input" name="receiptNs" value="@id"
+                           checked="@Model.Selected.Contains(id)" disabled="@(row.Blocked != null)" />
+                    <span><strong>№@receipt.Number</strong> · @receipt.DocumentDate.ToString("dd.MM.yyyy")
+                        <small>@row.Buyer · Поръчка №@receipt.OrderN</small></span>
+                    <span><strong>@Euro(row.Sale)</strong><small>@(draft.PaymentMethod ?? "Без начин на плащане")</small></span>
+                </label>
+                <div class="ci-info">
+                    <span>Платени @Euro(row.Paid) · @(row.Paid > row.Sale ? $"Надплатени {Euro(row.Paid - row.Sale)}" : $"Остават {Euro(row.Due)}")</span>
+                    @if (draft.CreditNumbers.Length > 0) { <span>След кредитни разписки @string.Join(", ", draft.CreditNumbers.Select(c => "№" + c))</span> }
+                    @if (draft.Deductions.Length > 0) { <span>Аванси за приспадане @Euro(advances)</span> }
+                    <details>
+                        <summary>Редове и документи</summary>
+                        <div>@draft.Store · Поръчка №@receipt.OrderN</div>
+                        @if (draft.DueOn is { } due) { <div>Падеж · @due.ToString("dd.MM.yyyy") г.</div> }
+                        @foreach (var line in draft.Totals.Lines)
+                        {
+                            <div>@line.Item.Name · @line.Quantity @line.Item.Unit · @Euro(line.Total)</div>
+                        }
+                        @foreach (var a in draft.Deductions)
+                        {
+                            <a class="aw-link d-block" asp-action="IssuedInvoice" asp-route-n="@a.InvoiceN" target="_blank" rel="noopener">Авансова фактура №@a.Number · @Euro(a.Total)</a>
+                            @foreach (var c in a.CreditNotes ?? [])
+                            {
+                                <a class="aw-link d-block" asp-action="IssuedInvoice" asp-route-n="@c.InvoiceN" target="_blank" rel="noopener">Кредитно известие №@c.Number · @Euro(c.Total)</a>
+                            }
+                        }
+                        <a class="aw-link" asp-action="Document" asp-route-n="@id" target="_blank" rel="noopener">Виж разписката</a>
+                    </details>
+                    @if (row.Blocked != null) { <span class="aw-warn">@row.Blocked</span> }
+                    else if (draft.NeedsAdvanceCheck)
+                    {
+                        <div class="ci-check">
+                            <strong>Проверете капарото по №@receipt.Number</strong>
+                            @foreach (var p in draft.UnbilledPayments) { <span>Плащане №@p.N · @Euro(p.Amount)</span> }
+                            <a class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@receipt.OrderN">Регистрирай външна авансова фактура</a>
+                            <label><input type="checkbox" class="form-check-input" name="checkedReceiptNs" value="@id" disabled />
+                                Проверих, че няма друга издадена авансова фактура.</label>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        <p data-ci-empty class="text-muted my-3" hidden="@(Model.Rows.Count != 0)">Няма подходящи разписки.</p>
+        @if (Model.Excluded.Count > 0)
+        {
+            <details class="mt-3">
+                <summary>Извън избора · последни @Model.Excluded.Count</summary>
+                @foreach (var row in Model.Excluded)
+                {
+                    <div class="py-2 border-bottom">
+                        <a asp-action="Document" asp-route-n="@row.N" class="aw-link">№@row.Number</a>
+                        · @row.Date.ToString("dd.MM.yyyy") · Поръчка №@row.OrderN · @row.Reason
+                    </div>
+                }
+            </details>
+        }
+    </section>
+    <aside class="aw-panel ci-summary">
+        <div class="d-flex justify-content-between align-items-center gap-2">
+            <h2 class="h5 mb-0">За фактуриране</h2>
+            <button type="button" class="btn btn-link p-0" data-ci-clear>Изчисти</button>
+        </div>
+        <div data-ci-selected class="my-2"></div>
+        <dl class="aw-labels" aria-live="polite">
+            <div><dt>Продажби</dt><dd data-ci-sum="sales"></dd></div>
+            <div><dt>Приспаднати аванси</dt><dd data-ci-sum="advances"></dd></div>
+            <div><dt>Данъчна основа</dt><dd data-ci-sum="net"></dd></div>
+            <div><dt>ДДС 20%</dt><dd data-ci-sum="vat"></dd></div>
+            <div class="ci-total"><dt>Общо с ДДС</dt><dd data-ci-sum="total"></dd></div>
+        </dl>
+        <dl class="aw-labels ci-balance">
+            <div><dt>Платено по поръчките</dt><dd data-ci-sum="paid"></dd></div>
+            <div><dt>За доплащане</dt><dd data-ci-sum="due"></dd></div>
+        </dl>
+        <label for="ci-method" class="form-label">Начин на плащане</label>
+        <select id="ci-method" name="methodN" class="form-select" required>
+            <option value="">Изберете начин</option>
+            @foreach (var method in Model.Methods)
+            {
+                <option value="@method.N" selected="@(method.N == Model.MethodN)">@method.Name</option>
+            }
+        </select>
+        <p class="my-3" data-ci-message role="status">Изберете поне две разписки.</p>
+        <button class="btn btn-primary w-100" type="submit" disabled>Преглед на обща фактура</button>
+        <noscript>Включете JavaScript, за да изчислите общата сума.</noscript>
+    </aside>
+</form>
+}
+@section Scripts {
+    <script src="~/js/admin-combined-invoice.js" asp-append-version="true" defer></script>
+}

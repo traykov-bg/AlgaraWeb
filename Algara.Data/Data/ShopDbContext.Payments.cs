@@ -121,6 +121,15 @@ public partial class ShopDbContext
    b.HasOne<PaymentMethod>().WithMany().HasForeignKey(p => p.MethodN).OnDelete(DeleteBehavior.Restrict);
    b.HasOne<OrderPayment>().WithMany().HasForeignKey(p => p.ReversesN).OnDelete(DeleteBehavior.Restrict);
    b.HasOne<Order>().WithMany().HasForeignKey(p => p.RelatedOrderN).OnDelete(DeleteBehavior.Restrict);
+   b.HasOne<Invoice>().WithMany().HasForeignKey(p => p.CombinedInvoiceN).OnDelete(DeleteBehavior.Restrict);
+   b.HasOne(p => p.AllocatedFrom).WithMany().HasForeignKey(p => p.AllocatedFromN).OnDelete(DeleteBehavior.Restrict);
+   b.HasIndex(p => new { p.AllocatedFromN, p.OrderN, p.RelatedOrderN }).IsUnique()
+       .HasFilter("[AllocatedFromN] IS NOT NULL");
+   b.ToTable("OrderPayments", t => t.HasCheckConstraint("CK_OrderPayments_CombinedInvoice",
+       "([CombinedInvoiceN] IS NULL AND [AllocatedFromN] IS NULL) OR " +
+       "([CombinedInvoiceN] IS NOT NULL AND [ReversesN] IS NULL AND [MethodN] IS NOT NULL AND " +
+       "(([Kind] = 0 AND [AllocatedFromN] IS NULL AND [RelatedOrderN] IS NULL) OR " +
+       "([Kind] = 3 AND [AllocatedFromN] IS NOT NULL AND [AllocatedFromN] <> [N] AND [RelatedOrderN] <> [OrderN])))"));
    b.ToTable("OrderPayments", t => t.HasCheckConstraint("CK_OrderPayments_Amount", "[Amount] <> 0 AND (([Kind] = 0 AND [Amount] > 0 AND [MethodN] IS NOT NULL AND [ReversesN] IS NULL) OR ([Kind] = 1 AND [ReversesN] IS NOT NULL) OR ([Kind] = 2 AND [Amount] < 0 AND [ReversesN] IS NOT NULL) OR ([Kind] = 3 AND [RelatedOrderN] IS NOT NULL))"));
   });
   model.Entity<OrderPaymentDocument>(b =>

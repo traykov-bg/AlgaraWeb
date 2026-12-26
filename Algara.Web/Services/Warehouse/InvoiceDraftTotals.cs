@@ -44,6 +44,11 @@ public sealed record InvoiceDraftTotals(List<InvoiceDraftLine> Lines, decimal Ne
                 reduced ? 0m : item.Discount, reduced, 0m, 0m, total));
         }
 
+        return Allocate(lines);
+    }
+
+    internal static InvoiceDraftTotals Allocate(List<InvoiceDraftLine> lines)
+    {
         // Allocate the tax basis from the exact remaining gross amounts. The display
         // price can be recurring. Source order breaks ties in the largest remainders.
         foreach (var rate in Enumerable.Range(0, lines.Count).GroupBy(i => lines[i].Item.VatRate))

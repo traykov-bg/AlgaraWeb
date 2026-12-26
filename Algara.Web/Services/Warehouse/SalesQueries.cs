@@ -101,7 +101,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         page.SalesActive = await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N;
         if (input.SourceInvoiceN is int invoiceN)
         {
-            var source = await CreditInvoiceSourceAsync(false, invoiceN, ct);
+            var source = await CreditInvoiceSourceAsync(false, invoiceN, ct, input.SourceDocumentN);
             if (!input.IssueCreditNote || source is not { ReceiptN: int receiptN, Available: > 0 } ||
                 !initial && input.SourceDocumentN != receiptN) return null;
             page.CreditSource = source;
@@ -273,7 +273,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
 
         var matches = SearchDocuments(Documents(company.N), search);
         var sales = purpose == SaleSourcePurpose.Invoice
-            ? ReceiptsForInvoice(matches, db.Orders, db.InvoiceReceipts, externalSale)
+            ? AvailableReceipts(company.N, matches, externalSale)
             : ReceiptsForCredit(matches, db.Orders, db.DocumentItems);
         var total = await sales.CountAsync(ct);
         page = Math.Clamp(page, 1, ReportPager.PageCount(total, pageSize));
@@ -338,8 +338,10 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         {
             page.CanCredit = (await OptionsAsync(doc, ct)).Count != 0;
             page.CanRegisterExternalSale = page.Invoice == null &&
-                current.Status is OrderStatus.Shipped or OrderStatus.Delivered && current.TotalAmount > 0;
+                current.Status is OrderStatus.Shipped or OrderStatus.Delivered && current.TotalAmount > 0 &&
+                !await Reported(company.N).AnyAsync(d => d.N == n, ct);
             page.CanPreviewInvoice = page.CanRegisterExternalSale && current.TotalAmount > current.CreditedAmount;
+            page.CanCombine = page.CanPreviewInvoice && await CompanySales(company.N).AnyAsync(d => d.N == n, ct);
         }
         page.Related = await Documents(company.N).Where(d => d.N == doc.SourceDocumentN || d.SourceDocumentN == n)
             .OrderBy(d => d.N).Select(d => new WarehouseOption(d.N, (d.DocumentTypeN == DocumentType.Sale

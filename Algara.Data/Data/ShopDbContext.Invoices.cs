@@ -131,6 +131,8 @@ public partial class ShopDbContext
                 .OnDelete(DeleteBehavior.Restrict);
             b.HasOne(d => d.Invoice).WithMany(i => i.Deductions).HasForeignKey(d => d.InvoiceN)
                 .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<InvoiceReceipt>().WithMany().HasForeignKey(d => new { d.InvoiceN, d.ReceiptDocumentN })
+                .OnDelete(DeleteBehavior.Restrict);
             b.Property(d => d.Number).HasMaxLength(64);
             b.Property(d => d.NetAmount).HasPrecision(19, 2);
             b.Property(d => d.VatAmount).HasPrecision(19, 2);
@@ -173,6 +175,8 @@ public partial class ShopDbContext
         {
             b.HasKey(i => i.N);
             b.HasOne(i => i.Invoice).WithMany(i => i.Items).HasForeignKey(i => i.InvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<InvoiceReceipt>().WithMany().HasForeignKey(i => new { i.InvoiceN, i.ReceiptDocumentN })
+                .OnDelete(DeleteBehavior.Restrict);
             b.HasOne<DocumentItem>().WithMany().HasForeignKey(i => i.DocumentItemN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Product>().WithMany().HasForeignKey(i => i.ProductN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<ProductVariant>().WithMany().HasForeignKey(i => i.VariantN).OnDelete(DeleteBehavior.Restrict);

@@ -17,7 +17,7 @@
             <a asp-action="IssuedInvoice" asp-route-n="@source.InvoiceN">Фактура №@source.Number</a>
             от @source.Date.ToString("dd.MM.yyyy") г. · @source.Recipient · Поръчка №@source.OrderN
         </p>
-        <p>За кредитиране по фактурата остават <strong>@source.Available.ToString("N2") €</strong> с ДДС.</p>
+        <p>За кредитиране по @(source.Combined ? "тази стокова разписка от общата фактура" : "фактурата") остават <strong>@source.Available.ToString("N2") €</strong> с ДДС.</p>
         @if (source.Pending.Count > 0)
         {
             <div class="wh-note">

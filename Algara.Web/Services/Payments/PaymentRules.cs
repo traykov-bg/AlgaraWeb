@@ -14,6 +14,13 @@ public static class PaymentRules
  public static decimal Deposit(Order o, bool exempt) => o.DepositRequired && !exempt ? Math.Ceiling(o.TotalAmount * (o.DepositPercent ?? 50m))/100m : 0m;
  public static bool Money(decimal value) => value>0 && value<=999999999m && decimal.Round(value,2)==value;
 
+ // A combined receipt is recorded once. Its distributed shares can only be refunded
+ // on the orders which received the corresponding positive allocation.
+ public static Dictionary<long, decimal> AppliedAmounts(IEnumerable<OrderPayment> payments) =>
+     payments.Where(p => p.ReversesN.HasValue || p.AllocatedFromN.HasValue && p.Amount < 0)
+         .GroupBy(p => p.ReversesN ?? p.AllocatedFromN!.Value)
+         .ToDictionary(g => g.Key, g => g.Sum(p => Math.Abs(p.Amount)));
+
  public static bool CanReverse(PaymentEntryKind action, OrderPayment original) => action switch
  {
   PaymentEntryKind.Correction => original.Kind is PaymentEntryKind.Receipt or PaymentEntryKind.Refund,

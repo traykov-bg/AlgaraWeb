@@ -16,6 +16,8 @@ public sealed partial class SalesQueries
         public string? ReceiptNumber { get; init; }
         public string? Store { get; init; }
         public long? PaymentN { get; init; }
+        public decimal Total { get; init; }
+        public bool Combined { get; init; }
         public decimal Used { get; init; }
         public decimal Limit { get; init; }
     }
@@ -34,17 +36,18 @@ public sealed partial class SalesQueries
         var credits = Documents(companyN).Where(d => afterIssue.Contains(d.N));
         return from r in db.InvoiceReceipts
                join o in db.Orders on r.OrderN equals o.N
+               join part in CreditReceiptTotals(companyN) on r.DocumentN equals part.DocumentN
                where r.Document.Store.Partner.CompanyPartnerN == companyN &&
-                     r.Document.OrderN == r.OrderN && r.Document.DocumentTypeN == DocumentType.Sale &&
-                     r.Invoice.Receipts.Count == 1
+                     r.Document.OrderN == r.OrderN && r.Document.DocumentTypeN == DocumentType.Sale
                select new CreditCandidate
                {
                    InvoiceN = r.InvoiceN, OrderN = r.OrderN, ReceiptN = r.DocumentN,
-                   ReceiptNumber = r.Number, Store = r.Store,
+                   ReceiptNumber = r.Number, Store = r.Store, Total = part.Total, Combined = r.DocumentDate != null,
                    Used = credits.Where(d => d.SourceDocumentN == r.DocumentN).Sum(d => d.TotalAmount),
                    Limit = r.Document.Store.Partner.IsActive &&
                        (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
-                       r.Invoice.Items.Any(line => line.VatRate == 20m && line.TotalAmount >
+                       r.Invoice.Items.Any(line => line.VatRate == 20m &&
+                           (r.DocumentDate == null || line.ReceiptDocumentN == r.DocumentN) && line.TotalAmount >
                            credits.Where(d => d.SourceDocumentN == r.DocumentN &&
                                d.Items.Any(t => t.SourceDocumentItemN == line.DocumentItemN)).Sum(d => d.TotalAmount))
                        ? o.TotalAmount - o.CreditedAmount : 0m
@@ -59,13 +62,14 @@ public sealed partial class SalesQueries
                 a.VatRate == 20m && a.Payment.Kind == PaymentEntryKind.Receipt &&
                 a.Payment.Amount == a.Invoice.TotalAmount && a.Payment.PaidOn == a.Invoice.TaxDate &&
                 !db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == a.InvoiceN) &&
-                !a.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation ||
+                !a.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null ||
                     t.ReversesN == a.PaymentN && (t.Kind != PaymentEntryKind.Refund || t.Amount >= 0 ||
                         t.PaidOn < a.Invoice.TaxDate || t.PaidOn > today || t.RecordedAtUtc < a.Invoice.CreatedAtUtc ||
                         db.OrderPayments.Any(c => c.ReversesN == t.N))))
             .Select(a => new CreditCandidate
             {
-                InvoiceN = a.InvoiceN, OrderN = a.OrderN, PaymentN = a.PaymentN,
+                InvoiceN = a.InvoiceN, OrderN = a.OrderN, PaymentN = a.PaymentN, Total = a.Invoice.TotalAmount,
+                Combined = false, ReceiptN = null,
                 Used = -a.Order.Payments.Where(t => t.ReversesN == a.PaymentN).Sum(t => t.Amount),
                 Limit = a.Order.Payments.Sum(t => t.Amount)
             });
@@ -75,14 +79,15 @@ public sealed partial class SalesQueries
         int page, int pageSize, CancellationToken ct) =>
         ReadCreditInvoicesAsync(advances, null, orderN, q, page, pageSize, ct);
 
-    public async Task<CreditInvoiceSource?> CreditInvoiceSourceAsync(bool advances, int invoiceN, CancellationToken ct)
+    public async Task<CreditInvoiceSource?> CreditInvoiceSourceAsync(bool advances, int invoiceN, CancellationToken ct,
+        int? receiptN = null)
     {
-        var result = await ReadCreditInvoicesAsync(advances, invoiceN, null, null, 1, ReportPager.DefaultSize, ct);
+        var result = await ReadCreditInvoicesAsync(advances, invoiceN, null, null, 1, ReportPager.DefaultSize, ct, receiptN);
         return result?.Rows.SingleOrDefault();
     }
 
     private async Task<CreditInvoiceSources?> ReadCreditInvoicesAsync(bool advances, int? invoiceN, int? orderN,
-        string? q, int page, int pageSize, CancellationToken ct)
+        string? q, int page, int pageSize, CancellationToken ct, int? receiptN = null)
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
@@ -95,12 +100,16 @@ public sealed partial class SalesQueries
                      c.Invoice.Status != "Issued")));
         if (invoiceN.HasValue) invoices = invoices.Where(i => i.N == invoiceN);
         var sources = advances ? CreditAdvances(company.N, today) : CreditSales(company.N);
+        // Never guess a source for a combined invoice, even if only one receipt still has a balance.
+        if (receiptN.HasValue) sources = sources.Where(s => s.ReceiptN == receiptN);
+        else if (!advances && invoiceN.HasValue) invoices = invoices.Where(i => i.Receipts.Count == 1);
         if (orderN.HasValue) sources = sources.Where(s => s.OrderN == orderN);
         var pending = CreditSources(company.N, true).Where(c => c.Status == CreditNoteLink.Waiting);
         var query = from i in invoices
                     join s in sources on i.N equals s.InvoiceN
-                    where i.TotalAmount > s.Used && s.Limit > 0 || pending.Any(c => c.SourceInvoiceN == i.N)
-                    select new { i.N, i.Number, i.InvoiceDate, i.PartnerSnapshot, i.TotalAmount, Source = s };
+                    where s.Total > s.Used && s.Limit > 0 ||
+                          pending.Any(c => c.SourceInvoiceN == i.N && (advances || c.SaleN == s.ReceiptN))
+                    select new { i.N, i.Number, i.InvoiceDate, i.PartnerSnapshot, Source = s };
         var search = q?.Trim().TrimStart('#', '№', ' ');
         if (search?.Length > 120) search = search[..120];
         if (!string.IsNullOrEmpty(search))
@@ -120,17 +129,19 @@ public sealed partial class SalesQueries
         pageSize = ReportPager.Normalize(pageSize);
         var count = invoiceN.HasValue ? 1 : await query.CountAsync(ct);
         page = Math.Clamp(page, 1, ReportPager.PageCount(count, pageSize));
-        var records = await query.OrderByDescending(i => i.InvoiceDate).ThenByDescending(i => i.N)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var sorted = query.OrderByDescending(i => i.InvoiceDate).ThenByDescending(i => i.N);
+        if (!advances) sorted = sorted.ThenBy(i => i.Source.ReceiptN);
+        var records = await sorted.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         var ids = records.Select(i => i.N).ToArray();
         List<CreditNoteLink> links = ids.Length == 0 ? [] : await pending
             .Where(c => c.SourceInvoiceN.HasValue && ids.Contains(c.SourceInvoiceN.Value))
             .OrderBy(c => c.Date).ThenBy(c => c.DocumentN).ThenBy(c => c.RefundN).ToListAsync(ct);
-        var byInvoice = links.ToLookup(c => c.SourceInvoiceN!.Value);
+        var byReceipt = links.ToLookup(c => (c.SourceInvoiceN!.Value, c.SaleN));
         var rows = records.Select(i => new CreditInvoiceSource(i.N, i.Number, i.InvoiceDate,
             JsonSerializer.Deserialize<InvoiceParty>(i.PartnerSnapshot)?.Name, i.Source.OrderN, i.Source.ReceiptN,
-            i.Source.ReceiptNumber, i.Source.Store, i.Source.PaymentN, i.TotalAmount,
-            Math.Max(0m, Math.Min(i.TotalAmount - i.Source.Used, i.Source.Limit)), byInvoice[i.N].ToList())).ToList();
+            i.Source.ReceiptNumber, i.Source.Store, i.Source.PaymentN, i.Source.Total,
+            Math.Max(0m, Math.Min(i.Source.Total - i.Source.Used, i.Source.Limit)),
+            byReceipt[(i.N, i.Source.ReceiptN)].ToList(), i.Source.Combined)).ToList();
         return new(company.SiteName, advances, orderN, search, page, pageSize, count, rows);
     }
 }

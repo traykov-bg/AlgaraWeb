@@ -39,7 +39,7 @@ public sealed partial class SalesQueries
                 CanRegister = allowNew && external.Any(c => c.N == p.N),
                 IsExternal = issued.Any(a => a.PaymentN == p.N && a.ExternalFile != null),
                 Reversed = p.Order.Payments.Any(t => t.ReversesN == p.N),
-                Transferred = p.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation)
+                Transferred = p.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null)
             }).ToListAsync(ct);
         var advances = orderAdvances ??
             await InvoicedAdvancesAsync(companyN, payments.Select(p => p.OrderN).Distinct().ToArray(), ct);
@@ -106,7 +106,8 @@ public sealed partial class SalesQueries
             {
                 // Payments recorded with the sale itself are not advances.
                 payments = db.OrderPayments.Where(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
-                    p.Amount > 0 && p.SubmissionId != receipt.SubmissionId && p.RecordedAtUtc <= receipt.CreatedAtUtc);
+                    p.Amount > 0 && p.CombinedInvoiceN == null &&
+                    p.SubmissionId != receipt.SubmissionId && p.RecordedAtUtc <= receipt.CreatedAtUtc);
             }
             else if (order.Status is not (OrderStatus.Pending or OrderStatus.Confirmed))
             {

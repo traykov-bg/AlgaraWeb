@@ -5,7 +5,7 @@
     var saved = Model.InvoiceN.HasValue;
     var advance = note.RefundN.HasValue;
     var source = advance ? $"Връщане №{note.RefundN}" : $"Кредитна разписка №{note.DocumentNumber}";
-    var invoice = advance ? "Авансова фактура" : "Фактура";
+    var invoice = advance ? "Авансова фактура" : Model.ReceiptTotal.HasValue ? "Обща фактура" : "Фактура";
     var earliest = note.SourceDate > note.TaxDate ? note.SourceDate : note.TaxDate;
     var remaining = Model.SourceTotal + Model.OtherNotes.Sum(n => n.Total) + note.Total;
     var due = Model.OrderTotal - Model.Paid;
@@ -149,6 +149,11 @@
                 <div><dt>Данъчна основа</dt><dd>@Euro(note.Net)</dd></div>
                 <div><dt>ДДС 20%</dt><dd>@Euro(note.Vat)</dd></div>
                 <div><dt>Общо с ДДС</dt><dd><strong>@Euro(note.Total)</strong></dd></div>
+                @if (Model.ReceiptTotal is decimal subtotal && Model.ReceiptAfterCredit is decimal left)
+                {
+                    <div><dt>Дял на разписката в общата фактура</dt><dd>@Euro(subtotal)</dd></div>
+                    <div><dt>По разписката след известията</dt><dd>@Euro(left)</dd></div>
+                }
             </dl>
             @if (!saved && Model.Token != null)
             {
@@ -167,7 +172,9 @@
                 {
                     <div>
                         <dt><a asp-action="IssuedInvoice" asp-route-n="@other.N">Известие №@other.Number</a>
-                            <small class="d-block">@other.Date.ToString("dd.MM.yyyy") г.</small></dt>
+                            <small class="d-block">@other.Date.ToString("dd.MM.yyyy") г.</small>
+                            @if (Model.ReceiptTotal.HasValue) { <small class="d-block">Поръчка №@other.OrderN</small> }
+                        </dt>
                         <dd>@Euro(other.Total)</dd>
                     </div>
                 }
@@ -179,6 +186,7 @@
                 <p class="mb-2">Авансът е изцяло кредитиран.</p>
             }
             <small class="text-muted">Свързването запазва плащанията и наличностите.</small>
+            @if (Model.ReceiptTotal.HasValue) { <h3 class="h6 mt-3">Само за поръчка №@note.OrderN</h3> }
             <dl class="aw-labels">
                 <div><dt>Продажба след корекциите</dt><dd>@Euro(Model.OrderTotal)</dd></div>
                 <div><dt>Платено по поръчката</dt><dd>@Euro(Model.Paid)</dd></div>

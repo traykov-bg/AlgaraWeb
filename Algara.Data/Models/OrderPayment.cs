@@ -32,4 +32,8 @@ public class OrderPayment
  public string? Note { get; set; }
  public long? ReversesN { get; set; }
  public int? RelatedOrderN { get; set; }
+ // Only payments made from a combined invoice and the two legs of each distribution.
+ public int? CombinedInvoiceN { get; set; }
+ public long? AllocatedFromN { get; set; }
+ public OrderPayment? AllocatedFrom { get; set; }
 }

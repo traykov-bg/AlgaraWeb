@@ -89,6 +89,7 @@ public sealed class ExternalAdvanceFile
 
 public sealed class InvoiceAdvanceDeduction
 {
+    public int? ReceiptDocumentN { get; set; }
     public int InvoiceN { get; set; }
     public int AdvanceInvoiceN { get; set; }
     public string? CreditNotes { get; set; }
@@ -103,6 +104,7 @@ public sealed class InvoiceAdvanceDeduction
 
 public sealed class InvoiceReceipt
 {
+    public DateOnly? DocumentDate { get; set; }
     public int InvoiceN { get; set; }
     public int DocumentN { get; set; }
     public int OrderN { get; set; }
@@ -126,6 +128,7 @@ public sealed class ExternalSaleFile
 
 public sealed class InvoiceItem
 {
+    public int? ReceiptDocumentN { get; set; }
     public int N { get; set; }
     public int InvoiceN { get; set; }
     public int DocumentItemN { get; set; }

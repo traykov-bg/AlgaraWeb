@@ -79,7 +79,12 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
             int.TryParse(Request.Query["methodN"], out var methodN) && methodN > 0)
             ViewData["SaleMethodN"] = methodN;
         ViewData["CreditLinks"] = await queries.InvoiceCreditLinksAsync(n, ct, all: issued is InvoicePreview { External: not null });
-        if (issued is InvoicePreview sale)
+        if (issued is InvoicePreview { Combined: true } combined)
+        {
+            ViewData["CombinedInvoiceN"] = n;
+            ViewData["CreditReceipts"] = await queries.CreditableReceiptsAsync(combined, ct);
+        }
+        else if (issued is InvoicePreview sale)
             ViewData["CanCredit"] = (await queries.DetailAsync(sale.Receipt.N, ct))?.CanCredit == true;
         return View(nameof(Invoice), issued);
     }
@@ -95,9 +100,12 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
 
     [HttpGet("credit-notes/invoices/{invoiceN:int}/prepare")]
     [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
-    public async Task<IActionResult> CreditFromInvoice([FromRoute] int invoiceN, CancellationToken ct)
+    public async Task<IActionResult> CreditFromInvoice([FromRoute] int invoiceN, CancellationToken ct,
+        [FromQuery] int? receiptN = null)
     {
-        var page = await queries.FormAsync(new SaleInput { SourceInvoiceN = invoiceN, IssueCreditNote = true }, true, ct);
+        if (!ModelState.IsValid) return BadRequest();
+        var page = await queries.FormAsync(new SaleInput { SourceInvoiceN = invoiceN, SourceDocumentN = receiptN,
+            IssueCreditNote = true }, true, ct);
         if (page == null || page.Error != null)
             return CreditProblem(page?.Error ?? "Проверете избраната фактура и разписката към нея.", 409);
         return View(nameof(Prepare), page);

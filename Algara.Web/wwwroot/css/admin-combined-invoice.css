@@ -1,0 +1,38 @@
+﻿.ci-company, .ci-layout, .ci-choice { display:grid; gap:1rem; align-items:center; }
+.ci-company { grid-template-columns:auto minmax(0,1fr) auto; }
+.ci-layout { grid-template-columns:minmax(0,1.8fr) minmax(20rem,1fr); align-items:start; }
+.ci-layout > * { min-width:0; overflow-wrap:anywhere; }
+.ci-row { border-bottom:1px solid var(--bs-border-color,#dce1e6); padding:1rem .75rem; }
+.ci-row:has([name="receiptNs"]:checked) { background:#f2f8fb; box-shadow:inset 3px 0 #297497; }
+.ci-row:has([name="receiptNs"]:disabled) { color:var(--admin-muted); }
+.ci-choice { grid-template-columns:1.1rem minmax(0,1fr) auto; gap:.75rem; cursor:pointer; }
+.ci-choice span:last-child { text-align:right; }
+.ci-choice small { display:block; font-size:.86rem; color:var(--admin-muted); }
+.ci-layout .form-check-input { width:1.05rem; height:1.05rem; border-color:#64748b; cursor:pointer; }
+.ci-info, .ci-check { display:grid; gap:.35rem; }
+.ci-info { padding:.35rem 0 0 1.85rem; font-size:.9rem; }
+.ci-info summary, .ci-layout details a { color:var(--bs-link-color); }
+.ci-check { padding:.7rem; border-radius:.45rem; background:#fff6e2; color:#624712; }
+.ci-check label { cursor:pointer; }
+.ci-summary { position:sticky; top:5rem; }
+.ci-summary .aw-labels { width:100%; min-width:0; margin:1rem 0; }
+.ci-summary .aw-labels div { display:flex; justify-content:space-between; gap:.4rem; flex-wrap:wrap; }
+.ci-summary .aw-labels dd { margin:0; font-variant-numeric:tabular-nums; }
+.ci-summary .ci-total { border-top:1px solid var(--bs-border-color,#dce1e6); margin-top:.4rem; padding-top:.65rem; font-size:1.14rem; font-weight:650; }
+.ci-balance { padding:.75rem; background:#eff5f5; color:#1e5554; border-radius:.5rem; }
+.ci-summary [data-ci-selected] { max-height:7rem; overflow-y:auto; font-size:.88rem; }
+.ci-summary [data-ci-message] { color:var(--admin-muted); font-size:.92rem; }
+@media (max-width:1050px), (max-height:680px) {
+    .ci-summary { position:static; }
+}
+@media (max-width:1050px) {
+    .ci-layout { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:600px) {
+    .ci-company { grid-template-columns:minmax(0,1fr); gap:.5rem; }
+    .ci-row { padding:.75rem .4rem; }
+    .ci-choice { grid-template-columns:1.1rem minmax(0,1fr); align-items:start; gap:.25rem .55rem; }
+    .ci-choice span:last-child { grid-column:2; text-align:left; }
+    .ci-choice span:last-child small { display:inline; margin-left:.4rem; }
+    .ci-info { padding-left:1.65rem; }
+}

@@ -17,7 +17,8 @@ public static class ExternalCreditNoteRules
         var values = new
         {
             page.Note, page.SourceTotal, page.SourceExternal, page.SaleN, page.SaleNumber,
-            page.PaymentN, page.OrderTotal, page.Paid, page.ToInvoice, page.OtherNotes
+            page.PaymentN, page.OrderTotal, page.Paid, page.ToInvoice, page.OtherNotes,
+            page.ReceiptTotal, page.ReceiptAfterCredit
         };
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(values)));
         return new(id, note.CompanyN, note.DocumentN, note.RefundN, fingerprint);
@@ -27,7 +28,8 @@ public static class ExternalCreditNoteRules
     {
         var note = page.Note;
         if (note.DocumentN.HasValue == note.RefundN.HasValue || note.Total >= 0 ||
-            page.SourceTotal + page.OtherNotes.Sum(n => n.Total) + note.Total < 0)
+            page.SourceTotal + page.OtherNotes.Sum(n => n.Total) + note.Total < 0 ||
+            page.ReceiptAfterCredit < 0)
             return "Проверете корекцията и остатъка по първоначалната фактура.";
         if (!ExternalAdvanceRules.ValidNumber(input.Number))
             return "Въведете десетте цифри от номера на оригинала, включително водещите нули.";

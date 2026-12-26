@@ -12,15 +12,19 @@ public sealed partial class WarehousePostingService
         CancellationToken ct) =>
         WriteCoreAsync<Invoice>(request.CompanyN, actor, ct, async p =>
         {
-            if (request.SubmissionId == Guid.Empty || request.PaymentN.HasValue == request.ReceiptN.HasValue)
+            if (request.SubmissionId == Guid.Empty ||
+                (request.Combined == null ? request.PaymentN.HasValue == request.ReceiptN.HasValue :
+                    request.PaymentN.HasValue || request.ReceiptN.HasValue || !request.Combined.IsValid))
                 throw new Rejected(Stale);
             var prior = await db.Invoices.AsNoTracking().Where(i => i.SubmissionId == request.SubmissionId)
                 .Include(i => i.Receipts).Include(i => i.Advance).SingleOrDefaultAsync(ct);
             if (prior != null)
             {
                 if (prior.ActorId != p.ActorId || prior.CompanyN != p.Company.N ||
-                    (request.PaymentN.HasValue ? prior.Advance?.PaymentN != request.PaymentN :
-                        !prior.Receipts.Any(r => r.DocumentN == request.ReceiptN)))
+                    (request.Combined != null ? prior.PartnerN != request.RecipientN ||
+                        !request.Combined.ReceiptNs.ToHashSet().SetEquals(prior.Receipts.Select(r => r.DocumentN)) :
+                     request.PaymentN.HasValue ? prior.Advance?.PaymentN != request.PaymentN :
+                        prior.Receipts.Count != 1 || prior.Receipts[0].DocumentN != request.ReceiptN))
                     throw new Rejected(Reused);
                 return prior;
             }
@@ -28,7 +32,13 @@ public sealed partial class WarehousePostingService
             // A second tab has another submission id. Only the original request may replay.
             var queries = new SalesQueries(db, clock);
             InvoicePage draft;
-            if (request.PaymentN is long paymentN)
+            if (request.Combined is { } selection)
+            {
+                var (combined, error) = await queries.CombinedDraftAsync(request.RecipientN, selection,
+                    request.MethodN, ct);
+                draft = combined ?? throw new Rejected(error ?? Stale);
+            }
+            else if (request.PaymentN is long paymentN)
             {
                 if (await db.InvoiceAdvances.AnyAsync(a => a.PaymentN == paymentN, ct))
                     throw new Rejected("По това плащане вече е издадена авансова фактура.");

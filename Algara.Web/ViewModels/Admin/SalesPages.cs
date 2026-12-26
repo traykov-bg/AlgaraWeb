@@ -83,6 +83,7 @@ public sealed class SalesDocumentPage
     public decimal Credited { get; set; }
     public bool CanCredit { get; set; }
     public bool CanPreviewInvoice { get; set; }
+    public bool CanCombine { get; set; }
     public bool CanRegisterExternalSale { get; set; }
     public WarehouseOption? Invoice { get; set; }
     public List<WarehouseOption> Related { get; set; } = [];

@@ -3,6 +3,10 @@
     var kind = Model.Advances ? "Авансова фактура" : "Фактура";
     var sourceLabel = Model.Advances ? "Плащане" : "Стокова разписка";
 }
+@if (Model.Rows.Any(r => r.Combined))
+{
+    <p class="wh-note">При обща фактура изберете реда на стоковата разписка за коригиране. Сумата е само за тази разписка след приспадане на авансите.</p>
+}
 <table class="wh-table credit-source-table">
     <thead>
         <tr>
@@ -15,7 +19,7 @@
     {
         <tr>
             <td>
-                <a asp-action="IssuedInvoice" asp-route-n="@row.InvoiceN">@kind №@row.Number</a>
+                <a asp-action="IssuedInvoice" asp-route-n="@row.InvoiceN">@(row.Combined ? "Обща фактура" : kind) №@row.Number</a>
                 <small>@row.Date.ToString("dd.MM.yyyy") г.</small>
             </td>
             <td data-label="Получател">
@@ -54,7 +58,8 @@
                     @if (row.Available > 0 && !Model.Advances)
                     {
                         <a class="btn btn-sm @(row.Pending.Count == 0 ? "btn-primary" : "btn-outline-primary")"
-                           asp-action="CreditFromInvoice" asp-route-invoiceN="@row.InvoiceN">Нова разписка и известие</a>
+                           asp-action="CreditFromInvoice" asp-route-invoiceN="@row.InvoiceN"
+                           asp-route-receiptN="@(row.Combined ? row.ReceiptN : null)">Нова разписка и известие</a>
                     }
                     else if (row.Available > 0 && row.Pending.Count == 0)
                     {

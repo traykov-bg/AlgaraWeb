@@ -246,6 +246,8 @@
 .sale-paper footer { margin-top:35px; }
 
 .invoice-paper header, .invoice-paper .sale-parties { overflow-wrap:anywhere; }
+.invoice-paper .invoice-source { break-after:avoid; }
+.invoice-paper .wh-table .invoice-source td:first-child { width:auto; border-top:2px solid #8da3b4; background:#f2f6f9; }
 @media print, screen and (min-width:601px) {
     .invoice-paper { --invoice-date-width:min(30%,12rem); }
     .invoice-paper header {

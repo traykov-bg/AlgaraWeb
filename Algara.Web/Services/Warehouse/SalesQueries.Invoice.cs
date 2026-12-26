@@ -19,9 +19,16 @@ public sealed partial class SalesQueries
             (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
             o.TotalAmount > (externalSale ? 0m : o.CreditedAmount)));
 
+    private IQueryable<Document> AvailableReceipts(int companyN, IQueryable<Document> documents, bool externalSale = false)
+    {
+        var reported = Reported(companyN);
+        return ReceiptsForInvoice(documents, db.Orders, db.InvoiceReceipts, externalSale)
+            .Where(d => !reported.Any(r => r.N == d.N));
+    }
+
     public async Task<bool> IsInvoiceSourceAsync(int n, CancellationToken ct, bool externalSale = false) =>
         await CompanyAsync(ct) is { } company && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N &&
-        await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts, externalSale).AnyAsync(d => d.N == n, ct);
+        await AvailableReceipts(company.N, Documents(company.N), externalSale).AnyAsync(d => d.N == n, ct);
 
     public async Task<InvoicePage?> IssuedInvoiceAsync(int n, CancellationToken ct)
     {
@@ -35,7 +42,7 @@ public sealed partial class SalesQueries
         if (invoice.InvoiceTypeN == InvoiceType.Sale)
         {
             var sale = InvoiceIssuance.Read(invoice);
-            sale.External = await ExternalSaleInfoAsync(sale, n, invoice.CreatedAtUtc, ct);
+            if (!sale.Combined) sale.External = await ExternalSaleInfoAsync(sale, n, invoice.CreatedAtUtc, ct);
             return sale;
         }
         if (invoice.Advance == null) return null;
@@ -74,7 +81,7 @@ public sealed partial class SalesQueries
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
-        var receipt = await ReceiptsForInvoice(Documents(company.N), db.Orders, db.InvoiceReceipts, external)
+        var receipt = await AvailableReceipts(company.N, Documents(company.N), external)
             .Include(d => d.Items).SingleOrDefaultAsync(d => d.N == n, ct);
         if (receipt == null) return null;
 

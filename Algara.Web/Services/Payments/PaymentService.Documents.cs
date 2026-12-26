@@ -46,7 +46,7 @@ public sealed partial class PaymentService
         }, ct);
     }
 
-    private async Task<bool> CanViewPaymentsAsync(ClaimsPrincipal actor, CancellationToken ct)
+    private async Task<bool> CanViewPaymentsAsync(ClaimsPrincipal actor, CancellationToken ct, bool invoice = false)
     {
         // Check the current permissions inside the access-management transaction.
         await using var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
@@ -54,7 +54,9 @@ public sealed partial class PaymentService
         await identity.Database.UseTransactionAsync(db.Database.CurrentTransaction!.GetDbTransaction(), ct);
         var access = new StaffAccessService(identity);
         return await access.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct)
-            && await access.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct);
+            && await access.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct)
+            && (!invoice || await access.HasPermissionAsync(actor, PermissionCatalog.Settings.Manage, ct)
+                && await access.HasPermissionAsync(actor, PermissionCatalog.Partners.View, ct));
     }
 
     private static OrderPaymentDocument CreateDocument(OrderPayment payment, PreparedPrivateDocument document, string actorId, DateTime now)

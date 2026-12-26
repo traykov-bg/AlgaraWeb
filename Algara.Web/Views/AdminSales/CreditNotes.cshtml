@@ -66,7 +66,7 @@
         <a asp-action="@listAction" asp-route-orderN="@Model.OrderN" asp-route-state="@state"
            asp-route-pageSize="@Model.PageSize" aria-current="page">@(state switch
            {
-                "invoices" => "Фактури за кредитиране",
+                "invoices" => "Разписки по фактури за кредитиране",
                 "advances" => "Авансови фактури",
                 "refunds" => "Върнати аванси",
                 _ => "Кредитни разписки"
@@ -184,7 +184,7 @@ else
                         {
                             <small><a asp-action="IssuedInvoice" asp-route-n="@source.N">@(row.RefundN.HasValue ? "Авансова фактура" : "Фактура") №@source.Name</a></small>
                         }
-                        else if (row.SaleN.HasValue)
+                        @if (row.SaleN.HasValue)
                         {
                             <small><a asp-action="Document" asp-route-n="@row.SaleN">По стокова разписка №@row.SaleNumber</a></small>
                         }

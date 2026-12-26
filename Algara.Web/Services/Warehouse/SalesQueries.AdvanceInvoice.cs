@@ -110,17 +110,25 @@ public sealed partial class SalesQueries
     private async Task<string?> AdvanceConflictAsync(int companyN, int orderN, List<InvoicedAdvance> advances,
         Partner? billing, long? paymentN, CancellationToken ct)
     {
-        if (await db.InvoiceAdvances.AnyAsync(a => a.OrderN == orderN && a.Invoice.CompanyN != companyN, ct))
+        var foreign = await db.InvoiceAdvances.AnyAsync(a => a.OrderN == orderN && a.Invoice.CompanyN != companyN, ct);
+        var transfers = await AllocationConflictAsync(orderN, paymentN.HasValue || advances.Count > 0, ct);
+        var reversed = paymentN.HasValue && await db.OrderPayments.AnyAsync(p => p.ReversesN == paymentN, ct);
+        return AdvanceConflict(advances, billing, foreign, transfers, reversed);
+    }
+
+    private static string? AdvanceConflict(List<InvoicedAdvance> advances, Partner? billing,
+        bool foreign, bool transfers, bool reversed)
+    {
+        if (foreign)
             return "Поръчката има авансова фактура от друг издател. Проверете свързаните документи.";
         if (advances.Any(a => a.Applied))
             return "По поръчката вече има приспаднат аванс. Проверете фактурата по разписка.";
         if (advances.Any(a => a.PartnerN != billing?.N ||
             JsonSerializer.Deserialize<InvoiceParty>(a.Recipient)?.RegistrationNumber != billing?.RegistrationNumber))
             return "Получателят трябва да съвпада с този по авансовите фактури. Проверете регистрационния номер.";
-        if (await AllocationConflictAsync(orderN, paymentN.HasValue || advances.Count > 0, ct))
+        if (transfers)
             return "Има прехвърлено плащане между поръчки. Проверете разпределението на авансите.";
-        if (advances.Any(a => a.RequiresReview) ||
-            paymentN.HasValue && await db.OrderPayments.AnyAsync(p => p.ReversesN == paymentN, ct))
+        if (advances.Any(a => a.RequiresReview) || reversed)
             return "Има връщане или корекция по авансово плащане. Проверете свързаните фактури и известия.";
         return null;
     }
@@ -134,7 +142,7 @@ public sealed partial class SalesQueries
         while (orders.Length > 0)
         {
             var transfers = await db.OrderPayments.Where(p => orders.Contains(p.OrderN) &&
-                    p.Kind == PaymentEntryKind.Allocation)
+                    p.Kind == PaymentEntryKind.Allocation && p.CombinedInvoiceN == null)
                 .Select(p => new { p.Amount, p.RelatedOrderN }).ToListAsync(ct);
             if (hasAdvance && transfers.Count > 0) return true;
             var incoming = transfers.Where(p => p.Amount > 0).ToArray();
@@ -189,12 +197,22 @@ public sealed partial class SalesQueries
         };
     }
 
+    private IQueryable<OrderPayment> EarlierPayments() => db.OrderPayments.AsNoTracking()
+        .Where(p => p.CombinedInvoiceN == null);
+
     private async Task<AdvancePayment[]> UnbilledAsync(Document receipt, List<InvoicedAdvance> advances,
         CancellationToken ct)
     {
-        var entries = await db.OrderPayments.AsNoTracking().Where(p => p.OrderN == receipt.OrderN &&
+        var entries = await EarlierPayments().Where(p => p.OrderN == receipt.OrderN &&
                 p.RecordedAtUtc <= receipt.CreatedAtUtc && p.SubmissionId != receipt.SubmissionId)
-            .OrderBy(p => p.N).Select(p => new { p.N, p.OrderN, p.PaidOn, p.Kind, p.Amount, p.ReversesN }).ToListAsync(ct);
+            .OrderBy(p => p.N).Select(p => new EarlierEntry(p.N, p.OrderN, p.PaidOn, p.Kind, p.Amount, p.ReversesN)).ToListAsync(ct);
+        return Unbilled(entries, advances);
+    }
+
+    private sealed record EarlierEntry(long N, int OrderN, DateOnly PaidOn, PaymentEntryKind Kind, decimal Amount, long? ReversesN);
+
+    private static AdvancePayment[] Unbilled(IEnumerable<EarlierEntry> entries, List<InvoicedAdvance> advances)
+    {
         var reversals = entries.Where(p => p.ReversesN.HasValue).ToLookup(p => p.ReversesN!.Value);
         return entries.Where(p => (p.Kind == PaymentEntryKind.Receipt && !advances.Any(a => a.PaymentN == p.N)) ||
                 (p.Kind == PaymentEntryKind.Allocation && p.Amount > 0))

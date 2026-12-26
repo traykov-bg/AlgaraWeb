@@ -91,14 +91,26 @@ public sealed record ExternalSalePage(InvoicePreview Draft, ExternalSaleCredit[]
 public sealed record ExternalSaleInfo(int InvoiceN, string FileName, DateTime RegisteredAtUtc,
     ExternalSaleCredit[] Credits, decimal CurrentTotal, decimal Paid, decimal ReceiptTotal, bool CreditsVerified);
 
+public sealed record InvoicePart(InvoiceSource Receipt, string Store, string[] CreditNumbers,
+    InvoiceDraftLine[] Lines, AdvanceDeduction[] Deductions, decimal Paid = 0,
+    AdvancePayment[]? UnbilledPayments = null, bool NoExternalAdvance = false)
+{
+    public decimal Sale => Lines.Sum(l => l.Total);
+    public decimal Due => Math.Max(0, Sale - Paid);
+}
+
 public sealed record InvoicePreview : InvoicePage
 {
+    public InvoicePart[] Parts { get; init; } = [];
+    public bool Combined => Parts.Length > 1;
+    public InvoicePart[] Groups => Combined ? Parts :
+        [new(Receipt, Store, CreditNumbers, Totals.Lines.ToArray(), Deductions)];
     public ExternalSaleInfo? External { get; set; }
     public required InvoiceSource Receipt { get; init; }
     public required string Store { get; init; }
     public required string[] CreditNumbers { get; init; }
     public override int OrderN => Receipt.OrderN;
-    public override DateOnly TaxDate => Receipt.DocumentDate;
+    public override DateOnly TaxDate => Combined ? Parts.Max(p => p.Receipt.DocumentDate) : Receipt.DocumentDate;
     public AdvanceDeduction[] Deductions { get; init; } = [];
     public AdvancePayment[] UnbilledPayments { get; init; } = [];
     // Historic deposits were covered by the original invoices even if refunded later.

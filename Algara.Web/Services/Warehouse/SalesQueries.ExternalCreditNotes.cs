@@ -32,16 +32,24 @@ public sealed partial class SalesQueries
                     db.ExternalAdvanceFiles.Any(f => f.InvoiceN == i.N),
                 PaymentN = i.Advance != null && i.Advance.OrderN == note.OrderN ? (long?)i.Advance.PaymentN : null,
                 Receipt = i.Receipts.Where(r => r.OrderN == note.OrderN &&
+                        db.Documents.Any(d => d.N == note.DocumentN && d.SourceDocumentN == r.DocumentN) &&
                         r.Document.Store.Partner.CompanyPartnerN == note.CompanyN)
-                    .Select(r => new { r.DocumentN, r.Number }).FirstOrDefault()
+                    .Select(r => new { r.DocumentN, r.Number, r.DocumentDate }).FirstOrDefault()
             }).SingleOrDefaultAsync(ct);
         if (source == null || (advance ? source.PaymentN == null : source.Receipt == null)) return null;
 
+        decimal? receiptTotal = null, receiptAfterCredit = null;
+        if (source.Receipt is { DocumentDate: not null } receipt)
+        {
+            var part = await CreditReceiptTotals(note.CompanyN).SingleAsync(r => r.DocumentN == receipt.DocumentN, ct);
+            receiptTotal = part.Total;
+            receiptAfterCredit = part.Remaining + (invoiceN == null ? note.Total : 0m);
+        }
         var other = await db.InvoiceCreditNotes.Where(c => c.SourceInvoiceN == note.SourceInvoiceN &&
                 c.InvoiceN != invoiceN && c.Invoice.CompanyN == note.CompanyN && c.Invoice.Status == "Issued" &&
                 c.Invoice.Direction == DocumentDirection.Outgoing && c.Invoice.InvoiceTypeN == InvoiceType.Credit)
             .OrderBy(c => c.InvoiceN)
-            .Select(c => new ExternalNoteReference(c.InvoiceN, c.Invoice.Number, c.Invoice.InvoiceDate, c.Invoice.TotalAmount))
+            .Select(c => new ExternalNoteReference(c.InvoiceN, c.Invoice.Number, c.Invoice.InvoiceDate, c.Invoice.TotalAmount, c.OrderN))
             .ToArrayAsync(ct);
         var order = await db.Orders.Where(o => o.N == note.OrderN)
             .Select(o => new { Total = o.TotalAmount - o.CreditedAmount,
@@ -67,6 +75,7 @@ public sealed partial class SalesQueries
 
         return new(note, last, source.TotalAmount, source.External, source.Receipt?.DocumentN,
             source.Receipt?.Number, source.PaymentN, order.Total, order.Paid, toInvoice, other,
-            InvoiceN: invoiceN, FileName: fileName, RegisteredAtUtc: registeredAt);
+            InvoiceN: invoiceN, FileName: fileName, RegisteredAtUtc: registeredAt,
+            ReceiptTotal: receiptTotal, ReceiptAfterCredit: receiptAfterCredit);
     }
 }

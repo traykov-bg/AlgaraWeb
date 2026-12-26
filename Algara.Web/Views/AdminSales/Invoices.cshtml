@@ -29,6 +29,7 @@
             </div>
             <a class="btn btn-outline-primary" asp-action="Advances"><i class="bi bi-plus-lg" aria-hidden="true"></i> Авансова фактура</a>
             <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
+            <a class="btn btn-outline-primary" asp-action="CombinedInvoice"><i class="bi bi-files" aria-hidden="true"></i> Обща фактура</a>
         </div>
     }
 </header>
@@ -81,7 +82,8 @@ else
                 var detailRoute = string.IsNullOrEmpty(Model.Methods.Selected) && Model.Page == 1 && Model.PageSize == ReportPager.DefaultSize
                     ? new Dictionary<string, string>() : new Dictionary<string, string>(origin);
                 detailRoute["n"] = row.N.ToString(CultureInfo.InvariantCulture);
-                var title = row.Credit != null ? "Кредитно известие" : row.Advance != null ? "Авансова фактура" : "Фактура";
+                var title = row.Credit != null ? "Кредитно известие" : row.Advance != null ? "Авансова фактура" :
+                    row.Receipts.Count > 1 ? "Обща фактура" : "Фактура";
                 <tr>
                     <td>
                         <a asp-action="IssuedInvoice" asp-all-route-data="@detailRoute">@title №@row.Number</a>
@@ -127,7 +129,7 @@ else
                         {
                             <div>
                                 <a asp-action="Document" asp-route-n="@receipt.DocumentN">№@receipt.Number · @receipt.Store</a>
-                                <small>Поръчка №@receipt.OrderN</small>
+                                <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@receipt.OrderN">Поръчка №@receipt.OrderN</a></small>
                             </div>
                         }
                     </td>

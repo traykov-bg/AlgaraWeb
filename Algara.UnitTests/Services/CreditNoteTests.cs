@@ -21,6 +21,7 @@ public sealed class CreditNoteTests
 
     [Theory]
     [InlineData(nameof(AdminSalesController.CreditNote))]
+    [InlineData(nameof(AdminSalesController.CreditFromInvoice))]
     [InlineData(nameof(AdminSalesController.IssueCreditNote))]
     [InlineData(nameof(AdminSalesController.ExternalCreditNote))]
     [InlineData(nameof(AdminSalesController.RegisterExternalCreditNote))]
@@ -64,6 +65,70 @@ public sealed class CreditNoteTests
         Assert.Null(CreditNoteRules.Calculate(1, original, new(5, -1, 4)));
         Assert.Null(CreditNoteRules.Calculate(0, original, original));
         Assert.Null(CreditNoteRules.Calculate(.011m, original, original));
+    }
+
+    [Fact]
+    public void CombinedReceiptsRetainTheAllocatedCentAndTheirOwnSourceEvenForTheSameProduct()
+    {
+        var source = new Invoice
+        {
+            Items =
+            [
+                new() { N = 1, ProductN = 100, ReceiptDocumentN = 321, NetAmount = 373.34m, VatAmount = 74.66m, TotalAmount = 448m },
+                new() { N = 2, ProductN = 100, ReceiptDocumentN = 324, NetAmount = 158.33m, VatAmount = 31.67m, TotalAmount = 190m }
+            ]
+        };
+        (int? ItemN, Balance Amount)[] prior = [(1, new(-186.67m, -37.33m, -224m))];
+        var shelf = CreditNoteRules.ReceiptBalance(source, 321, prior);
+        var table = CreditNoteRules.ReceiptBalance(source, 324, prior);
+        Assert.Equal(new Balance(186.67m, 37.33m, 224m), shelf);
+        Assert.Equal(new Balance(158.33m, 31.67m, 190m), table);
+        Assert.Equal(new Balance(-186.67m, -37.33m, -224m),
+            CreditNoteRules.Calculate(224m, shelf, new(345m, 69m, 414m), shelf));
+        Assert.Equal(new Balance(0m, 0m, 0m), CreditNoteRules.ReceiptBalance(source, 999, prior));
+    }
+
+    [Fact]
+    public void CombinedCreditHonoursFrozenAdvanceRefundsOnlyOnTheChosenReceipt()
+    {
+        var source = new Invoice
+        {
+            Items =
+            [
+                new() { N = 1, ReceiptDocumentN = 330, NetAmount = 950m, VatAmount = 190m, TotalAmount = 1140m },
+                new() { N = 2, ReceiptDocumentN = 331, NetAmount = 400m, VatAmount = 80m, TotalAmount = 480m }
+            ],
+            Deductions =
+            [
+                new() { ReceiptDocumentN = 330, NetAmount = 300m, VatAmount = 60m, TotalAmount = 360m,
+                    CreditNotes = System.Text.Json.JsonSerializer.Serialize(new[] { new AdvanceCredit(37, "0000000037", Today, -50m, -10m, -60m) }) },
+                new() { ReceiptDocumentN = 331, NetAmount = 100m, VatAmount = 20m, TotalAmount = 120m }
+            ]
+        };
+        var first = CreditNoteRules.ReceiptBalance(source, 330, []);
+        var second = CreditNoteRules.ReceiptBalance(source, 331, []);
+        Assert.Equal(new Balance(700, 140, 840), first);
+        Assert.Equal(new Balance(300, 60, 360), second);
+        var whole = new Balance(1000, 200, 1200);
+        var line = new Balance(950, 190, 1140);
+        Assert.Equal(new Balance(-700, -140, -840), CreditNoteRules.Calculate(840, line, whole, first));
+        Assert.Null(CreditNoteRules.Calculate(840.01m, line, whole, first));
+        Assert.Null(CreditNoteRules.Calculate(840, line, whole, new(700m, 139.99m, 840)));
+        Assert.Null(CreditNoteRules.Calculate(840, line, new(650, 130, 780), first));
+        var after = CreditNoteRules.ReceiptBalance(source, 330, [(1, new(-700, -140, -840))]);
+        Assert.Null(CreditNoteRules.Calculate(1, line, whole, after));
+        Assert.Equal(second, CreditNoteRules.ReceiptBalance(source, 331, [(1, new(-700, -140, -840))]));
+    }
+
+    [Fact]
+    public void FinalReceiptCreditKeepsTheAssignedCentAfterAnAdvanceWithoutBorrowingFromOtherLines()
+    {
+        var line = new Balance(373.34m, 74.66m, 448m);
+        var remaining = new Balance(273.34m, 54.66m, 328m);
+        var invoice = new Balance(431.67m, 86.33m, 518m);
+        Assert.Equal(new Balance(-273.34m, -54.66m, -328m), CreditNoteRules.Calculate(328m, line, invoice, remaining));
+        Assert.Null(CreditNoteRules.Calculate(328m, new(273.33m, 54.68m, 328.01m), invoice, remaining));
+        Assert.Null(CreditNoteRules.Calculate(328m, new(273.33m, 54.67m, 328m), invoice, remaining));
     }
 
     [Theory]

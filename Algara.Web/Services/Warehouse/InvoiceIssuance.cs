@@ -6,7 +6,8 @@ using Algara.Web.ViewModels.Admin;
 namespace Algara.Web.Services.Warehouse;
 
 public sealed record InvoiceRequest(Guid SubmissionId, int CompanyN, int? ReceiptN, int RecipientN,
-    int? MethodN, string Fingerprint, long? PaymentN = null, bool NoExternalAdvance = false);
+    int? MethodN, string Fingerprint, long? PaymentN = null, bool NoExternalAdvance = false,
+    CombinedSelection? Combined = null);
 
 public static class InvoiceIssuance
 {
@@ -67,6 +68,11 @@ public static class InvoiceIssuance
             draft.CompanyN, draft.Issuer, draft.RecipientN, draft.BillingPartnerN, draft.Recipient,
             Sale = draft is InvoicePreview sale ? new { sale.Receipt, sale.Store, sale.CreditNumbers,
                 sale.Deductions, sale.UnbilledPayments, sale.NoExternalAdvance } : null,
+            Parts = draft is InvoicePreview { Combined: true } combined ? combined.Parts.Select(p => new
+            {
+                p.Receipt, p.Store, p.CreditNumbers, p.Paid, p.NoExternalAdvance, p.UnbilledPayments,
+                Items = p.Lines.Select(l => l.Item.N), Advances = p.Deductions.Select(d => d.InvoiceN)
+            }) : null,
             Advance = draft is AdvancePreview advance ? new { advance.Payment, advance.Name } : null,
             draft.InvoiceDate, draft.DueOn,
             draft.MethodN, draft.PaymentMethod, draft.Totals.Net, draft.Totals.Vat, draft.Totals.Total,
@@ -109,19 +115,33 @@ public static class InvoiceIssuance
         else
         {
             var sale = (InvoicePreview)draft;
-            var source = sale.Receipt;
-            invoice.Receipts.Add(new InvoiceReceipt
+            var items = invoice.Items.ToDictionary(i => i.DocumentItemN);
+            var sources = new Dictionary<int, int>();
+            foreach (var part in sale.Groups)
             {
-                DocumentN = source.N, OrderN = source.OrderN, Number = source.Number, Store = sale.Store,
-                CreditNumbers = JsonSerializer.Serialize(sale.CreditNumbers), DepositAtIssue = source.DepositAtIssue
-            });
+                var source = part.Receipt;
+                invoice.Receipts.Add(new InvoiceReceipt
+                {
+                    DocumentN = source.N, OrderN = source.OrderN, Number = source.Number, Store = part.Store,
+                    DocumentDate = sale.Combined ? source.DocumentDate : null,
+                    CreditNumbers = JsonSerializer.Serialize(part.CreditNumbers), DepositAtIssue = source.DepositAtIssue
+                });
+                if (!sale.Combined) continue;
+                foreach (var line in part.Lines) items[line.Item.N].ReceiptDocumentN = source.N;
+                foreach (var advanceItem in part.Deductions) sources.Add(advanceItem.InvoiceN, source.N);
+            }
             invoice.Deductions = sale.Deductions.Select(d => new InvoiceAdvanceDeduction
             {
+                ReceiptDocumentN = sale.Combined ? sources[d.InvoiceN] : null,
                 AdvanceInvoiceN = d.InvoiceN, Number = d.Number, InvoiceDate = d.InvoiceDate,
                 CreditNotes = d.CreditNotes is { Length: > 0 } ? JsonSerializer.Serialize(d.CreditNotes) : null,
                 NetAmount = d.Net, VatAmount = d.Vat, TotalAmount = d.Total
             }).ToList();
-            audit.Details = JsonSerializer.Serialize(new { Number = number, ReceiptN = source.N, source.OrderN,
+            audit.Details = sale.Combined ? JsonSerializer.Serialize(new
+            {
+                Number = number, submissionId, sale.Totals.Total, sale.Deductions,
+                Receipts = sale.Parts.Select(p => new { p.Receipt, p.CreditNumbers, p.UnbilledPayments, p.NoExternalAdvance, p.Paid })
+            }) : JsonSerializer.Serialize(new { Number = number, ReceiptN = sale.Receipt.N, sale.Receipt.OrderN,
                 sale.CreditNumbers, sale.Deductions, sale.UnbilledPayments, sale.NoExternalAdvance, sale.Totals.Total, submissionId });
         }
         return invoice;
@@ -149,20 +169,34 @@ public static class InvoiceIssuance
 
     public static InvoicePreview Read(Invoice invoice)
     {
-        var source = invoice.Receipts.Single();
-        var lines = invoice.Items.OrderBy(i => i.DocumentItemN).Select(i => new InvoiceDraftLine(new DocumentItem
+        var sources = invoice.Receipts.OrderBy(r => r.DocumentDate).ThenBy(r => CombinedInvoice.NumberOrder(r.Number))
+            .ThenBy(r => r.DocumentN).ToArray();
+        var source = sources.First();
+        var grouped = invoice.Items.OrderBy(i => i.DocumentItemN).ToLookup(i => i.ReceiptDocumentN);
+        var deductions = invoice.Deductions.OrderBy(d => d.AdvanceInvoiceN).ToLookup(d => d.ReceiptDocumentN);
+        static InvoiceDraftLine ReadLine(InvoiceItem i) => new(new DocumentItem
         {
             N = i.DocumentItemN, ProductN = i.ProductN, VariantN = i.VariantN, Name = i.Name, Sku = i.Sku,
             Specification = i.Specification, Unit = i.Unit, VatRate = i.VatRate, IsService = i.IsService
-        }, i.Quantity, i.UnitPrice, i.Discount, i.Adjusted, i.NetAmount, i.VatAmount, i.TotalAmount)).ToList();
+        }, i.Quantity, i.UnitPrice, i.Discount, i.Adjusted, i.NetAmount, i.VatAmount, i.TotalAmount);
+        var parts = sources.Select(r =>
+        {
+            int? key = sources.Length == 1 ? null : r.DocumentN;
+            return new InvoicePart(new(r.DocumentN, r.OrderN, r.Number, r.DocumentDate ?? invoice.TaxDate, r.DepositAtIssue),
+                r.Store, JsonSerializer.Deserialize<string[]>(r.CreditNumbers)!, grouped[key].Select(ReadLine).ToArray(),
+                deductions[key].Select(ReadDeduction).ToArray());
+        }).ToArray();
+        var lines = parts.SelectMany(p => p.Lines).ToList();
+        if (lines.Count != invoice.Items.Count || parts.Sum(p => p.Deductions.Length) != invoice.Deductions.Count)
+            throw new InvalidOperationException("Missing invoice receipt link.");
         return new InvoicePreview
         {
             CompanyN = invoice.CompanyN, Number = invoice.Number, InvoiceDate = invoice.InvoiceDate,
             IssuedBy = invoice.ActorName, Store = source.Store, MethodN = invoice.PayType,
             PaymentMethod = invoice.PaymentMethod, DueOn = invoice.DueOn,
-            Receipt = new(source.DocumentN, source.OrderN, source.Number, invoice.TaxDate, source.DepositAtIssue),
-            CreditNumbers = JsonSerializer.Deserialize<string[]>(source.CreditNumbers)!,
-            Deductions = invoice.Deductions.OrderBy(d => d.AdvanceInvoiceN).Select(ReadDeduction).ToArray(),
+            Receipt = parts[0].Receipt, Parts = parts.Length > 1 ? parts : [],
+            CreditNumbers = parts.Length > 1 ? [] : parts[0].CreditNumbers,
+            Deductions = parts.SelectMany(p => p.Deductions).ToArray(),
             Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,
             Recipient = JsonSerializer.Deserialize<InvoiceParty>(invoice.PartnerSnapshot)!,
             BillingPartnerN = invoice.PartnerN, RecipientN = invoice.PartnerN,

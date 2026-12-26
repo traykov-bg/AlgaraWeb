@@ -34,6 +34,12 @@
                 <i class="bi bi-receipt" aria-hidden="true"></i>Преглед на фактура
             </a>
         }
+        @if (Model.CanCombine)
+        {
+            <a asp-action="CombinedInvoice" asp-route-receiptN="@d.N" class="btn btn-outline-primary">
+                <i class="bi bi-files" aria-hidden="true"></i>Обща фактура
+            </a>
+        }
         @if (Model.CanRegisterExternalSale && Model.Invoice == null)
         {
             <a asp-action="ExternalSale" asp-route-n="@d.N" class="btn btn-outline-primary">

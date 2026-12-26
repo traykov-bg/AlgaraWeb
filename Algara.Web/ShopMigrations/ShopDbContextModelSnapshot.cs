@@ -1270,6 +1270,9 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<int?>("ReceiptDocumentN")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
@@ -1280,7 +1283,7 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasKey("AdvanceInvoiceN");
 
-                    b.HasIndex("InvoiceN");
+                    b.HasIndex("InvoiceN", "ReceiptDocumentN");
 
                     b.ToTable("InvoiceAdvanceDeductions", null, t =>
                         {
@@ -1455,6 +1458,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ReceiptDocumentN")
+                        .HasColumnType("int");
+
                     b.Property<string>("Sku")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -1496,6 +1502,8 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("InvoiceN", "DocumentItemN")
                         .IsUnique();
+
+                    b.HasIndex("InvoiceN", "ReceiptDocumentN");
 
                     b.ToTable("InvoiceItems", null, t =>
                         {
@@ -1540,6 +1548,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<decimal>("DepositAtIssue")
                         .HasPrecision(19, 2)
                         .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly?>("DocumentDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("Number")
                         .IsRequired()
@@ -1969,9 +1980,15 @@ namespace Algara.Web.ShopMigrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<long?>("AllocatedFromN")
+                        .HasColumnType("bigint");
+
                     b.Property<decimal>("Amount")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("CombinedInvoiceN")
+                        .HasColumnType("int");
 
                     b.Property<int>("Kind")
                         .HasColumnType("int");
@@ -2013,6 +2030,8 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasKey("N");
 
+                    b.HasIndex("CombinedInvoiceN");
+
                     b.HasIndex("MethodN");
 
                     b.HasIndex("RelatedOrderN");
@@ -2024,9 +2043,15 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("OrderN", "N");
 
+                    b.HasIndex("AllocatedFromN", "OrderN", "RelatedOrderN")
+                        .IsUnique()
+                        .HasFilter("[AllocatedFromN] IS NOT NULL");
+
                     b.ToTable("OrderPayments", null, t =>
                         {
                             t.HasCheckConstraint("CK_OrderPayments_Amount", "[Amount] <> 0 AND (([Kind] = 0 AND [Amount] > 0 AND [MethodN] IS NOT NULL AND [ReversesN] IS NULL) OR ([Kind] = 1 AND [ReversesN] IS NOT NULL) OR ([Kind] = 2 AND [Amount] < 0 AND [ReversesN] IS NOT NULL) OR ([Kind] = 3 AND [RelatedOrderN] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_OrderPayments_CombinedInvoice", "([CombinedInvoiceN] IS NULL AND [AllocatedFromN] IS NULL) OR ([CombinedInvoiceN] IS NOT NULL AND [ReversesN] IS NULL AND [MethodN] IS NOT NULL AND (([Kind] = 0 AND [AllocatedFromN] IS NULL AND [RelatedOrderN] IS NULL) OR ([Kind] = 3 AND [AllocatedFromN] IS NOT NULL AND [AllocatedFromN] <> [N] AND [RelatedOrderN] <> [OrderN])))");
                         });
                 });
 
@@ -3678,6 +3703,11 @@ namespace Algara.Web.ShopMigrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Algara.Data.Models.InvoiceReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceN", "ReceiptDocumentN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Advance");
 
                     b.Navigation("Invoice");
@@ -3764,6 +3794,11 @@ namespace Algara.Web.ShopMigrations
                     b.HasOne("Algara.Data.Models.ProductVariant", null)
                         .WithMany()
                         .HasForeignKey("VariantN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.InvoiceReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceN", "ReceiptDocumentN")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Invoice");
@@ -3858,6 +3893,16 @@ namespace Algara.Web.ShopMigrations
 
             modelBuilder.Entity("Algara.Data.Models.OrderPayment", b =>
                 {
+                    b.HasOne("Algara.Data.Models.OrderPayment", "AllocatedFrom")
+                        .WithMany()
+                        .HasForeignKey("AllocatedFromN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("CombinedInvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Algara.Data.Models.PaymentMethod", null)
                         .WithMany()
                         .HasForeignKey("MethodN")
@@ -3878,6 +3923,8 @@ namespace Algara.Web.ShopMigrations
                         .WithMany()
                         .HasForeignKey("ReversesN")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("AllocatedFrom");
 
                     b.Navigation("Order");
                 });

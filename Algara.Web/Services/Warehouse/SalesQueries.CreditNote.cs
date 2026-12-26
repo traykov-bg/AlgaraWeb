@@ -51,6 +51,7 @@ public sealed partial class SalesQueries
             return (null, "По тази кредитна разписка вече е издадено известие.");
 
         var source = await IssuedBy(company.N, InvoiceType.Sale).Include(i => i.Receipts).Include(i => i.Items)
+            .Include(i => i.Deductions)
             .AsSplitQuery().SingleOrDefaultAsync(i => i.Receipts.Any(r => r.DocumentN == credit.SourceDocumentN &&
                 r.OrderN == orderN && r.Document.StoreN == credit.StoreN), ct);
         if (source == null) return (null, "По стоковата разписка няма издадена фактура.");
@@ -59,10 +60,11 @@ public sealed partial class SalesQueries
             return (null, "Намалението по тази разписка вече е включено във фактурата.");
         var row = credit.Items.Single();
         var item = source.Items.SingleOrDefault(i => i.DocumentItemN == row.SourceDocumentItemN);
-        if (item == null || item.VatRate != 20 || row.VatRate != item.VatRate || row.SaleLineTotal != credit.TotalAmount ||
+        if (source.Receipts.Count > 1 && (receipt.DocumentDate == null || item?.ReceiptDocumentN != receipt.DocumentN) ||
+            item == null || item.VatRate != 20 || row.VatRate != item.VatRate || row.SaleLineTotal != credit.TotalAmount ||
             row.Quantity <= 0 || !row.ValueOnly && item.IsService) return (null, InvalidOrigin);
         return await ReviewCreditAsync(source, orderN, credit.DocumentDate, credit.TotalAmount, credit.Note,
-            item, row.ValueOnly ? 0 : row.Quantity, documentN, paired == null ? credit.Number : null, null, ct);
+            item, row.ValueOnly ? 0 : row.Quantity, documentN, paired == null ? credit.Number : null, null, ct, receipt);
     }
 
     private async Task<(CreditNotePreview?, string?)> RefundedAdvanceAsync(int companyN, long id, CancellationToken ct)
@@ -97,10 +99,10 @@ public sealed partial class SalesQueries
 
     private async Task<(CreditNotePreview?, string?)> ReviewCreditAsync(Invoice source, int orderN, DateOnly date,
         decimal amount, string reason, InvoiceItem? item, int quantity, int? documentN, string? documentNumber,
-        long? refundN, CancellationToken ct)
+        long? refundN, CancellationToken ct, InvoiceReceipt? receipt = null)
     {
         var today = PaymentRules.Today(clock);
-        if (date < source.TaxDate || date > today || source.InvoiceDate > today || reason.Length > 1000 ||
+        if (date < (receipt?.DocumentDate ?? source.TaxDate) || date > today || source.InvoiceDate > today || reason.Length > 1000 ||
             source.PayType is null or <= 0 || string.IsNullOrWhiteSpace(source.PaymentMethod)) return (null, InvalidOrigin);
 
         var prior = await db.InvoiceCreditNotes.Where(c => c.SourceInvoiceN == source.N)
@@ -118,8 +120,12 @@ public sealed partial class SalesQueries
             line = new(item.NetAmount + used.Sum(c => c.NetAmount), item.VatAmount + used.Sum(c => c.VatAmount),
                 item.TotalAmount + used.Sum(c => c.TotalAmount));
         }
-        var totals = CreditNoteRules.Calculate(amount, line, remaining);
-        if (totals == null) return (null, "Намалението надвишава остатъка по реда или фактурата. Проверете авансите и ДДС.");
+        var part = receipt?.DocumentDate == null ? null : CreditNoteRules.ReceiptBalance(source, receipt.DocumentN,
+            prior.Select(c => (c.SourceInvoiceItemN, new CreditNoteRules.Balance(c.NetAmount, c.VatAmount, c.TotalAmount))));
+        var totals = CreditNoteRules.Calculate(amount, line, remaining, part);
+        if (totals == null) return (null, part == null
+            ? "Намалението надвишава остатъка по реда или фактурата. Проверете авансите и ДДС."
+            : "Намалението надвишава остатъка по реда или разписката от общата фактура. Проверете авансите и ДДС.");
         return (new CreditNotePreview(source.CompanyN, source.PartnerN,
             JsonSerializer.Deserialize<InvoiceParty>(source.IssuerSnapshot)!,
             JsonSerializer.Deserialize<InvoiceParty>(source.PartnerSnapshot)!,

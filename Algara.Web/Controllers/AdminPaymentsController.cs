@@ -129,7 +129,7 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(f.Kind is PaymentEntryKind.Correction or PaymentEntryKind.Refund) {
    var original=f.Order.Payments.SingleOrDefault(p=>p.N==f.ReversesN && PaymentRules.CanReverse(f.Kind,p));
    if(original==null) ModelState.AddModelError(nameof(f.ReversesN),"Изберете допустим оригинален запис. / Select an eligible original entry.");
-   else if(amount>Math.Abs(original.Amount)-f.Order.Payments.Where(p=>p.ReversesN==original.N).Sum(p=>Math.Abs(p.Amount)) || (f.Kind==PaymentEntryKind.Refund || original.Amount>0) && amount>f.Paid || f.Kind==PaymentEntryKind.Correction && original.Amount<0 && f.Order.Status!=OrderStatus.Cancelled && amount>f.Order.AmountDue-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава наличното за връщане или корекция. / Amount exceeds reversible balance.");
+   else if(amount>Math.Abs(original.Amount)-PaymentRules.AppliedAmounts(f.Order.Payments).GetValueOrDefault(original.N) || (f.Kind==PaymentEntryKind.Refund || original.Amount>0) && amount>f.Paid || f.Kind==PaymentEntryKind.Correction && original.Amount<0 && f.Order.Status!=OrderStatus.Cancelled && amount>f.Order.AmountDue-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава наличното за връщане или корекция. / Amount exceeds reversible balance.");
   }
   if(ModelState.IsValid) {
    PreparedPrivateDocument? document=null;

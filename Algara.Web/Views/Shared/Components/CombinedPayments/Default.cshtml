@@ -1,0 +1,78 @@
+﻿@model Algara.Web.Services.Payments.CombinedPayments
+@using System.Globalization
+@{
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+    string Cents(decimal amount) => (amount * 100).ToString("0", CultureInfo.InvariantCulture);
+}
+<section class="aw-panel mb-3 d-print-none" id="combined-payments" aria-labelledby="combined-payments-title">
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+        <h2 class="h5 mb-0" id="combined-payments-title">Плащания по поръчките</h2>
+        <strong data-combined-due="@Cents(Model.Due)">@(Model.Due > 0 ? $"За доплащане {Euro(Model.Due)}" : "Платено")</strong>
+    </div>
+    @foreach (var order in Model.Orders)
+    {
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 border-top"
+             data-payment-order="@order.OrderN" data-due="@Cents(order.Due)" data-placed="@order.Placed.ToString("dd.MM.yyyy")">
+            <div>
+                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.OrderN">Поръчка №@order.OrderN</a>
+                · <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@order.OrderN">Плащания</a>
+                <small class="d-block text-muted">@order.Placed.ToString("dd.MM.yyyy") · Стокова №@order.Number</small>
+            </div>
+            <div>Продажба @Euro(order.Sale) <span class="d-block text-muted">Платени @Euro(order.Paid)</span></div>
+            <strong>@(order.Excess > 0 ? $"Надплатени {Euro(order.Excess)}" : order.Due > 0 ? $"Остатък {Euro(order.Due)}" : "Платено")</strong>
+        </div>
+    }
+    @if (Model.History.Length > 0)
+    {
+        <h3 class="h6 mt-3">Плащания по общата фактура</h3>
+        @foreach (var entry in Model.History)
+        {
+            <div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-top">
+                <div>
+                    <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@entry.OrderN" asp-fragment="@($"payment-{entry.N}")">Плащане №@entry.N</a>
+                    · @entry.PaidOn.ToString("dd.MM.yyyy") · @entry.Method
+                    <small class="d-block text-muted">@string.Join(" / ", entry.Parts.Select(p => $"№{p.OrderN} · {Euro(p.Amount)}"))</small>
+                </div>
+                <strong>@Euro(entry.Amount)</strong>
+            </div>
+        }
+    }
+    @if (Model.Ticket != null)
+    {
+        <details class="mt-2">
+            <summary class="btn btn-primary">Запиши плащане</summary>
+            <form asp-controller="AdminSales" asp-action="CombinedPayment" asp-route-n="@Model.InvoiceN" method="post" class="mt-3" data-combined-payment>
+                <input type="hidden" name="ticket" value="@Model.Ticket" />
+                <div class="row g-2">
+                    <label class="col-md-6">Получена сума (€)
+                        <input class="form-control" name="Amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" required />
+                    </label>
+                    <label class="col-md-6">Начин на плащане
+                        <select name="MethodN" class="form-select" required>
+                            <option value="">Изберете начин на плащане</option>
+                            @foreach (var method in Model.Methods)
+                            {
+                                <option value="@method.N" selected="@(method.N == Model.ExpectedMethod)">@method.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="col-md-6">Дата на плащането
+                        <input class="form-control" name="PaidOn" type="date" min="@Model.InvoiceDate.ToString("yyyy-MM-dd")"
+                               max="@Model.Today.ToString("yyyy-MM-dd")" value="@Model.Today.ToString("yyyy-MM-dd")" required />
+                    </label>
+                    <label class="col-md-6">Място на плащането
+                        <input class="form-control" name="Location" maxlength="200" required />
+                    </label>
+                    <label class="col-12">Бележка (по избор)
+                        <input class="form-control" name="Note" maxlength="1000" />
+                    </label>
+                </div>
+                <p class="mt-3 mb-1">Едно постъпление покрива първо най-старата поръчка с непогасен остатък.</p>
+                <div role="status" class="mb-3" data-distribution></div>
+                <button class="btn btn-primary" type="submit" disabled>Потвърди плащането</button>
+                <noscript>Включете JavaScript, за да прегледате разпределението преди запис.</noscript>
+            </form>
+        </details>
+        <script src="~/js/admin-combined-payment.js" asp-append-version="true" defer></script>
+    }
+</section>

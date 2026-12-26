@@ -8,7 +8,11 @@
 }
 <h1 class="admin-title">@ViewData["Title"]</h1>
 <p class="alert alert-warning" role="alert">@Model</p>
-@if (credit)
+@if (ViewData["CombinedRecipientN"] is int company)
+{
+    <a asp-action="CombinedInvoice" asp-route-recipientN="@company" class="btn btn-primary">Изберете отново разписките</a>
+}
+else if (credit)
 {
     <a asp-action="@(externalCredit ? "ExternalCreditNotes" : "CreditNotes")" class="btn btn-primary">Към кредитните известия</a>
 }

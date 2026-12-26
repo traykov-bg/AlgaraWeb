@@ -100,6 +100,22 @@ public sealed class ExternalCreditNoteTests
     }
 
     [Fact]
+    public void CombinedInvoiceShowsBothTheFullInvoiceAndTheSelectedReceiptBalance()
+    {
+        var page = Page with
+        {
+            SourceExternal = false, ReceiptTotal = 100m, ReceiptAfterCredit = 40m,
+            OtherNotes = [new(31, "0000000111", Today, -120m, 582)]
+        };
+        Assert.Null(ExternalCreditNoteRules.Validate(page, Input));
+        Assert.NotNull(ExternalCreditNoteRules.Validate(page with { ReceiptAfterCredit = -.01m }, Input));
+        var request = ExternalCreditNoteRules.Request(page, Id);
+        Assert.NotEqual(request, ExternalCreditNoteRules.Request(page with { ReceiptAfterCredit = 39m }, Id));
+        Assert.NotEqual(request, ExternalCreditNoteRules.Request(page with { SaleN = 326 }, Id));
+        Assert.Equal(600m, page.SourceTotal + page.OtherNotes.Sum(n => n.Total) + page.Note.Total);
+    }
+
+    [Fact]
     public void StaleReviewAndChangedReplayAreRejectedEvenForEqualAmounts()
     {
         var page = Page;

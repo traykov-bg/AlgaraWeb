@@ -665,16 +665,16 @@ namespace Algara.Web.Controllers
                          i.InvoiceTypeN == InvoiceType.Sale && i.Receipts.Any(r => r.OrderN == n) ||
                          i.InvoiceTypeN == InvoiceType.Credit && i.CreditNote != null && i.CreditNote.OrderN == n &&
                              i.CreditNote.SourceInvoice.CompanyN == i.CompanyN))
-                    .OrderBy(i => i.N).Select(i => new { i.N, i.Number, i.InvoiceTypeN })
+                    .OrderBy(i => i.N).Select(i => new { i.N, i.Number, i.InvoiceTypeN, Combined = i.Receipts.Count > 1 })
                     .ToListAsync(HttpContext.RequestAborted);
                 vm.Invoices = invoices.Select(i => new WarehouseOption(i.N,
                     (i.InvoiceTypeN == InvoiceType.Advance ? "Авансова фактура" :
-                        i.InvoiceTypeN == InvoiceType.Credit ? "Кредитно известие" : "Фактура") +
+                        i.InvoiceTypeN == InvoiceType.Credit ? "Кредитно известие" : i.Combined ? "Обща фактура" : "Фактура") +
                     " №" + i.Number)).ToList();
                 ViewData["ShowAdvances"] = vm.SalesActive && order.CreationChannel != "DirectSale" &&
                     (invoices.Any(i => i.InvoiceTypeN == InvoiceType.Advance) ||
                      await shop.OrderPayments.AnyAsync(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
-                         p.Amount > 0 && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Confirmed ||
+                         p.Amount > 0 && p.CombinedInvoiceN == null && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Confirmed ||
                          shop.Documents.Any(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale &&
                              shop.OwnCompanyRegisters.Any(c => c.CompanyN == d.Store.Partner.CompanyPartnerN) &&
                              p.RecordedAtUtc <= d.CreatedAtUtc && p.SubmissionId != d.SubmissionId)), HttpContext.RequestAborted));

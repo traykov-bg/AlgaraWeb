@@ -52,7 +52,7 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
    if(f.Kind is not (PaymentEntryKind.Correction or PaymentEntryKind.Refund) || string.IsNullOrWhiteSpace(f.Note)) return "Посочете вид и причина за обратния запис. / A reversal needs a reason.";
    var original=o.Payments.SingleOrDefault(p=>p.N==f.ReversesN && PaymentRules.CanReverse(f.Kind,p));
    if(original==null) return "Изберете допустим оригинален запис. / Select an eligible original entry.";
-   if(amount>Math.Abs(original.Amount)-o.Payments.Where(p=>p.ReversesN==original.N).Sum(p=>Math.Abs(p.Amount))) return "Обратният запис надвишава наличната сума. / Reversal exceeds available amount.";
+   if(amount>Math.Abs(original.Amount)-PaymentRules.AppliedAmounts(o.Payments).GetValueOrDefault(original.N)) return "Обратният запис надвишава наличната сума. / Reversal exceeds available amount.";
    amount=f.Kind==PaymentEntryKind.Correction && original.Amount<0?amount:-amount;
    if(amount<0 && -amount>paid || amount>0 && o.Status!=OrderStatus.Cancelled && amount>o.AmountDue-paid) return "Корекцията надвишава остатъка. / Correction exceeds balance.";
    methodName=original.MethodName;methodN=original.MethodN;

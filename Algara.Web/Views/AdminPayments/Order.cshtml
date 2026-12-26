@@ -25,8 +25,7 @@
     var cancelled = order.Status == OrderStatus.Cancelled;
     var balance = (cancelled ? 0m : order.AmountDue) - Model.Paid;
     var canAddReceipt = canRecordPayment && !cancelled && balance > 0;
-    var used = order.Payments.Where(p => p.ReversesN.HasValue).GroupBy(p => p.ReversesN!.Value)
-        .ToDictionary(g => g.Key, g => g.Sum(p => Math.Abs(p.Amount)));
+    var used = PaymentRules.AppliedAmounts(order.Payments);
     decimal Limit(OrderPayment p)
     {
         var remaining = Math.Abs(p.Amount) - used.GetValueOrDefault(p.N);
@@ -270,6 +269,11 @@
                             @L("Аванс за проверка", "Review advance")
                         </a>
                     }
+                }
+                @if (p.CombinedInvoiceN.HasValue && canViewDocuments)
+                {
+                    <a asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@p.CombinedInvoiceN"
+                       asp-fragment="combined-payments" class="mn-link">@L("Обща фактура", "Combined invoice") →</a>
                 }
                 @if (p.RelatedOrderN.HasValue)
                 {

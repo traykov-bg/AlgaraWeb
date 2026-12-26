@@ -7,10 +7,52 @@ namespace Algara.Web.Services.Warehouse;
 
 public sealed partial class SalesQueries
 {
+    private sealed class CreditReceiptTotal
+    {
+        public int DocumentN { get; init; }
+        public decimal Total { get; init; }
+        public decimal Remaining { get; init; }
+    }
+
+    // One row per linked sale, shared by the receipt picker and the waiting queue. A combined
+    // invoice has one amount per receipt. Advance credits are signed in the frozen JSON.
+    private IQueryable<CreditReceiptTotal> CreditReceiptTotals(int companyN) =>
+        db.Database.SqlQuery<CreditReceiptTotal>($"""
+            SELECT r.DocumentN, part.Total, part.Total + COALESCE(notes.Amount, 0) AS Remaining
+            FROM InvoiceReceipts r
+            JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN}
+            OUTER APPLY (
+                SELECT CAST(SUM(l.TotalAmount) AS decimal(19,2)) AS Amount
+                FROM InvoiceItems l
+                WHERE l.InvoiceN = r.InvoiceN AND l.ReceiptDocumentN = r.DocumentN
+            ) lines
+            OUTER APPLY (
+                SELECT CAST(SUM(a.TotalAmount + COALESCE(credits.Amount, 0)) AS decimal(19,2)) AS Amount
+                FROM InvoiceAdvanceDeductions a
+                OUTER APPLY (
+                    SELECT CAST(SUM(j.Total) AS decimal(19,2)) AS Amount
+                    FROM OPENJSON(a.CreditNotes) WITH (Total decimal(19,2) '$.Total') j
+                ) credits
+                WHERE a.InvoiceN = r.InvoiceN AND a.ReceiptDocumentN = r.DocumentN
+            ) deductions
+            CROSS APPLY (
+                SELECT CASE WHEN r.DocumentDate IS NULL THEN i.TotalAmount
+                       ELSE COALESCE(lines.Amount, 0) - COALESCE(deductions.Amount, 0) END AS Total
+            ) part
+            OUTER APPLY (
+                SELECT CAST(SUM(n.TotalAmount) AS decimal(19,2)) AS Amount
+                FROM InvoiceCreditNotes cn
+                JOIN Invoices n ON n.N = cn.InvoiceN AND n.CompanyN = {companyN} AND n.Status = N'Issued'
+                JOIN Documents d ON d.N = cn.DocumentN
+                WHERE cn.SourceInvoiceN = r.InvoiceN AND d.SourceDocumentN = r.DocumentN
+            ) notes
+            """);
+
     // Both branches return one row per actual correction. Keep the queue, its counts and all
     // contextual links on the same projection, with the filters and pagination applied in SQL.
-    private IQueryable<CreditNoteLink> CreditSources(int companyN, bool active) =>
-        db.Database.SqlQuery<CreditNoteLink>($"""
+    private IQueryable<CreditNoteLink> CreditSources(int companyN, bool active)
+    {
+        var candidates = db.Database.SqlQuery<CreditNoteLink>($"""
             SELECT s.DocumentN, s.DocumentNumber, s.SaleN, s.SaleNumber, s.RefundN, s.PaymentN,
                    s.OrderN, s.[Date], s.Amount, s.Reason, s.Store, s.ItemName, s.Quantity,
                    JSON_VALUE(i.PartnerSnapshot, '$.Name') COLLATE Cyrillic_General_CI_AS AS Recipient,
@@ -24,7 +66,7 @@ public sealed partial class SalesQueries
                      WHEN s.Amount = 0 THEN N'Без промяна на стойността'
                      WHEN s.Blocked = 2 THEN N'За проверка · приспаднат аванс'
                      WHEN s.Blocked = 1 OR {active} = 0 OR s.NoteN IS NOT NULL
-                          OR s.[Date] < i.TaxDate OR s.[Date] > {PaymentRules.Today(clock)}
+                          OR s.[Date] < COALESCE(s.ReceiptDate, i.TaxDate) OR s.[Date] > {PaymentRules.Today(clock)}
                           OR i.InvoiceDate > {PaymentRules.Today(clock)} OR i.PayType IS NULL
                           OR (s.RefundN IS NOT NULL AND s.RecordedAtUtc < i.CreatedAtUtc) THEN N'За проверка'
                      WHEN s.Amount > i.TotalAmount + COALESCE((
@@ -40,7 +82,7 @@ public sealed partial class SalesQueries
                        d.TotalAmount AS Amount, d.Note AS Reason,
                        COALESCE(JSON_VALUE(d.IssuerSnapshot, '$.Site.SiteName'), site.Name) AS Store,
                        item.Name AS ItemName, CASE WHEN item.ValueOnly = 0 THEN item.Quantity END AS Quantity,
-                       r.InvoiceN, cn.InvoiceN AS NoteN, d.CreatedAtUtc AS RecordedAtUtc,
+                       r.InvoiceN, cn.InvoiceN AS NoteN, d.CreatedAtUtc AS RecordedAtUtc, r.DocumentDate AS ReceiptDate,
                        CASE WHEN EXISTS (SELECT 1 FROM OPENJSON(r.CreditNumbers) j WHERE j.[value] = d.Number)
                             THEN 1 ELSE 0 END AS Included,
                        CASE WHEN item.Name IS NULL OR NULLIF(LTRIM(RTRIM(d.Note)), N'') IS NULL OR LEN(d.Note) > 1000
@@ -56,11 +98,12 @@ public sealed partial class SalesQueries
                 WHERE d.DocumentTypeN = {DocumentType.Credit} AND d.Direction = {(int)DocumentDirection.Outgoing}
                 UNION ALL
                 SELECT NULL, NULL, NULL, NULL, p.N, a.PaymentN, p.OrderN, p.PaidOn,
-                       -p.Amount, p.Note, NULL, NULL, NULL, a.InvoiceN, cn.InvoiceN, p.RecordedAtUtc, 0,
+                       -p.Amount, p.Note, NULL, NULL, NULL, a.InvoiceN, cn.InvoiceN, p.RecordedAtUtc, NULL, 0,
                        CASE WHEN EXISTS (SELECT 1 FROM InvoiceAdvanceDeductions x WHERE x.AdvanceInvoiceN = a.InvoiceN)
                             THEN 2
                             WHEN EXISTS (SELECT 1 FROM OrderPayments t
-                                   WHERE t.OrderN = p.OrderN AND t.Kind = {(int)PaymentEntryKind.Allocation})
+                                   WHERE t.OrderN = p.OrderN AND t.Kind = {(int)PaymentEntryKind.Allocation}
+                                     AND t.CombinedInvoiceN IS NULL)
                               OR EXISTS (SELECT 1 FROM OrderPayments t WHERE t.ReversesN = a.PaymentN AND
                                    (t.Kind <> {(int)PaymentEntryKind.Refund} OR
                                     EXISTS (SELECT 1 FROM OrderPayments x WHERE x.ReversesN = t.N)))
@@ -79,6 +122,19 @@ public sealed partial class SalesQueries
                 AND n.Direction = {(int)DocumentDirection.Outgoing} AND n.InvoiceTypeN = {InvoiceType.Credit}
             WHERE s.InvoiceN IS NULL OR i.N IS NOT NULL
             """);
+        return from c in candidates
+               join part in CreditReceiptTotals(companyN) on c.SaleN equals part.DocumentN into parts
+               from p in parts.DefaultIfEmpty()
+               select new CreditNoteLink
+               {
+                   DocumentN = c.DocumentN, DocumentNumber = c.DocumentNumber, SaleN = c.SaleN, SaleNumber = c.SaleNumber,
+                   RefundN = c.RefundN, PaymentN = c.PaymentN, OrderN = c.OrderN, Date = c.Date, Amount = c.Amount,
+                   Reason = c.Reason, Store = c.Store, ItemName = c.ItemName, Quantity = c.Quantity, Recipient = c.Recipient,
+                   SourceInvoiceN = c.SourceInvoiceN, SourceNumber = c.SourceNumber, NoteN = c.NoteN, NoteNumber = c.NoteNumber,
+                   Status = c.Status == CreditNoteLink.Waiting && c.SaleN != null && c.Amount > p!.Remaining
+                       ? "За проверка · над остатъка" : c.Status
+               };
+    }
 
     public async Task<CreditNotesPage?> CreditNotesAsync(int? orderN, string? q, string? state,
         int page, int pageSize, CancellationToken ct)
