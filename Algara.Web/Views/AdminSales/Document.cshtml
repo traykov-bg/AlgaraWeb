@@ -58,6 +58,8 @@
                staff-permission="Payments.Correct,Orders.ChangeStatus">
                 <i class="bi bi-file-earmark-minus" aria-hidden="true"></i>Кредитно известие
             </a>
+            <a class="aw-link" asp-action="ExternalCreditNote" asp-route-documentN="@d.N"
+               staff-permission="Payments.Correct,Orders.ChangeStatus">Свържи външно известие</a>
         }
         <button type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer"></i>Печат / PDF</button>
         @if (Model.PairedNote != null)

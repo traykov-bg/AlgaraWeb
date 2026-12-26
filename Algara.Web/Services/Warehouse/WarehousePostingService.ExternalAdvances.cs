@@ -47,7 +47,7 @@ public sealed partial class WarehousePostingService
             return invoice;
         }, invoice => invoice.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
 
-    // Both external operations share the issued series. The increment and the original
+    // All external documents share the issued series. The increment and the original
     // are committed together, so even a failed attachment insert leaves the series intact.
     private async Task RegisterExternalNumberAsync(SalesQueries queries, int companyN, string number,
         long last, CancellationToken ct)

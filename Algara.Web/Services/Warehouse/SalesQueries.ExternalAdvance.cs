@@ -45,9 +45,14 @@ public sealed partial class SalesQueries
                 issued.Any(a => a.InvoiceN == f.InvoiceN))
             .Select(f => new { f.FileName, f.Contents });
         var sales = IssuedBy(company.N, InvoiceType.Sale);
+        var notes = IssuedBy(company.N, InvoiceType.Credit);
         var file = await originals.Concat(db.ExternalSaleFiles.Where(f => f.InvoiceN == n &&
                 f.Receipt.Document.Store.Partner.CompanyPartnerN == company.N &&
                 sales.Any(i => i.N == f.InvoiceN))
+            .Select(f => new { f.FileName, f.Contents }))
+            .Concat(db.ExternalCreditNoteFiles.Where(f => f.InvoiceN == n &&
+                notes.Any(i => i.N == f.InvoiceN) && f.CreditNote.SourceInvoice.CompanyN == company.N &&
+                (f.CreditNote.Document == null || f.CreditNote.Document.Store.Partner.CompanyPartnerN == company.N))
             .Select(f => new { f.FileName, f.Contents })).SingleOrDefaultAsync(ct);
         return file == null ? null : (file.FileName, file.Contents);
     }

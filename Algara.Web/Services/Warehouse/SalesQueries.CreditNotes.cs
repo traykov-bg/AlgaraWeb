@@ -16,19 +16,22 @@ public sealed partial class SalesQueries
                    JSON_VALUE(i.PartnerSnapshot, '$.Name') COLLATE Cyrillic_General_CI_AS AS Recipient,
                    i.N AS SourceInvoiceN, i.Number AS SourceNumber, n.N AS NoteN, n.Number AS NoteNumber,
                    CASE
+                     WHEN n.N IS NOT NULL AND EXISTS (SELECT 1 FROM ExternalCreditNoteFiles f WHERE f.InvoiceN = n.N)
+                         THEN N'Външно кредитно известие'
                      WHEN n.N IS NOT NULL THEN N'Издадено известие'
                      WHEN i.N IS NULL THEN N'Без фактура'
                      WHEN s.Included = 1 THEN {CreditNoteLink.Included}
                      WHEN s.Amount = 0 THEN N'Без промяна на стойността'
+                     WHEN s.Blocked = 2 THEN N'За проверка · приспаднат аванс'
                      WHEN s.Blocked = 1 OR {active} = 0 OR s.NoteN IS NOT NULL
                           OR s.[Date] < i.TaxDate OR s.[Date] > {PaymentRules.Today(clock)}
                           OR i.InvoiceDate > {PaymentRules.Today(clock)} OR i.PayType IS NULL
-                          OR (s.RefundN IS NOT NULL AND s.RecordedAtUtc < i.CreatedAtUtc)
-                          OR s.Amount > i.TotalAmount + COALESCE((
+                          OR (s.RefundN IS NOT NULL AND s.RecordedAtUtc < i.CreatedAtUtc) THEN N'За проверка'
+                     WHEN s.Amount > i.TotalAmount + COALESCE((
                               SELECT CAST(SUM(c.TotalAmount) AS decimal(19,2)) FROM InvoiceCreditNotes cn
                               JOIN Invoices c ON c.N = cn.InvoiceN AND c.CompanyN = {companyN}
                               WHERE cn.SourceInvoiceN = i.N AND c.Status = N'Issued'
-                          ), 0) THEN N'За проверка'
+                          ), 0) THEN N'За проверка · над остатъка'
                      ELSE {CreditNoteLink.Waiting}
                    END AS Status
             FROM (
@@ -55,7 +58,8 @@ public sealed partial class SalesQueries
                 SELECT NULL, NULL, NULL, NULL, p.N, a.PaymentN, p.OrderN, p.PaidOn,
                        -p.Amount, p.Note, NULL, NULL, NULL, a.InvoiceN, cn.InvoiceN, p.RecordedAtUtc, 0,
                        CASE WHEN EXISTS (SELECT 1 FROM InvoiceAdvanceDeductions x WHERE x.AdvanceInvoiceN = a.InvoiceN)
-                              OR EXISTS (SELECT 1 FROM OrderPayments t
+                            THEN 2
+                            WHEN EXISTS (SELECT 1 FROM OrderPayments t
                                    WHERE t.OrderN = p.OrderN AND t.Kind = {(int)PaymentEntryKind.Allocation})
                               OR EXISTS (SELECT 1 FROM OrderPayments t WHERE t.ReversesN = a.PaymentN AND
                                    (t.Kind <> {(int)PaymentEntryKind.Refund} OR
@@ -102,9 +106,10 @@ public sealed partial class SalesQueries
                 s.ItemName != null && s.ItemName.Contains(search) ||
                 s.Reason != null && s.Reason.Contains(search));
         }
-        var receipts = state == "receipts";
-        if (receipts) sources = sources.Where(s => s.DocumentN.HasValue);
-        var total = receipts ? (int?)null : await sources.CountAsync(ct);
+        if (state == "receipts") sources = sources.Where(s => s.DocumentN.HasValue);
+        if (state == "refunds") sources = sources.Where(s => s.RefundN.HasValue);
+        var singleType = state is "receipts" or "refunds";
+        var total = singleType ? (int?)null : await sources.CountAsync(ct);
         var waiting = sources.Where(s => s.Status == CreditNoteLink.Waiting);
         var pending = await waiting.CountAsync(ct);
         var all = state == "all";
@@ -115,7 +120,7 @@ public sealed partial class SalesQueries
             .ThenByDescending(s => s.DocumentN).ThenByDescending(s => s.RefundN)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
         return new(company.SiteName, orderN, search, state ?? "waiting", page, pageSize, count, rows,
-            receipts ? null : pending, total);
+            singleType ? null : pending, total);
     }
 
     private async Task<IQueryable<CreditNoteLink>?> ContextCreditsAsync(CancellationToken ct)

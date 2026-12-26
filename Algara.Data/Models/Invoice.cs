@@ -54,6 +54,15 @@ public sealed class InvoiceCreditNote
     public string Unit { get; set; } = "";
     public int Quantity { get; set; }
     public decimal VatRate { get; set; } = 20m;
+    public ExternalCreditNoteFile? ExternalFile { get; set; }
+}
+
+public sealed class ExternalCreditNoteFile
+{
+    public int InvoiceN { get; set; }
+    public InvoiceCreditNote CreditNote { get; set; } = null!;
+    public string FileName { get; set; } = "";
+    public byte[] Contents { get; set; } = [];
 }
 
 public sealed class InvoiceAdvance

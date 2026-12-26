@@ -85,6 +85,8 @@
                 {
                     <a class="btn btn-outline-primary" asp-action="CreditNote" asp-route-documentN="@link.DocumentN"
                        asp-route-refundN="@link.RefundN" staff-permission="Payments.Correct,Orders.ChangeStatus">Кредитно известие</a>
+                    <a class="aw-link" asp-action="ExternalCreditNote" asp-route-documentN="@link.DocumentN" asp-route-refundN="@link.RefundN"
+                       staff-permission="Payments.Correct,Orders.ChangeStatus">Свържи външно известие</a>
                 }
             </div>
         }

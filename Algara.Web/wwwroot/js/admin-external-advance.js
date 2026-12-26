@@ -143,6 +143,10 @@
         const review = form.dataset.gross ? saleReview(form, date, changed) : null;
         const zero = field('zeroConfirmed');
         const expected = review ? null : cents(form.dataset.expected);
+        const reason = field('reason');
+        const kind = reason ? 'известието' : 'фактурата';
+        const note = reason ? { amount: expected, net: cents(form.dataset.noteNet), vat: cents(form.dataset.noteVat) } : null;
+        const match = note && form.closest('.external-credit-note').querySelector('[data-note-match]');
         const checkUrl = form.dataset.checkNumber;
         const previousError = form.closest('.external-editor')?.querySelector?.('[data-registration-error]');
         const status = find('[data-check]'), submit = find('[type=submit]');
@@ -177,39 +181,52 @@
             const totals = breakdown(amount.value);
             errors.clear();
             if (!number.value)
-                errors.set(number, 'Въведете номера на фактурата.');
+                errors.set(number, 'Въведете номера на ' + kind + '.');
             else if (!validNumber(number.value))
                 errors.set(number, 'Въведете 10-цифрения номер от оригинала с водещите нули.');
             else if (lookup?.available === false)
                 errors.set(number, '№' + number.value + ' вече е използван за фактура или известие на фирмата.');
             if (!date.value)
-                errors.set(date, 'Въведете датата на фактурата от оригинала.');
+                errors.set(date, 'Въведете датата на ' + kind + ' от оригинала.');
             else if (date.value < date.min || date.value > date.max)
                 errors.set(date, 'Сверете датата от оригинала. Допустимият период е от ' +
                     date.min.split('-').reverse().join('.') + ' до ' + date.max.split('-').reverse().join('.') + ' г.');
+            if (reason && (!reason.value.trim() || reason.value.trim().length > 500))
+                errors.set(reason, 'Въведете основанието от кредитното известие до 500 знака.');
             const sale = review?.(selected, totals, errors);
-            const display = sale && totals?.amount === sale.amount ? sale : totals;
+            // The final correction uses the exact remaining basis and VAT of the invoice.
+            const frozen = note || sale;
+            const display = frozen && totals?.amount === frozen.amount ? frozen : totals;
             find('[data-net]').value = display ? money(display.net) : '';
             find('[data-vat]').value = display ? money(display.vat) : '';
-            if (!amount.value)
+            if (note && !totals?.amount)
+                errors.set(amount, 'Въведете намалението като положителна сума до втория знак след запетаята.');
+            else if (note && totals.amount !== expected)
+                errors.set(amount, 'Разлика ' + money(Math.abs(totals.amount - expected)) + ' €. Цялото намаление е ' + money(expected) + ' €.');
+            else if (!amount.value)
                 errors.set(amount, 'Въведете общата сума с ДДС.');
             else if (review && !totals)
                 errors.set(amount, 'Въведете общата сума с ДДС до втория знак след запетаята.');
             else if (sale && totals.amount !== sale.amount)
                 errors.set(amount, 'Разлика ' + money(Math.abs(totals.amount - sale.amount)) + ' €. По разписката очакваме ' +
                     money(sale.amount) + ' € с ДДС. Сверете оригинала и приспаданията.');
-            else if (!review && (totals?.amount !== expected || !expected))
+            else if (!review && !note && (totals?.amount !== expected || !expected))
                 errors.set(amount, 'Сумата трябва да съвпада с цялото плащане №' + form.dataset.payment + ' от ' + money(expected) + ' €.');
             if (selected && (!fileType(selected) || !selected.size || selected.size > 5 * 1024 * 1024))
                 errors.set(file, 'Изберете PDF, JPEG, PNG или WebP до 5 MB.');
-            for (const input of [number, date, amount, file]) {
+            if (note) {
+                match.textContent = errors.has(amount) ? 'Проверете размера на намалението.' : '✓ Сумите съвпадат';
+                match.classList.toggle('bad', errors.has(amount));
+                find('[data-file-error]').textContent = errors.get(file) || '';
+            }
+            for (const input of [number, date, amount, file, reason].filter(Boolean)) {
                 input.setCustomValidity(errors.get(input) || '');
                 input.setAttribute('aria-invalid', String(errors.has(input) || (input === file && !selected)));
             }
             const valid = !errors.size && !lookup?.pending;
             status.classList.toggle('bad', errors.size > 0);
             let message = !number.value && !date.value
-                ? 'Въведете номера и датата на фактурата.'
+                ? 'Въведете номера и датата на ' + kind + '.'
                 : errors.values().next().value;
             if (!message && lookup?.pending) message = 'Проверка на номера…';
             if (!message && Number(number.value) > Number(form.dataset.counter)) {
@@ -219,7 +236,7 @@
                     : 'При запис номерацията на фактурите и известията ще продължи от №' + String(next).padStart(10, '0') + '.';
             }
             if (!message && lookup && lookup.available !== true) message = 'Номерът ще бъде проверен при запис.';
-            if (!message && review) {
+            if (!message && (review || note)) {
                 const last = Number(form.dataset.counter);
                 message = last === 9999999999 ? 'Номерацията е изчерпана.' :
                     'Последният номер се запазва. Следващ номер №' + String(last + 1).padStart(10, '0') + '.';
@@ -266,7 +283,7 @@
             checkNumber();
             changed();
         });
-        for (const input of [date, amount]) {
+        for (const input of [date, amount, reason].filter(Boolean)) {
             input.addEventListener('input', changed);
             input.addEventListener('change', changed);
         }
@@ -294,7 +311,7 @@
 
     if (typeof module !== 'undefined') module.exports = { breakdown, saleTotals, bind };
     if (typeof document !== 'undefined') {
-        const form = document.querySelector('[data-external-advance], [data-external-sale]');
+        const form = document.querySelector('[data-external-advance], [data-external-sale], [data-external-credit-note]');
         if (form) bind(form);
     }
 })();

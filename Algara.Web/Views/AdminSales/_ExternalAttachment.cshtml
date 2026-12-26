@@ -5,22 +5,7 @@
         "Сверих номера, датата, страните, начина на плащане, редовете, приспаданията и сумите с оригинала.";
 }
 <div class="external-status" role="status" data-check></div>
-<div class="external-file" data-attachment>
-    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
-    <div>
-        <strong><span data-file-name>Оригинал на фактурата</span> <span class="external-star external-required" aria-hidden="true">*</span></strong>
-        <small><span class="external-required">Задължителен за запис · </span>PDF, JPEG, PNG или WebP до 5 MB</small>
-    </div>
-    <div class="aw-actions">
-        <label class="external-pick">
-            <span>Прикачи файл</span>
-            <input type="file" name="original" required aria-label="Прикачи файл"
-                   accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp" />
-        </label>
-        <a class="aw-link" data-file-preview target="_blank" rel="noopener noreferrer" hidden>Преглед</a>
-        <button class="btn btn-link btn-sm" type="button" data-file-remove hidden>Премахни</button>
-    </div>
-</div>
+<partial name="_ExternalFileField" model='@("Оригинал на фактурата")' />
 @if (payment == null)
 {
     <small class="d-block text-muted mb-3">Сверете данните ръчно с оригинала. Файлът се запазва при свързването с разписката.</small>

@@ -7,6 +7,7 @@ public partial class ShopDbContext
 {
     public DbSet<Invoice> Invoices { get; set; }
     public DbSet<InvoiceCreditNote> InvoiceCreditNotes { get; set; }
+    public DbSet<ExternalCreditNoteFile> ExternalCreditNoteFiles { get; set; }
     public DbSet<InvoiceAdvance> InvoiceAdvances { get; set; }
     public DbSet<ExternalAdvanceFile> ExternalAdvanceFiles { get; set; }
     public DbSet<InvoiceAdvanceDeduction> InvoiceAdvanceDeductions { get; set; }
@@ -18,6 +19,7 @@ public partial class ShopDbContext
     private static void ConfigureInvoices(ModelBuilder model)
     {
         const string amounts = "[NetAmount] >= 0 AND [VatAmount] >= 0 AND [NetAmount] + [VatAmount] = [TotalAmount]";
+        const string original = "DATALENGTH([Contents]) BETWEEN 1 AND 5242880 AND LEN(LTRIM([FileName])) > 0";
         model.Entity<Invoice>(b =>
         {
             b.HasKey(i => i.N);
@@ -87,6 +89,15 @@ public partial class ShopDbContext
             });
         });
 
+        model.Entity<ExternalCreditNoteFile>(b =>
+        {
+            b.HasKey(f => f.InvoiceN);
+            b.HasOne(f => f.CreditNote).WithOne(c => c.ExternalFile)
+                .HasForeignKey<ExternalCreditNoteFile>(f => f.InvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.Property(f => f.FileName).HasMaxLength(160);
+            b.ToTable("ExternalCreditNoteFiles", t => t.HasCheckConstraint("CK_ExternalCreditNoteFiles_Original", original));
+        });
+
         model.Entity<InvoiceAdvance>(b =>
         {
             b.HasKey(a => a.InvoiceN);
@@ -110,8 +121,7 @@ public partial class ShopDbContext
             b.HasOne(f => f.Advance).WithOne(a => a.ExternalFile)
                 .HasForeignKey<ExternalAdvanceFile>(f => f.InvoiceN).OnDelete(DeleteBehavior.Restrict);
             b.Property(f => f.FileName).HasMaxLength(160);
-            b.ToTable("ExternalAdvanceFiles", t => t.HasCheckConstraint("CK_ExternalAdvanceFiles_Original",
-                "DATALENGTH([Contents]) BETWEEN 1 AND 5242880 AND LEN(LTRIM([FileName])) > 0"));
+            b.ToTable("ExternalAdvanceFiles", t => t.HasCheckConstraint("CK_ExternalAdvanceFiles_Original", original));
         });
 
         model.Entity<InvoiceAdvanceDeduction>(b =>
@@ -156,8 +166,7 @@ public partial class ShopDbContext
             b.HasOne(f => f.Receipt).WithOne(r => r.ExternalFile)
                 .HasForeignKey<ExternalSaleFile>(f => new { f.InvoiceN, f.DocumentN }).OnDelete(DeleteBehavior.Restrict);
             b.Property(f => f.FileName).HasMaxLength(160);
-            b.ToTable("ExternalSaleFiles", t => t.HasCheckConstraint("CK_ExternalSaleFiles_Original",
-                "DATALENGTH([Contents]) BETWEEN 1 AND 5242880 AND LEN(LTRIM([FileName])) > 0"));
+            b.ToTable("ExternalSaleFiles", t => t.HasCheckConstraint("CK_ExternalSaleFiles_Original", original));
         });
 
         model.Entity<InvoiceItem>(b =>

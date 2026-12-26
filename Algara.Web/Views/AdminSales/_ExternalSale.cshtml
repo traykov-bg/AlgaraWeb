@@ -79,6 +79,8 @@
                                     <span class="aw-tag">За кредитно известие</span>
                                     <a class="btn btn-outline-primary btn-sm" asp-action="CreditNote" asp-route-documentN="@c.N"
                                        staff-permission="Payments.Correct,Orders.ChangeStatus">Кредитно известие</a>
+                                    <a class="aw-link" asp-action="ExternalCreditNote" asp-route-documentN="@c.N"
+                                       staff-permission="Payments.Correct,Orders.ChangeStatus">Свържи външно известие</a>
                                 </div>
                             }
                             else { <span class="aw-tag">За проверка</span> }

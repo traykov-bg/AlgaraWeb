@@ -672,6 +672,28 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.ExternalCreditNoteFile", b =>
+                {
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Contents")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.HasKey("InvoiceN");
+
+                    b.ToTable("ExternalCreditNoteFiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExternalCreditNoteFiles_Original", "DATALENGTH([Contents]) BETWEEN 1 AND 5242880 AND LEN(LTRIM([FileName])) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.ExternalSaleFile", b =>
                 {
                     b.Property<int>("InvoiceN")
@@ -3520,6 +3542,17 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Advance");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.ExternalCreditNoteFile", b =>
+                {
+                    b.HasOne("Algara.Data.Models.InvoiceCreditNote", "CreditNote")
+                        .WithOne("ExternalFile")
+                        .HasForeignKey("Algara.Data.Models.ExternalCreditNoteFile", "InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreditNote");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.ExternalSaleFile", b =>
                 {
                     b.HasOne("Algara.Data.Models.InvoiceReceipt", "Receipt")
@@ -4294,6 +4327,11 @@ namespace Algara.Web.ShopMigrations
                 });
 
             modelBuilder.Entity("Algara.Data.Models.InvoiceAdvance", b =>
+                {
+                    b.Navigation("ExternalFile");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceCreditNote", b =>
                 {
                     b.Navigation("ExternalFile");
                 });

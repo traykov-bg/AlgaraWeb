@@ -22,13 +22,15 @@ public sealed class CreditNoteTests
     [Theory]
     [InlineData(nameof(AdminSalesController.CreditNote))]
     [InlineData(nameof(AdminSalesController.IssueCreditNote))]
+    [InlineData(nameof(AdminSalesController.ExternalCreditNote))]
+    [InlineData(nameof(AdminSalesController.RegisterExternalCreditNote))]
     public void RequiresBothInvoicingAndCorrectionAccess(string action)
     {
         var method = typeof(AdminSalesController).GetMethod(action)!;
         var permissions = method.GetCustomAttribute<RequirePermissionAttribute>()!.Permissions;
         Assert.Contains(PermissionCatalog.Payments.Correct, permissions);
         Assert.Contains(PermissionCatalog.Orders.ChangeStatus, permissions);
-        if (action == nameof(AdminSalesController.IssueCreditNote))
+        if (action is nameof(AdminSalesController.IssueCreditNote) or nameof(AdminSalesController.RegisterExternalCreditNote))
         {
             Assert.NotNull(method.GetCustomAttribute<HttpPostAttribute>());
             Assert.NotNull(method.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());

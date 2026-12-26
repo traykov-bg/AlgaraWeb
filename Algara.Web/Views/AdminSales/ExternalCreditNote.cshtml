@@ -1,0 +1,206 @@
+﻿@model ExternalCreditNotePage
+@{
+    Layout = "_AdminLayout";
+    var note = Model.Note;
+    var saved = Model.InvoiceN.HasValue;
+    var advance = note.RefundN.HasValue;
+    var source = advance ? $"Връщане №{note.RefundN}" : $"Кредитна разписка №{note.DocumentNumber}";
+    var invoice = advance ? "Авансова фактура" : "Фактура";
+    var earliest = note.SourceDate > note.TaxDate ? note.SourceDate : note.TaxDate;
+    var remaining = Model.SourceTotal + Model.OtherNotes.Sum(n => n.Total) + note.Total;
+    var due = Model.OrderTotal - Model.Paid;
+    var origin = new Dictionary<string, string>();
+    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+        if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
+    ViewData["Title"] = saved ? $"Външно кредитно известие №{note.Number}" : "Външно кредитно известие";
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+    string Magnitude(decimal value) => (-value).ToString("F2", CultureInfo.InvariantCulture);
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <div>
+        <h1 class="admin-title">@ViewData["Title"]</h1>
+        <span class="wh-company">@source · Поръчка №@note.OrderN</span>
+    </div>
+    <div class="aw-actions">
+        <a class="aw-link" asp-action="ExternalCreditNotes">Избери друга корекция</a>
+        <a class="aw-link" asp-action="CreditNotes" asp-route-state="all" asp-route-orderN="@note.OrderN">Всички корекции</a>
+        <a class="aw-link" asp-action="Invoices" asp-all-route-data="@origin">Издадени фактури</a>
+    </div>
+</header>
+@if (saved && TempData["InvoiceSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+<div class="aw-columns external-credit-note">
+    <section class="aw-panel external-editor">
+        <header class="aw-head">
+            <h2>@(saved ? $"Издадено на {note.InvoiceDate:dd.MM.yyyy} г." : "Данни от оригинала")</h2>
+            <span class="aw-tag @(saved ? "good" : "muted")">@(saved ? "Свързано" : "Издадено в друга програма")</span>
+        </header>
+        <div class="note-invoice">
+            <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@note.SourceInvoiceN">@invoice №@note.SourceNumber от @note.SourceDate.ToString("dd.MM.yyyy") г.</a>
+            <small class="d-block text-muted">@(Model.SourceExternal ? "Външна" : "Издадена в Алгара") · @note.PaymentMethod · Страните и начинът на плащане са от фактурата.</small>
+        </div>
+        <div class="external-parties">
+            <div><small>Издател</small><partial name="_InvoiceParty" model="note.Issuer" /></div>
+            <div><small>Получател</small><partial name="_InvoiceParty" model="note.Recipient" /></div>
+        </div>
+        @if (saved)
+        {
+            <p class="mt-3 sale-spec"><strong>Основание</strong><br />@note.Reason</p>
+            <div class="external-file attached">
+                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+                <div><strong>@Model.FileName</strong><small>Оригинал на известието</small></div>
+                <a class="btn btn-outline-primary btn-sm" asp-action="ExternalAdvanceFile" asp-route-n="@Model.InvoiceN"
+                   target="_blank" rel="noopener noreferrer">Преглед на оригинала <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+            </div>
+            @if (Model.RegisteredAtUtc is DateTime registered)
+            {
+                var local = TimeZoneInfo.ConvertTimeFromUtc(registered, TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia"));
+                <small class="text-muted">Регистрирано в Алгара на @local.ToString("dd.MM.yyyy") г. · @note.IssuedBy</small>
+            }
+            <p class="mt-3 mb-0">Вече има известие за това намаление.</p>
+        }
+        else
+        {
+            @if (ViewData["ExternalError"] is string error)
+            {
+                <div class="alert alert-danger mt-3" role="alert" data-registration-error>@error При нов опит прикачете оригинала отново.</div>
+            }
+            @if (Model.Token != null)
+            {
+                <form asp-action="RegisterExternalCreditNote" asp-route-documentN="@note.DocumentN" asp-route-refundN="@note.RefundN"
+                      method="post" enctype="multipart/form-data" autocomplete="off" data-external-credit-note
+                      data-expected="@Magnitude(note.Total)" data-note-net="@Magnitude(note.Net)" data-note-vat="@Magnitude(note.Vat)"
+                      data-counter="@Model.LastNumber" data-check-number="@Url.Action("CheckExternalAdvanceNumber")">
+                    <input type="hidden" name="token" value="@Model.Token" />
+                    <div class="external-fields">
+                        <label>Номер на известието <span class="external-star" aria-hidden="true">*</span>
+                            @Html.TextBox("number", null, new { @class = "form-control", inputmode = "numeric", maxlength = 10,
+                                pattern = "[0-9]{10}", required = "required", placeholder = "10 цифри с водещите нули" })
+                        </label>
+                        <label>Дата на известието <span class="external-star" aria-hidden="true">*</span>
+                            @Html.TextBox("invoiceDate", null, new { @class = "form-control", type = "date", required = "required",
+                                min = earliest.ToString("yyyy-MM-dd"), max = note.InvoiceDate.ToString("yyyy-MM-dd") })
+                        </label>
+                        <label class="note-reason">Основание от известието <span class="external-star" aria-hidden="true">*</span>
+                            @Html.TextBox("reason", note.Reason, new { @class = "form-control", required = "required", maxlength = 500 })
+                        </label>
+                    </div>
+                    <div class="external-fields amounts">
+                        <label>Намаление с ДДС (€) <span class="external-star" aria-hidden="true">*</span>
+                            @Html.TextBox("amount", (-note.Total).ToString("F2"), new { @class = "form-control", inputmode = "decimal",
+                                required = "required", maxlength = "18", pattern = "[0-9]+([,.][0-9]{1,2})?" })
+                        </label>
+                        <label>Основа (€)<input class="form-control" readonly data-net value="@((-note.Net).ToString("F2"))" /></label>
+                        <label>ДДС 20% (€)<input class="form-control" readonly data-vat value="@((-note.Vat).ToString("F2"))" /></label>
+                    </div>
+                    <small class="d-block text-muted mt-2">Въведете размера на намалението без минус. В регистъра сумите са отрицателни.</small>
+                    <div class="external-status" role="status" data-check></div>
+                    <partial name="_ExternalFileField" model='@("Оригинал на известието")' />
+                    <div class="text-danger" role="alert" data-file-error></div>
+                    <small class="d-block text-muted mb-3">Сверете данните ръчно с оригинала. Файлът се запазва при свързването на известието.</small>
+                    <label class="external-confirm">
+                        <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                        <span>Сверих известието с оригинала, включително фактурата, страните, основанието и сумите. <span class="external-star" aria-hidden="true">*</span></span>
+                    </label>
+                    <div class="aw-foot justify-content-end">
+                        <button class="btn btn-primary" type="submit">Свържи известието</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <p class="aw-warn">Нямате право да регистрирате кредитно известие.</p>
+            }
+        }
+    </section>
+    <aside class="aw-stack">
+        <section class="aw-panel">
+            <header class="aw-head">
+                <h2>@(saved ? "Свързана корекция" : "За сверяване")</h2>
+                <span class="aw-tag muted">@(advance ? "Върнат аванс" : "Продажба")</span>
+            </header>
+            @if (advance)
+            {
+                <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN"
+                   asp-fragment="payment-@note.RefundN">@source от @note.TaxDate.ToString("dd.MM.yyyy") г.</a>
+            }
+            else
+            {
+                <a class="aw-link" asp-action="Document" asp-route-n="@note.DocumentN">@source от @note.TaxDate.ToString("dd.MM.yyyy") г.</a>
+            }
+            <div>@note.Name @if (note.Quantity > 0) { <text> · @note.Quantity @note.Unit</text> }</div>
+            @if (!string.IsNullOrWhiteSpace(note.Specification)) { <small class="d-block text-muted sale-spec">@note.Specification</small> }
+            @if (Model.PaymentN.HasValue)
+            {
+                <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN"
+                   asp-fragment="payment-@Model.PaymentN">Постъпление №@Model.PaymentN →</a>
+            }
+            @if (Model.SaleN.HasValue)
+            {
+                <a class="aw-link" asp-action="Document" asp-route-n="@Model.SaleN">Стокова разписка №@Model.SaleNumber →</a>
+            }
+            <dl class="aw-labels">
+                <div><dt>Данъчна основа</dt><dd>@Euro(note.Net)</dd></div>
+                <div><dt>ДДС 20%</dt><dd>@Euro(note.Vat)</dd></div>
+                <div><dt>Общо с ДДС</dt><dd><strong>@Euro(note.Total)</strong></dd></div>
+            </dl>
+            @if (!saved && Model.Token != null)
+            {
+                <p class="mb-0" data-note-match aria-live="polite"></p>
+            }
+            @if (note.TaxDate < note.SourceDate)
+            {
+                <small class="d-block text-muted mt-2">Корекцията е по-ранна от фактурата и не е включена в нея.</small>
+            }
+        </section>
+        <section class="aw-panel">
+            <header class="aw-head"><h2>@(advance ? "Аванс по поръчката" : "Сума по фактурата")</h2></header>
+            <dl class="aw-labels">
+                <div><dt>@invoice №@note.SourceNumber</dt><dd>@Euro(Model.SourceTotal)</dd></div>
+                @foreach (var other in Model.OtherNotes)
+                {
+                    <div>
+                        <dt><a asp-action="IssuedInvoice" asp-route-n="@other.N">Известие №@other.Number</a>
+                            <small class="d-block">@other.Date.ToString("dd.MM.yyyy") г.</small></dt>
+                        <dd>@Euro(other.Total)</dd>
+                    </div>
+                }
+                <div><dt>@(saved ? $"Известие №{note.Number}" : "Това известие")</dt><dd>@Euro(note.Total)</dd></div>
+                <div class="external-total"><dt>@(saved ? "След известията" : "След свързване")</dt><dd>@Euro(remaining)</dd></div>
+            </dl>
+            @if (advance && remaining == 0)
+            {
+                <p class="mb-2">Авансът е изцяло кредитиран.</p>
+            }
+            <small class="text-muted">Свързването запазва плащанията и наличностите.</small>
+            <dl class="aw-labels">
+                <div><dt>Продажба след корекциите</dt><dd>@Euro(Model.OrderTotal)</dd></div>
+                <div><dt>Платено по поръчката</dt><dd>@Euro(Model.Paid)</dd></div>
+                @if (advance && Model.ToInvoice is decimal toInvoice)
+                {
+                    <div><dt>За фактуриране<small class="d-block">По свързаните авансови фактури</small></dt><dd><strong>@Euro(toInvoice)</strong></dd></div>
+                }
+                else if (!advance)
+                {
+                    <div><dt>@(due < 0 ? "За връщане" : "За доплащане")</dt><dd><strong>@Euro(Math.Abs(due))</strong></dd></div>
+                }
+            </dl>
+            <div class="aw-foot">
+                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@note.OrderN">Поръчка №@note.OrderN →</a>
+                <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN">Плащания →</a>
+            </div>
+        </section>
+    </aside>
+</div>
+@section Scripts {
+    @if (!saved && Model.Token != null)
+    {
+        <script src="~/js/admin-external-advance.js" asp-append-version="true" defer></script>
+    }
+}

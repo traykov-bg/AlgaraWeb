@@ -2,13 +2,15 @@
 @{
     Layout = "_AdminLayout";
     var credit = ViewData["CreditNote"] is true;
-    ViewData["Title"] = credit ? "Издаване на кредитно известие" : "Издаване на фактура";
+    var externalCredit = ViewData["ExternalCreditNote"] is true;
+    ViewData["Title"] = externalCredit ? "Външно кредитно известие" :
+        credit ? "Издаване на кредитно известие" : "Издаване на фактура";
 }
 <h1 class="admin-title">@ViewData["Title"]</h1>
 <p class="alert alert-warning" role="alert">@Model</p>
 @if (credit)
 {
-    <a asp-action="CreditNotes" class="btn btn-primary">Към кредитните известия</a>
+    <a asp-action="@(externalCredit ? "ExternalCreditNotes" : "CreditNotes")" class="btn btn-primary">Към кредитните известия</a>
 }
 else if (ViewData["ReceiptN"] is int receiptN)
 {

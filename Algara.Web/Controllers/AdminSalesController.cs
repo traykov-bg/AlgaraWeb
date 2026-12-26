@@ -66,7 +66,9 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     [HttpGet("invoices/{n:int}")]
     public async Task<IActionResult> IssuedInvoice(int n, CancellationToken ct)
     {
-        if (await queries.IssuedCreditNoteAsync(n, ct) is { } note)
+        var (note, external) = await queries.IssuedCreditNoteAsync(n, ct);
+        if (external != null) return View(nameof(ExternalCreditNote), external);
+        if (note != null)
         {
             var receipt = note.DocumentN is int id ? await queries.DetailAsync(id, ct) : null;
             return View(nameof(CreditNote), new CreditNotePage(note, Receipt: receipt));
@@ -221,7 +223,8 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         {
             var link = (await queries.DocumentCreditLinksAsync([n], ct)).GetValueOrDefault(n);
             page.CreditLink = link;
-            if (link?.Note is { } note) page.PairedNote = await queries.IssuedCreditNoteAsync(note.N, ct);
+            if (link?.Note is { } note)
+                page.PairedNote = (await queries.IssuedCreditNoteAsync(note.N, ct, forPrint: true)).Internal;
         }
         return page.Document.DocumentTypeN is DocumentType.Sale or DocumentType.Credit
             ? View(page) : RedirectToAction(nameof(Document), "AdminWarehouse", new { n });

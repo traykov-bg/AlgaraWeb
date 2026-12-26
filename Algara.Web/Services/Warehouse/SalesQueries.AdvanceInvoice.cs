@@ -31,7 +31,8 @@ public sealed partial class SalesQueries
         AdvanceDeduction Deduction, bool Applied, bool RequiresReview);
 
     // Load the same payment and credit history for a draft, an issued advance or a whole register page.
-    private async Task<List<InvoicedAdvance>> InvoicedAdvancesAsync(int companyN, int[] orderNs, CancellationToken ct)
+    private async Task<List<InvoicedAdvance>> InvoicedAdvancesAsync(int companyN, int[] orderNs, CancellationToken ct,
+        long? pendingRefundN = null)
     {
         if (orderNs.Length == 0) return [];
         var invoices = await IssuedAdvances(companyN).Where(a => orderNs.Contains(a.OrderN))
@@ -98,6 +99,8 @@ public sealed partial class SalesQueries
                 review = true;
                 deduction = deduction with { CreditNotes = null };
             }
+            // Only the external note preview can project settlement of the refund being reviewed.
+            if (pendingRefundN is long refundN) pending.Remove(refundN);
             result.Add(new(a.OrderN, a.PaymentN, a.PartnerN, a.PartnerSnapshot,
                 deduction, a.Applied, review || pending.Count != 0));
         }

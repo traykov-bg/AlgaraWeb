@@ -121,6 +121,8 @@
                                         <small>@L("За известие", "Awaiting credit note")</small>
                                         <a class="mn-related" asp-controller="AdminSales" asp-action="CreditNote" asp-route-refundN="@row.N"
                                            staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Кредитно известие", "Credit note")</a>
+                                        <a class="mn-related" asp-controller="AdminSales" asp-action="ExternalCreditNote" asp-route-refundN="@row.N"
+                                           staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Свържи външно известие", "Link external credit note")</a>
                                     }
                                     else { <small>@L("Аванс за проверка", "Review advance")</small> }
                                 }

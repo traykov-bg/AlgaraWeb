@@ -57,7 +57,7 @@ public sealed partial class SalesQueries
                 IsExternalSale = db.ExternalSaleFiles.Any(f => f.InvoiceN == i.N),
                 Credit = i.CreditNote == null ? null : new InvoiceRegisterCredit(i.CreditNote.OrderN,
                     i.CreditNote.SourceInvoiceN, i.CreditNote.SourceNumber, i.CreditNote.DocumentN,
-                    i.CreditNote.DocumentNumber, i.CreditNote.RefundN),
+                    i.CreditNote.DocumentNumber, i.CreditNote.RefundN, i.CreditNote.ExternalFile != null),
                 Advance = i.Advance == null ? null : new { i.Advance.OrderN, i.Advance.PaymentN },
                 Receipts = i.Receipts.Where(r => r.Document.Store.Partner.CompanyPartnerN == company.N)
                     .OrderBy(r => r.DocumentN)

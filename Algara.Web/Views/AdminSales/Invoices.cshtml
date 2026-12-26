@@ -18,8 +18,15 @@
     @if (Model.SalesActive)
     {
         <div class="aw-actions">
-            <a class="aw-link" asp-action="ExternalAdvances"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i> Външна авансова фактура</a>
-            <a class="aw-link" asp-action="ExternalSales"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i> Външна фактура по разписка</a>
+            <div class="dropdown" staff-permission="Payments.View">
+                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown"
+                        aria-expanded="false" id="external-operations">
+                    <i class="bi bi-folder2-open" aria-hidden="true"></i> Външни документи
+                </button>
+                <nav class="dropdown-menu dropdown-menu-end" aria-labelledby="external-operations">
+                    <partial name="_ExternalOperationLinks" model="Model.SalesActive" />
+                </nav>
+            </div>
             <a class="btn btn-outline-primary" asp-action="Advances"><i class="bi bi-plus-lg" aria-hidden="true"></i> Авансова фактура</a>
             <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
         </div>
@@ -86,7 +93,11 @@ else
                                 @(status.NeedsReview ? "За проверка" : status.FullyCredited ? "Изцяло кредитирана" : status.Deducted ? "Приспадната" : "За приспадане")
                             </span>
                         }
-                        else if (row.Credit != null) { <span class="aw-tag good">Издадена корекция</span> }
+                        else if (row.Credit is { } correction)
+                        {
+                            @if (correction.IsExternal) { <span class="aw-tag muted">Външно</span> }
+                            <span class="aw-tag good">Издадена корекция</span>
+                        }
                         else if (row.IsExternalSale) { <span class="aw-tag muted">Външна</span> }
                         else if (row.HasDeductions) { <span class="aw-tag good">Издадена</span> }
                     </td>

@@ -1,9 +1,16 @@
 ﻿@model CreditNotesPage
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "Кредитни известия";
+    var external = ViewData["ExternalCreditNotes"] is true;
+    var listAction = external ? "ExternalCreditNotes" : "CreditNotes";
+    ViewData["Title"] = external ? "Външно кредитно известие" : "Кредитни известия";
     var state = Model.State;
-    var sources = new[]
+    var sources = external ? new[]
+    {
+        ("waiting", "file-earmark-arrow-up", "Всички чакащи", "Изберете една корекция по издадена фактура."),
+        ("receipts", "receipt", "По кредитна разписка", "Само намаления извън сумата на фактурата."),
+        ("refunds", "cash-coin", "По върнат аванс", "Само записани връщания по неприспаднат аванс.")
+    } : new[]
     {
         ("receipts", "receipt", "По кредитна разписка", "Изберете издадена кредитна разписка."),
         ("invoices", "file-earmark-minus", "По фактура", "Издайте нова кредитна разписка и известие заедно."),
@@ -19,7 +26,7 @@
     var filters = new Dictionary<string, string> { ["state"] = state };
     if (Model.OrderN.HasValue) filters["orderN"] = Model.OrderN.Value.ToString(CultureInfo.InvariantCulture);
     if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
-    var pager = new ReportPager("CreditNotes", Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
+    var pager = new ReportPager(listAction, Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
         Model.Count, Model.PageSize, filters);
 }
 @section Styles {
@@ -28,7 +35,7 @@
     <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
 }
 <header class="aw-heading">
-    <div><h1 class="admin-title">Кредитни известия</h1><span class="wh-company">@Model.CompanyName</span></div>
+    <div><h1 class="admin-title">@ViewData["Title"]</h1><span class="wh-company">@Model.CompanyName</span></div>
     <div class="aw-actions">
         <a class="aw-link" asp-action="Index" asp-route-orderN="@Model.OrderN"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
         <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
@@ -38,10 +45,14 @@
         }
     </div>
 </header>
-<nav class="credit-start" aria-label="Ново кредитно известие">
+@if (external)
+{
+    <p class="text-muted">Свържете оригинал от друга програма с цялата сума на една кредитна разписка или едно връщане на аванс.</p>
+}
+<nav class="credit-start" aria-label="@(external ? "Избор на корекция" : "Ново кредитно известие")">
     @foreach (var (key, icon, label, hint) in sources)
     {
-        <a asp-action="CreditNotes" asp-route-state="@key" asp-route-orderN="@Model.OrderN" asp-route-pageSize="@Model.PageSize"
+        <a asp-action="@listAction" asp-route-state="@key" asp-route-orderN="@Model.OrderN" asp-route-q="@(external ? Model.Search : null)" asp-route-pageSize="@Model.PageSize"
            aria-label="@label" aria-current="@(state == key ? "page" : null)">
             <i class="bi bi-@icon" aria-hidden="true"></i>
             <span><strong>@label</strong><small>@hint</small></span>
@@ -50,22 +61,23 @@
     }
 </nav>
 <nav class="wh-tabs" aria-label="Състояние на корекциите">
-    @if (state is "invoices" or "advances" or "receipts")
+    @if (state is "invoices" or "advances" or "receipts" or "refunds")
     {
-        <a asp-action="CreditNotes" asp-route-orderN="@Model.OrderN" asp-route-state="@state"
+        <a asp-action="@listAction" asp-route-orderN="@Model.OrderN" asp-route-state="@state"
            asp-route-pageSize="@Model.PageSize" aria-current="page">@(state switch
            {
                 "invoices" => "Фактури за кредитиране",
                 "advances" => "Авансови фактури",
+                "refunds" => "Върнати аванси",
                 _ => "Кредитни разписки"
            }) · @Model.Count</a>
     }
-    <a asp-action="CreditNotes" asp-route-orderN="@Model.OrderN" asp-route-q="@Model.Search"
+    <a asp-action="@listAction" asp-route-orderN="@Model.OrderN" asp-route-q="@Model.Search"
        asp-route-state="waiting" asp-route-pageSize="@Model.PageSize" aria-current="@(state == "waiting" ? "page" : null)">За известие@(Model.Waiting.HasValue ? $" · {Model.Waiting}" : "")</a>
-    <a asp-action="CreditNotes" asp-route-orderN="@Model.OrderN" asp-route-q="@Model.Search"
+    <a asp-action="@listAction" asp-route-orderN="@Model.OrderN" asp-route-q="@Model.Search"
        asp-route-state="all" asp-route-pageSize="@Model.PageSize" aria-current="@(state == "all" ? "page" : null)">Всички корекции@(Model.Total.HasValue ? $" · {Model.Total}" : "")</a>
 </nav>
-<form asp-action="CreditNotes" method="get" class="wh-filters" role="search">
+<form asp-action="@listAction" method="get" class="wh-filters" role="search">
     <input type="hidden" name="pageSize" value="@Model.PageSize" />
     <input type="hidden" name="state" value="@state" />
     <div class="wh-search">
@@ -79,7 +91,7 @@
     </div>
     <div class="wh-actions">
         <button class="btn btn-primary" type="submit">Филтрирай</button>
-        <a asp-action="CreditNotes" asp-route-state="@state" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+        <a asp-action="@listAction" asp-route-state="@state" asp-route-pageSize="@Model.PageSize">Изчисти</a>
     </div>
 </form>
 @if (Model.Count == 0)
@@ -89,13 +101,19 @@
         {
             "invoices" => "Няма фактури с остатък за кредитиране",
             "advances" => "Няма авансови фактури за кредитиране",
-            "receipts" => "Няма кредитни разписки за издаване на известие",
+            "receipts" => external ? "Няма чакащи кредитни разписки" : "Няма кредитни разписки за издаване на известие",
+            "refunds" => "Няма записани връщания за свързване с известие",
             "all" => "Няма корекции по избраните условия",
             _ => "Няма чакащи известия"
         })</h2>
         @if (Model.OrderN.HasValue || !string.IsNullOrEmpty(Model.Search))
         {
-            <a asp-action="CreditNotes" asp-route-state="@state" asp-route-pageSize="@Model.PageSize">Изчисти филтрите</a>
+            <a asp-action="@listAction" asp-route-state="@state" asp-route-pageSize="@Model.PageSize">Изчисти филтрите</a>
+        }
+        else if (external)
+        {
+            <p>Проверете „Всички корекции“ за вече отразени разписки и известия. Върнатите пари по аванс се записват в „Плащания“.</p>
+            <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@Model.OrderN">Проверете плащанията</a>
         }
         else if (state == "advances")
         {
@@ -104,7 +122,7 @@
         else if (state is "receipts" or "waiting")
         {
             <p>Разписките, включени при издаване на фактурата, вече са намалили сумата ѝ.</p>
-            <a asp-action="CreditNotes" asp-route-state="invoices">Изберете фактура за нова корекция</a>
+            <a asp-action="@listAction" asp-route-state="invoices">Изберете фактура за нова корекция</a>
         }
     </div>
 }
@@ -139,7 +157,7 @@ else
                                asp-fragment="payment-@row.RefundN">Връщане на пари №@row.RefundN</a>
                             <small>@row.Date.ToString("dd.MM.yyyy") г. · По авансово плащане №@row.PaymentN</small>
                         }
-                        @if (!string.IsNullOrWhiteSpace(row.Reason)) { <small>@row.Reason</small> }
+                        @if ((!external || row.DocumentN.HasValue) && !string.IsNullOrWhiteSpace(row.Reason)) { <small>@row.Reason</small> }
                     </td>
                     <td data-label="Поръчка и получател">
                         <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a>
@@ -153,7 +171,14 @@ else
                         }
                         else if (row.SourceInvoiceN == null)
                         {
-                            <small>Намалението ще се отрази при фактуриране на продажбата.</small>
+                            @if (external)
+                            {
+                                <small>Първо свържете издадената външна фактура и проверете кои разписки са включени в нея.</small>
+                            }
+                            else
+                            {
+                                <small>Намалението ще се отрази при фактуриране на продажбата.</small>
+                            }
                         }
                         @if (row.SourceInvoice is { } source)
                         {
@@ -172,8 +197,8 @@ else
                         }
                         else if (row.Pending)
                         {
-                            <a class="btn btn-sm btn-primary" asp-action="CreditNote" asp-route-documentN="@row.DocumentN"
-                               asp-route-refundN="@row.RefundN" staff-permission="Payments.Correct,Orders.ChangeStatus">Кредитно известие</a>
+                            <a class="btn btn-sm btn-primary" asp-action="@(external ? "ExternalCreditNote" : "CreditNote")" asp-route-documentN="@row.DocumentN"
+                               asp-route-refundN="@row.RefundN" staff-permission="Payments.Correct,Orders.ChangeStatus">@(external ? "Свържи известие" : "Кредитно известие")</a>
                         }
                         else if (row.Status == CreditNoteLink.Included)
                         {

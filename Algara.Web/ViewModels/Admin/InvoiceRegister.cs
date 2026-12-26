@@ -9,7 +9,7 @@ public sealed record InvoiceRegisterRow(int N, string Number, DateOnly Date, str
     bool IsExternalSale = false);
 
 public sealed record InvoiceRegisterCredit(int OrderN, int SourceInvoiceN, string SourceNumber,
-    int? DocumentN, string? DocumentNumber, long? RefundN);
+    int? DocumentN, string? DocumentNumber, long? RefundN, bool IsExternal = false);
 
 public sealed record InvoiceRegisterAdvance(int OrderN, long PaymentN, bool Deducted, bool NeedsReview, bool FullyCredited = false)
 {

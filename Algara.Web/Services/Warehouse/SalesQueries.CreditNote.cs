@@ -12,23 +12,32 @@ public sealed partial class SalesQueries
         db.Invoices.AsNoTracking().Where(i => i.CompanyN == companyN && i.InvoiceTypeN == type &&
             i.Direction == DocumentDirection.Outgoing && i.Status == "Issued");
 
-    public async Task<CreditNotePreview?> IssuedCreditNoteAsync(int n, CancellationToken ct)
+    public async Task<(CreditNotePreview? Internal, ExternalCreditNotePage? External)> IssuedCreditNoteAsync(
+        int n, CancellationToken ct, bool forPrint = false)
     {
-        if (await CompanyAsync(ct) is not { } company) return null;
-        var invoice = await IssuedBy(company.N, InvoiceType.Credit).Include(i => i.CreditNote)
-            .SingleOrDefaultAsync(i => i.N == n, ct);
-        return invoice?.CreditNote == null ? null : CreditNoteRules.Read(invoice);
+        if (await CompanyAsync(ct) is not { } company) return default;
+        var saved = await IssuedBy(company.N, InvoiceType.Credit).Include(i => i.CreditNote)
+            .Where(i => i.N == n && i.CreditNote != null && i.CreditNote.SourceInvoice.CompanyN == company.N)
+            .Select(i => new { Invoice = i, FileName = i.CreditNote!.ExternalFile!.FileName })
+            .SingleOrDefaultAsync(ct);
+        if (saved == null) return default;
+        var note = CreditNoteRules.Read(saved.Invoice);
+        if (saved.FileName == null) return (note, null);
+        // Never reconstruct an original in the internal template, including a paired receipt print.
+        if (forPrint) return default;
+        return (null, await ExternalNotePageAsync(note, await LastInvoiceNumberAsync(company.N, ct) ?? 0,
+            ct, n, saved.FileName, saved.Invoice.CreatedAtUtc));
     }
 
     private const string InvalidOrigin = "Проверете източника на корекцията и първоначалната фактура.";
 
     public async Task<(CreditNotePreview? Page, string? Error)> CreditNoteAsync(
-        int? documentN, long? refundN, CancellationToken ct, Document? paired = null)
+        int? documentN, long? refundN, CancellationToken ct, Document? paired = null, bool external = false)
     {
         if ((documentN.HasValue ? 1 : 0) + (refundN.HasValue ? 1 : 0) + (paired != null ? 1 : 0) != 1 ||
             await CompanyAsync(ct) is not { } company || await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N)
             return (null, InvalidOrigin);
-        if (await LastInvoiceNumberAsync(company.N, ct) is null or < 0 or >= InvoiceNumber.MaxIssuedNumber)
+        if (!external && await LastInvoiceNumberAsync(company.N, ct) is null or < 0 or >= InvoiceNumber.MaxIssuedNumber)
             return (null, "Проверете фирмената номерация на фактурите в „Служебни регистри“.");
         if (refundN is long id) return await RefundedAdvanceAsync(company.N, id, ct);
 

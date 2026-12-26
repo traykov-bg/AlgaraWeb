@@ -12,7 +12,7 @@ test('external advance basis uses the full gross amount and assigns the residual
     for (const bad of ['', '.01', '-1', '120,555', '10e2', '1.000,00']) assert.equal(breakdown(bad), null);
 });
 
-function open(fetch, sale) {
+function open(fetch, sale, note) {
     function control(value = '') {
         const label = {};
         return { value, files: [], label, closest: () => label, focus() {}, classList: { add() {}, toggle() {} },
@@ -33,6 +33,13 @@ function open(fetch, sale) {
         dataset: { expected: '125.50', counter: '2', checkNumber: fetch ? '/check-number' : undefined, payment: '19' }
     };
     const rows = [];
+    if (note) {
+        Object.assign(form.dataset, { counter: '112', expected: '60.00', noteNet: '50.00', noteVat: '10.00' }, note);
+        fields.reason = control('Отстъпка за доставката');
+        fields.amount.value = form.dataset.expected.replace('.', ',');
+        ui['[data-note-match]'] = control();
+        ui['[data-file-error]'] = control();
+    }
     if (sale) {
         Object.assign(form.dataset, { gross: '120000', advance: '36000', advanceNet: '30000', counter: '105' }, sale.data);
         fields.methodN = control('1');
@@ -449,4 +456,94 @@ test('pending credits over the old invoice balance show a warning and allow the 
         agree();
         assert.equal(submit.disabled, false);
     }
+});
+
+test('external credit note accepts an exact positive correction and a non-blank reason up to 500 characters', () => {
+    const { ui, fields, set, attach, agree, submit } = open(null, null, {});
+    assert.match(ui['[data-check]'].textContent, /датата на известието/);
+    set('number', '0000000115');
+    set('invoiceDate', '2026-03-01');
+    assert.match(ui['[data-check]'].textContent, /0000000116/);
+    assert.equal(submit.disabled, true);
+    attach();
+    for (const bad of ['', ' ', 'а'.repeat(501)]) {
+        set('reason', bad);
+        assert.equal(fields.reason['aria-invalid'], 'true');
+        assert.equal(fields.confirmed.disabled, true);
+        assert.match(ui['[data-check]'].textContent, /основанието/);
+    }
+    set('reason', 'а'.repeat(500));
+    assert.equal(fields.reason.error, '');
+    agree();
+    assert.equal(submit.disabled, false);
+    set('reason', 'Връщане на аванс');
+    assert.equal(fields.confirmed.checked, false);
+    assert.equal(submit.disabled, true);
+    for (const bad of ['', '0', '-60', '59.99', '60,01', '60.000', '6e1']) {
+        set('amount', bad);
+        assert.equal(fields.amount['aria-invalid'], 'true');
+        assert.equal(fields.confirmed.disabled, true);
+        assert.match(ui['[data-note-match]'].textContent, /Проверете/);
+    }
+    for (const good of ['60', '60.00', '60,0']) {
+        set('amount', good);
+        assert.equal(fields.confirmed.checked, false);
+        assert.match(ui['[data-note-match]'].textContent, /съвпадат/);
+        agree();
+        assert.equal(submit.disabled, false);
+    }
+});
+
+test('the last external refund credit keeps the exact residual basis instead of recomputing VAT', () => {
+    const { set, attach, fields, ui, agree, submit } = open(null, null, { expected: '50.00', noteNet: '41.66', noteVat: '8.34' });
+    set('number', '0000000108');
+    set('invoiceDate', '2026-03-17');
+    attach();
+    assert.match(ui['[data-check]'].textContent, /0000000113/);
+    for (const value of ['50.00', '50', '50,0']) {
+        set('amount', value);
+        assert.equal(ui['[data-net]'].value, '41,66');
+        assert.equal(ui['[data-vat]'].value, '8,34');
+        agree();
+        assert.equal(submit.disabled, false);
+    }
+    set('invoiceDate', '2026-02-28');
+    assert.equal(fields.invoiceDate['aria-invalid'], 'true');
+    assert.equal(fields.confirmed.checked, false);
+    set('invoiceDate', '2026-03-18');
+    assert.equal(submit.disabled, true);
+    set('invoiceDate', '2026-03-01');
+    assert.equal(fields.confirmed.disabled, false);
+    assert.equal(submit.disabled, true);
+    assert.equal(fields.original.files[0].name, 'original.pdf');
+});
+
+test('external note retains the selected file on duplicate correction and clears consent on file changes', async () => {
+    const { ui, set, attach, fields, agree, submit } = open(async url => ({
+        ok: true, json: async () => ({ available: url.endsWith('0000000115') })
+    }), null, {});
+    attach('invalid.pdf', 100, 'text/html');
+    assert.match(ui['[data-file-error]'].textContent, /5 MB/);
+    assert.equal(fields.confirmed.label.hidden, true);
+    attach('original.webp', 5242880, 'image/webp');
+    assert.equal(ui['[data-file-error]'].textContent, '');
+    const file = fields.original.files[0];
+    set('invoiceDate', '2026-03-12');
+    set('number', '0000000112');
+    await new Promise(setImmediate);
+    assert.match(fields.number.error, /вече е използван/);
+    assert.equal(fields.confirmed.disabled, true);
+    set('number', '0000000115');
+    assert.equal(fields.confirmed.disabled, true);
+    await new Promise(setImmediate);
+    assert.equal(fields.original.files[0], file);
+    agree();
+    assert.equal(submit.disabled, false);
+    attach('other.png', 100, 'image/png');
+    assert.equal(fields.confirmed.checked, false);
+    assert.equal(submit.disabled, true);
+    agree();
+    ui['[data-file-remove]'].click();
+    assert.equal(submit.disabled, true);
+    assert.equal(fields.confirmed.label.hidden, true);
 });
