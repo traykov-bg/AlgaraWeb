@@ -88,6 +88,11 @@ public partial class ShopDbContext
  }
  private void ProtectPaymentLedger()
  {
+  if(ChangeTracker.Entries().Any(e=>e.State is EntityState.Modified or EntityState.Deleted &&
+      (e.Entity is SalesReport or SalesReportSource ||
+       e.Entity is Invoice invoice && (invoice.InvoiceTypeN == InvoiceType.SalesReport ||
+         e.OriginalValues.GetValue<int>(nameof(Invoice.InvoiceTypeN)) == InvoiceType.SalesReport))))
+   throw new InvalidOperationException("Closed sales reports and their sources are immutable.");
   if(ChangeTracker.Entries<OrderPayment>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
    throw new InvalidOperationException("Posted payments are immutable. Add a reversal instead.");
   if(ChangeTracker.Entries<OrderRevision>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))

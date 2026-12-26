@@ -1,0 +1,132 @@
+﻿@model SalesReportPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Месечен отчет за продажбите";
+    var report = Model.Data;
+    var start = DateOnly.ParseExact(report.Month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var end = new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month));
+    var closed = report.Number != null;
+    string Period(DateOnly day) => day.ToString("yyyy-MM", CultureInfo.InvariantCulture);
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-sales-report.css" asp-append-version="true" />
+}
+<div class="sales-report" data-sales-report data-actor="@Model.ActorKey"
+     data-error="@(Model.Error != null ? "1" : "0")" data-logo="@Url.Content("~/images/algara-logo.svg")"
+     data-document="@Url.Action("Document", new { n = 0 })" data-period="@Url.Action("SalesReport")">
+    <header class="aw-heading no-print">
+        <h1 class="admin-title">@ViewData["Title"]</h1>
+        <div class="aw-actions">
+            <a asp-action="Index" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
+            <a asp-action="SalesReports" class="aw-link"><i class="bi bi-journal-text" aria-hidden="true"></i>Приключени отчети</a>
+        </div>
+    </header>
+    @if (Model.Error != null)
+    {
+        <p class="alert alert-danger no-print mb-3" role="alert">@Model.Error</p>
+    }
+    <div class="between no-print mb-3">
+        <div>
+            <span class="aw-tag @(closed ? "good" : "muted")">@(closed ? "Приключен · №" + report.Number : "Проект")</span>
+            <span class="ms-1">@start.ToString("dd.MM.yyyy") – @report.Through.ToString("dd.MM.yyyy") г.</span>
+            <small>@report.Company · Всички складове</small>
+        </div>
+        <form class="period" asp-action="SalesReport" method="get">
+            @if (start > DateOnly.MinValue)
+            {
+                <a asp-action="SalesReport" asp-route-month="@Period(start.AddMonths(-1))" class="aw-link" aria-label="Предишен месец">
+                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                </a>
+            }
+            <input id="month" name="month" type="month" value="@report.Month" max="@Period(Model.Today)"
+                   aria-label="Отчетен месец" placeholder="гггг-мм" required />
+            @if (end < Model.Today)
+            {
+                <a asp-action="SalesReport" asp-route-month="@Period(start.AddMonths(1))" class="aw-link" aria-label="Следващ месец">
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            }
+            <button type="submit">Покажи</button>
+        </form>
+    </div>
+    @if (closed)
+    {
+        <div class="note good mb-3 no-print">
+            <i class="bi bi-lock" aria-hidden="true"></i> Приключен на @report.Created?.ToString("dd.MM.yyyy") г. от @report.Author.
+            Изборът и сумите са запазени.
+        </div>
+    }
+    <script type="application/json" id="sales-report-data">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(report, System.Text.Json.JsonSerializerOptions.Web))</script>
+    <noscript>Включете JavaScript, за да прегледате документите и сумите за месеца.</noscript>
+    <div id="report-content"></div>
+    @if (!closed)
+    {
+        <section class="between actions aw-panel mt-3 no-print">
+            @if (!Model.CanClose)
+            {
+                <p>Нямате право да приключвате отчет за продажбите.</p>
+            }
+            else if (Model.Today < end)
+            {
+                <div>
+                    <h3>Приключване на @end.ToString("dd.MM.yyyy") г.</h3>
+                    <small>Дотогава можете да преглеждате документите и да подготвяте избора.</small>
+                </div>
+            }
+            else if (Model.Ticket != null)
+            {
+                <div>
+                    <h3>@(end < Model.Today ? "Срокът за съставяне е изтекъл" : "Приключване на месеца")</h3>
+                    @if (end < Model.Today)
+                    {
+                        <small>Периодът завърши на @end.ToString("dd.MM.yyyy") г. Датата на съставяне ще е @Model.Today.ToString("dd.MM.yyyy") г.</small>
+                    }
+                    <small>Ще се запазят избраните документи за целия месец. Отчетът ще получи отделен номер.</small>
+                    <small id="empty-choice" class="explanation" hidden>За приключване е нужен поне един документ.</small>
+                </div>
+                <button type="button" class="primary" data-go="close" id="close-month" disabled>
+                    <i class="bi bi-lock" aria-hidden="true"></i>Приключи месеца
+                </button>
+            }
+            else
+            {
+                <p>Приключването на този отчет е недостъпно.</p>
+            }
+        </section>
+    }
+    <details class="note mt-3 no-print">
+        <summary>Как се формира сумата</summary>
+        <p class="mt-2">Допустимите документи са отметнати предварително. Поръчка само с име и телефон се приема за продажба на дребно. Включва се цялата стойност на предадената стока и услугите дори при частично плащане.</p>
+        <p class="mt-2">Капарото от физическо лице без авансова фактура влиза по дата на получаване. При предаване се приспада вече отчетената сума. Кредитните разписки намаляват продажбите по датата на корекцията.</p>
+        <p class="mt-2">Събират се основите и ДДС от избраните документи. Филтрите променят само списъка и сбора под него. Груповият избор обхваща всички страници по филтъра. Приключването не променя плащания или наличности.</p>
+    </details>
+    <dialog id="report-detail" aria-labelledby="detail-heading"></dialog>
+    @if (!closed && Model.CanClose && Model.Ticket != null)
+    {
+        <dialog id="report-close" aria-labelledby="close-heading">
+            <div class="dialog-head between">
+                <h2 id="close-heading">Приключване · @start.ToString("MMMM yyyy", CultureInfo.GetCultureInfo("bg-BG")) г.</h2>
+                <button type="button" data-go="dismiss" aria-label="Затвори" autofocus><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+            <form method="post" asp-action="CloseSalesReport" class="dialog-body" autocomplete="off">
+                <input type="hidden" name="Ticket" value="@Model.Ticket" />
+                <input type="hidden" name="Omitted" />
+                <input type="hidden" name="Included" />
+                <div id="review"></div>
+                <p class="mt-3">Дата на съставяне · @Model.Today.ToString("dd.MM.yyyy") г.</p>
+                <p class="note mt-3">Включените разписки ще се заключат за фактуриране. Изключенията ще останат извън сумата на отчета.</p>
+                <label class="check mt-2">
+                    <input type="checkbox" name="Confirmed" value="true" required />
+                    Прегледах изключенията и потвърждавам приключването на месеца.
+                </label>
+                <div class="buttons mt-3 justify-content-end">
+                    <button type="button" data-go="dismiss">Отказ</button>
+                    <button type="submit" class="primary" disabled>Приключи месеца</button>
+                </div>
+            </form>
+        </dialog>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/admin-sales-report.js" asp-append-version="true" defer></script>
+}

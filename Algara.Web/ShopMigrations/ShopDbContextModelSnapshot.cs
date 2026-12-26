@@ -1201,11 +1201,13 @@ namespace Algara.Web.ShopMigrations
 
                     b.ToTable("Invoices", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Invoices_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND (([InvoiceTypeN] = 2 AND [NetAmount] <= 0 AND [VatAmount] <= 0 AND [TotalAmount] < 0) OR ([InvoiceTypeN] <> 2 AND [NetAmount] >= 0 AND [VatAmount] >= 0 AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)))");
+                            t.HasCheckConstraint("CK_Invoices_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND ([InvoiceTypeN] = 6 OR ([InvoiceTypeN] = 2 AND [NetAmount] <= 0 AND [VatAmount] <= 0 AND [TotalAmount] < 0) OR ([InvoiceTypeN] <> 2 AND [NetAmount] >= 0 AND [VatAmount] >= 0 AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)))");
 
                             t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([InvoiceTypeN] NOT IN (1, 2, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
 
                             t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
+
+                            t.HasCheckConstraint("CK_Invoices_ReportSeries", "[InvoiceTypeN] <> 6 OR ([Direction] = 2 AND [InvoiceNumberN] = 3)");
 
                             t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 2, 4) OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
                         });
@@ -2910,6 +2912,103 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.SalesReport", b =>
+                {
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CompanyN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("InvoiceN");
+
+                    b.HasIndex("CompanyN", "Period")
+                        .IsUnique();
+
+                    b.HasIndex("InvoiceN", "CompanyN")
+                        .IsUnique();
+
+                    b.ToTable("SalesReports", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesReports_Period", "DAY([Period]) = 1");
+
+                            t.HasCheckConstraint("CK_SalesReports_Snapshot", "ISJSON([Snapshot]) = 1 AND LEN(LTRIM([Fingerprint])) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.SalesReportSource", b =>
+                {
+                    b.Property<long>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("N"));
+
+                    b.Property<int?>("DocumentN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<decimal>("NetAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<int>("OrderN")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("PaymentN")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<decimal>("VatAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("DocumentN")
+                        .IsUnique()
+                        .HasFilter("[DocumentN] IS NOT NULL");
+
+                    b.HasIndex("InvoiceN");
+
+                    b.HasIndex("OrderN");
+
+                    b.HasIndex("PaymentN", "Kind")
+                        .IsUnique()
+                        .HasFilter("[PaymentN] IS NOT NULL");
+
+                    b.HasIndex("PaymentN", "OrderN");
+
+                    b.ToTable("SalesReportSources", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesReportSources_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND (([Kind] IN ('Sale','Deposit') AND [TotalAmount] >= 0) OR ([Kind] IN ('Credit','Deduction','Refund') AND [TotalAmount] <= 0))");
+
+                            t.HasCheckConstraint("CK_SalesReportSources_Source", "([Kind] IN ('Sale','Credit') AND [DocumentN] IS NOT NULL AND [PaymentN] IS NULL) OR ([Kind] IN ('Deposit','Deduction','Refund') AND [DocumentN] IS NULL AND [PaymentN] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.SchedulePerson", b =>
                 {
                     b.Property<int>("N")
@@ -4137,6 +4236,46 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Partner");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.SalesReport", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Invoice", "Invoice")
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.SalesReport", "InvoiceN", "CompanyN")
+                        .HasPrincipalKey("Algara.Data.Models.Invoice", "N", "CompanyN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.SalesReportSource", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.SalesReport", "Report")
+                        .WithMany("Sources")
+                        .HasForeignKey("InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.OrderPayment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentN", "OrderN")
+                        .HasPrincipalKey("N", "OrderN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Report");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.ScheduleTeamMember", b =>
                 {
                     b.HasOne("Algara.Data.Models.SchedulePerson", "Person")
@@ -4417,6 +4556,11 @@ namespace Algara.Web.ShopMigrations
             modelBuilder.Entity("Algara.Data.Models.Promotion", b =>
                 {
                     b.Navigation("ProductPromotions");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.SalesReport", b =>
+                {
+                    b.Navigation("Sources");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.ScheduleTeam", b =>

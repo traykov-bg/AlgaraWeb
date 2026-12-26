@@ -30,6 +30,7 @@
     <a asp-action="Index" aria-current="page">Стокови документи</a>
     <a asp-action="Invoices">Издадени фактури</a>
     @if (Model.SalesActive) { <a asp-action="CreditNotes" asp-route-orderN="@f.OrderN" asp-route-state="waiting">Кредитни известия</a> }
+    @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>
 @if (!Model.SalesActive)
 {

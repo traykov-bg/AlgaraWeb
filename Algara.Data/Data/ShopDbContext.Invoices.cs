@@ -15,6 +15,8 @@ public partial class ShopDbContext
     public DbSet<ExternalSaleFile> ExternalSaleFiles { get; set; }
     public DbSet<InvoiceItem> InvoiceItems { get; set; }
     public DbSet<InvoiceHistory> InvoiceHistory { get; set; }
+    public DbSet<SalesReport> SalesReports { get; set; }
+    public DbSet<SalesReportSource> SalesReportSources { get; set; }
 
     private static void ConfigureInvoices(ModelBuilder model)
     {
@@ -43,15 +45,61 @@ public partial class ShopDbContext
             b.Property(i => i.ActorName).HasMaxLength(256);
             b.ToTable("Invoices", t =>
             {
-                // Issuance verifies that a zero balance is fully covered by deducted advances.
+                // A report may net to zero or consist of returns from earlier periods.
                 t.HasCheckConstraint("CK_Invoices_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND " +
-                    "(([InvoiceTypeN] = 2 AND [NetAmount] <= 0 AND [VatAmount] <= 0 AND [TotalAmount] < 0) OR " +
+                    "([InvoiceTypeN] = 6 OR ([InvoiceTypeN] = 2 AND [NetAmount] <= 0 AND [VatAmount] <= 0 AND [TotalAmount] < 0) OR " +
                     "([InvoiceTypeN] <> 2 AND [NetAmount] >= 0 AND [VatAmount] >= 0 AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)))");
+                t.HasCheckConstraint("CK_Invoices_ReportSeries",
+                    "[InvoiceTypeN] <> 6 OR ([Direction] = 2 AND [InvoiceNumberN] = 3)");
                 t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
                 t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 2, 4) OR " + RequiredPaymentMethod);
                 t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND " +
                     "([InvoiceTypeN] NOT IN (1, 2, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
                     "AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
+            });
+        });
+
+        model.Entity<SalesReport>(b =>
+        {
+            b.HasKey(r => r.InvoiceN);
+            b.HasOne(r => r.Invoice).WithOne()
+                .HasForeignKey<SalesReport>(r => new { r.InvoiceN, r.CompanyN })
+                .HasPrincipalKey<Invoice>(i => new { i.N, i.CompanyN }).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(r => new { r.CompanyN, r.Period }).IsUnique();
+            b.Property(r => r.Fingerprint).HasMaxLength(64);
+            b.ToTable("SalesReports", t =>
+            {
+                t.HasCheckConstraint("CK_SalesReports_Period", "DAY([Period]) = 1");
+                t.HasCheckConstraint("CK_SalesReports_Snapshot",
+                    "ISJSON([Snapshot]) = 1 AND LEN(LTRIM([Fingerprint])) > 0");
+            });
+        });
+
+        model.Entity<SalesReportSource>(b =>
+        {
+            b.HasKey(s => s.N);
+            b.HasOne(s => s.Report).WithMany(r => r.Sources)
+                .HasForeignKey(s => s.InvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Document>().WithMany().HasForeignKey(s => s.DocumentN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Order>().WithMany().HasForeignKey(s => s.OrderN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<OrderPayment>().WithMany().HasForeignKey(s => new { s.PaymentN, s.OrderN })
+                .HasPrincipalKey(p => new { p.N, p.OrderN }).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(s => s.DocumentN).IsUnique().HasFilter("[DocumentN] IS NOT NULL");
+            // A deposit can be reported once and deducted once, possibly months apart.
+            b.HasIndex(s => new { s.PaymentN, s.Kind }).IsUnique().HasFilter("[PaymentN] IS NOT NULL");
+            b.Property(s => s.Kind).HasMaxLength(16);
+            b.Property(s => s.NetAmount).HasPrecision(19, 2);
+            b.Property(s => s.VatAmount).HasPrecision(19, 2);
+            b.Property(s => s.TotalAmount).HasPrecision(19, 2);
+            b.ToTable("SalesReportSources", t =>
+            {
+                t.HasCheckConstraint("CK_SalesReportSources_Source",
+                    "([Kind] IN ('Sale','Credit') AND [DocumentN] IS NOT NULL AND [PaymentN] IS NULL) OR " +
+                    "([Kind] IN ('Deposit','Deduction','Refund') AND [DocumentN] IS NULL AND [PaymentN] IS NOT NULL)");
+                t.HasCheckConstraint("CK_SalesReportSources_Amounts",
+                    "[NetAmount] + [VatAmount] = [TotalAmount] AND " +
+                    "(([Kind] IN ('Sale','Deposit') AND [TotalAmount] >= 0) OR " +
+                    "([Kind] IN ('Credit','Deduction','Refund') AND [TotalAmount] <= 0))");
             });
         });
 

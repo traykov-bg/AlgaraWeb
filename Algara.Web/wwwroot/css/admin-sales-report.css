@@ -1,0 +1,232 @@
+﻿.sales-report {
+    container-type:inline-size;
+    color:var(--admin-ink);
+    font-size:15px;
+    font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+}
+.sales-report :is(h2,h3,p,dd,dl) { margin:0; }
+.sales-report h2 { font-size:19px; letter-spacing:-.02em; }
+.sales-report h3 { font-size:16px; }
+.sales-report :is(strong,h2,h3,button,b) { font-weight:600; }
+.sales-report dt { color:var(--admin-muted); font-weight:400; font-size:14px; }
+.sales-report small { display:block; font-size:13px; margin-top:3px; color:var(--admin-muted); }
+.sales-report :is(button,input,select) { min-width:0; max-width:100%; }
+.sales-report :is(button,select,input:not([type=checkbox])) {
+    background:white; border:1px solid #dcd5cd; border-radius:9px; padding:9px 13px;
+    min-height:40px; font-size:14px; color:inherit;
+}
+.sales-report button {
+    display:inline-flex; align-items:center; justify-content:center; gap:7px; line-height:1.35;
+    overflow-wrap:anywhere; cursor:pointer;
+}
+.sales-report button:hover:enabled { background:var(--admin-soft); }
+.sales-report button:disabled { opacity:.55; cursor:default; }
+.sales-report .primary { color:white; background:var(--admin-accent); border-color:var(--admin-accent); padding:11px 17px; font-size:15px; }
+.sales-report .primary:hover:enabled { background:#85361e; }
+.sales-report .link {
+    border:0; background:transparent; color:var(--admin-accent); padding:3px 1px; min-height:30px;
+    text-align:left; justify-content:flex-start;
+}
+.sales-report .link:hover:enabled { text-decoration:underline; background:none; }
+.sales-report :focus-visible { outline:3px solid #368377; outline-offset:2px; }
+.sales-report input[type=checkbox] { width:19px; height:19px; flex:none; accent-color:var(--admin-accent); margin:1px 0 0; cursor:pointer; }
+.sales-report input:disabled { cursor:default; }
+.sales-report :is(.between,.buttons,.check,.period,.filters) { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.sales-report .between { justify-content:space-between; }
+.sales-report :is(.between,.buttons,.period,.filters)>* { min-width:0; }
+.sales-report .period { gap:5px; }
+.sales-report .period input { flex:1; font-weight:600; }
+.sales-report .period a { padding:8px; }
+.sales-report .period button { padding:9px 11px; }
+.sales-report .check { align-items:flex-start; flex-wrap:nowrap; gap:10px; padding:10px 0; cursor:pointer; }
+.sales-report .summary { display:grid; grid-template-columns:1.3fr 1fr 1fr 1.18fr; padding:0; overflow:hidden; }
+.sales-report .summary>div {
+    padding:19px clamp(15px,1.8vw,26px); display:flex; flex-direction:column; justify-content:center; gap:5px;
+}
+.sales-report .summary>div+div { border-left:1px solid var(--admin-line); }
+.sales-report .summary .total { background:#f8f2eb; }
+.sales-report .summary strong { font-size:clamp(21px,2vw,29px); line-height:1.2; letter-spacing:-.03em; }
+.sales-report .summary .total strong { color:var(--admin-accent); font-size:clamp(25px,2.1vw,34px); }
+.sales-report .summary .between { gap:6px; }
+.sales-report .note { padding:13px 18px; font-size:14px; border:1px solid #e8dfd3; border-radius:12px; background:#f7f4ef; }
+.sales-report .note.caution { background:#fff8e9; border-color:#efdfb9; color:#704910; }
+.sales-report .note.good { background:#edf6ee; border-color:#d6e8d8; color:#25583b; }
+.sales-report .note .link { color:inherit; text-decoration:underline; }
+.sales-report .note small { color:inherit; }
+.sales-report .breakdown { padding:0; overflow:hidden; scroll-margin-top:16px; }
+.sales-report .tabs {
+    display:flex; align-items:stretch; gap:14px; flex-wrap:wrap; border-bottom:1px solid var(--admin-line); padding:0 20px;
+}
+.sales-report .tabs button {
+    background:transparent; border:0; color:var(--admin-muted); border-radius:0; padding:16px 3px 13px;
+    min-height:45px; border-bottom:3px solid transparent; font-size:15px; flex-wrap:wrap;
+}
+.sales-report .tabs button:focus-visible { outline-offset:-3px; }
+.sales-report .tabs button[aria-current] { border-color:var(--admin-accent); color:var(--admin-accent); }
+.sales-report .tabs .aw-tag { padding:2px 7px; }
+.sales-report .tabs button:last-child { margin-left:auto; }
+.sales-report .filters { padding:17px 20px; gap:10px; }
+.sales-report .filters input[type=search] { flex:1 1 190px; }
+.sales-report .filters .link { padding-inline:6px; }
+.sales-report .document-filters { display:grid; grid-template-columns:minmax(230px,1.5fr) repeat(3,minmax(170px,1fr)); }
+.sales-report .outside-filters { grid-template-columns:minmax(230px,1.5fr) 1fr 1fr; }
+.sales-report .dates, .sales-report .dates label { display:flex; align-items:center; gap:8px; min-width:0; }
+.sales-report .dates { grid-column:1/-1; gap:18px; flex-wrap:wrap; }
+.sales-report .dates label { color:var(--admin-muted); font-size:14px; }
+.sales-report .dates input[type=date] { padding:6px 10px; font-size:14px; color:var(--admin-ink); min-height:36px; }
+.sales-report .dates .link { margin-left:auto; }
+.sales-report .selection { padding:12px 20px; background:#fcf8f3; border-block:1px solid var(--admin-line); }
+.sales-report .selection strong { color:var(--admin-accent); font-size:16px; }
+.sales-report .selection .buttons { gap:7px; }
+.sales-report .selection button { font-size:13px; padding:8px 11px; min-height:36px; }
+.sales-report .selection button:first-child { color:var(--admin-accent); }
+.sales-report .doc-cell { display:flex; align-items:flex-start; gap:10px; }
+.sales-report .doc-cell>div { min-width:0; }
+.sales-report .explanation { color:#805515; }
+.sales-report .choose { flex:0 0 26px; display:flex; justify-content:center; align-items:center; height:32px; }
+.sales-report label.choose:has(:enabled) { cursor:pointer; }
+.sales-report .choose input { margin:0; }
+.sales-report tr:has(.choose input:enabled:not(:checked)) { background:#fffbf3; }
+.sales-report table { width:100%; border-collapse:collapse; font-size:14px; }
+.sales-report :is(th,td) { text-align:left; vertical-align:middle; padding:13px 18px; border-bottom:1px solid #eeeae4; }
+.sales-report th { font-size:13px; color:var(--admin-muted); font-weight:600; background:#fbfaf8; }
+.sales-report .num { text-align:right; white-space:nowrap; }
+.sales-report td.num strong { font-size:15px; }
+.sales-report tfoot td { font-weight:600; background:#faf8f4; border-bottom:0; }
+.sales-report tbody tr:last-child td { border-bottom:0; }
+.sales-report .neg { color:#a03928; }
+.sales-report .bar-cell { width:16%; }
+.sales-report .bar { height:6px; border-radius:4px; background:#efece8; overflow:hidden; min-width:50px; }
+.sales-report .bar i { display:block; background:#b96848; height:100%; border-radius:inherit; }
+.sales-report .bar .negative { background:#9e4453; }
+.sales-report .pages { padding:13px 20px; gap:10px; color:var(--admin-muted); font-size:13px; border-top:1px solid var(--admin-line); }
+.sales-report .pages button { min-height:34px; padding:6px 9px; }
+.sales-report .empty { text-align:center; padding:35px 20px; color:var(--admin-muted); }
+.sales-report .actions>div:first-child { flex:1 1 290px; }
+.sales-report details summary { color:var(--admin-accent); font-weight:600; padding:5px 0; }
+.sales-report dialog {
+    background:white; color:var(--admin-ink); border:1px solid var(--admin-line); border-radius:17px; padding:0;
+    box-shadow:0 22px 65px #30271835; width:min(780px,94vw); max-width:94vw; max-height:91dvh;
+    overflow:auto; overscroll-behavior:contain;
+}
+.sales-report dialog::backdrop { background:#261e1859; }
+body:has(.sales-report dialog[open]) { overflow:hidden; }
+.sales-report .dialog-head {
+    position:sticky; top:0; background:white; z-index:2; border-bottom:1px solid var(--admin-line);
+    padding:16px 21px; flex-wrap:nowrap;
+}
+.sales-report .dialog-head h2 { flex:1; }
+.sales-report .dialog-head button { flex:none; padding:9px; }
+.sales-report .dialog-body { padding:20px; }
+.sales-report .dialog-body :is(td,th) { padding:10px 12px; }
+.sales-report .dialog-body .summary { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.sales-report .dialog-body .summary strong { font-size:20px; }
+.sales-report .dialog-body .summary>div { padding:16px; }
+.sales-report .dialog-body h3 { margin:18px 0 7px; }
+.sales-report .info { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px 20px; margin-bottom:14px; }
+.sales-report .info dt { font-size:13px; }
+.sales-report .info dd { font-weight:600; margin-top:2px; }
+.sales-report .paper { max-width:940px; margin:18px auto; padding:clamp(18px,4vw,44px); }
+.sales-report .mast {
+    display:grid; grid-template-columns:1fr 2fr 1fr; align-items:center; gap:14px; text-align:center;
+    padding-bottom:18px; border-bottom:2px solid #605345; margin-bottom:16px;
+}
+.sales-report .mast>div:last-child { text-align:right; }
+.sales-report .paper h2 { font:normal 26px/1.2 var(--admin-serif); margin:0 0 7px; }
+.sales-report .paper h3 { margin:20px 0 10px; }
+.sales-report .paper :is(th,td) { padding:10px 8px; font-size:13px; }
+.sales-report .paper .sign { margin:36px 0 0; }
+.sales-report .paper p { margin-top:6px; }
+.sales-report .print-controls { padding:17px 20px; }
+.sales-report .print-controls button[aria-pressed=true] {
+    color:var(--admin-accent); border-color:#b58772; background:var(--admin-pale);
+}
+@container (max-width:980px) {
+    .sales-report .document-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .sales-report .outside-filters input[type=search] { grid-column:1/-1; }
+    .sales-report .summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .sales-report .summary>div:nth-child(odd) { border-left:0; }
+    .sales-report .summary>div:nth-child(n+3) { border-top:1px solid var(--admin-line); }
+    .sales-report .summary>div { padding:15px 17px; }
+    .sales-report .tabs button:last-child { margin-left:0; }
+    .sales-report :is(th,td) { padding:12px; }
+}
+@media screen {
+    @container (max-width:780px) {
+        .sales-report .tabs { padding:6px 10px; gap:1px 9px; }
+        .sales-report .tabs button { padding:9px 4px 7px; font-size:14px; }
+        .sales-report .mast { grid-template-columns:1fr; }
+        .sales-report .mast>div:last-child { text-align:center; }
+        .sales-report .mast img { margin:auto; }
+        .sales-report :is(.filters,.pages,.print-controls,.selection) { padding:13px 14px; }
+        .sales-report .filters :is(input,select) { width:100%; font-size:16px; flex-basis:100%; }
+        .sales-report .dialog-body { padding:15px; }
+        .sales-report .dialog-head { padding:12px 15px; }
+        .sales-report .dialog-head h2 { font-size:17px; text-wrap:balance; }
+        .sales-report .dialog-body .summary { grid-template-columns:1fr; }
+        .sales-report .dialog-body .summary>div { padding:10px 13px; border:0; border-bottom:1px solid var(--admin-line); }
+        .sales-report :is(table,tbody,tr,td,tfoot) { display:block; }
+        .sales-report thead,.sales-report td.bar-cell { display:none; }
+        .sales-report tr { border-top:1px solid var(--admin-line); padding:11px 14px; }
+        .sales-report td,.sales-report .dialog-body td,.sales-report .paper td { padding:3px 0; border:none; white-space:normal; }
+        .sales-report td:not(:first-child,.bar-cell) {
+            display:flex; align-items:baseline; justify-content:space-between; gap:10px; text-align:right;
+        }
+        .sales-report td:not(:first-child)::before {
+            content:attr(data-label); font-size:13px; color:var(--admin-muted); font-weight:400; text-align:left;
+            min-width:min-content; overflow-wrap:normal;
+        }
+        .sales-report td.num strong { font-size:14px; }
+        .sales-report td:first-child { margin-bottom:5px; }
+        .sales-report tfoot tr { background:#faf8f4; }
+        .sales-report .info { gap:12px; }
+        .sales-report .check { font-size:14px; }
+        .sales-report .selection .buttons { width:100%; align-items:stretch; }
+        .sales-report .selection button { flex:1; padding:7px; }
+        .sales-report .dates { gap:10px; }
+        .sales-report .dates label { flex:1; }
+        .sales-report .dates input[type=date] { padding:7px 3px; }
+        .sales-report .choose { flex-basis:28px; }
+        .sales-report .choose input[type=checkbox] { width:21px; height:21px; }
+    }
+    @container (max-width:580px) {
+        .sales-report .document-filters { grid-template-columns:minmax(0,1fr); gap:7px; }
+        .sales-report .dates { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+        .sales-report .dates label { display:block; font-size:13px; }
+        .sales-report .dates .link { grid-column:1/-1; min-height:28px; }
+        .sales-report .dates input[type=date] { display:block; width:100%; margin-top:4px; padding-inline:4px; font-size:13px; }
+        .sales-report .period { width:100%; flex-wrap:nowrap; }
+        .sales-report .period input { padding-inline:4px; }
+        .sales-report .period :is(a,button) { padding:7px; }
+        .sales-report .summary>div { padding:12px 11px; }
+        .sales-report .summary .total strong { font-size:22px; }
+        .sales-report .summary strong { font-size:19px; }
+        .sales-report .summary dt { font-size:12px; }
+        .sales-report .summary .between { gap:2px; }
+        .sales-report .summary .total { grid-column:span 2; }
+        .sales-report .summary>div:nth-child(2) { border:0; }
+        .sales-report .summary>div:nth-child(3) { border-left:1px solid var(--admin-line); }
+        .sales-report .summary>div:last-child { grid-column:span 2; border-left:0; }
+        .sales-report .dialog-body .summary>div { grid-column:auto; border:0; }
+        .sales-report .tabs { gap:0; display:grid; grid-template-columns:1fr 1fr; }
+        .sales-report .tabs button { font-size:13px; }
+        .sales-report .tabs button:last-child { grid-column:1/-1; }
+        .sales-report .info { grid-template-columns:1fr; }
+        .sales-report .dialog-body .buttons button { flex-grow:1; }
+        .sales-report .pages .buttons { width:100%; justify-content:space-between; }
+    }
+}
+@media print {
+    @page { size:A4; margin:13mm; }
+    .admin-main { max-width:none; padding:0; }
+    .admin-main:has(.paper)>:not(.sales-report),
+    .sales-report:has(.paper) :is(.no-print,dialog,.print-skip) { display:none !important; }
+    .sales-report { container-type:normal; color:#000; }
+    .sales-report .paper:not(.print-skip) { display:block !important; max-width:none; border:0; padding:0; margin:0; }
+    .sales-report .paper+.paper { break-before:page; }
+    .sales-report .paper tfoot { display:table-row-group; }
+    .sales-report .paper tr,.sales-report .paper .sign { break-inside:avoid; }
+    .sales-report .paper :is(th,td,td strong) { padding:6px 5px; font-size:9pt; }
+    .sales-report .paper h3 { break-after:avoid; }
+}

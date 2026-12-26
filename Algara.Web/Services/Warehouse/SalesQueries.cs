@@ -287,7 +287,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             Store: Party(d.IssuerSnapshot, true), HasDeposit: d.DepositAtIssue > 0)).ToList());
     }
 
-    private static string Party(string? snapshot, bool site)
+    internal static string Party(string? snapshot, bool site)
     {
         if (string.IsNullOrWhiteSpace(snapshot)) return "";
         using var json = JsonDocument.Parse(snapshot);
@@ -334,6 +334,13 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         var page = Describe(doc, current.Paid, current.TotalAmount - current.CreditedAmount - current.Paid,
             current.CreditedAmount, doc.SourceDocument?.Number);
         page.Invoice = await InvoiceLinkAsync(doc.SourceDocumentN ?? n, company.N, ct);
+        var report = await db.SalesReportSources.Where(s => s.DocumentN == n && s.Report.CompanyN == company.N)
+            .Select(s => new { s.Report.Period, s.Report.Invoice.Number }).SingleOrDefaultAsync(ct);
+        if (report != null)
+        {
+            page.ReportMonth = SalesReportRules.Month(report.Period);
+            page.ReportNumber = report.Number;
+        }
         if (doc.DocumentTypeN == DocumentType.Sale && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N)
         {
             page.CanCredit = (await OptionsAsync(doc, ct)).Count != 0;

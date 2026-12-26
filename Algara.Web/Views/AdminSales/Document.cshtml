@@ -22,6 +22,12 @@
         {
             <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@d.OrderN" class="btn btn-outline-secondary">Поръчка №@d.OrderN</a>
         }
+        @if (Model.ReportMonth != null)
+        {
+            <a asp-action="SalesReport" asp-route-month="@Model.ReportMonth" class="btn btn-outline-primary">
+                <i class="bi bi-calendar3" aria-hidden="true"></i>Отчет за продажбите №@Model.ReportNumber
+            </a>
+        }
         @if (Model.Invoice is { } invoice)
         {
             <a asp-action="IssuedInvoice" asp-route-n="@invoice.N" class="btn btn-outline-primary">

@@ -85,6 +85,8 @@ public sealed class SalesDocumentPage
     public bool CanPreviewInvoice { get; set; }
     public bool CanCombine { get; set; }
     public bool CanRegisterExternalSale { get; set; }
+    public string? ReportMonth { get; set; }
+    public string? ReportNumber { get; set; }
     public WarehouseOption? Invoice { get; set; }
     public List<WarehouseOption> Related { get; set; } = [];
 }

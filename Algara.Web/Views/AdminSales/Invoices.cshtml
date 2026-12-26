@@ -37,6 +37,7 @@
     <a asp-action="Index">Стокови документи</a>
     <a asp-action="Invoices" aria-current="page">Издадени фактури</a>
     @if (Model.SalesActive) { <a asp-action="CreditNotes">Кредитни известия</a> }
+    @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>
 <form asp-action="Invoices" method="get" class="wh-filters" role="search">
     <input type="hidden" name="pageSize" value="@Model.PageSize" />

@@ -10,9 +10,13 @@ public sealed partial class SalesQueries
     public Task<AdvancesPage?> ExternalAdvancesAsync(int? orderN, string? q, int page, int pageSize, CancellationToken ct) =>
         ListAdvancesAsync(orderN, q, page, pageSize, external: true, ct);
 
-    private IQueryable<OrderPayment> ExternalAdvanceCandidates(int companyN) =>
-        PaymentsForExternalAdvance(db.OrderPayments.AsNoTracking(), db.Documents, db.InvoiceAdvances,
-            db.InvoiceReceipts, companyN, PaymentRules.Today(clock));
+    private IQueryable<OrderPayment> ExternalAdvanceCandidates(int companyN)
+    {
+        var reported = Reported(companyN).Where(d => d.DocumentTypeN == DocumentType.Sale);
+        return PaymentsForExternalAdvance(UnreportedAdvancePayments(), db.Documents, db.InvoiceAdvances,
+            db.InvoiceReceipts, companyN, PaymentRules.Today(clock))
+            .Where(p => !reported.Any(d => d.OrderN == p.OrderN));
+    }
 
     // An existing external advance can still be linked after handover. Both the actual
     // payment date and the ledger timestamp must put the payment before the sale.

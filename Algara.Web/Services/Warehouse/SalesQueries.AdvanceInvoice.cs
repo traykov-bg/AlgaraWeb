@@ -8,9 +8,23 @@ namespace Algara.Web.Services.Warehouse;
 
 public sealed partial class SalesQueries
 {
+    private const string ReportedDepositConflict =
+        "По поръчката има капаро в приключен отчет за продажбите. Преди фактуриране е нужна счетоводна проверка.";
+
+    private IQueryable<OrderPayment> UnreportedAdvancePayments() =>
+        db.OrderPayments.AsNoTracking().Where(p => !db.SalesReportSources.Any(s => s.PaymentN == p.N));
+
+    // Refunds and deductions in later reports reduce the original deposit. Never
+    // offset money belonging to another issuer or another order.
+    public static IQueryable<int> UnsettledDepositOrders(IQueryable<SalesReportSource> sources) =>
+        sources.Where(s => s.PaymentN.HasValue)
+            .GroupBy(s => new { s.Report.CompanyN, s.OrderN })
+            .Where(g => g.Sum(s => s.TotalAmount) != 0m)
+            .Select(g => g.Key.OrderN);
+
     // At handover the receipt becomes the only source for a new sales invoice.
     private IQueryable<OrderPayment> AdvancePayments(int? orderN) =>
-        db.OrderPayments.AsNoTracking().Where(p => (!orderN.HasValue || p.OrderN == orderN) &&
+        UnreportedAdvancePayments().Where(p => (!orderN.HasValue || p.OrderN == orderN) &&
             p.Kind == PaymentEntryKind.Receipt && p.Amount > 0 &&
             (p.Order.Status == OrderStatus.Pending || p.Order.Status == OrderStatus.Confirmed) &&
             !db.Documents.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Sale));
@@ -110,6 +124,8 @@ public sealed partial class SalesQueries
     private async Task<string?> AdvanceConflictAsync(int companyN, int orderN, List<InvoicedAdvance> advances,
         Partner? billing, long? paymentN, CancellationToken ct)
     {
+        if (await UnsettledDepositOrders(db.SalesReportSources).ContainsAsync(orderN, ct))
+            return ReportedDepositConflict;
         var foreign = await db.InvoiceAdvances.AnyAsync(a => a.OrderN == orderN && a.Invoice.CompanyN != companyN, ct);
         var transfers = await AllocationConflictAsync(orderN, paymentN.HasValue || advances.Count > 0, ct);
         var reversed = paymentN.HasValue && await db.OrderPayments.AnyAsync(p => p.ReversesN == paymentN, ct);
@@ -149,7 +165,8 @@ public sealed partial class SalesQueries
             if (incoming.Any(p => !p.RelatedOrderN.HasValue)) return true;
             orders = incoming.Select(p => p.RelatedOrderN!.Value).Distinct().ToArray();
             if (orders.Any(n => !seen.Add(n))) return true;
-            if (orders.Length > 0 && await db.InvoiceAdvances.AnyAsync(a => orders.Contains(a.OrderN), ct))
+            if (orders.Length > 0 && (await db.InvoiceAdvances.AnyAsync(a => orders.Contains(a.OrderN), ct) ||
+                await UnsettledDepositOrders(db.SalesReportSources).AnyAsync(n => orders.Contains(n), ct)))
                 return true;
         }
         return false;

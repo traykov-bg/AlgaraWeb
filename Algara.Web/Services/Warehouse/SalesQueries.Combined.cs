@@ -31,11 +31,15 @@ public sealed partial class SalesQueries
                 p.CompanyPartnerN == d.Partner!.CompanyPartnerN)));
     }
 
+    // New reports reserve whole selected documents. Legacy reports may identify a
+    // receipt only through its items. Reviewed exclusions have no source links.
     private IQueryable<Document> Reported(int companyN) =>
-        Documents(companyN).Where(d => d.Items.Any(item => db.InvoiceItems.Any(line =>
-            line.DocumentItemN == item.N && line.Invoice.CompanyN == companyN &&
-            line.Invoice.InvoiceTypeN == InvoiceType.SalesReport &&
-            (line.Invoice.Status == "Issued" || line.Invoice.Status == "Closed"))));
+        Documents(companyN).Where(d =>
+            db.SalesReportSources.Any(s => s.DocumentN == d.N && s.Report.CompanyN == companyN) ||
+            d.Items.Any(item => db.InvoiceItems.Any(line =>
+                line.DocumentItemN == item.N && line.Invoice.CompanyN == companyN &&
+                line.Invoice.InvoiceTypeN == InvoiceType.SalesReport &&
+                (line.Invoice.Status == "Issued" || line.Invoice.Status == "Closed"))));
 
     public async Task<CombinedInvoicePage?> CombinedPickerAsync(int? recipientN, int? receiptN,
         int[] selected, int? methodN, CancellationToken ct)
@@ -110,9 +114,11 @@ public sealed partial class SalesQueries
         var credits = (await Documents(company.N).Where(d => d.DocumentTypeN == DocumentType.Credit &&
                 d.SourceDocumentN.HasValue && receiptNs.Contains(d.SourceDocumentN.Value))
             .Include(d => d.Items).OrderBy(d => d.N).ToListAsync(ct)).ToLookup(d => d.SourceDocumentN!.Value);
+        var outstanding = UnsettledDepositOrders(db.SalesReportSources);
         var orders = await db.Orders.Where(o => orderNs.Contains(o.N)).Select(o => new
         {
             o.N, o.TotalAmount, o.CreditedAmount, o.PaymentDueOn,
+            ReportedDeposit = outstanding.Contains(o.N),
             Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m,
             OtherIssuer = db.InvoiceAdvances.Any(a => a.OrderN == o.N && a.Invoice.CompanyN != company.N),
             Transfers = o.Payments.Any(p => p.Kind == PaymentEntryKind.Allocation && p.CombinedInvoiceN == null)
@@ -137,6 +143,7 @@ public sealed partial class SalesQueries
             var conflict = totals.Total != order.TotalAmount - order.CreditedAmount || totals.Total <= 0 ||
                 d.TotalAmount != order.TotalAmount || adjustments.Sum(c => c.TotalAmount) != order.CreditedAmount
                 ? "Проверете стойността на разписката и корекциите по поръчката."
+                : order.ReportedDeposit ? ReportedDepositConflict
                 : AdvanceConflict(prior, recipient, order.OtherIssuer,
                     order.Transfers && await AllocationConflictAsync(n, prior.Count > 0, ct), false);
             var unbilled = Unbilled(payments[n].Where(p => p.RecordedAtUtc <= d.CreatedAtUtc &&
