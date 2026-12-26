@@ -19,11 +19,12 @@ public sealed partial class WarehousePostingService
                 PrivateDocumentUploads.ContentType(original.Extension) == null)
                 throw new Rejected(Stale);
 
-            var previous = await db.Invoices.AsNoTracking().Include(i => i.CreditNote).ThenInclude(c => c!.ExternalFile)
+            var previous = await db.Invoices.AsNoTracking().Include(i => i.Details).ThenInclude(c => c!.CreditFile)
                 .SingleOrDefaultAsync(i => i.SubmissionId == request.SubmissionId, ct);
             if (previous != null)
             {
-                if (!ExternalCreditNoteRules.Matches(previous, request, input, original, p.ActorId))
+                if (previous.InvoiceTypeN != InvoiceType.Credit ||
+                    !ExternalCreditNoteRules.Matches(previous, request, input, original, p.ActorId))
                     throw new Rejected(Reused);
                 return previous;
             }

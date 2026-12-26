@@ -16,8 +16,9 @@ public partial class ShopDbContext
     private static void ConfigureWarehouse(ModelBuilder model)
     {
         model.Entity<Order>().Property(o => o.CreditedAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+        model.Entity<Order>().Property(o => o.DebitedAmount).HasPrecision(18, 2).HasDefaultValue(0m);
         model.Entity<Order>().ToTable("Orders", t => t.HasCheckConstraint("CK_Orders_Credits",
-            "[CreditedAmount] >= 0 AND ([CreditedAmount] = 0 OR [CreditedAmount] <= [TotalAmount])"));
+            "[DebitedAmount] >= 0 AND [CreditedAmount] >= 0 AND ([CreditedAmount] = 0 OR [CreditedAmount] <= [TotalAmount] + [DebitedAmount])"));
         model.Entity<StoreStock>(b =>
         {
             b.HasKey(s => s.N);

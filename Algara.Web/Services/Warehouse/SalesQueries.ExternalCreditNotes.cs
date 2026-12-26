@@ -30,7 +30,7 @@ public sealed partial class SalesQueries
                 i.TotalAmount,
                 External = db.ExternalSaleFiles.Any(f => f.InvoiceN == i.N) ||
                     db.ExternalAdvanceFiles.Any(f => f.InvoiceN == i.N),
-                PaymentN = i.Advance != null && i.Advance.OrderN == note.OrderN ? (long?)i.Advance.PaymentN : null,
+                PaymentN = i.Details != null && i.Details.OrderN == note.OrderN ? i.Details.PaymentN : null,
                 Receipt = i.Receipts.Where(r => r.OrderN == note.OrderN &&
                         db.Documents.Any(d => d.N == note.DocumentN && d.SourceDocumentN == r.DocumentN) &&
                         r.Document.Store.Partner.CompanyPartnerN == note.CompanyN)
@@ -38,6 +38,8 @@ public sealed partial class SalesQueries
             }).SingleOrDefaultAsync(ct);
         if (source == null || (advance ? source.PaymentN == null : source.Receipt == null)) return null;
 
+        var debited = advance ? 0m : await Debits(note.CompanyN).Where(d => d.SourceInvoiceN == note.SourceInvoiceN)
+            .SumAsync(d => d.Invoice.TotalAmount, ct);
         decimal? receiptTotal = null, receiptAfterCredit = null;
         if (source.Receipt is { DocumentDate: not null } receipt)
         {
@@ -52,7 +54,7 @@ public sealed partial class SalesQueries
             .Select(c => new ExternalNoteReference(c.InvoiceN, c.Invoice.Number, c.Invoice.InvoiceDate, c.Invoice.TotalAmount, c.OrderN))
             .ToArrayAsync(ct);
         var order = await db.Orders.Where(o => o.N == note.OrderN)
-            .Select(o => new { Total = o.TotalAmount - o.CreditedAmount,
+            .Select(o => new { Total = o.TotalAmount + o.DebitedAmount - o.CreditedAmount,
                 Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
             .SingleAsync(ct);
 
@@ -76,6 +78,6 @@ public sealed partial class SalesQueries
         return new(note, last, source.TotalAmount, source.External, source.Receipt?.DocumentN,
             source.Receipt?.Number, source.PaymentN, order.Total, order.Paid, toInvoice, other,
             InvoiceN: invoiceN, FileName: fileName, RegisteredAtUtc: registeredAt,
-            ReceiptTotal: receiptTotal, ReceiptAfterCredit: receiptAfterCredit);
+            ReceiptTotal: receiptTotal, ReceiptAfterCredit: receiptAfterCredit, DebitedAmount: debited);
     }
 }

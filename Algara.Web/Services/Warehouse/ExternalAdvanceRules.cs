@@ -48,7 +48,7 @@ public static class ExternalAdvanceRules
     {
         var invoice = InvoiceIssuance.Create(page.Draft, submissionId, number, actorId, actorName, now);
         invoice.InvoiceDate = date;
-        invoice.Advance!.ExternalFile = new ExternalAdvanceFile
+        invoice.Details!.AdvanceFile = new ExternalAdvanceFile
         {
             FileName = $"Аванс-{number}{original.Extension}",
             Contents = original.Contents
@@ -58,7 +58,7 @@ public static class ExternalAdvanceRules
         audit.Details = System.Text.Json.JsonSerializer.Serialize(new
         {
             invoice.Number, invoice.InvoiceDate, page.Draft.Payment, page.ReceiptN,
-            invoice.Advance.ExternalFile.FileName, submissionId,
+            invoice.Details.AdvanceFile.FileName, submissionId,
             PreviousLastNumber = page.Draft.LastNumber,
             LastNumber = LastNumberAfterRegistration(page.Draft.LastNumber!.Value, number)
         });

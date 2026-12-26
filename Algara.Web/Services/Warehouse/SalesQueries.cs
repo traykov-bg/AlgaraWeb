@@ -88,11 +88,21 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             .ThenByDescending(x => x.IsService || x.Available > 0).Take(60).ToList();
     }
 
+    private Task<Dictionary<int, decimal>> IncreasesAsync(int[] receipts, CancellationToken ct) =>
+        db.InvoiceDebitLines.Where(l => l.LineType == InvoiceLineType.Debit && l.Invoice.Details!.DocumentN.HasValue &&
+                receipts.Contains(l.Invoice.Details.DocumentN.Value) && l.Invoice.Status == "Issued" &&
+                l.Invoice.InvoiceTypeN == InvoiceType.Debit && l.SourceInvoiceItemN != null &&
+                l.SourceInvoiceItem!.InvoiceN == l.Invoice.Details.SourceInvoiceN &&
+                l.SourceInvoiceItem.LineType == InvoiceLineType.Sale && l.SourceInvoiceItem.DocumentItemN != null)
+            .GroupBy(l => l.SourceInvoiceItem!.DocumentItemN!.Value)
+            .Select(g => new { N = g.Key, Total = g.Sum(l => l.TotalAmount) })
+            .ToDictionaryAsync(g => g.N, g => g.Total, ct);
+
     internal async Task<List<CreditOption>> OptionsAsync(Document sale, CancellationToken ct)
     {
         var credits = await db.DocumentItems.AsNoTracking().Where(i => i.Document.SourceDocumentN == sale.N &&
             i.Document.DocumentTypeN == DocumentType.Credit).ToListAsync(ct);
-        return SaleRules.Remaining(sale.Items, credits);
+        return SaleRules.Remaining(sale.Items, credits, await IncreasesAsync([sale.N], ct));
     }
 
     public async Task<SalesPage?> FormAsync(SaleInput input, bool initial, CancellationToken ct)
@@ -258,13 +268,19 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             !documents.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale));
 
     public static IQueryable<Document> ReceiptsForCredit(IQueryable<Document> documents, IQueryable<Order> orders,
-        IQueryable<DocumentItem> items)
+        IQueryable<DocumentItem> items, IQueryable<InvoiceItem>? debits = null)
     {
         // A price-only credit may consume all value while physical goods can still be returned.
         var returns = items.Where(i => !i.ValueOnly && i.Document.DocumentTypeN == DocumentType.Credit);
         var issued = orders.Where(o => o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped);
+        // Added services have no receipt line and cannot be returned as goods.
+        var balances = debits == null
+            ? issued.Select(o => new { o.N, HasValue = o.TotalAmount + o.DebitedAmount > o.CreditedAmount })
+            : issued.Select(o => new { o.N, HasValue = o.TotalAmount + o.DebitedAmount - o.CreditedAmount >
+                debits.Where(l => l.Invoice.Details!.OrderN == o.N && l.Invoice.Status == "Issued" &&
+                    l.LineType == InvoiceLineType.AdditionalService).Sum(l => l.TotalAmount) });
         return documents.Where(d => d.DocumentTypeN == DocumentType.Sale && d.Store.Partner.IsActive &&
-            issued.Any(o => o.N == d.OrderN && (o.CreditedAmount < o.TotalAmount ||
+            balances.Any(o => o.N == d.OrderN && (o.HasValue ||
                 d.Items.Any(i => !i.IsService && i.Quantity >
                     returns.Where(c => c.SourceDocumentItemN == i.N).Sum(c => c.Quantity)))));
     }
@@ -300,7 +316,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         var matches = SearchDocuments(Documents(company.N), search);
         var sales = purpose == SaleSourcePurpose.Invoice
             ? AvailableReceipts(company.N, matches, externalSale)
-            : ReceiptsForCredit(matches, db.Orders, db.DocumentItems);
+            : ReceiptsForCredit(matches, db.Orders, db.DocumentItems, db.InvoiceDebitLines);
         var total = await sales.CountAsync(ct);
         page = Math.Clamp(page, 1, ReportPager.PageCount(total, pageSize));
         var receipts = await sales.OrderByDescending(d => d.DocumentDate).ThenByDescending(d => d.N)
@@ -336,14 +352,15 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         return string.Join(" · ", fields.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
 
-    internal static SalesDocumentPage Describe(Document d, decimal paid, decimal balance, decimal credited, string? source) =>
+    internal static SalesDocumentPage Describe(Document d, decimal paid, decimal balance, decimal credited,
+        string? source, decimal debited = 0) =>
         new()
         {
             Document = d, SourceNumber = source, CompanyName = Party(d.IssuerSnapshot, false),
             StoreName = Party(d.IssuerSnapshot, true), PartnerName = Party(d.PartnerSnapshot, true),
             CompanyDetails = Details(d.IssuerSnapshot, false), PartnerDetails = Details(d.PartnerSnapshot, true),
             PaidAtIssue = d.PaidAtIssue, DueAtIssue = d.DueAtIssue, Deposit = d.DepositAtIssue,
-            Paid = paid, Due = balance, Credited = credited
+            Paid = paid, Due = balance, Credited = credited, Debited = debited
         };
 
     public async Task<SalesDocumentPage?> DetailAsync(int n, CancellationToken ct)
@@ -357,18 +374,21 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (doc.StandaloneInvoiceN is int standaloneN)
         {
             var billed = await StandaloneSales(company.N).Where(i => i.N == standaloneN)
-                .Select(i => new { i.Number, i.TotalAmount, Paid = i.Standalone!.Payments.Sum(p => p.Amount) })
+                .Select(i => new { i.Number, i.TotalAmount, i.Standalone!.DebitedAmount,
+                    Paid = i.Standalone!.Payments.Sum(p => p.Amount) })
                 .SingleOrDefaultAsync(ct);
             if (billed == null) return null;
-            var handover = Describe(doc, billed.Paid, billed.TotalAmount - billed.Paid, 0, null);
+            var handover = Describe(doc, billed.Paid, billed.TotalAmount + billed.DebitedAmount - billed.Paid,
+                0, null, billed.DebitedAmount);
             handover.Invoice = new(standaloneN, billed.Number);
             return handover;
         }
         var current = await db.Orders.Where(o => o.N == doc.OrderN)
-            .Select(o => new { o.Status, o.TotalAmount, o.CreditedAmount, Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
+            .Select(o => new { o.Status, o.TotalAmount, o.CreditedAmount, o.DebitedAmount,
+                Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
             .SingleAsync(ct);
-        var page = Describe(doc, current.Paid, current.TotalAmount - current.CreditedAmount - current.Paid,
-            current.CreditedAmount, doc.SourceDocument?.Number);
+        var page = Describe(doc, current.Paid, current.TotalAmount + current.DebitedAmount - current.CreditedAmount - current.Paid,
+            current.CreditedAmount, doc.SourceDocument?.Number, current.DebitedAmount);
         page.Invoice = await InvoiceLinkAsync(doc.SourceDocumentN ?? n, company.N, ct);
         var report = await db.SalesReportSources.Where(s => s.DocumentN == n && s.Report.CompanyN == company.N)
             .Select(s => new { s.Report.Period, s.Report.Invoice.Number,

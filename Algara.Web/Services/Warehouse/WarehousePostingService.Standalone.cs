@@ -52,9 +52,18 @@ public sealed partial class WarehousePostingService
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N)
             throw new Rejected("Проверете фактурата и дали стоките вече са предадени.");
         var site = await StoreAsync(storeN, company.N, ct);
-        var doc = StandaloneInvoiceRules.Handover(invoice, storeN, Snapshot(company, site), day);
+        var increases = invoice.DebitedAmount == 0 ? new Dictionary<int, decimal>() :
+            await db.InvoiceDebitLines.Where(l => l.LineType == InvoiceLineType.Debit && !l.IsService &&
+                    l.SourceInvoiceItemN != null && l.SourceInvoiceItem!.InvoiceN == invoice.N &&
+                    l.Invoice.CompanyN == company.N && l.Invoice.InvoiceTypeN == InvoiceType.Debit &&
+                    l.Invoice.Details!.SourceInvoiceN == invoice.N && l.Invoice.Details.DocumentN == null &&
+                    l.Invoice.Status == "Issued")
+                .GroupBy(l => l.SourceInvoiceItemN!.Value)
+                .Select(g => new { ItemN = g.Key, Total = g.Sum(l => l.TotalAmount) })
+                .ToDictionaryAsync(x => x.ItemN, x => x.Total, ct);
+        var doc = StandaloneInvoiceRules.Handover(invoice, storeN, Snapshot(company, site), day, increases);
         if (doc.Items.Count == 0 || doc.Items.Any(i => i.SourceInvoiceItemN is not > 0 || i.ProductN <= 0) ||
-            doc.TotalAmount != invoice.Totals.Lines.Where(l => !l.Item.IsService).Sum(l => l.Total))
+            doc.TotalAmount != invoice.Totals.Lines.Where(l => !l.Item.IsService).Sum(l => l.Total) + increases.Values.Sum())
             throw new Rejected(Stale);
         return doc;
     }
@@ -67,7 +76,7 @@ public sealed partial class WarehousePostingService
             var company = await new SalesQueries(db, clock).CompanyAsync(ct);
             if (company == null || company.N != form.Invoice.CompanyN) throw new Rejected(Stale);
             var doc = await PrepareHandoverAsync(form.Invoice, company, storeN, PaymentRules.Today(clock), ct);
-            form.Receipt = SalesQueries.Describe(doc, form.Invoice.Paid, form.Invoice.Due, 0, null);
+            form.Receipt = SalesQueries.Describe(doc, form.Invoice.Paid, form.Invoice.Due, 0, null, form.Invoice.DebitedAmount);
             form.Receipt.Invoice = new(form.Invoice.N, form.Invoice.Number!);
             await CheckStockAsync(doc, company.N, clock.GetUtcNow().UtcDateTime, ct, form.Available);
             return new(Guid.NewGuid(), company.N, form.Invoice.N, storeN, HandoverFingerprint(doc));

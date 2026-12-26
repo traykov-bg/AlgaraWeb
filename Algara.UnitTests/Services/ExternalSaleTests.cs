@@ -11,7 +11,7 @@ public sealed class ExternalSaleTests
     private static readonly DateOnly Handover = new(2026, 12, 21);
     private static readonly DateOnly Original = Handover.AddDays(1);
     private static readonly DateOnly Today = Handover.AddDays(3);
-    private static readonly AdvanceDeduction Advance = new(98, "0000000098", Handover.AddDays(-6), 300, 60, 360);
+    private static readonly AdvanceDeduction Advance = new(98, "0000000098", Handover.AddDays(-6), 300, 60, 360) { SourceInvoiceItemN = 120 };
     private static readonly Guid Id = Guid.NewGuid();
 
     private static DocumentItem Line(int id, string name, int qty, decimal unit) => new()
@@ -175,6 +175,7 @@ public sealed class ExternalSaleTests
         var file = new PreparedPrivateDocument([1, 2, 3], ".pdf");
         var now = new DateTime(2026, 12, 24, 11, 0, 0, DateTimeKind.Utc);
         var invoice = ExternalSaleRules.Create(Accept(page, input), input, Id, file, "id", "Ива", now);
+        InvoiceLineTests.LoadAdvances(invoice, Advance);
         var frozen = InvoiceIssuance.Read(invoice);
         Assert.Equal(number, frozen.Number);
         Assert.Equal(Original, frozen.InvoiceDate);

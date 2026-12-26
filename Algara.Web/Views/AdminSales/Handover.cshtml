@@ -51,9 +51,13 @@
                 <div><dt>@group.First().Name</dt><dd class="@(available < quantity ? "text-danger" : "")">Нужни @quantity бр. · Свободни @available бр.</dd></div>
             }
         </dl>
-        @if (bill.Totals.Lines.Any(l => l.Item.IsService))
+        @if (bill.DebitedAmount > 0)
         {
-            <p>Услугите за @((bill.Totals.Total - receipt.Document.TotalAmount).ToString("N2")) € остават само във фактурата.</p>
+            <p>Дебитни известия +@bill.DebitedAmount.ToString("N2") €. Разписката включва само стоките по актуалните им цени.</p>
+        }
+        @if (bill.AdjustedTotal > receipt.Document.TotalAmount)
+        {
+            <p>Услугите за @((bill.AdjustedTotal - receipt.Document.TotalAmount).ToString("N2")) € не се изписват от склада.</p>
         }
         <p class="wh-note mb-0">Всички стоки се изписват с една разписка. Остатъкът по фактурата не се променя.</p>
     }

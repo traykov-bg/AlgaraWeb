@@ -45,6 +45,7 @@ public sealed record AdvanceCredit(int InvoiceN, string Number, DateOnly Invoice
 public sealed record AdvanceDeduction(int InvoiceN, string Number, DateOnly InvoiceDate,
     decimal Net, decimal Vat, decimal Total, AdvanceCredit[]? CreditNotes = null)
 {
+    public int SourceInvoiceItemN { get; init; }
     public decimal RemainingNet => Net + (CreditNotes?.Sum(c => c.Net) ?? 0m);
     public decimal RemainingVat => Vat + (CreditNotes?.Sum(c => c.Vat) ?? 0m);
     public decimal RemainingTotal => Total + (CreditNotes?.Sum(c => c.Total) ?? 0m);

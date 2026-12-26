@@ -51,8 +51,8 @@ public sealed partial class SalesQueries
                 sales.Any(i => i.N == f.InvoiceN))
             .Select(f => new { f.FileName, f.Contents }))
             .Concat(db.ExternalCreditNoteFiles.Where(f => f.InvoiceN == n &&
-                notes.Any(i => i.N == f.InvoiceN) && f.CreditNote.SourceInvoice.CompanyN == company.N &&
-                (f.CreditNote.Document == null || f.CreditNote.Document.Store.Partner.CompanyPartnerN == company.N))
+                notes.Any(i => i.N == f.InvoiceN) && f.Details.SourceInvoice!.CompanyN == company.N &&
+                (f.Details.Document == null || f.Details.Document.Store.Partner.CompanyPartnerN == company.N))
             .Select(f => new { f.FileName, f.Contents })).SingleOrDefaultAsync(ct);
         return file == null ? null : (file.FileName, file.Contents);
     }

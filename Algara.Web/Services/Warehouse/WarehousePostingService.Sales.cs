@@ -48,7 +48,7 @@ public sealed partial class WarehousePostingService
             if (company == null || company.N != input.CompanyN) throw new Rejected(Stale);
             var draft = await PrepareSaleAsync(input, company, clock.GetUtcNow().UtcDateTime, ct);
             var d = draft.Document;
-            var page = SalesQueries.Describe(d, d.PaidAtIssue, d.DueAtIssue, draft.Credited, draft.Source?.Number);
+            var page = SalesQueries.Describe(d, d.PaidAtIssue, d.DueAtIssue, draft.Credited, draft.Source?.Number, draft.Order.DebitedAmount);
             page.PairedNote = draft.PairedNote;
             page.PairedInvoice = draft.PairedInvoice;
             page.SingleReport = draft.SingleReport;
@@ -179,7 +179,7 @@ public sealed partial class WarehousePostingService
             throw new Rejected("Стойността или редовете не съвпадат с поръчката. Проверете и услугите.");
         if (order.N > 0) doc.PaidAtIssue = await db.OrderPayments.Where(p => p.OrderN == order.N).SumAsync(p => p.Amount, ct);
         doc.DepositAtIssue = SaleRules.DepositPaid(order, doc.PaidAtIssue);
-        doc.DueAtIssue = order.TotalAmount - draft.Credited - doc.PaidAtIssue;
+        doc.DueAtIssue = order.TotalAmount + order.DebitedAmount - draft.Credited - doc.PaidAtIssue;
         if (draft.Source == null)
         {
             await CheckStockAsync(doc, company.N, now, ct);

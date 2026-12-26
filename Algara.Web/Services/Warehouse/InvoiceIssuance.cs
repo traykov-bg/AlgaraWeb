@@ -124,10 +124,17 @@ public static class InvoiceIssuance
         invoice.History.Add(audit);
         if (draft is AdvancePreview advance)
         {
-            invoice.Advance = new InvoiceAdvance
+            invoice.Details = new InvoiceDetail
             {
-                OrderN = advance.OrderN, PaymentN = advance.Payment.N, Name = advance.Name, VatRate = 20m
+                CompanyN = invoice.CompanyN, InvoiceTypeN = InvoiceType.Advance,
+                OrderN = advance.OrderN, PaymentN = advance.Payment.N
             };
+            invoice.Items.Add(new InvoiceItem
+            {
+                LineType = InvoiceLineType.Advance, Name = advance.Name, Quantity = 1, Unit = "бр.",
+                IsService = true, UnitPrice = invoice.NetAmount, VatRate = 20m, NetAmount = invoice.NetAmount,
+                VatAmount = invoice.VatAmount, TotalAmount = invoice.TotalAmount
+            });
             audit.Details = JsonSerializer.Serialize(new { Number = number, advance.Payment, submissionId });
         }
         else if (draft is StandalonePreview or ProformaPreview)
@@ -179,13 +186,23 @@ public static class InvoiceIssuance
                 foreach (var line in part.Lines) items[line.Item.N].ReceiptDocumentN = source.N;
                 foreach (var advanceItem in part.Deductions) sources.Add(advanceItem.InvoiceN, source.N);
             }
-            invoice.Deductions = sale.Deductions.Select(d => new InvoiceAdvanceDeduction
+            foreach (var deduction in sale.Deductions)
             {
-                ReceiptDocumentN = sale.Combined ? sources[d.InvoiceN] : null,
-                AdvanceInvoiceN = d.InvoiceN, Number = d.Number, InvoiceDate = d.InvoiceDate,
-                CreditNotes = d.CreditNotes is { Length: > 0 } ? JsonSerializer.Serialize(d.CreditNotes) : null,
-                NetAmount = d.Net, VatAmount = d.Vat, TotalAmount = d.Total
-            }).ToList();
+                if (deduction.SourceInvoiceItemN <= 0)
+                    throw new InvalidOperationException("Missing advance invoice line.");
+                invoice.Items.Add(new InvoiceItem
+                {
+                    LineType = InvoiceLineType.AdvanceDeduction, SourceInvoiceItemN = deduction.SourceInvoiceItemN,
+                    ReceiptDocumentN = sale.Combined ? sources[deduction.InvoiceN] : null,
+                    Name = "Приспаднат аванс", Unit = "бр.", Quantity = 1, IsService = true,
+                    UnitPrice = -deduction.RemainingNet, VatRate = 20m, NetAmount = -deduction.RemainingNet,
+                    VatAmount = -deduction.RemainingVat, TotalAmount = -deduction.RemainingTotal,
+                    Details = deduction.CreditNotes is { Length: > 0 } ? new InvoiceItemDetail
+                    {
+                        CreditNotes = JsonSerializer.Serialize(deduction.CreditNotes)
+                    } : null
+                });
+            }
             audit.Details = sale.Combined ? JsonSerializer.Serialize(new
             {
                 Number = number, submissionId, sale.Totals.Total, sale.Deductions,
@@ -199,12 +216,13 @@ public static class InvoiceIssuance
     // Reprinting never queries live partner fields, payment balances, products or credit documents.
     public static AdvancePreview ReadAdvance(Invoice invoice)
     {
-        var link = invoice.Advance ?? throw new InvalidOperationException("Missing advance payment link.");
+        var link = invoice.Details ?? throw new InvalidOperationException("Missing advance payment link.");
+        var line = invoice.Items.Single(l => l.LineType == InvoiceLineType.Advance);
         return new AdvancePreview
         {
             CompanyN = invoice.CompanyN, Number = invoice.Number, InvoiceDate = invoice.InvoiceDate,
             IssuedBy = invoice.ActorName, MethodN = invoice.PayType, PaymentMethod = invoice.PaymentMethod,
-            Payment = new(link.PaymentN, link.OrderN, invoice.TaxDate, invoice.TotalAmount), Name = link.Name,
+            Payment = new(link.PaymentN!.Value, link.OrderN!.Value, invoice.TaxDate, line.TotalAmount), Name = line.Name,
             Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,
             Recipient = JsonSerializer.Deserialize<InvoiceParty>(invoice.PartnerSnapshot)!,
             BillingPartnerN = invoice.PartnerN, RecipientN = invoice.PartnerN,
@@ -212,17 +230,34 @@ public static class InvoiceIssuance
         };
     }
 
-    internal static AdvanceDeduction ReadDeduction(InvoiceAdvanceDeduction d) =>
-        new(d.AdvanceInvoiceN, d.Number, d.InvoiceDate, d.NetAmount, d.VatAmount, d.TotalAmount,
-            d.CreditNotes == null ? null : JsonSerializer.Deserialize<AdvanceCredit[]>(d.CreditNotes));
+    // The advance row is immutable. Use only its issued amounts and the credits
+    // frozen with the deduction, never today's payment or credit balance.
+    private static AdvanceDeduction ReadDeduction(InvoiceItem item)
+    {
+        if (item.SourceInvoiceItem is not { LineType: InvoiceLineType.Advance, Invoice: { } source } original ||
+            source.InvoiceTypeN != InvoiceType.Advance || item.SourceInvoiceItemN != original.N)
+            throw new InvalidOperationException("Missing original advance line.");
+        var result = new AdvanceDeduction(source.N, source.Number, source.InvoiceDate,
+            original.NetAmount, original.VatAmount, original.TotalAmount,
+            item.Details?.CreditNotes is { } json ? JsonSerializer.Deserialize<AdvanceCredit[]>(json) : null)
+        {
+            SourceInvoiceItemN = original.N
+        };
+        if (result.RemainingNet != -item.NetAmount || result.RemainingVat != -item.VatAmount ||
+            result.RemainingTotal != -item.TotalAmount)
+            throw new InvalidOperationException("Inconsistent advance deduction.");
+        return result;
+    }
 
     public static InvoicePreview Read(Invoice invoice)
     {
         var sources = invoice.Receipts.OrderBy(r => r.DocumentDate).ThenBy(r => CombinedInvoice.NumberOrder(r.Number))
             .ThenBy(r => r.DocumentN).ToArray();
         var source = sources.First();
-        var grouped = invoice.Items.OrderBy(i => i.DocumentItemN).ToLookup(i => i.ReceiptDocumentN);
-        var deductions = invoice.Deductions.OrderBy(d => d.AdvanceInvoiceN).ToLookup(d => d.ReceiptDocumentN);
+        var grouped = invoice.Items.Where(i => i.LineType == InvoiceLineType.Sale)
+            .OrderBy(i => i.DocumentItemN).ToLookup(i => i.ReceiptDocumentN);
+        var deductions = invoice.Items.Where(i => i.LineType == InvoiceLineType.AdvanceDeduction)
+            .OrderBy(d => d.SourceInvoiceItem!.InvoiceN).ToLookup(d => d.ReceiptDocumentN);
         static InvoiceDraftLine ReadLine(InvoiceItem i) => new(new DocumentItem
         {
             N = i.DocumentItemN!.Value, ProductN = i.ProductN!.Value, VariantN = i.VariantN, Name = i.Name, Sku = i.Sku,
@@ -236,7 +271,7 @@ public static class InvoiceIssuance
                 deductions[key].Select(ReadDeduction).ToArray());
         }).ToArray();
         var lines = parts.SelectMany(p => p.Lines).ToList();
-        if (lines.Count != invoice.Items.Count || parts.Sum(p => p.Deductions.Length) != invoice.Deductions.Count)
+        if (lines.Count + parts.Sum(p => p.Deductions.Length) != invoice.Items.Count)
             throw new InvalidOperationException("Missing invoice receipt link.");
         return new InvoicePreview
         {

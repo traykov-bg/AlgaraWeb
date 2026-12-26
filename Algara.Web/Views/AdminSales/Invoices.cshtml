@@ -1,12 +1,16 @@
 ﻿@model InvoiceRegister
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "Издадени фактури";
+    var pick = Model.SelectDebit;
+    var listAction = pick ? "DebitNote" : "Invoices";
+    var titleText = pick ? "Дебитно известие" : "Издадени фактури";
+    ViewData["Title"] = titleText;
     var filters = new Dictionary<string, string>();
     if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
     if (!string.IsNullOrEmpty(Model.Methods.Selected)) filters["method"] = Model.Methods.Selected;
+    if (!pick && !string.IsNullOrEmpty(Model.Kind)) filters["kind"] = Model.Kind;
     var origin = new Dictionary<string, string>(filters) { ["page"] = Model.Page.ToString(), ["pageSize"] = Model.PageSize.ToString() };
-    var pager = new ReportPager("Invoices", Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
+    var pager = new ReportPager(listAction, Model.Page, ReportPager.PageCount(Model.Count, Model.PageSize),
         Model.Count, Model.PageSize, filters);
 }
 @section Styles {
@@ -14,8 +18,15 @@
     <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
 }
 <header class="wh-head">
-    <div><h1 class="admin-title">Документи</h1><span class="wh-company">@Model.CompanyName</span></div>
-    @if (Model.SalesActive)
+    <div><h1 class="admin-title">@(pick ? titleText : "Документи")</h1><span class="wh-company">@Model.CompanyName</span></div>
+    @if (pick)
+    {
+        <div class="aw-actions">
+            <a asp-action="Index" class="aw-link">Към документите</a>
+            <a asp-action="Invoices" asp-route-kind="debit" class="aw-link">Издадени дебитни известия</a>
+        </div>
+    }
+    else if (Model.SalesActive)
     {
         <div class="aw-actions">
             <div class="dropdown" staff-permission="Payments.View">
@@ -32,27 +43,46 @@
             <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Самостоятелна фактура</a>
             <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
             <a class="btn btn-outline-primary" asp-action="CombinedInvoice"><i class="bi bi-files" aria-hidden="true"></i> Обща фактура</a>
+            <a class="btn btn-outline-primary" asp-action="DebitNote" staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
         </div>
     }
 </header>
 <nav class="wh-tabs" aria-label="Регистри на документи">
     <a asp-action="Index">Стокови документи</a>
-    <a asp-action="Invoices" aria-current="page">Издадени фактури</a>
+    <a asp-action="Invoices" aria-current="@(pick ? null : "page")">Издадени фактури</a>
+    @if (pick) { <a asp-action="DebitNote" aria-current="page">Дебитно известие</a> }
     <a asp-action="Proformas">Издадени проформи</a>
     @if (Model.SalesActive) { <a asp-action="CreditNotes">Кредитни известия</a> }
     @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>
-<form asp-action="Invoices" method="get" class="wh-filters" role="search">
+@if (pick)
+{
+    <p class="wh-note">Изберете фактурата за продажба. При обща фактура посочете разписката, за която се отнася увеличението.</p>
+}
+<form asp-action="@listAction" method="get" class="wh-filters" role="search">
     <input type="hidden" name="pageSize" value="@Model.PageSize" />
     <div class="wh-search">
         <label for="q">Търсене на фактура</label>
         <input id="q" name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
-               placeholder="№ на фактура, известие, разписка, поръчка или плащане, получател" />
+               placeholder="@(pick ? "№ на фактура, разписка, поръчка, получател, ЕИК, стока или услуга" : "№ на фактура, известие, разписка, поръчка или плащане, получател")" />
     </div>
+    @if (!pick)
+    {
+        <div>
+            <label for="kind">Вид документ</label>
+            <select name="kind" id="kind" class="form-select">
+                <option value="">Всички</option>
+                <option value="sale" selected="@(Model.Kind == "sale")">Фактури за продажба</option>
+                <option value="advance" selected="@(Model.Kind == "advance")">Авансови фактури</option>
+                <option value="credit" selected="@(Model.Kind == "credit")">Кредитни известия</option>
+                <option value="debit" selected="@(Model.Kind == "debit")">Дебитни известия</option>
+            </select>
+        </div>
+    }
     <partial name="_DocumentMethodFilter" model="Model.Methods" />
     <div class="wh-actions">
         <button class="btn btn-primary" type="submit">Филтрирай</button>
-        <a asp-action="Invoices" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+        <a asp-action="@listAction" asp-route-pageSize="@Model.PageSize">Изчисти</a>
     </div>
 </form>
 @if (Model.Count == 0)
@@ -60,12 +90,12 @@
     <div class="wh-empty wh-panel">
         @if (filters.Count == 0)
         {
-            <h2>За тази фирма още няма издадени фактури</h2>
+            <h2>@(pick ? "Няма фактури за продажба за този издател" : "За тази фирма още няма издадени фактури")</h2>
         }
         else
         {
             <h2>Няма фактури по избраните условия</h2>
-            <a asp-action="Invoices" asp-route-pageSize="@Model.PageSize">Покажи всички</a>
+            <a asp-action="@listAction" asp-route-pageSize="@Model.PageSize">Покажи всички</a>
         }
     </div>
 }
@@ -73,20 +103,25 @@ else
 {
     <section class="wh-panel" aria-label="Издадени фактури">
         <div class="wh-count">
-            <strong>Издадени фактури · @Model.Count</strong>
+            <strong>@(pick ? "Избор на фактура" : "Издадени фактури") · @Model.Count</strong>
             <small>Данните за получателя са към датата на издаване.</small>
         </div>
         <table class="wh-table">
             <thead>
-                <tr><th>Фактура</th><th>Получател</th><th>Основание</th><th>Съставил</th><th>Начин на плащане</th><th class="text-end">Сума с ДДС</th></tr>
+                <tr>
+                    <th>Документ</th><th>Получател</th><th>Основание</th>
+                    @if (!pick) { <th>Съставил</th> }
+                    <th>Начин на плащане</th><th class="text-end">Сума с ДДС</th>
+                    @if (pick) { <th class="text-end">Избор</th> }
+                </tr>
             </thead>
             <tbody>
             @foreach (var row in Model.Rows)
             {
-                var detailRoute = string.IsNullOrEmpty(Model.Methods.Selected) && Model.Page == 1 && Model.PageSize == ReportPager.DefaultSize
+                var detailRoute = filters.Count == 0 && Model.Page == 1 && Model.PageSize == ReportPager.DefaultSize
                     ? new Dictionary<string, string>() : new Dictionary<string, string>(origin);
                 detailRoute["n"] = row.N.ToString(CultureInfo.InvariantCulture);
-                var title = row.Credit != null ? "Кредитно известие" : row.Advance != null ? "Авансова фактура" :
+                var title = row.Debit != null ? "Дебитно известие" : row.Credit != null ? "Кредитно известие" : row.Advance != null ? "Авансова фактура" :
                     row.Standalone != null ? "Самостоятелна фактура" : row.Receipts.Count > 1 ? "Обща фактура" : "Фактура";
                 <tr>
                     <td>
@@ -104,11 +139,24 @@ else
                             @if (correction.IsExternal) { <span class="aw-tag muted">Външно</span> }
                             <span class="aw-tag good">Издадена корекция</span>
                         }
+                        else if (row.Debit != null) { <span class="aw-tag good">Издадена корекция</span> }
                         else if (row.IsExternalSale) { <span class="aw-tag muted">Външна</span> }
                         else if (row.HasDeductions) { <span class="aw-tag good">Издадена</span> }
                     </td>
                     <td data-label="Получател">@(row.Recipient ?? "—")</td>
                     <td data-label="Основание">
+                        @if (row.Debit is { } debit)
+                        {
+                            <a asp-action="IssuedInvoice" asp-route-n="@debit.SourceInvoiceN">Към фактура №@debit.SourceNumber</a>
+                            @if (debit.ReceiptN.HasValue)
+                            {
+                                <small><a asp-action="Document" asp-route-n="@debit.ReceiptN">Разписка №@debit.ReceiptNumber</a></small>
+                            }
+                            @if (debit.OrderN.HasValue)
+                            {
+                                <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@debit.OrderN">Поръчка №@debit.OrderN</a></small>
+                            }
+                        }
                         @if (row.Credit is { } credit)
                         {
                             <a asp-action="IssuedInvoice" asp-route-n="@credit.SourceInvoiceN">Към фактура №@credit.SourceNumber</a>
@@ -137,7 +185,8 @@ else
                             }
                             else if (own.Goods) { <span class="aw-tag">За предаване</span> }
                             else { <span>Само услуги</span> }
-                            <small>@(own.Paid == row.Total ? "Платена" : $"За плащане {row.Total - own.Paid:N2} €")</small>
+                            var due = row.Total + own.DebitedAmount - own.Paid;
+                            <small>@(due == 0 ? "Платена" : $"За плащане {due:N2} €")</small>
                         }
                         @foreach (var receipt in row.Receipts)
                         {
@@ -146,10 +195,32 @@ else
                                 <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@receipt.OrderN">Поръчка №@receipt.OrderN</a></small>
                             </div>
                         }
+                        @foreach (var link in row.Debits)
+                        {
+                            <small><a asp-action="IssuedInvoice" asp-route-n="@link.N">Дебитно известие №@link.Number</a> · +@link.Total.ToString("N2") €</small>
+                        }
                     </td>
-                    <td data-label="Съставил">@row.ActorName</td>
+                    @if (!pick) { <td data-label="Съставил">@row.ActorName</td> }
                     <td data-label="Начин на плащане">@(string.IsNullOrEmpty(row.PaymentMethod) ? "—" : row.PaymentMethod)</td>
-                    <td data-label="Сума с ДДС" class="text-end"><strong class="@(row.Total < 0 ? "wh-negative" : null)">@row.Total.ToString("N2") €</strong></td>
+                    <td data-label="Сума с ДДС" class="text-end"><strong class="@(row.Total < 0 ? "wh-negative" : null)">@(row.Debit == null ? "" : "+")@row.Total.ToString("N2") €</strong></td>
+                    @if (pick)
+                    {
+                        <td class="text-end">
+                            @if (row.Receipts.Count > 1)
+                            {
+                                @foreach (var part in row.Receipts)
+                                {
+                                    <a class="btn btn-sm btn-outline-primary my-1" asp-action="DebitNote" asp-route-invoiceN="@row.N"
+                                       asp-route-receiptN="@part.DocumentN" aria-label="Разписка №@part.Number · Поръчка №@part.OrderN">Разписка №@part.Number</a>
+                                }
+                            }
+                            else
+                            {
+                                <a class="btn btn-sm btn-primary" asp-action="DebitNote" asp-route-invoiceN="@row.N"
+                                   aria-label="Избери фактура №@row.Number">Избери</a>
+                            }
+                        </td>
+                    }
                 </tr>
             }
             </tbody>

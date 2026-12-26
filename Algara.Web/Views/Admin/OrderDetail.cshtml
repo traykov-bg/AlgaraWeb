@@ -214,9 +214,16 @@
                         @if (order.DepositExempt == true) { <div><dt>Капаро</dt><dd>Освободена</dd></div> }
                         @if (order.DeferredPaymentDays > 0) { <div><dt>Отсрочка</dt><dd>@order.DeferredPaymentDays дни</dd></div> }
                         @if (order.PaymentDueOn.HasValue) { <div><dt>Падеж</dt><dd>@order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</dd></div> }
+                        @if (order.DebitedAmount > 0)
+                        {
+                            <div><dt>Дебитни известия</dt><dd>+@order.DebitedAmount.ToString("N2") €</dd></div>
+                        }
                         @if (order.CreditedAmount > 0)
                         {
                             <div><dt>Кредитни разписки</dt><dd>−@order.CreditedAmount.ToString("N2") €</dd></div>
+                        }
+                        @if (order.CreditedAmount > 0 || order.DebitedAmount > 0)
+                        {
                             <div><dt>След корекциите</dt><dd>@order.AmountDue.ToString("N2") €</dd></div>
                         }
                         @if (Model.Tracked) { <div><dt>Платено</dt><dd>@paid.ToString("N2") €</dd></div> }

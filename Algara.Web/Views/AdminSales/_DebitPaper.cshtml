@@ -1,0 +1,70 @@
+﻿@model DebitNotePreview
+@{
+    var issued = Model.Number != null;
+    string Euro(decimal amount) => amount.ToString("N2") + " €";
+    string UnitPrice(decimal price) => price.ToString("0.00####") + " €";
+}
+<article class="aw-panel sale-paper invoice-paper" aria-label="@(issued ? $"Дебитно известие №{Model.Number}" : "Проект на дебитно известие")">
+    <header>
+        <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
+        <div>
+            <h2>Дебитно известие</h2>
+            @if (issued) { <strong>№@Model.Number</strong> }
+            else { <strong class="invoice-draft">Проект без номер</strong> }
+            @if (Model.ReceiptN.HasValue)
+            {
+                <small>Стокова разписка №@Model.ReceiptNumber · Поръчка №@Model.OrderN</small>
+            }
+        </div>
+        <div><small>Дата на издаване</small><time>@Model.InvoiceDate.ToString("dd.MM.yyyy") г.</time></div>
+    </header>
+    <div class="sale-parties">
+        <div><small>Доставчик</small><partial name="_InvoiceParty" model="Model.Issuer" /></div>
+        <div><small>Получател</small><partial name="_InvoiceParty" model="Model.Recipient" /></div>
+        <div class="invoice-tax-date">
+            <small>Дата на основанието</small><time>@Model.TaxDate.ToString("dd.MM.yyyy") г.</time>
+        </div>
+    </div>
+    <div class="credit-note-reason">
+        <strong>Към фактура №@Model.SourceNumber от @Model.SourceDate.ToString("dd.MM.yyyy") г.</strong>
+        <div class="sale-spec">Основание · @Model.Reason</div>
+    </div>
+    <table class="wh-table">
+        <thead>
+            <tr><th>Стока или услуга</th><th>Количество</th><th>Увеличение за единица с ДДС</th><th>Основа</th><th>ДДС 20%</th><th>С ДДС</th></tr>
+        </thead>
+        <tbody>
+        @foreach (var line in Model.Lines)
+        {
+            <tr>
+                <td>
+                    <strong>@line.Name</strong>
+                    @if (line.Specification != null) { <small class="sale-spec">@line.Specification</small> }
+                    @if (line.SourceInvoiceItemN.HasValue)
+                    {
+                        <small>@UnitPrice(line.PreviousPrice) → @Euro(line.Price) / @line.Unit с ДДС</small>
+                    }
+                    else { <small>Допълнителна услуга</small> }
+                </td>
+                <td data-label="Количество">@line.Quantity @line.Unit</td>
+                <td data-label="Увеличение за единица">@UnitPrice(line.Total / line.Quantity)</td>
+                <td data-label="Основа">@Euro(line.Net)</td>
+                <td data-label="ДДС 20%">@Euro(line.Vat)</td>
+                <td data-label="С ДДС"><strong>@Euro(line.Total)</strong></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    <div class="sale-summary">
+        <div>
+            <p>Начин на плащане · @Model.PaymentMethod</p>
+            @if (!issued) { <p class="invoice-draft">Само за преглед и пробен печат</p> }
+        </div>
+        <dl class="aw-labels">
+            <div><dt>Данъчна основа</dt><dd>@Euro(Model.Net)</dd></div>
+            <div><dt>ДДС 20%</dt><dd>@Euro(Model.Vat)</dd></div>
+            <div><dt>Общо с ДДС</dt><dd><strong>@Euro(Model.Total)</strong></dd></div>
+        </dl>
+    </div>
+    <footer><span>Съставил @Model.IssuedBy ................................</span><span>Получил ................................</span></footer>
+</article>

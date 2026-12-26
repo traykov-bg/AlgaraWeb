@@ -58,7 +58,7 @@ public sealed class ProfileOrderQuery
             .Skip((page - 1) * PageSize).Take(PageSize)
             .Select(o => new ProfileOrderRowViewModel
             {
-                N = o.N, Status = o.Status, TotalAmount = o.TotalAmount - o.CreditedAmount, CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
+                N = o.N, Status = o.Status, TotalAmount = o.TotalAmount + o.DebitedAmount - o.CreditedAmount, CreatedAt = o.CreatedAt, UpdatedAt = o.UpdatedAt,
                 IsShared = o.UserN != userN,
                 IsCustom = o.UserN == userN && o.InquiryN != null,
                 SiteName = partners.Where(p => p.N == o.PartnerN && p.CompanyPartnerN != null)
@@ -99,6 +99,7 @@ public sealed class ProfileOrderQuery
     public static Order SharedDetails(Order source) => new()
     {
         N = source.N, Status = source.Status, TotalAmount = source.TotalAmount,
+        DebitedAmount = source.DebitedAmount, CreditedAmount = source.CreditedAmount,
         CreatedAt = source.CreatedAt, UpdatedAt = source.UpdatedAt,
         OrderItems = source.OrderItems.Select(i => new OrderItem
         {

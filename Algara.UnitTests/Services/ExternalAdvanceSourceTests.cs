@@ -29,7 +29,7 @@ public sealed class ExternalAdvanceSourceTests
     };
 
     private static IQueryable<OrderPayment> Candidates(OrderPayment[] payments, Document[]? receipts = null,
-        InvoiceAdvance[]? advances = null, InvoiceReceipt[]? invoiced = null) =>
+        InvoiceDetail[]? advances = null, InvoiceReceipt[]? invoiced = null) =>
         SalesQueries.PaymentsForExternalAdvance(payments.AsQueryable(), (receipts ?? []).AsQueryable(),
             (advances ?? []).AsQueryable(), (invoiced ?? []).AsQueryable(), Company, Today);
 
@@ -92,9 +92,10 @@ public sealed class ExternalAdvanceSourceTests
     {
         var linked = Payment();
         var second = Payment(PaymentId + 1);
-        var prior = new InvoiceAdvance
+        var prior = new InvoiceDetail
         {
-            OrderN = linked.OrderN, PaymentN = linked.N, Invoice = new Invoice { CompanyN = Company }
+            OrderN = linked.OrderN, PaymentN = linked.N, InvoiceTypeN = InvoiceType.Advance,
+            Invoice = new Invoice { CompanyN = Company, InvoiceTypeN = InvoiceType.Advance }
         };
         Assert.Same(second, Assert.Single(Candidates([linked, second], advances: [prior])));
         prior.Invoice.CompanyN = 99;
@@ -143,21 +144,23 @@ public sealed class ExternalAdvanceSourceTests
         var ledger = db.OrderPayments.Where(p => p.N == PaymentId).Select(p => new
         {
             CanRegister = candidates.Any(c => c.N == p.N),
-            External = db.InvoiceAdvances.Any(a => a.PaymentN == p.N && a.ExternalFile != null)
+            External = db.InvoiceAdvances.Any(a => a.PaymentN == p.N && a.AdvanceFile != null)
         });
-        Assert.NotEmpty(ledger.ToQueryString());
+        var sql = ledger.ToQueryString();
+        Assert.Contains("[InvoiceDetails]", sql);
+        Assert.Contains("[ExternalAdvanceFiles]", sql);
     }
 
     [Fact]
     public void TheOriginalFileBelongsOnlyToItsAdvanceEvenOnTheSameOrder()
     {
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
-        var external = new InvoiceAdvance { InvoiceN = 101, PaymentN = PaymentId, OrderN = 584 };
-        var local = new InvoiceAdvance { InvoiceN = 102, PaymentN = PaymentId + 1, OrderN = 584 };
+        var external = new InvoiceDetail { InvoiceN = 101, InvoiceTypeN = InvoiceType.Advance, PaymentN = PaymentId, OrderN = 584 };
+        var local = new InvoiceDetail { InvoiceN = 102, InvoiceTypeN = InvoiceType.Advance, PaymentN = PaymentId + 1, OrderN = 584 };
         var file = new ExternalAdvanceFile { InvoiceN = 101 };
         db.AttachRange(external, local, file);
-        Assert.Same(file, external.ExternalFile);
-        Assert.Same(external, file.Advance);
-        Assert.Null(local.ExternalFile);
+        Assert.Same(file, external.AdvanceFile);
+        Assert.Same(external, file.Details);
+        Assert.Null(local.AdvanceFile);
     }
 }

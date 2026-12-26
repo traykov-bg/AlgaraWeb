@@ -13,6 +13,7 @@
         ("Обща фактура", "files", PermissionCatalog.Payments.View, Url.Action("CombinedInvoice")),
         ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Payments.Correct, Url.Action("Receipts")),
         ("Кредитно известие", "file-earmark-minus", PermissionCatalog.Payments.View, Url.Action("CreditNotes")),
+        ("Дебитно известие", "file-earmark-plus", "Payments.Correct,Orders.ChangeStatus", Url.Action("DebitNote")),
         ("Отчет продажби", "calendar3", PermissionCatalog.Payments.View, Url.Action("SalesReport"))
     };
 }

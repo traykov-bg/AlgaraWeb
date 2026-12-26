@@ -7,6 +7,7 @@ public sealed class StandaloneInvoice
     public int InvoiceN { get; set; }
     public Invoice Invoice { get; set; } = null!;
     public int RecipientN { get; set; }
+    public decimal DebitedAmount { get; set; }
     public string RecipientSnapshot { get; set; } = "";
     public Document? Receipt { get; set; }
     public List<StandalonePayment> Payments { get; set; } = [];

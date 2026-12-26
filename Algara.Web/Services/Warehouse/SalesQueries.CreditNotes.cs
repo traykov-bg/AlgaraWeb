@@ -11,40 +11,48 @@ public sealed partial class SalesQueries
     {
         public int DocumentN { get; init; }
         public decimal Total { get; init; }
+        public decimal PriceIncreases { get; init; }
         public decimal Remaining { get; init; }
     }
 
     // One row per linked sale, shared by the receipt picker and the waiting queue. A combined
-    // invoice has one amount per receipt. Advance credits are signed in the frozen JSON.
+    // invoice has one amount per receipt. Its deductions already include the signed advance credits.
     private IQueryable<CreditReceiptTotal> CreditReceiptTotals(int companyN) =>
         db.Database.SqlQuery<CreditReceiptTotal>($"""
-            SELECT r.DocumentN, part.Total, part.Total + COALESCE(notes.Amount, 0) AS Remaining
+            SELECT r.DocumentN, part.Total, COALESCE(debits.PriceIncreases, 0) AS PriceIncreases,
+                   part.Total + COALESCE(notes.Amount, 0) AS Remaining
             FROM InvoiceReceipts r
             JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN}
             OUTER APPLY (
                 SELECT CAST(SUM(l.TotalAmount) AS decimal(19,2)) AS Amount
                 FROM InvoiceItems l
                 WHERE l.InvoiceN = r.InvoiceN AND l.ReceiptDocumentN = r.DocumentN
+                    AND l.LineType IN ({(int)InvoiceLineType.Sale}, {(int)InvoiceLineType.AdvanceDeduction})
             ) lines
             OUTER APPLY (
-                SELECT CAST(SUM(a.TotalAmount + COALESCE(credits.Amount, 0)) AS decimal(19,2)) AS Amount
-                FROM InvoiceAdvanceDeductions a
-                OUTER APPLY (
-                    SELECT CAST(SUM(j.Total) AS decimal(19,2)) AS Amount
-                    FROM OPENJSON(a.CreditNotes) WITH (Total decimal(19,2) '$.Total') j
-                ) credits
-                WHERE a.InvoiceN = r.InvoiceN AND a.ReceiptDocumentN = r.DocumentN
-            ) deductions
+                SELECT CAST(SUM(l.TotalAmount) AS decimal(19,2)) AS Amount,
+                       CAST(SUM(CASE WHEN l.LineType = {(int)InvoiceLineType.Debit} THEN l.TotalAmount ELSE 0 END)
+                            AS decimal(19,2)) AS PriceIncreases
+                FROM InvoiceDetails dn
+                JOIN Invoices n ON n.N = dn.InvoiceN AND n.CompanyN = {companyN} AND n.Status = N'Issued'
+                    AND n.InvoiceTypeN = {InvoiceType.Debit} AND n.Direction = {(int)DocumentDirection.Outgoing}
+                JOIN InvoiceItems l ON l.InvoiceN = dn.InvoiceN
+                    AND l.LineType IN ({(int)InvoiceLineType.Debit}, {(int)InvoiceLineType.AdditionalService})
+                WHERE dn.InvoiceTypeN = {InvoiceType.Debit} AND dn.SourceInvoiceN = r.InvoiceN
+                    AND dn.DocumentN = r.DocumentN AND dn.OrderN = r.OrderN
+            ) debits
             CROSS APPLY (
                 SELECT CASE WHEN r.DocumentDate IS NULL THEN i.TotalAmount
-                       ELSE COALESCE(lines.Amount, 0) - COALESCE(deductions.Amount, 0) END AS Total
+                       ELSE COALESCE(lines.Amount, 0) END +
+                       COALESCE(debits.Amount, 0) AS Total
             ) part
             OUTER APPLY (
                 SELECT CAST(SUM(n.TotalAmount) AS decimal(19,2)) AS Amount
-                FROM InvoiceCreditNotes cn
+                FROM InvoiceDetails cn
                 JOIN Invoices n ON n.N = cn.InvoiceN AND n.CompanyN = {companyN} AND n.Status = N'Issued'
                 JOIN Documents d ON d.N = cn.DocumentN
-                WHERE cn.SourceInvoiceN = r.InvoiceN AND d.SourceDocumentN = r.DocumentN
+                WHERE cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.SourceInvoiceN = r.InvoiceN
+                    AND d.SourceDocumentN = r.DocumentN
             ) notes
             """);
 
@@ -70,9 +78,16 @@ public sealed partial class SalesQueries
                           OR i.InvoiceDate > {PaymentRules.Today(clock)} OR i.PayType IS NULL
                           OR (s.RefundN IS NOT NULL AND s.RecordedAtUtc < i.CreatedAtUtc) THEN N'За проверка'
                      WHEN s.Amount > i.TotalAmount + COALESCE((
-                              SELECT CAST(SUM(c.TotalAmount) AS decimal(19,2)) FROM InvoiceCreditNotes cn
+                              SELECT CAST(SUM(n.TotalAmount) AS decimal(19,2)) FROM InvoiceDetails dn
+                              JOIN Invoices n ON n.N = dn.InvoiceN AND n.CompanyN = {companyN} AND n.Status = N'Issued'
+                                  AND n.InvoiceTypeN = {InvoiceType.Debit} AND n.Direction = {(int)DocumentDirection.Outgoing}
+                              WHERE dn.InvoiceTypeN = {InvoiceType.Debit} AND dn.SourceInvoiceN = i.N
+                                  AND i.InvoiceTypeN = {InvoiceType.Sale}
+                          ), 0) + COALESCE((
+                              SELECT CAST(SUM(c.TotalAmount) AS decimal(19,2)) FROM InvoiceDetails cn
                               JOIN Invoices c ON c.N = cn.InvoiceN AND c.CompanyN = {companyN}
-                              WHERE cn.SourceInvoiceN = i.N AND c.Status = N'Issued'
+                              WHERE cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.SourceInvoiceN = i.N
+                                  AND c.Status = N'Issued'
                           ), 0) THEN N'За проверка · над остатъка'
                      ELSE {CreditNoteLink.Waiting}
                    END AS Status
@@ -92,14 +107,18 @@ public sealed partial class SalesQueries
                 JOIN Documents sale ON sale.N = d.SourceDocumentN AND sale.StoreN = d.StoreN
                     AND sale.OrderN = d.OrderN AND sale.DocumentTypeN = {DocumentType.Sale}
                 LEFT JOIN InvoiceReceipts r ON r.DocumentN = sale.N AND r.OrderN = d.OrderN
-                LEFT JOIN InvoiceCreditNotes cn ON cn.DocumentN = d.N AND cn.SourceInvoiceN = r.InvoiceN
+                LEFT JOIN InvoiceDetails cn ON cn.DocumentN = d.N AND cn.SourceInvoiceN = r.InvoiceN
+                    AND cn.InvoiceTypeN = {InvoiceType.Credit}
                 OUTER APPLY (SELECT TOP (1) t.Name, t.Quantity, t.ValueOnly
                              FROM DocumentItems t WHERE t.DocumentN = d.N ORDER BY t.N) item
                 WHERE d.DocumentTypeN = {DocumentType.Credit} AND d.Direction = {(int)DocumentDirection.Outgoing}
                 UNION ALL
                 SELECT NULL, NULL, NULL, NULL, p.N, a.PaymentN, p.OrderN, p.PaidOn,
                        -p.Amount, p.Note, NULL, NULL, NULL, a.InvoiceN, cn.InvoiceN, p.RecordedAtUtc, NULL, 0,
-                       CASE WHEN EXISTS (SELECT 1 FROM InvoiceAdvanceDeductions x WHERE x.AdvanceInvoiceN = a.InvoiceN)
+                       CASE WHEN EXISTS (SELECT 1 FROM InvoiceItems x
+                                        JOIN InvoiceItems origin ON origin.N = x.SourceInvoiceItemN
+                                        WHERE x.LineType = {(int)InvoiceLineType.AdvanceDeduction}
+                                          AND origin.InvoiceN = a.InvoiceN)
                             THEN 2
                             WHEN EXISTS (SELECT 1 FROM OrderPayments t
                                    WHERE t.OrderN = p.OrderN AND t.Kind = {(int)PaymentEntryKind.Allocation}
@@ -110,9 +129,11 @@ public sealed partial class SalesQueries
                               OR -(SELECT SUM(t.Amount) FROM OrderPayments t WHERE t.ReversesN = a.PaymentN) > original.Amount
                             THEN 1 ELSE 0 END
                 FROM OrderPayments p
-                JOIN InvoiceAdvances a ON a.PaymentN = p.ReversesN AND a.OrderN = p.OrderN
+                JOIN InvoiceDetails a ON a.PaymentN = p.ReversesN AND a.OrderN = p.OrderN
+                    AND a.InvoiceTypeN = {InvoiceType.Advance}
                 JOIN OrderPayments original ON original.N = a.PaymentN AND original.Kind = {(int)PaymentEntryKind.Receipt}
-                LEFT JOIN InvoiceCreditNotes cn ON cn.RefundN = p.N AND cn.SourceInvoiceN = a.InvoiceN
+                LEFT JOIN InvoiceDetails cn ON cn.PaymentN = p.N AND cn.SourceInvoiceN = a.InvoiceN
+                    AND cn.InvoiceTypeN = {InvoiceType.Credit}
                 WHERE p.Kind = {(int)PaymentEntryKind.Refund} AND p.Amount < 0
             ) s
             LEFT JOIN Invoices i ON i.N = s.InvoiceN AND i.CompanyN = {companyN} AND i.Status = N'Issued'

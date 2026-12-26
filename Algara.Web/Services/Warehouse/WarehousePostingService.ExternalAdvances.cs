@@ -19,13 +19,13 @@ public sealed partial class WarehousePostingService
                 throw new Rejected(error);
 
             var previous = await db.Invoices.AsNoTracking().Where(i => i.SubmissionId == request.SubmissionId)
-                .Include(i => i.Advance!).ThenInclude(a => a.ExternalFile).SingleOrDefaultAsync(ct);
+                .Include(i => i.Details!).ThenInclude(a => a.AdvanceFile).SingleOrDefaultAsync(ct);
             if (previous != null)
             {
                 if (previous.ActorId != p.ActorId || previous.CompanyN != p.Company.N ||
                     previous.Number != number || previous.InvoiceDate != invoiceDate ||
-                    previous.Advance?.PaymentN != request.Payment.N || previous.TotalAmount != request.Payment.Amount ||
-                    previous.Advance.ExternalFile is not { } saved || Path.GetExtension(saved.FileName) != original.Extension ||
+                    previous.InvoiceTypeN != InvoiceType.Advance || previous.Details?.PaymentN != request.Payment.N || previous.TotalAmount != request.Payment.Amount ||
+                    previous.Details.AdvanceFile is not { } saved || Path.GetExtension(saved.FileName) != original.Extension ||
                     !saved.Contents.AsSpan().SequenceEqual(original.Contents))
                     throw new Rejected(Reused);
                 return previous;

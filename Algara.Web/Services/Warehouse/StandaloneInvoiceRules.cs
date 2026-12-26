@@ -71,7 +71,7 @@ public static class StandaloneInvoiceRules
             RecipientSnapshot = sale.RecipientSnapshot,
             Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,
             Recipient = JsonSerializer.Deserialize<InvoiceParty>(invoice.PartnerSnapshot)!,
-            Totals = ReadLines(invoice),
+            Totals = ReadLines(invoice), DebitedAmount = sale.DebitedAmount,
             Handover = sale.Receipt == null ? null : new(sale.Receipt.N, sale.Receipt.Number),
             Payments = sale.Payments.OrderBy(p => p.PaidOn).ThenBy(p => p.N).ToList()
         };
@@ -79,7 +79,8 @@ public static class StandaloneInvoiceRules
 
     // Rebuild every goods row from the frozen invoice, including duplicate SKUs with different prices.
     // The operator selects only a store. Neither quantities nor prices come from the handover request.
-    public static Document Handover(StandalonePreview invoice, int storeN, string issuerSnapshot, DateOnly day)
+    public static Document Handover(StandalonePreview invoice, int storeN, string issuerSnapshot, DateOnly day,
+        IReadOnlyDictionary<int, decimal>? increases = null)
     {
         var receipt = new Document
         {
@@ -91,12 +92,16 @@ public static class StandaloneInvoiceRules
         foreach (var line in invoice.Totals.Lines.Where(l => !l.Item.IsService))
         {
             var source = line.Item;
+            var increase = source.SourceInvoiceItemN is int n ? increases?.GetValueOrDefault(n) ?? 0 : 0;
+            // A debit sets the final price after discount. Do not apply the original discount a second time.
             receipt.Items.Add(new DocumentItem
             {
                 Document = receipt, SourceInvoiceItemN = source.SourceInvoiceItemN,
                 ProductN = source.ProductN, VariantN = source.VariantN, Sku = source.Sku, Name = source.Name,
-                Specification = source.Specification, Unit = source.Unit, UnitPrice = source.UnitPrice,
-                Quantity = line.Quantity, UnitPriceIncludesVat = true, VatRate = source.VatRate, Discount = line.Discount
+                Specification = source.Specification, Unit = source.Unit,
+                UnitPrice = increase == 0 ? source.UnitPrice : (line.Total + increase) / line.Quantity,
+                Discount = increase == 0 ? line.Discount : 0m,
+                Quantity = line.Quantity, UnitPriceIncludesVat = true, VatRate = source.VatRate
             });
         }
         var totals = WarehouseValuation.Calculate(receipt.Items);

@@ -88,6 +88,10 @@
                 <strong>@(free ? C["FreeShipping"].Value : $"{order.DeliveryAmount:N2} €")</strong>
             </div>
         }
+        @if (order.DebitedAmount > 0)
+        {
+            <div class="rxSum"><span>@P["Debited"]</span><strong>+@order.DebitedAmount.ToString("N2") €</strong></div>
+        }
         @if (order.CreditedAmount > 0)
         {
             <div class="rxSum"><span>@P["Credited"]</span><strong>−@order.CreditedAmount.ToString("N2") €</strong></div>

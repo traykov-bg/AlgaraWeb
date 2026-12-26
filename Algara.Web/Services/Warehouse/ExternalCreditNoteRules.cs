@@ -18,7 +18,7 @@ public static class ExternalCreditNoteRules
         {
             page.Note, page.SourceTotal, page.SourceExternal, page.SaleN, page.SaleNumber,
             page.PaymentN, page.OrderTotal, page.Paid, page.ToInvoice, page.OtherNotes,
-            page.ReceiptTotal, page.ReceiptAfterCredit
+            page.ReceiptTotal, page.ReceiptAfterCredit, page.DebitedAmount
         };
         var fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(values)));
         return new(id, note.CompanyN, note.DocumentN, note.RefundN, fingerprint);
@@ -28,7 +28,8 @@ public static class ExternalCreditNoteRules
     {
         var note = page.Note;
         if (note.DocumentN.HasValue == note.RefundN.HasValue || note.Total >= 0 ||
-            page.SourceTotal + page.OtherNotes.Sum(n => n.Total) + note.Total < 0 ||
+            page.DebitedAmount < 0 || note.RefundN.HasValue && page.DebitedAmount != 0 ||
+            page.SourceTotal + page.DebitedAmount + page.OtherNotes.Sum(n => n.Total) + note.Total < 0 ||
             page.ReceiptAfterCredit < 0)
             return "Проверете корекцията и остатъка по първоначалната фактура.";
         if (!ExternalAdvanceRules.ValidNumber(input.Number))
@@ -48,8 +49,8 @@ public static class ExternalCreditNoteRules
     {
         var note = page.Note with { InvoiceDate = input.Date, Reason = input.Reason };
         var invoice = CreditNoteRules.Create(note, submissionId, input.Number, actorId, actorName, now);
-        var link = invoice.CreditNote!;
-        link.ExternalFile = new ExternalCreditNoteFile
+        var link = invoice.Details!;
+        link.CreditFile = new ExternalCreditNoteFile
         {
             FileName = $"Кредитно-известие-{input.Number}{original.Extension}", Contents = original.Contents
         };
@@ -58,9 +59,9 @@ public static class ExternalCreditNoteRules
         entry.Details = JsonSerializer.Serialize(new
         {
             invoice.Number, invoice.InvoiceDate, invoice.TaxDate, invoice.TotalAmount, invoice.NetAmount, invoice.VatAmount,
-            link.SourceInvoiceN, link.SourceNumber, link.SourceDate, link.SourceInvoiceItemN, link.OrderN,
-            link.DocumentN, link.DocumentNumber, link.RefundN, page.PaymentN, link.Reason,
-            link.ExternalFile.FileName, submissionId, PreviousLastNumber = page.LastNumber,
+            link.SourceInvoiceN, link.SourceNumber, link.SourceDate, note.SourceInvoiceItemN, link.OrderN,
+            link.DocumentN, link.DocumentNumber, note.RefundN, page.PaymentN, link.Reason,
+            link.CreditFile.FileName, submissionId, PreviousLastNumber = page.LastNumber,
             LastNumber = ExternalAdvanceRules.LastNumberAfterRegistration(page.LastNumber, input.Number)
         });
         return invoice;
@@ -70,7 +71,7 @@ public static class ExternalCreditNoteRules
         PreparedPrivateDocument file, string actorId) =>
         invoice.SubmissionId == request.SubmissionId && invoice.CompanyN == request.CompanyN &&
         invoice.ActorId == actorId && invoice.Number == input.Number && invoice.InvoiceDate == input.Date &&
-        invoice.TotalAmount == -input.Amount && invoice.CreditNote is { ExternalFile: { } saved } note &&
-        note.DocumentN == request.DocumentN && note.RefundN == request.RefundN && note.Reason == input.Reason &&
+        invoice.TotalAmount == -input.Amount && invoice.Details is { InvoiceTypeN: InvoiceType.Credit, CreditFile: { } saved } note &&
+        note.DocumentN == request.DocumentN && note.PaymentN == request.RefundN && note.Reason == input.Reason &&
         Path.GetExtension(saved.FileName) == file.Extension && saved.Contents.AsSpan().SequenceEqual(file.Contents);
 }

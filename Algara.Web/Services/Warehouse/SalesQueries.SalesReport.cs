@@ -97,12 +97,12 @@ public sealed partial class SalesQueries
                     r.ExternalFile != null ? "Външна фактура" : r.Invoice.Receipts.Count > 1 ? "Обща фактура" : "Фактура",
                     r.CreditNumbers))
                 .ToListAsync(ct)).ToLookup(b => b.OrderN);
-            var advanceBills = (await db.InvoiceAdvances.Where(a => group.Contains(a.OrderN) && a.Invoice.CompanyN == company.N)
-                .Select(a => new ReportBill(a.OrderN, a.PaymentN, a.Invoice.Number, a.Invoice.InvoiceDate,
-                    a.ExternalFile != null ? "Външна авансова фактура" : "Авансова фактура", null)).ToListAsync(ct))
+            var advanceBills = (await db.InvoiceAdvances.Where(a => group.Contains(a.OrderN!.Value) && a.Invoice.CompanyN == company.N)
+                .Select(a => new ReportBill(a.OrderN!.Value, a.PaymentN!.Value, a.Invoice.Number, a.Invoice.InvoiceDate,
+                    a.AdvanceFile != null ? "Външна авансова фактура" : "Авансова фактура", null)).ToListAsync(ct))
                 .ToLookup(b => b.OrderN);
-            var notes = (await db.InvoiceCreditNotes.Where(c => group.Contains(c.OrderN) && c.Invoice.CompanyN == company.N)
-                .Select(c => new ReportNote(c.OrderN, c.DocumentN, c.RefundN, c.Invoice.Number)).ToListAsync(ct))
+            var notes = (await db.InvoiceCreditNotes.Where(c => group.Contains(c.OrderN!.Value) && c.Invoice.CompanyN == company.N)
+                .Select(c => new ReportNote(c.OrderN!.Value, c.DocumentN, c.PaymentN, c.Invoice.Number)).ToListAsync(ct))
                 .ToLookup(c => c.OrderN);
             var history = (await ReportHistory(company.N, group).ToListAsync(ct)).ToLookup(s => s.OrderN);
             var legacy = (await db.InvoiceItems.Where(i => i.Invoice.CompanyN == company.N &&

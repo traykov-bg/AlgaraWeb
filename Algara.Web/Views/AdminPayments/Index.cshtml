@@ -92,6 +92,7 @@ else
                 <span><span class="mn-chip mn-@state">@labels[state]</span>
                     <small>@(r.LastPaidOn?.ToString("dd.MM.yyyy")) @r.LastMethod</small></span>
                 <span data-label="@L("Общо", "Total")">@r.Total.ToString("N2") €
+                    @if (r.Debited > 0) { <small>@L("Дебитни известия", "Debit notes") +@r.Debited.ToString("N2") €</small> }
                     @if (r.Credited > 0) { <small>@L("След кредит", "After credit") −@r.Credited.ToString("N2") €</small> }
                 </span>
                 <span data-label="@L("Платено", "Paid")">@r.Paid.ToString("N2") €</span>

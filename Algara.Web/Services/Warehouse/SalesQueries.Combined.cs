@@ -16,7 +16,8 @@ public sealed partial class SalesQueries
             ids.Contains(i.Document.SourceDocumentN.Value) && i.Document.DocumentTypeN == DocumentType.Credit)
             .Select(i => new { Source = i.Document.SourceDocumentN!.Value, Item = i }).ToListAsync(ct))
             .ToLookup(i => i.Source, i => i.Item);
-        return sales.Where(d => SaleRules.Remaining(d.Items, credits[d.N]).Count > 0).Select(d => d.N).ToHashSet();
+        var increases = await IncreasesAsync(ids, ct);
+        return sales.Where(d => SaleRules.Remaining(d.Items, credits[d.N], increases).Count > 0).Select(d => d.N).ToHashSet();
     }
 
     // A named receipt can be issued at handover without changing the order's

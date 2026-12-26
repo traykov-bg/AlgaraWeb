@@ -44,9 +44,9 @@ public sealed class CombinedInvoiceTests
     }
 
     private static InvoicePreview WithAdvances() => Prepare(
-        Row(331, 480, 240, advance: new(11, "11", Today.AddDays(-12), 100, 20, 120)),
+        Row(331, 480, 240, advance: new(11, "11", Today.AddDays(-12), 100, 20, 120) { SourceInvoiceItemN = 230 }),
         Row(330, 1200, 300, 60, new(13, "13", Today.AddDays(-12), 300, 60, 360,
-            [new(14, "14", Today.AddDays(-11), -50, -10, -60)])));
+            [new(14, "14", Today.AddDays(-11), -50, -10, -60)]) { SourceInvoiceItemN = 231 }));
 
     [Fact]
     public void SelectionRejectsInvalidOrRepeatedIdsAndChecksOutsideTheSelection()
@@ -222,12 +222,12 @@ public sealed class CombinedInvoiceTests
         Assert.Equal(InvoiceType.Sale, invoice.InvoiceTypeN);
         Assert.Single(invoice.History);
         Assert.Equal(new[] { 330, 331 }, invoice.Receipts.Select(r => r.DocumentN));
-        Assert.Equal(new int?[] { 330, 331 }, invoice.Items.Select(i => i.ReceiptDocumentN));
-        Assert.Equal(new int?[] { 330, 331 }, invoice.Deductions.Select(d => d.ReceiptDocumentN));
+        Assert.Equal(new int?[] { 330, 331 }, invoice.Items.Where(i => i.LineType == InvoiceLineType.Sale).Select(i => i.ReceiptDocumentN));
+        Assert.Equal(new int?[] { 330, 331 }, invoice.Items.Where(i => i.LineType == InvoiceLineType.AdvanceDeduction).Select(d => d.ReceiptDocumentN));
+        InvoiceLineTests.LoadAdvances(invoice, draft.Deductions);
         draft.Parts[0].CreditNumbers[0] = "99";
         draft.Parts[0].Lines[0].Item.Name = "Сменено име";
         invoice.Items.Reverse();
-        invoice.Deductions.Reverse();
         invoice.Receipts.Reverse();
         var copy = InvoiceIssuance.Read(invoice);
         Assert.True(copy.Combined);
@@ -248,9 +248,11 @@ public sealed class CombinedInvoiceTests
     [InlineData(false)]
     public void AReprintCannotSilentlyDropAnUnlinkedItemOrAdvance(bool item)
     {
-        var invoice = InvoiceIssuance.Create(WithAdvances(), Guid.NewGuid(), "0000000101", "staff", "Ива", DateTime.UnixEpoch);
+        var draft = WithAdvances();
+        var invoice = InvoiceIssuance.Create(draft, Guid.NewGuid(), "0000000101", "staff", "Ива", DateTime.UnixEpoch);
+        InvoiceLineTests.LoadAdvances(invoice, draft.Deductions);
         if (item) invoice.Items[0].ReceiptDocumentN = null;
-        else invoice.Deductions[0].ReceiptDocumentN = null;
+        else invoice.Items.First(i => i.LineType == InvoiceLineType.AdvanceDeduction).ReceiptDocumentN = null;
         Assert.Throws<InvalidOperationException>(() => InvoiceIssuance.Read(invoice));
     }
 }

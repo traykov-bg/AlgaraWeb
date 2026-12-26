@@ -3,7 +3,7 @@
     Layout = "_AdminLayout";
     var issued = Model.Number != null;
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
     var sale = Model as InvoicePreview;
     var advance = Model as AdvancePreview;
@@ -72,6 +72,11 @@
         {
             <a asp-action="Advances" asp-route-orderN="@Model.OrderN" class="btn btn-outline-secondary">Поръчка №@Model.OrderN</a>
         }
+        @if (issued && sale != null && ViewData["DebitSourceN"] is int debitSource)
+        {
+            <a class="btn btn-outline-primary" asp-action="DebitNote" asp-route-invoiceN="@debitSource"
+               staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
+        }
         @if (showPaper)
         {
             <button type="button" class="btn @(issued ? "btn-primary" : "btn-outline-primary")" data-print-sale>
@@ -92,6 +97,7 @@
         @await Component.InvokeAsync("CombinedPayments", new { invoiceN })
     }
 }
+<partial name="_DebitLinks" />
 @if (sale?.External == null && ViewData["CreditLinks"] is List<CreditNoteLink> { Count: > 0 } links)
 {
     <section class="aw-panel mb-3">

@@ -20,7 +20,14 @@
                 · <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@order.OrderN">Плащания</a>
                 <small class="d-block text-muted">@placed · Стокова №@order.Number</small>
             </div>
-            <div>Продажба @Euro(order.Sale) <span class="d-block text-muted">Платени @Euro(order.Paid)</span></div>
+            <div>
+                Продажба @Euro(order.Sale)
+                @if (order.DebitedAmount > 0)
+                {
+                    <small class="d-block text-muted">Включени дебитни известия +@Euro(order.DebitedAmount)</small>
+                }
+                <span class="d-block text-muted">Платени @Euro(order.Paid)</span>
+            </div>
             <strong>@(order.Excess > 0 ? $"Надплатени {Euro(order.Excess)}" : order.Due > 0 ? $"Остатък {Euro(order.Due)}" : "Платено")</strong>
         </div>
     }

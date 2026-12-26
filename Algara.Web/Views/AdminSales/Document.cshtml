@@ -38,6 +38,13 @@
             <a asp-action="IssuedInvoice" asp-route-n="@invoice.N" class="btn btn-outline-primary">
                 <i class="bi bi-receipt" aria-hidden="true"></i>Фактура №@invoice.Name
             </a>
+            @if (!credit)
+            {
+                <a asp-action="DebitNote" asp-route-invoiceN="@invoice.N" asp-route-receiptN="@(d.StandaloneInvoiceN.HasValue ? null : (int?)d.N)"
+                   class="btn btn-outline-primary" staff-permission="Payments.Correct,Orders.ChangeStatus">
+                    <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>Дебитно известие
+                </a>
+            }
         }
         else if (Model.CanPreviewInvoice)
         {
@@ -124,6 +131,7 @@
     </header>
     <div class="aw-actions sale-balance">
         @if (Model.Credited > 0) { <span>Кредитирано <b>@Model.Credited.ToString("N2") €</b></span> }
+        @if (Model.Debited > 0) { <span>Дебитни известия <b>+@Model.Debited.ToString("N2") €</b></span> }
         <span>Платено <b>@Model.Paid.ToString("N2") €</b></span>
         <strong class="aw-tag @(Model.Due == 0 ? "good" : null)">
             @(Model.Due == 0 ? "Изплатено" : Model.Due < 0 ? $"За връщане {Math.Abs(Model.Due):N2} €" : $"За доплащане {Model.Due:N2} €")
@@ -149,6 +157,7 @@
         </div>
     }
 </section>
+<partial name="_DebitLinks" />
 @if (Model.SingleReport is { } report)
 {
     <p class="wh-note">

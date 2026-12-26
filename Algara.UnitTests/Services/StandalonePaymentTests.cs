@@ -42,6 +42,24 @@ public sealed class StandalonePaymentTests
     }
 
     [Fact]
+    public void DebitReopensThePaidInvoiceAndLimitsInstallmentsToTheNewBalance()
+    {
+        var paid = Bill() with { History = [Entry(), new() { Amount = 300m }] };
+        var row = paid with { DebitedAmount = 60m };
+        Assert.NotEqual(paid.Fingerprint([]), row.Fingerprint([]));
+        Assert.Equal(420m, row.Total);
+        Assert.Equal(420m, row.Paid);
+        Assert.Equal(480m, row.AdjustedTotal);
+        Assert.Equal(60m, row.Due);
+        var input = new StandalonePaymentInput(25m, 2, Day, "Магазин", null);
+        Assert.Null(input.Error(row, Day));
+        row.History = [.. row.History, new() { Amount = input.Amount }];
+        Assert.Equal(35m, row.Due);
+        Assert.Null((input with { Amount = 35m }).Error(row, Day));
+        Assert.NotNull((input with { Amount = 35.01m }).Error(row, Day));
+    }
+
+    [Fact]
     public void PaymentDatesAndPlaceAreCheckedBeforeWriting()
     {
         var input = new StandalonePaymentInput(1m, 2, Day, "Банка", null);

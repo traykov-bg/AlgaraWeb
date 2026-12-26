@@ -54,6 +54,7 @@ public sealed class PaymentReportRow
  public OrderStatus Status { get; set; }
  public decimal Total { get; set; }
  public decimal Credited { get; set; }
+ public decimal Debited { get; set; }
  public decimal Paid { get; set; }
  public DateOnly? Due { get; set; }
  public DateOnly? Delivered { get; set; }

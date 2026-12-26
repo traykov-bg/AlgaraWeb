@@ -319,7 +319,7 @@ public sealed class CustomerAssistanceService(ShopDbContext shop, ICustomerManag
             ? await shop.Orders.AsNoTracking().Where(o => o.UserN == user.N).OrderByDescending(o => o.CreatedAt)
                 .Select(o => new ProfileOrderRowViewModel
                 {
-                    N = o.N, Status = o.Status, TotalAmount = o.TotalAmount - o.CreditedAmount, CreatedAt = o.CreatedAt,
+                    N = o.N, Status = o.Status, TotalAmount = o.TotalAmount + o.DebitedAmount - o.CreditedAmount, CreatedAt = o.CreatedAt,
                     UpdatedAt = o.UpdatedAt, ItemCount = o.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity)
                 }).ToListAsync(cancellationToken)
             : [];

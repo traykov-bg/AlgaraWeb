@@ -3,6 +3,7 @@
     var sale = Model.Draft;
     var file = sale.External;
     var credits = ViewData["CreditLinks"] as List<CreditNoteLink>;
+    var debited = (ViewData["DebitLinks"] as List<DebitLink>)?.Sum(d => d.Total) ?? 0m;
     var receipt = sale.Receipt;
     var included = file == null ? Array.Empty<ExternalSaleCredit>() : Model.Credits.Where(c => sale.CreditNumbers.Contains(c.Number)).ToArray();
     var gross = file?.ReceiptTotal ?? sale.Totals.Lines.Sum(l => l.Total);
@@ -86,7 +87,7 @@
                             else { <span class="aw-tag">За проверка</span> }
                         </div>
                     }
-                    @if (Model.Credits.Sum(c => c.Amount) - included.Sum(c => c.Amount) > sale.Totals.Total)
+                    @if (Model.Credits.Sum(c => c.Amount) - included.Sum(c => c.Amount) > sale.Totals.Total + debited)
                     {
                         <p class="aw-warn">Последващите корекции надвишават сумата на фактурата. Проверете авансите и издадените известия.</p>
                     }

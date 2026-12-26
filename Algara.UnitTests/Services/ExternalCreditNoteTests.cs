@@ -16,7 +16,8 @@ public sealed class ExternalCreditNoteTests
         new("Доставчик", "EIK", "111111111", "BG111111111", "Варна", "Дунав 1"),
         new("Получател", "EIK", "222222222", null, "София", "Дунав 2"),
         584, 33, "0000000110", Today.AddDays(-2), 104, "327", 101, null, Today, Today.AddDays(-2),
-        "Отстъпка за доставката", "Доставка", null, "бр.", 0, 20, -50, -10, -60, 1, "В брой");
+        "Отстъпка за доставката", "Доставка", null, "бр.", 0, 20, -50, -10, -60, 1, "В брой")
+        { IsService = true };
 
     private static ExternalCreditNotePage Page => new(Note, 112, 780, true, 325, "325", null, 1080, 360, null, []);
     private static ExternalCreditNoteInput Input => new("0000000115", Today.AddDays(-1), 60, "Намаление на доставката");
@@ -54,6 +55,20 @@ public sealed class ExternalCreditNoteTests
         Assert.NotNull(ExternalCreditNoteRules.Validate(page with { OtherNotes = [new(31, "0000000111", Today, -721)] }, Input));
     }
 
+    [Fact]
+    public void IssuedDebitsIncreaseTheExternalCreditLimitAndInvalidateTheOldReview()
+    {
+        var original = Page with { SourceTotal = 0m };
+        var page = original with { DebitedAmount = 60m };
+        Assert.NotEqual(ExternalCreditNoteRules.Request(original, Id), ExternalCreditNoteRules.Request(page, Id));
+        Assert.Null(ExternalCreditNoteRules.Validate(page, Input));
+        Assert.NotNull(ExternalCreditNoteRules.Validate(page with { DebitedAmount = 59.99m }, Input));
+        Assert.NotNull(ExternalCreditNoteRules.Validate(page with { OtherNotes = [new(35, "0000000113", Today, -.01m)] }, Input));
+        Assert.NotNull(ExternalCreditNoteRules.Validate(page with { ReceiptAfterCredit = -.01m }, Input));
+        var refund = page with { Note = Note with { DocumentN = null, RefundN = 184 } };
+        Assert.NotNull(ExternalCreditNoteRules.Validate(refund, Input));
+    }
+
     [Theory]
     [InlineData("0000000115", 112L, 115L)]
     [InlineData("0000000108", 112L, 112L)]
@@ -69,13 +84,21 @@ public sealed class ExternalCreditNoteTests
         Assert.Equal(-60, invoice.TotalAmount);
         Assert.Equal(720, page.SourceTotal + invoice.TotalAmount);
         Assert.Equal(720, page.OrderTotal - page.Paid);
-        Assert.Empty(invoice.Items);
+        var line = Assert.Single(invoice.Items);
+        Assert.Equal(InvoiceLineType.Credit, line.LineType);
+        Assert.Equal(Note.SourceInvoiceItemN, line.SourceInvoiceItemN);
+        Assert.Equal(0, line.Quantity);
+        Assert.Equal(-50m, line.UnitPrice);
+        Assert.True(line.IsService);
+        Assert.Equal((-50m, -10m, -60m), (line.NetAmount, line.VatAmount, line.TotalAmount));
         Assert.Empty(invoice.Receipts);
-        Assert.Empty(invoice.Deductions);
-        Assert.Null(invoice.Advance);
-        Assert.Equal(104, invoice.CreditNote!.DocumentN);
-        Assert.Equal(Original.Contents, invoice.CreditNote.ExternalFile!.Contents);
-        Assert.Equal($"Кредитно-известие-{number}.pdf", invoice.CreditNote.ExternalFile.FileName);
+        var link = Assert.IsType<InvoiceDetail>(invoice.Details);
+        Assert.Equal(InvoiceType.Credit, link.InvoiceTypeN);
+        Assert.Equal(104, link.DocumentN);
+        Assert.Null(link.PaymentN);
+        Assert.Null(link.AdvanceFile);
+        Assert.Equal(Original.Contents, link.CreditFile!.Contents);
+        Assert.Equal($"Кредитно-известие-{number}.pdf", link.CreditFile.FileName);
         var entry = Assert.Single(invoice.History);
         Assert.Equal("ExternalCreditNoteRegistered", entry.Action);
         using var details = JsonDocument.Parse(entry.Details!);
@@ -87,14 +110,21 @@ public sealed class ExternalCreditNoteTests
     public void FinalRefundConsumesTheExactRemainingNetAndVat()
     {
         var refund = Note with { RefundN = 184, DocumentN = null, DocumentNumber = null,
-            SourceInvoiceItemN = null, Name = "Аванс", Net = -41.66m, Vat = -8.34m, Total = -50m };
+            SourceInvoiceItemN = null, AdvanceItemN = 119, Name = "Аванс", Net = -41.66m, Vat = -8.34m, Total = -50m };
         var page = Page with { Note = refund, SourceTotal = 100, PaymentN = 175,
             SaleN = null, SaleNumber = null, OtherNotes = [new(30, "0000000111", Today.AddDays(-1), -50)] };
         var input = Input with { Amount = 50, Reason = "Върнат остатък от аванса" };
         Assert.Null(ExternalCreditNoteRules.Validate(page, input));
         var invoice = Save(page, input);
-        Assert.Null(invoice.CreditNote!.DocumentN);
-        Assert.Equal(184, invoice.CreditNote.RefundN);
+        Assert.Null(invoice.Details!.DocumentN);
+        Assert.Equal(184L, invoice.Details.PaymentN);
+        var line = Assert.Single(invoice.Items);
+        Assert.Equal(InvoiceLineType.Credit, line.LineType);
+        Assert.Equal(refund.AdvanceItemN, line.SourceInvoiceItemN);
+        Assert.Equal((-41.66m, -8.34m, -50m), (line.NetAmount, line.VatAmount, line.TotalAmount));
+        var read = CreditNoteRules.Read(invoice);
+        Assert.Equal(refund.AdvanceItemN, read.AdvanceItemN);
+        Assert.Null(read.SourceInvoiceItemN);
         Assert.Equal(0m, 83.33m - 41.67m + invoice.NetAmount);
         Assert.Equal(0m, 16.67m - 8.33m + invoice.VatAmount);
     }

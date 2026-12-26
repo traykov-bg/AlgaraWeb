@@ -47,6 +47,7 @@
 <data name="Product" xml:space="preserve"><value>Product #{0}</value></data>
 <data name="Service" xml:space="preserve"><value>Service</value></data>
 <data name="Total" xml:space="preserve"><value>Total</value></data>
+<data name="Debited" xml:space="preserve"><value>Debit notes</value></data>
 <data name="Credited" xml:space="preserve"><value>Credits</value></data>
 <data name="Spec" xml:space="preserve"><value>Agreed specification</value></data>
 <data name="Terms" xml:space="preserve"><value>Timeframe and terms</value></data>

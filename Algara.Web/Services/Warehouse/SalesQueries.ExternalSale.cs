@@ -47,7 +47,7 @@ public sealed partial class SalesQueries
             receipt.TotalAmount - rows.Where(c => sale.CreditNumbers.Contains(c.Number)).Sum(c => c.Amount) ==
                 sale.Totals.Lines.Sum(l => l.Total);
         var balance = await db.Orders.Where(o => o.N == sale.OrderN)
-            .Select(o => new { Total = o.TotalAmount - o.CreditedAmount, Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
+            .Select(o => new { Total = o.TotalAmount + o.DebitedAmount - o.CreditedAmount, Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m })
             .SingleAsync(ct);
         return new(invoiceN, name, created, rows, balance.Total, balance.Paid, receipt.TotalAmount, verified);
     }

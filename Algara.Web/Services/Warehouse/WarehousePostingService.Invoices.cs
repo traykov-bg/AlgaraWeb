@@ -17,13 +17,13 @@ public sealed partial class WarehousePostingService
                     request.PaymentN.HasValue || request.ReceiptN.HasValue || !request.Combined.IsValid))
                 throw new Rejected(Stale);
             var prior = await db.Invoices.AsNoTracking().Where(i => i.SubmissionId == request.SubmissionId)
-                .Include(i => i.Receipts).Include(i => i.Advance).SingleOrDefaultAsync(ct);
+                .Include(i => i.Receipts).Include(i => i.Details).SingleOrDefaultAsync(ct);
             if (prior != null)
             {
                 if (prior.ActorId != p.ActorId || prior.CompanyN != p.Company.N ||
                     (request.Combined != null ? prior.PartnerN != request.RecipientN ||
                         !request.Combined.ReceiptNs.ToHashSet().SetEquals(prior.Receipts.Select(r => r.DocumentN)) :
-                     request.PaymentN.HasValue ? prior.Advance?.PaymentN != request.PaymentN :
+                     request.PaymentN.HasValue ? prior.InvoiceTypeN != InvoiceType.Advance || prior.Details?.PaymentN != request.PaymentN :
                         prior.Receipts.Count != 1 || prior.Receipts[0].DocumentN != request.ReceiptN))
                     throw new Rejected(Reused);
                 return prior;

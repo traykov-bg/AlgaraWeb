@@ -1,0 +1,31 @@
+﻿@if (ViewData["DebitLinks"] is List<DebitLink> { Count: > 0 } links)
+{
+    <section class="aw-panel mb-3 d-print-none">
+        <h2 class="h6">Дебитни известия</h2>
+        @foreach (var link in links)
+        {
+            <div class="aw-head">
+                <div>
+                    <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@link.N">Дебитно известие №@link.Number</a>
+                    · @link.Date.ToString("dd.MM.yyyy") г.
+                    @if (link.ReceiptN.HasValue)
+                    {
+                        <small class="d-block"><a asp-action="Document" asp-route-n="@link.ReceiptN">Разписка №@link.ReceiptNumber</a>
+                            · <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@link.OrderN">Поръчка №@link.OrderN</a></small>
+                    }
+                </div>
+                <strong class="sale-remainder">+@link.Total.ToString("N2") €</strong>
+            </div>
+        }
+        @if (Model is InvoicePreview sale)
+        {
+            var credited = (ViewData["CreditLinks"] as List<CreditNoteLink>)?.Where(c => c.NoteN.HasValue).Sum(c => c.Amount) ?? 0m;
+            var billed = sale.Totals.Total + links.Sum(d => d.Total) - credited;
+            <div class="aw-head">
+                <strong>Фактурирано след корекции</strong>
+                <strong>@billed.ToString("N2") €</strong>
+            </div>
+            <small>Включени са само издадените дебитни и кредитни известия.</small>
+        }
+    </section>
+}

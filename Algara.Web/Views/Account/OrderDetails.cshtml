@@ -88,6 +88,10 @@
                     {
                         <div class="prLine"><span>@T["Delivery"]</span><strong>@order.DeliveryAmount.ToString("N2") €</strong></div>
                     }
+                    @if (order.DebitedAmount > 0)
+                    {
+                        <div class="prLine"><span>@T["Debited"]</span><strong>+@order.DebitedAmount.ToString("N2") €</strong></div>
+                    }
                     @if (order.CreditedAmount > 0)
                     {
                         <div class="prLine"><span>@T["Credited"]</span><strong>−@order.CreditedAmount.ToString("N2") €</strong></div>

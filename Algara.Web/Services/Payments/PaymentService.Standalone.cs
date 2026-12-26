@@ -35,7 +35,7 @@ public sealed partial class PaymentService
 
     private static IQueryable<StandalonePaymentRow> PaymentRows(IQueryable<Invoice> query) =>
         query.Select(i => new StandalonePaymentRow(i.N, i.CompanyN, i.Number, i.InvoiceDate, i.DueOn,
-            i.TotalAmount, i.PayType, i.PaymentMethod, i.PartnerSnapshot));
+            i.TotalAmount, i.PayType, i.PaymentMethod, i.PartnerSnapshot) { DebitedAmount = i.Standalone!.DebitedAmount });
 
     private Task<List<PaymentMethod>> StandaloneMethodsAsync(CancellationToken ct) =>
         db.PaymentMethods.AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.N).ToListAsync(ct);

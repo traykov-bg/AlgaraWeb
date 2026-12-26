@@ -21,7 +21,7 @@ public sealed partial class SalesQueries
     // An existing external advance can still be linked after handover. Both the actual
     // payment date and the ledger timestamp must put the payment before the sale.
     public static IQueryable<OrderPayment> PaymentsForExternalAdvance(IQueryable<OrderPayment> payments,
-        IQueryable<Document> documents, IQueryable<InvoiceAdvance> advances,
+        IQueryable<Document> documents, IQueryable<InvoiceDetail> advances,
         IQueryable<InvoiceReceipt> invoiced, int companyN, DateOnly today)
     {
         var sales = documents.Where(d => d.DocumentTypeN == DocumentType.Sale);

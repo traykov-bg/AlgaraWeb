@@ -6,13 +6,14 @@ namespace Algara.Web.Services.Warehouse;
 public static class SaleRules
 {
     // One credit can affect the price or the quantity. Both consume the same line's remaining value.
-    public static List<CreditOption> Remaining(IEnumerable<DocumentItem> original, IEnumerable<DocumentItem> credits)
+    public static List<CreditOption> Remaining(IEnumerable<DocumentItem> original, IEnumerable<DocumentItem> credits,
+        IReadOnlyDictionary<int, decimal>? increases = null)
     {
         var used = credits.ToLookup(i => i.SourceDocumentItemN);
         return original.OrderBy(i => i.N).Select(item =>
         {
             var quantity = item.Quantity - used[item.N].Where(i => !i.ValueOnly).Sum(i => i.Quantity);
-            var amount = item.SaleLineTotal - used[item.N].Sum(i => i.SaleLineTotal);
+            var amount = item.SaleLineTotal + (increases?.GetValueOrDefault(item.N) ?? 0m) - used[item.N].Sum(i => i.SaleLineTotal);
             return new CreditOption(item.N, item.Name, quantity, amount, item.IsService);
         }).Where(x => x.Quantity > 0 && (x.Amount > 0 || !x.IsService)).ToList();
     }

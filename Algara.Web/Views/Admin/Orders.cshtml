@@ -107,6 +107,7 @@
                         @if (row.Paid is decimal paid)
                         {
                             var balance = AdminOrderRead.Balance(order, paid, row.Tracked);
+                            @if (order.DebitedAmount > 0) { <small>Дебитни известия +@order.DebitedAmount.ToString("N2") €</small> }
                             @if (order.CreditedAmount > 0) { <small>Кредитирано @order.CreditedAmount.ToString("N2") €</small> }
                             <small>@balance.Label @if (balance.Amount is decimal due) { <span class="text-nowrap">@due.ToString("N2") €</span> }</small>
                         }

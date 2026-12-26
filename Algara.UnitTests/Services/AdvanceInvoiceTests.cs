@@ -12,8 +12,8 @@ public sealed class AdvanceInvoiceTests
     private static readonly InvoiceParty Issuer = new("Издател", "EIK", "111222333", "BG111222333", "Варна", "ул. Изгрев 1");
     private static readonly InvoiceParty Customer = new("Клиент", "EIK", "123456789", null, "Пловдив", "ул. Пример 7");
     private static readonly AdvancePayment Payment = new(5_000_000_001L, 24, Today.AddDays(-5), 120.03m);
-    private static readonly AdvanceDeduction First = new(51, "0000000101", Today.AddDays(-4), 10.03m, 2m, 12.03m);
-    private static readonly AdvanceDeduction Second = new(52, "0000000102", Today.AddDays(-2), 5.03m, 1m, 6.03m);
+    private static readonly AdvanceDeduction First = new(51, "0000000101", Today.AddDays(-4), 10.03m, 2m, 12.03m) { SourceInvoiceItemN = 101 };
+    private static readonly AdvanceDeduction Second = new(52, "0000000102", Today.AddDays(-2), 5.03m, 1m, 6.03m) { SourceInvoiceItemN = 102 };
 
     private static AdvancePreview Advance(AdvancePayment? payment = null, InvoiceDraftTotals? totals = null,
         string name = "Аванс по поръчка №24", string method = "Банков превод", int methodN = 2,
@@ -57,11 +57,12 @@ public sealed class AdvanceInvoiceTests
         Assert.Equal(draft.MethodN, invoice.PayType);
         Assert.Equal(id, invoice.SubmissionId);
         Assert.Null(invoice.DueOn);
-        Assert.Empty(invoice.Items);
+        var row = Assert.Single(invoice.Items);
+        Assert.Equal(InvoiceLineType.Advance, row.LineType);
+        Assert.Equal((100.03m, 20m, 120.03m), (row.NetAmount, row.VatAmount, row.TotalAmount));
         Assert.Empty(invoice.Receipts);
-        Assert.Empty(invoice.Deductions);
-        var link = Assert.IsType<InvoiceAdvance>(invoice.Advance);
-        Assert.Equal((Payment.N, Payment.OrderN, draft.Name, 20m), (link.PaymentN, link.OrderN, link.Name, link.VatRate));
+        var link = Assert.IsType<InvoiceDetail>(invoice.Details);
+        Assert.Equal((Payment.N, Payment.OrderN, draft.Name, 20m), (link.PaymentN!.Value, link.OrderN!.Value, row.Name, row.VatRate));
         Assert.Null(link.Payment);
         var audit = Assert.Single(invoice.History);
         Assert.Equal("Issued", audit.Action);
@@ -73,8 +74,8 @@ public sealed class AdvanceInvoiceTests
     public void AdvanceReprintUsesTheOriginalSnapshotsEvenWhenLivePaymentAndOrderDiffer()
     {
         var invoice = Create(Advance(), Guid.NewGuid(), "0000000101", "staff", "Ива", DateTime.UnixEpoch);
-        invoice.Advance!.Payment = new OrderPayment { Amount = 1m, PaidOn = Today, MethodName = "Карта" };
-        invoice.Advance.Order = new Order { TotalAmount = 20m, ContactName = "Променен клиент" };
+        invoice.Details!.Payment = new OrderPayment { Amount = 1m, PaidOn = Today, MethodName = "Карта" };
+        invoice.Details.Order = new Order { TotalAmount = 20m, ContactName = "Променен клиент" };
         var copy = ReadAdvance(invoice);
         Assert.Equal(Payment, copy.Payment);
         Assert.Equal(("0000000101", "Ива", "Банков превод"), (copy.Number, copy.IssuedBy, copy.PaymentMethod));
@@ -127,12 +128,15 @@ public sealed class AdvanceInvoiceTests
         Assert.Null(BlockReason(draft));
         var invoice = Create(draft, Guid.NewGuid(), "0000000103", "staff", "Ива", DateTime.UnixEpoch);
         Assert.Equal(InvoiceType.Sale, invoice.InvoiceTypeN);
-        Assert.Null(invoice.Advance);
+        Assert.Null(invoice.Details);
         Assert.Equal(18.06m, Assert.Single(invoice.Receipts).DepositAtIssue);
-        Assert.Equal(120m, Assert.Single(invoice.Items).TotalAmount);
+        Assert.Equal(120m, Assert.Single(invoice.Items, i => i.LineType == InvoiceLineType.Sale).TotalAmount);
+        Assert.Equal(new[] { -12.03m, -6.03m }, invoice.Items.Where(i => i.LineType == InvoiceLineType.AdvanceDeduction).Select(i => i.TotalAmount));
+        Assert.Equal(invoice.TotalAmount, invoice.Items.Sum(i => i.TotalAmount));
+        InvoiceLineTests.LoadAdvances(invoice, First, Second);
         Assert.Equal((84.94m, 17m, 101.94m), (invoice.NetAmount, invoice.VatAmount, invoice.TotalAmount));
         draft.Deductions[0] = First with { Number = "Променен номер" };
-        invoice.Deductions.Reverse();
+        invoice.Items.Reverse();
         var copy = Read(invoice);
         Assert.Equal(new[] { First, Second }, copy.Deductions);
         Assert.Equal((84.94m, 17m, 101.94m), (copy.Totals.Net, copy.Totals.Vat, copy.Totals.Total));

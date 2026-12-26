@@ -11,6 +11,7 @@ public partial class ShopDbContext
     public DbSet<DocumentType> DocumentTypes { get; set; }
     public DbSet<DocumentNumber> DocumentNumbers { get; set; }
     public DbSet<InvoiceType> InvoiceTypes { get; set; }
+    public DbSet<InvoiceLineTypeDefinition> InvoiceLineTypes { get; set; }
     public DbSet<InvoiceNumber> InvoiceNumbers { get; set; }
 
     private static void ConfigureDocumentRegisters(ModelBuilder model)
@@ -68,6 +69,20 @@ public partial class ShopDbContext
             b.Property(c => c.LastNumber).IsConcurrencyToken();
             b.ToTable("InvoiceNumbers", t => t.HasCheckConstraint("CK_InvoiceNumbers_Values",
                 "[N] > 0 AND [LastNumber] >= 0 AND ([N] <> 1 OR [LastNumber] <= 9999999999)"));
+        });
+        model.Entity<InvoiceLineTypeDefinition>(b =>
+        {
+            b.HasKey(t => t.N);
+            b.Property(t => t.N).ValueGeneratedNever();
+            b.Property(t => t.Name).HasMaxLength(100).IsRequired();
+            b.ToTable("InvoiceLineTypes", t => t.HasCheckConstraint("CK_InvoiceLineTypes_Name", "LEN(LTRIM([Name])) > 0"));
+            b.HasData(
+                new InvoiceLineTypeDefinition { N = InvoiceLineType.Sale, Name = "Стока или услуга по фактура или проформа" },
+                new InvoiceLineTypeDefinition { N = InvoiceLineType.Advance, Name = "Аванс" },
+                new InvoiceLineTypeDefinition { N = InvoiceLineType.AdvanceDeduction, Name = "Приспадане на аванс" },
+                new InvoiceLineTypeDefinition { N = InvoiceLineType.Credit, Name = "Кредитно известие" },
+                new InvoiceLineTypeDefinition { N = InvoiceLineType.Debit, Name = "Увеличение на цена по дебитно известие" },
+                new InvoiceLineTypeDefinition { N = InvoiceLineType.AdditionalService, Name = "Допълнителна услуга по дебитно известие" });
         });
         model.Entity<InvoiceType>(b =>
         {

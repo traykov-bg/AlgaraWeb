@@ -1,0 +1,16 @@
+﻿@model DebitLineInput
+<div class="debit-line debit-service" data-service>
+    <label class="sale-field">
+        <span>Допълнителна услуга *</span>
+        <input class="form-control" type="text" data-name maxlength="150" list="service-examples" value="@Model.Name"
+               required placeholder="Например монтаж" />
+    </label>
+    <label class="sale-field">
+        <span>Сума с ДДС, € *</span>
+        <input class="form-control" type="text" data-price inputmode="decimal" maxlength="10" value="@Model.Price?.ToString("F2")"
+               required placeholder="0,00" />
+    </label>
+    <button class="btn btn-outline-danger" type="button" data-remove aria-label="Премахни услугата">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+    </button>
+</div>

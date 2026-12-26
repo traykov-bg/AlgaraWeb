@@ -115,7 +115,8 @@ public sealed class ProformaRulesTests
         Assert.Equal(InvoiceType.Proforma, invoice.InvoiceTypeN);
         Assert.Equal(InvoiceNumber.Proforma, invoice.InvoiceNumberN);
         Assert.Empty(invoice.Receipts);
-        Assert.Null(invoice.Advance);
+        Assert.Null(invoice.Details);
+        Assert.All(invoice.Items, row => Assert.Equal(InvoiceLineType.Sale, row.LineType));
         Assert.Null(invoice.Standalone);
         Assert.Equal("ProformaIssued", Assert.Single(invoice.History).Action);
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);

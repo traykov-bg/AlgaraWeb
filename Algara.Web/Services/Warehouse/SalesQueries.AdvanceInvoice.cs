@@ -49,15 +49,17 @@ public sealed partial class SalesQueries
         long? pendingRefundN = null)
     {
         if (orderNs.Length == 0) return [];
-        var invoices = await IssuedAdvances(companyN).Where(a => orderNs.Contains(a.OrderN))
+        var invoices = await IssuedAdvances(companyN).Where(a => orderNs.Contains(a.OrderN!.Value))
             .OrderBy(a => a.InvoiceN)
             .Select(a => new
             {
-                a.InvoiceN, a.OrderN, a.PaymentN, a.Invoice.PartnerN, a.Invoice.PartnerSnapshot,
+                a.InvoiceN, OrderN = a.OrderN!.Value, PaymentN = a.PaymentN!.Value, a.Invoice.PartnerN, a.Invoice.PartnerSnapshot,
+                ItemN = a.Invoice.Items.Where(l => l.LineType == InvoiceLineType.Advance).Select(l => l.N).FirstOrDefault(),
                 a.Invoice.Number, a.Invoice.InvoiceDate, a.Invoice.NetAmount, a.Invoice.VatAmount, a.Invoice.TotalAmount,
-                Paid = a.Payment.Kind == PaymentEntryKind.Receipt && a.Payment.Amount == a.Invoice.TotalAmount &&
+                Paid = a.Invoice.Items.Count == 1 && a.Payment!.Kind == PaymentEntryKind.Receipt &&
+                    a.Payment.Amount == a.Invoice.TotalAmount &&
                     a.Payment.PaidOn == a.Invoice.TaxDate,
-                Applied = db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == a.InvoiceN)
+                Applied = db.InvoiceAdvanceDeductions.Any(d => d.SourceInvoiceItem!.InvoiceN == a.InvoiceN)
             }).ToListAsync(ct);
         if (invoices.Count == 0) return [];
         var paymentIds = invoices.Select(a => a.PaymentN).ToArray();
@@ -68,11 +70,11 @@ public sealed partial class SalesQueries
                 Corrected = db.OrderPayments.Any(t => t.ReversesN == p.N)
             }).ToListAsync(ct);
         var invoiceIds = invoices.Select(a => a.InvoiceN).ToArray();
-        var notes = await db.InvoiceCreditNotes.Where(c => invoiceIds.Contains(c.SourceInvoiceN))
+        var notes = await db.InvoiceCreditNotes.Where(c => invoiceIds.Contains(c.SourceInvoiceN!.Value))
             .OrderBy(c => c.InvoiceN)
             .Select(c => new
             {
-                c.SourceInvoiceN, c.SourceNumber, c.SourceDate, c.OrderN, c.RefundN, c.Invoice.PartnerN,
+                SourceInvoiceN = c.SourceInvoiceN!.Value, c.SourceNumber, c.SourceDate, c.OrderN, RefundN = c.PaymentN, c.Invoice.PartnerN,
                 c.Invoice.TaxDate, c.Invoice.PartnerSnapshot,
                 Issued = c.Invoice.CompanyN == companyN && c.Invoice.InvoiceTypeN == InvoiceType.Credit &&
                     c.Invoice.Direction == DocumentDirection.Outgoing && c.Invoice.Status == "Issued",
@@ -89,7 +91,7 @@ public sealed partial class SalesQueries
         {
             var pending = byPayment[a.PaymentN].ToDictionary(p => p.N);
             var credits = new List<AdvanceCredit>();
-            var review = !a.Paid;
+            var review = !a.Paid || a.ItemN == 0;
             foreach (var note in byInvoice[a.InvoiceN])
             {
                 // Only an exact match to an uncorrected refund settles that particular reversal.
@@ -107,7 +109,8 @@ public sealed partial class SalesQueries
                 credits.Add(note.Credit);
             }
             var deduction = new AdvanceDeduction(a.InvoiceN, a.Number, a.InvoiceDate,
-                a.NetAmount, a.VatAmount, a.TotalAmount, credits.Count == 0 ? null : credits.ToArray());
+                a.NetAmount, a.VatAmount, a.TotalAmount, credits.Count == 0 ? null : credits.ToArray())
+                { SourceInvoiceItemN = a.ItemN };
             if (!deduction.IsValid(today))
             {
                 review = true;
@@ -165,7 +168,7 @@ public sealed partial class SalesQueries
             if (incoming.Any(p => !p.RelatedOrderN.HasValue)) return true;
             orders = incoming.Select(p => p.RelatedOrderN!.Value).Distinct().ToArray();
             if (orders.Any(n => !seen.Add(n))) return true;
-            if (orders.Length > 0 && (await db.InvoiceAdvances.AnyAsync(a => orders.Contains(a.OrderN), ct) ||
+            if (orders.Length > 0 && (await db.InvoiceAdvances.AnyAsync(a => orders.Contains(a.OrderN!.Value), ct) ||
                 await UnsettledDepositOrders(db.SalesReportSources).AnyAsync(n => orders.Contains(n), ct)))
                 return true;
         }

@@ -14,12 +14,13 @@ public sealed partial class WarehousePostingService
         {
             if (request.SubmissionId == Guid.Empty || request.DocumentN.HasValue == request.RefundN.HasValue)
                 throw new Rejected(Stale);
-            var prior = await db.Invoices.AsNoTracking().Include(i => i.CreditNote)
+            var prior = await db.Invoices.AsNoTracking().Include(i => i.Details)
                 .SingleOrDefaultAsync(i => i.SubmissionId == request.SubmissionId, ct);
             if (prior != null)
             {
-                if (prior.ActorId != p.ActorId || prior.CompanyN != p.Company.N || prior.CreditNote == null ||
-                    prior.CreditNote.DocumentN != request.DocumentN || prior.CreditNote.RefundN != request.RefundN)
+                if (prior.ActorId != p.ActorId || prior.CompanyN != p.Company.N ||
+                    prior.InvoiceTypeN != InvoiceType.Credit || prior.Details == null ||
+                    prior.Details.DocumentN != request.DocumentN || prior.Details.PaymentN != request.RefundN)
                     throw new Rejected(Reused);
                 return prior;
             }

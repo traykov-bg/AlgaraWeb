@@ -55,6 +55,10 @@
                                 <a class="mn-primary" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@row.InvoiceN">@invoiceLabel</a>
                                 <strong class="d-block">@party?.Name</strong>
                                 <small>@row.InvoiceDate.ToString("dd.MM.yyyy") · @Euro(row.Total)</small>
+                                @if (row.DebitedAmount > 0)
+                                {
+                                    <small>@L("Дебитни известия", "Debit notes") +@Euro(row.DebitedAmount)</small>
+                                }
                             </div>
                             <div>
                                 <span class="mn-chip mn-@state">@(state == "Paid" ? L("Платена", "Paid") : state == "Partial" ? L("Частично платена", "Partially paid") : L("Неплатена", "Unpaid"))</span>
@@ -79,7 +83,7 @@
                                             <input name="ticket" value="@row.Ticket" type="hidden" />
                                             <strong>@invoiceLabel · @party?.Name</strong>
                                             <div class="mn-breakdown">
-                                                <div class="mn-top">@L("Общо с ДДС", "Total incl. VAT") <strong>@Euro(row.Total)</strong></div>
+                                                <div class="mn-top">@L("Общо с ДДС", "Total incl. VAT") <strong>@Euro(row.AdjustedTotal)</strong></div>
                                                 <div class="mn-top">@L("Вече платено", "Paid") <strong>@Euro(row.Paid)</strong></div>
                                                 <div class="mn-top">@L("За плащане", "Outstanding") <strong>@Euro(row.Due)</strong></div>
                                             </div>

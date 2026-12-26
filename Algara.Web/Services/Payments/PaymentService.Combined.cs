@@ -24,8 +24,8 @@ public sealed partial class PaymentService
                 r.Document.Store.Partner.CompanyPartnerN == company.N &&
                 (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped)
             orderby o.CreatedAt, o.N
-            select new CombinedBalance(o.N, o.CreatedAt, r.DocumentN, r.Number, o.TotalAmount - o.CreditedAmount,
-                o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m, o.RowVersion)).ToListAsync(ct);
+            select new CombinedBalance(o.N, o.CreatedAt, r.DocumentN, r.Number, o.TotalAmount + o.DebitedAmount - o.CreditedAmount,
+                o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m, o.RowVersion) { DebitedAmount = o.DebitedAmount }).ToListAsync(ct);
         if (orders.Count != invoice.Count || orders.Select(o => o.OrderN).Distinct().Count() != orders.Count) return null;
 
         var methods = await db.PaymentMethods.AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.N).ToListAsync(ct);

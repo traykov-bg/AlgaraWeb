@@ -1,0 +1,54 @@
+﻿.debit-source, .debit-aside { overflow-wrap:anywhere; }
+.debit-source small, .debit-line small, .debit-aside > small { display:block; color:var(--admin-muted); }
+.debit-source a:not(.btn), .debit-increase strong { color:var(--admin-accent); }
+.debit-parts, .debit-fields, .debit-balance, .debit-line {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
+}
+.debit-parts { margin-block:12px 18px; }
+.debit-parts a {
+    padding:12px;
+    border-radius:8px;
+    border:1px solid var(--admin-line);
+    text-decoration:none;
+}
+.debit-parts a:hover, .debit-parts a[aria-current] { border-color:var(--admin-accent); background:var(--admin-soft); }
+.debit-parts a[aria-current] { box-shadow:inset 3px 0 var(--admin-accent); }
+.debit-balance {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    margin:16px 0 0;
+    padding:14px;
+    border-radius:8px;
+    background:var(--admin-soft);
+}
+.debit-balance dt { font-size:13px; font-weight:400; color:var(--admin-muted); }
+.debit-balance dd { font-size:18px; font-weight:600; margin:4px 0 0; font-variant-numeric:tabular-nums; }
+.debit-balance > div:last-child dd { color:var(--admin-accent); }
+.debit-line {
+    grid-template-columns:minmax(0,1fr) minmax(124px,.5fr) minmax(92px,.4fr);
+    align-items:center;
+    padding:14px 0;
+    border-top:1px solid var(--admin-line);
+}
+.debit-line > *, .debit-fields .sale-field { min-width:0; }
+.debit-line .sale-field { margin:0; font-size:13px; }
+.debit-line [data-price], .debit-increase { text-align:right; font-variant-numeric:tabular-nums; }
+.debit-line [aria-invalid=true] { border-color:#c48157; background:#fff8f1; }
+.debit-line [data-price]:disabled { background:var(--admin-soft); color:var(--admin-muted); }
+.debit-service { grid-template-columns:minmax(0,1fr) minmax(124px,.5fr) auto; align-items:end; }
+.debit-service button { min-height:40px; }
+.debit-aside .aw-labels > div:last-child { border-top:1px solid var(--admin-line); padding-top:10px; }
+.debit-aside .aw-labels { margin-bottom:18px; }
+@media screen and (min-width:1061px) and (min-height:780px) {
+    .debit-aside { position:sticky; top:86px; }
+}
+@media screen and (max-width:720px) {
+    .debit-parts, .debit-fields, .debit-balance { grid-template-columns:minmax(0,1fr); gap:6px; }
+    .debit-balance > div { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; justify-content:space-between; }
+    .debit-balance dd { margin:0; font-size:16px; }
+    .debit-line { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+    .debit-service { grid-template-columns:minmax(0,1fr) auto; }
+    .debit-line > label:first-child { grid-column:1/-1; }
+    .debit-fields .sale-field { margin-block:8px 0; }
+}

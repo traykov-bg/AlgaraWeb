@@ -63,8 +63,8 @@ public sealed class StandaloneInvoiceTests
         Assert.Empty(standalone.Payments);
         Assert.Null(standalone.Receipt);
         Assert.Empty(invoice.Receipts);
-        Assert.Empty(invoice.Deductions);
-        Assert.Null(invoice.Advance);
+        Assert.All(invoice.Items, row => Assert.Equal(InvoiceLineType.Sale, row.LineType));
+        Assert.Null(invoice.Details);
         Assert.Equal(draft.EventDate, invoice.TaxDate);
         var issued = Assert.Single(invoice.History);
         Assert.Equal("StandaloneIssued", issued.Action);
@@ -144,6 +144,31 @@ public sealed class StandaloneInvoiceTests
         Assert.Equal(new WarehouseOption(37, "325"), paid.Handover);
         Assert.Equal(420m, paid.Totals.Total);
         Assert.NotNull(InvoiceIssuance.BlockReason(paid));
+    }
+
+    [Fact]
+    public void HandoverUsesDebitedPriceOnlyForTheAffectedGoodsRowAndKeepsTheOriginalInvoice()
+    {
+        var invoice = Issue(Draft(Table(), Service("Доставка", 12), Table(200, 1, 0)));
+        invoice.Standalone!.Payments.Add(new() { Amount = 554m, PaidOn = Day });
+        // Two discounted tables at 171 each rise to 201. Another 30 is for a service.
+        invoice.Standalone.DebitedAmount = 90m;
+        var issued = StandaloneInvoiceRules.Read(invoice);
+        Assert.Equal(554m, issued.Totals.Total);
+        Assert.Equal(644m, issued.AdjustedTotal);
+        Assert.Equal(90m, issued.Due);
+        var receipt = StandaloneInvoiceRules.Handover(issued, 35, "{}", Day, new Dictionary<int, decimal> { [101] = 60m });
+        Assert.Equal([101, 103], receipt.Items.Select(i => i.SourceInvoiceItemN));
+        Assert.Equal([201m, 200m], receipt.Items.Select(i => i.SaleUnitPrice));
+        Assert.Equal(602m, receipt.TotalAmount);
+        Assert.Equal(42m, issued.AdjustedTotal - receipt.TotalAmount);
+        Assert.Equal(171m, issued.Totals.Lines[0].Item.SaleUnitPrice);
+        Assert.Equal(10m, issued.Totals.Lines[0].Item.Discount);
+        invoice.Standalone.Receipt = receipt;
+        invoice.Standalone.DebitedAmount += 10m;
+        Assert.Equal(100m, StandaloneInvoiceRules.Read(invoice).Due);
+        Assert.Equal(602m, receipt.TotalAmount);
+        Assert.Equal(554m, invoice.TotalAmount);
     }
 
     [Fact]

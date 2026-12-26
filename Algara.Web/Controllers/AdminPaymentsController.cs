@@ -34,9 +34,9 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(to.HasValue) q=q.Where(o=>o.PaymentDueOn<=to);
   var rows=q.Select(o=>new PaymentReportRow
   {
-   N = o.N, Tracked = o.DepositPercent != null || o.CreditedAmount > 0 || o.Payments.Any(), ContactName = o.ContactName,
-   ContactPhone = o.ContactPhone, PartnerN = o.PartnerN, Status = o.Status, Total = o.TotalAmount - o.CreditedAmount,
-   Credited = o.CreditedAmount,
+   N = o.N, Tracked = o.DepositPercent != null || o.CreditedAmount > 0 || o.DebitedAmount > 0 || o.Payments.Any(), ContactName = o.ContactName,
+   ContactPhone = o.ContactPhone, PartnerN = o.PartnerN, Status = o.Status, Total = o.TotalAmount + o.DebitedAmount - o.CreditedAmount,
+   Credited = o.CreditedAmount, Debited = o.DebitedAmount,
    Paid = o.Payments.Sum(p => (decimal?)p.Amount) ?? 0m, Due = o.PaymentDueOn, Delivered = o.DeliveredOn,
    ProductName = o.OrderItems.OrderBy(i => i.IsService).ThenBy(i => i.N).Select(i => i.ProductName).FirstOrDefault(),
    Lines = o.OrderItems.Count(),
@@ -76,7 +76,7 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(o==null)return false; f.Order=o;f.Methods=await db.PaymentMethods.AsNoTracking().Where(m=>m.IsActive).OrderBy(m=>m.Name).ToListAsync();f.Paid=o.Payments.Sum(p=>p.Amount);
   f.Documents=await db.OrderPaymentDocuments.AsNoTracking().Where(d=>d.OrderPayment.OrderN==n)
    .Select(d=>new {d.OrderPaymentN,d.FileName}).ToDictionaryAsync(d=>d.OrderPaymentN,d=>d.FileName,HttpContext.RequestAborted);
-  f.Tracked = o.DepositPercent.HasValue || o.CreditedAmount > 0 || o.Payments.Count > 0;
+  f.Tracked = o.DepositPercent.HasValue || o.CreditedAmount > 0 || o.DebitedAmount > 0 || o.Payments.Count > 0;
   var partner=o.DepositExempt.HasValue?null:await PaymentRules.PartnerAsync(db,o,HttpContext.RequestAborted);
   if(o.DepositPercent==null) {o.DepositPercent=await db.PaymentPolicies.Select(p=>p.DepositPercent).SingleAsync();o.DepositRequired=PaymentRules.RequiresDeposit(o);}
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;

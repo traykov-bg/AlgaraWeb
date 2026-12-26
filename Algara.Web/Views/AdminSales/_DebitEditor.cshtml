@@ -1,0 +1,167 @@
+﻿@model DebitNoteForm
+@{
+    var input = Model.Input;
+    var selected = Model.Selected;
+    var editable = selected != null && Model.Blocked == null;
+    string Cents(decimal amount) => (amount * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+}
+<form method="post" asp-action="PreviewDebitNote" autocomplete="off" class="@(editable ? "standalone-layout" : null)"
+      data-debit-form data-current="@Cents(selected?.Total ?? 0)" data-due="@Cents(selected?.Due ?? 0)"
+      data-previous="@System.Text.Json.JsonSerializer.Serialize(Model.PreviousServices)">
+    <div>
+        <section class="aw-panel mb-3 debit-source">
+            <header class="aw-head">
+                <div>
+                    <small>@(Model.IsExternal ? "Външна фактура" : Model.Parts.Count > 1 ? "Обща фактура" : "Фактура") · @Model.SourceDate.ToString("dd.MM.yyyy") г.</small>
+                    <h2><a asp-action="IssuedInvoice" asp-route-n="@input.SourceInvoiceN">№@Model.SourceNumber</a> · @Model.Recipient</h2>
+                </div>
+                <strong>@Model.SourceTotal.ToString("N2") €</strong>
+            </header>
+            @if (Model.Parts.Count > 1)
+            {
+                <h3 class="h6">Изберете засегнатата разписка</h3>
+                <div class="debit-parts">
+                    @foreach (var part in Model.Parts)
+                    {
+                        <a asp-action="DebitNote" asp-route-invoiceN="@input.SourceInvoiceN" asp-route-receiptN="@part.ReceiptN"
+                           aria-current="@(selected?.ReceiptN == part.ReceiptN ? "true" : null)">
+                            <strong>Разписка №@part.ReceiptNumber · @part.Original.ToString("N2") €</strong>
+                            <small>Поръчка №@part.OrderN · Остатък @part.Due.ToString("N2") €</small>
+                        </a>
+                    }
+                </div>
+            }
+            @if (selected != null)
+            {
+                @if (selected.OrderN.HasValue)
+                {
+                    <div class="aw-actions">
+                        <a class="aw-link" asp-action="Document" asp-route-n="@selected.ReceiptN">Разписка №@selected.ReceiptNumber</a>
+                        <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@selected.OrderN">Поръчка №@selected.OrderN</a>
+                    </div>
+                }
+                else { <small>Самостоятелна фактура</small> }
+                <partial name="_DebitBalance" model="Model" />
+                @if (selected.Debited > 0)
+                {
+                    <p class="wh-note mt-3 mb-0">Предишни увеличения за @selected.Debited.ToString("N2") €. Показана е последната цена на всеки ред.</p>
+                }
+            }
+        </section>
+        @if (Model.Blocked != null)
+        {
+            <div class="alert alert-warning" role="alert">@Model.Blocked</div>
+        }
+        @if (editable)
+        {
+            <input type="hidden" name="SourceInvoiceN" value="@input.SourceInvoiceN" />
+            <input type="hidden" name="ReceiptN" value="@input.ReceiptN" />
+            <input type="hidden" name="CompanyN" value="@input.CompanyN" />
+            <input type="hidden" name="SubmissionId" value="@input.SubmissionId" />
+            <section class="aw-panel mb-3">
+                <header class="aw-head">
+                    <h2>Увеличение на цената</h2>
+                    <small>Цени с ДДС</small>
+                </header>
+                <p class="text-muted">Въведете нова единична цена след отстъпките за избраните редове. Промяната важи за всички останали бройки.</p>
+                @foreach (var line in Model.Lines)
+                {
+                    var change = input.Lines.FirstOrDefault(x => x.SourceInvoiceItemN == line.N);
+                    var marked = change != null && line.Quantity > 0;
+                    var initial = line.Price * line.Quantity == line.Amount ? line.Price.ToString("F2") : "";
+                    <div class="debit-line" data-source data-quantity="@line.Quantity" data-amount="@Cents(line.Amount)">
+                        <label class="sale-check">
+                            <input class="form-check-input" type="checkbox" data-mark checked="@marked" disabled="@(line.Quantity <= 0)" />
+                            <span>
+                                <strong>@line.Name</strong>
+                                @if (line.Specification != null) { <small class="sale-spec">@line.Specification</small> }
+                                @if (line.Quantity > 0)
+                                {
+                                    <small>
+                                        @line.Quantity @line.Unit × @((line.Amount / line.Quantity).ToString("0.00####")) €
+                                        @if (line.Returned > 0) { <text> · Върнати @line.Returned @line.Unit</text> }
+                                    </small>
+                                }
+                                else { <small>Кредитирано изцяло</small> }
+                            </span>
+                        </label>
+                        @if (line.Quantity > 0)
+                        {
+                            <input type="hidden" data-id value="@line.N" />
+                            <label class="sale-field">
+                                <span>Нова цена, €/@line.Unit</span>
+                                <input class="form-control" type="text" inputmode="decimal" maxlength="10" data-price required disabled="@(!marked)"
+                                       aria-label="Нова цена на @line.Name" data-initial="@initial"
+                                       value="@(marked ? change?.Price?.ToString("F2") : initial)" />
+                            </label>
+                            <div class="debit-increase"><small>Увеличение</small><strong data-diff>—</strong></div>
+                        }
+                    </div>
+                }
+                <div data-services>
+                    @foreach (var service in input.Lines.Where(l => !l.SourceInvoiceItemN.HasValue))
+                    {
+                        <partial name="_DebitService" model="service" />
+                    }
+                </div>
+                <template data-service-template><partial name="_DebitService" model="new DebitLineInput()" /></template>
+                <datalist id="service-examples">
+                    <option value="Монтаж на място"></option>
+                    <option value="Транспорт"></option>
+                    <option value="Допълнителен проект"></option>
+                </datalist>
+                <div class="aw-actions mt-3">
+                    <button class="btn btn-outline-primary" type="button" data-add-service><i class="bi bi-plus-lg" aria-hidden="true"></i> Добави услуга</button>
+                    <button class="btn btn-link" type="button" data-clear>Изчисти редовете</button>
+                </div>
+            </section>
+            <section class="aw-panel">
+                <header class="aw-head"><h2>Основание за увеличението</h2></header>
+                <label class="sale-field">
+                    <span>Основание в известието *</span>
+                    <textarea class="form-control" name="Reason" maxlength="250" rows="2" required placeholder="Какво е договорено с клиента">@input.Reason</textarea>
+                </label>
+                <div class="debit-fields">
+                    <label class="sale-field">
+                        <span>Дата на основанието *</span>
+                        <input class="form-control" type="date" name="TaxDate" required min="@Model.MinTaxDate.ToString("yyyy-MM-dd")"
+                               max="@Model.Today.ToString("yyyy-MM-dd")" value="@input.TaxDate?.ToString("yyyy-MM-dd")" />
+                    </label>
+                    <label class="sale-field">
+                        <span>Начин на плащане *</span>
+                        <select class="form-select" name="MethodN" required>
+                            <option value="">Изберете</option>
+                            @foreach (var method in Model.Methods)
+                            {
+                                <option value="@method.N" selected="@(method.N == input.MethodN)">@method.Name</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+            </section>
+        }
+    </div>
+    @if (editable && selected != null)
+    {
+        <aside class="aw-panel debit-aside">
+            <header class="aw-head"><h2>По известието</h2><small class="invoice-draft">Проект без номер</small></header>
+            <div aria-live="polite">
+                <dl class="aw-labels">
+                    <div><dt>Данъчна основа</dt><dd data-net></dd></div>
+                    <div><dt>ДДС 20%</dt><dd data-vat></dd></div>
+                    <div><dt>Общо с ДДС</dt><dd data-total></dd></div>
+                </dl>
+                <strong>@(selected.OrderN.HasValue ? $"Поръчка №{selected.OrderN}" : $"Фактура №{Model.SourceNumber}")</strong>
+                <dl class="aw-labels mt-2">
+                    <div><dt>Остатък преди</dt><dd>@selected.Due.ToString("N2") €</dd></div>
+                    <div><dt>Увеличение</dt><dd data-increase></dd></div>
+                    <div><dt>Остатък след</dt><dd data-after></dd></div>
+                </dl>
+                <p class="wh-note" data-debit-message></p>
+                <p class="wh-note" data-duplicate hidden>Вече има услуга със същото име. Проверете за повторение.</p>
+            </div>
+            <button type="submit" class="btn btn-primary w-100" disabled>Преглед на известието</button>
+            <small class="d-block mt-3">Издаването променя задължението. Плащането се записва отделно. Складовите наличности се запазват.</small>
+        </aside>
+    }
+</form>

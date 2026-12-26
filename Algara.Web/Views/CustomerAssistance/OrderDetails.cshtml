@@ -77,6 +77,13 @@
                     }
                 </tbody>
                 <tfoot>
+                    @if (Model.Order.DebitedAmount > 0)
+                    {
+                        <tr>
+                            <td colspan="3" class="text-end">По дебитни известия</td>
+                            <td class="text-end">+@Model.Order.DebitedAmount.ToString("N2") €</td>
+                        </tr>
+                    }
                     @if (Model.Order.CreditedAmount > 0)
                     {
                         <tr>

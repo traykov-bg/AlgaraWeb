@@ -3,7 +3,7 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = $"Фактура №{Model.Number}";
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
 }
 @section Styles {
@@ -16,6 +16,11 @@
     <div class="aw-actions">
         <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left"></i>Издадени фактури</a>
         <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus">Нова фактура</a>
+        @if (ViewData["DebitSourceN"] is int debitSource)
+        {
+            <a class="btn btn-outline-primary" asp-action="DebitNote" asp-route-invoiceN="@debitSource"
+               staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
+        }
         <button type="button" class="btn btn-primary" data-standalone-print><i class="bi bi-printer"></i> Печат / PDF</button>
     </div>
 </header>
@@ -30,6 +35,12 @@
             <span class="aw-tag @(Model.Due == 0 ? "good" : "")">@(Model.Due == 0 ? "Платена" : Model.Paid > 0 ? "Частично платена" : "Неплатена")</span>
         </header>
         <dl class="aw-labels">
+            @if (Model.DebitedAmount > 0)
+            {
+                <div><dt>По фактурата</dt><dd>@Model.Totals.Total.ToString("N2") €</dd></div>
+                <div><dt>Дебитни известия</dt><dd>+@Model.DebitedAmount.ToString("N2") €</dd></div>
+                <div><dt>Фактурирано след корекции</dt><dd>@((Model.Totals.Total + Model.DebitedAmount).ToString("N2")) €</dd></div>
+            }
             <div><dt>Получени</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
             <div><dt>Остатък</dt><dd><strong>@Model.Due.ToString("N2") €</strong></dd></div>
         </dl>
@@ -64,6 +75,7 @@
         }
     </section>
 </div>
+<partial name="_DebitLinks" />
 <partial name="_InvoicePaper" model="Model" />
 @section Scripts {
     <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>

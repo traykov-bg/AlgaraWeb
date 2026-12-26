@@ -7,10 +7,10 @@
     var source = advance ? $"Връщане №{note.RefundN}" : $"Кредитна разписка №{note.DocumentNumber}";
     var invoice = advance ? "Авансова фактура" : Model.ReceiptTotal.HasValue ? "Обща фактура" : "Фактура";
     var earliest = note.SourceDate > note.TaxDate ? note.SourceDate : note.TaxDate;
-    var remaining = Model.SourceTotal + Model.OtherNotes.Sum(n => n.Total) + note.Total;
+    var remaining = Model.SourceTotal + Model.DebitedAmount + Model.OtherNotes.Sum(n => n.Total) + note.Total;
     var due = Model.OrderTotal - Model.Paid;
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
     ViewData["Title"] = saved ? $"Външно кредитно известие №{note.Number}" : "Външно кредитно известие";
     string Euro(decimal amount) => amount.ToString("N2") + " €";
@@ -168,6 +168,10 @@
             <header class="aw-head"><h2>@(advance ? "Аванс по поръчката" : "Сума по фактурата")</h2></header>
             <dl class="aw-labels">
                 <div><dt>@invoice №@note.SourceNumber</dt><dd>@Euro(Model.SourceTotal)</dd></div>
+                @if (Model.DebitedAmount > 0)
+                {
+                    <div><dt>Дебитни известия</dt><dd>+@Euro(Model.DebitedAmount)</dd></div>
+                }
                 @foreach (var other in Model.OtherNotes)
                 {
                     <div>

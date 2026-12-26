@@ -8,7 +8,7 @@ public sealed class AdvanceCreditDeductionTests
 {
     private static readonly DateOnly Today = new(2026, 12, 22);
     private static readonly AdvanceCredit Return = new(71, "0000000102", Today.AddDays(-1), -50m, -10m, -60m);
-    private static readonly AdvanceDeduction Original = new(70, "0000000101", Today.AddDays(-2), 300m, 60m, 360m);
+    private static readonly AdvanceDeduction Original = new(70, "0000000101", Today.AddDays(-2), 300m, 60m, 360m) { SourceInvoiceItemN = 130 };
 
     private static InvoicePreview Draft(AdvanceDeduction[] deductions, decimal deposit = 360m, decimal gross = 1200m)
     {
@@ -37,8 +37,12 @@ public sealed class AdvanceCreditDeductionTests
         Assert.Equal((250m, 50m, 300m), (advance.RemainingNet, advance.RemainingVat, advance.RemainingTotal));
         Assert.Equal((750m, 150m, 900m), (draft.Totals.Net, draft.Totals.Vat, draft.Totals.Total));
         var invoice = InvoiceIssuance.Create(draft, Guid.NewGuid(), "0000000103", "staff", "Ива", DateTime.UnixEpoch);
-        var snapshot = Assert.Single(invoice.Deductions);
-        Assert.Equal((300m, 60m, 360m), (snapshot.NetAmount, snapshot.VatAmount, snapshot.TotalAmount));
+        var snapshot = Assert.Single(invoice.Items, l => l.LineType == InvoiceLineType.AdvanceDeduction);
+        Assert.Equal((-250m, -50m, -300m), (snapshot.NetAmount, snapshot.VatAmount, snapshot.TotalAmount));
+        Assert.Equal(Original.SourceInvoiceItemN, snapshot.SourceInvoiceItemN);
+        Assert.NotNull(snapshot.Details!.CreditNotes);
+        InvoiceLineTests.LoadAdvances(invoice, Original);
+        Assert.Equal(360m, snapshot.SourceInvoiceItem!.TotalAmount);
         advance.CreditNotes![0] = Return with { Number = "Друг номер" };
         var saved = Assert.Single(InvoiceIssuance.Read(invoice).Deductions);
         Assert.Equal(Original.Number, saved.Number);
@@ -55,6 +59,10 @@ public sealed class AdvanceCreditDeductionTests
         Assert.False(draft.NeedsAdvanceCheck);
         Assert.Null(InvoiceIssuance.BlockReason(draft));
         Assert.Equal((1000m, 200m, 1200m), (draft.Totals.Net, draft.Totals.Vat, draft.Totals.Total));
+        var invoice = InvoiceIssuance.Create(draft, Guid.NewGuid(), "0000000104", "staff", "Ива", DateTime.UnixEpoch);
+        InvoiceLineTests.LoadAdvances(invoice, Original);
+        Assert.Equal(0m, Assert.Single(invoice.Items, l => l.LineType == InvoiceLineType.AdvanceDeduction).TotalAmount);
+        Assert.Equal(0m, Assert.Single(InvoiceIssuance.Read(invoice).Deductions).RemainingTotal);
         Assert.True(Draft([advance], deposit: 360.01m).NeedsAdvanceCheck);
         Assert.NotNull(InvoiceIssuance.BlockReason(Draft([advance], gross: 0m)));
     }

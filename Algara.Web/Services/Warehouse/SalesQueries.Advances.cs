@@ -6,10 +6,10 @@ namespace Algara.Web.Services.Warehouse;
 
 public sealed partial class SalesQueries
 {
-    private IQueryable<InvoiceAdvance> IssuedAdvances(int companyN) =>
+    private IQueryable<InvoiceDetail> IssuedAdvances(int companyN) =>
         db.InvoiceAdvances.AsNoTracking().Where(a => a.Invoice.CompanyN == companyN &&
             a.Invoice.InvoiceTypeN == InvoiceType.Advance && a.Invoice.Direction == DocumentDirection.Outgoing &&
-            a.Invoice.Status == "Issued");
+            a.Invoice.Status == "Issued" && a.PaymentN.HasValue && a.OrderN.HasValue);
 
     private IQueryable<OrderPayment> AdvanceCandidates(int? orderN, int companyN) =>
         AdvancePayments(orderN).Where(p => !db.InvoiceAdvances.Any(a =>
@@ -34,10 +34,10 @@ public sealed partial class SalesQueries
         var payments = await db.OrderPayments.Where(p => ids.Contains(p.N) && p.Kind == PaymentEntryKind.Receipt)
             .Select(p => new
             {
-                p.N, p.OrderN, p.Amount, Total = p.Order.TotalAmount - p.Order.CreditedAmount,
+                p.N, p.OrderN, p.Amount, Total = p.Order.TotalAmount + p.Order.DebitedAmount - p.Order.CreditedAmount,
                 CanIssue = allowNew && candidates.Any(c => c.N == p.N) && !db.InvoiceAdvances.Any(a => a.PaymentN == p.N),
                 CanRegister = allowNew && external.Any(c => c.N == p.N),
-                IsExternal = issued.Any(a => a.PaymentN == p.N && a.ExternalFile != null),
+                IsExternal = issued.Any(a => a.PaymentN == p.N && a.AdvanceFile != null),
                 Reversed = p.Order.Payments.Any(t => t.ReversesN == p.N),
                 Transferred = p.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null)
             }).ToListAsync(ct);
@@ -87,7 +87,7 @@ public sealed partial class SalesQueries
                         d.Store.Partner.CompanyPartnerN != company.N))
                 .Select(o => new
                 {
-                    o.ContactName, o.Status, Total = o.TotalAmount - o.CreditedAmount,
+                    o.ContactName, o.Status, Total = o.TotalAmount + o.DebitedAmount - o.CreditedAmount,
                     Items = o.OrderItems.OrderBy(i => i.N).Select(i => i.ProductName).ToList(),
                     Received = o.Payments.Where(p => p.Kind == PaymentEntryKind.Receipt ||
                         p.Kind == PaymentEntryKind.Correction && p.Amount < 0).Sum(p => p.Amount),
@@ -116,10 +116,11 @@ public sealed partial class SalesQueries
             }
             orderAdvances = await InvoicedAdvancesAsync(company.N, [n], ct);
             var invoiced = orderAdvances.Sum(a => a.Deduction.RemainingTotal);
-            var deductions = await db.InvoiceAdvanceDeductions.AsNoTracking().Where(d => d.Advance.OrderN == n &&
-                d.Advance.Invoice.CompanyN == company.N && d.Invoice.CompanyN == company.N &&
-                d.Invoice.InvoiceTypeN == InvoiceType.Sale && d.Invoice.Status == "Issued").ToListAsync(ct);
-            var deducted = deductions.Sum(d => InvoiceIssuance.ReadDeduction(d).RemainingTotal);
+            // The signed deduction is already net of all credits frozen at issue.
+            var deducted = -await db.InvoiceAdvanceDeductions.Where(d =>
+                    d.SourceInvoiceItem!.Invoice.Details!.OrderN == n && d.SourceInvoiceItem.Invoice.CompanyN == company.N &&
+                    d.Invoice.CompanyN == company.N && d.Invoice.InvoiceTypeN == InvoiceType.Sale && d.Invoice.Status == "Issued")
+                .SumAsync(d => d.TotalAmount, ct);
             summary = new(n, order.ContactName, string.Join(", ", order.Items), order.Status, order.Total,
                 order.Received, order.Refunded, order.Transferred, invoiced, deducted, receipt?.N,
                 receipt == null ? null : await InvoiceLinkAsync(receipt.N, company.N, ct));

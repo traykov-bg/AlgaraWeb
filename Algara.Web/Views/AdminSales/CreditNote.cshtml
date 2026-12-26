@@ -5,7 +5,7 @@
     var issued = note.Number != null;
     ViewData["Title"] = issued ? $"Кредитно известие №{note.Number}" : "Преглед на кредитно известие";
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
 }
 @section Styles {

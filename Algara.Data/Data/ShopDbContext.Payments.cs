@@ -95,8 +95,10 @@ public partial class ShopDbContext
        e.Entity is Invoice invoice && (invoice.InvoiceTypeN == InvoiceType.SalesReport ||
          e.OriginalValues.GetValue<int>(nameof(Invoice.InvoiceTypeN)) == InvoiceType.SalesReport))))
    throw new InvalidOperationException("Closed sales reports and their sources are immutable.");
-  if(ChangeTracker.Entries().Any(e=>e.State is EntityState.Modified or EntityState.Deleted &&
-      e.Entity is StandaloneInvoice or StandalonePayment))
+  ProtectInvoiceItems();
+  if(ChangeTracker.Entries<StandalonePayment>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted) ||
+     ChangeTracker.Entries<StandaloneInvoice>().Any(e=>e.State == EntityState.Deleted ||
+      e.State == EntityState.Modified && e.Properties.Any(p=>p.IsModified && p.Metadata.Name != nameof(StandaloneInvoice.DebitedAmount))))
    throw new InvalidOperationException("Standalone invoice recipients and posted payments are immutable.");
   if(ChangeTracker.Entries<OrderPayment>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
    throw new InvalidOperationException("Posted payments are immutable. Add a reversal instead.");

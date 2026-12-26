@@ -88,6 +88,7 @@ public sealed class SalesDocumentPage
     public decimal Paid { get; set; }
     public decimal Due { get; set; }
     public decimal Credited { get; set; }
+    public decimal Debited { get; set; }
     public bool CanCredit { get; set; }
     public bool CanPreviewInvoice { get; set; }
     public bool CanCombine { get; set; }

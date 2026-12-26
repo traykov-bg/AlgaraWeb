@@ -8,4 +8,4 @@ public sealed record ExternalCreditNotePage(
     int? SaleN, string? SaleNumber, long? PaymentN, decimal OrderTotal, decimal Paid,
     decimal? ToInvoice, ExternalNoteReference[] OtherNotes,
     string? Token = null, int? InvoiceN = null, string? FileName = null, DateTime? RegisteredAtUtc = null,
-    decimal? ReceiptTotal = null, decimal? ReceiptAfterCredit = null);
+    decimal? ReceiptTotal = null, decimal? ReceiptAfterCredit = null, decimal DebitedAmount = 0m);

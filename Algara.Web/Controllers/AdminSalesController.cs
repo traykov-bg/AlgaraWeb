@@ -58,15 +58,23 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     }
 
     [HttpGet("invoices")]
-    public async Task<IActionResult> Invoices(string? q, string? method, int page, int pageSize, CancellationToken ct)
+    public async Task<IActionResult> Invoices(string? q, string? method, int page, int pageSize, CancellationToken ct,
+        string? kind = null)
     {
-        var register = await queries.InvoiceRegisterAsync(q, method, page, pageSize, ct);
+        if (!ModelState.IsValid || kind is not (null or "sale" or "advance" or "credit" or "debit")) return BadRequest();
+        var register = await queries.InvoiceRegisterAsync(q, method, page, pageSize, ct, kind);
         return register == null ? RedirectToAction(nameof(Index)) : View(register);
     }
 
     [HttpGet("invoices/{n:int}")]
     public async Task<IActionResult> IssuedInvoice(int n, CancellationToken ct)
     {
+        if (await queries.IssuedDebitNoteAsync(n, ct) is { } debit)
+        {
+            ViewData["CanCredit"] = debit.Input.ReceiptN is int receiptN &&
+                (await queries.DetailAsync(receiptN, ct))?.CanCredit == true;
+            return View(nameof(DebitNote), debit);
+        }
         var (note, external) = await queries.IssuedCreditNoteAsync(n, ct);
         if (external != null) return View(nameof(ExternalCreditNote), external);
         if (note != null)
@@ -76,6 +84,11 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         }
         var issued = await queries.IssuedInvoiceAsync(n, ct);
         if (issued == null) return NotFound();
+        if (issued is StandalonePreview or InvoicePreview)
+        {
+            ViewData["DebitLinks"] = await queries.DebitLinksAsync(n, null, ct);
+            ViewData["DebitSourceN"] = n;
+        }
         if (issued is StandalonePreview standalone) return View("StandaloneIssued", standalone);
         if (issued is AdvancePreview { External: not null } &&
             int.TryParse(Request.Query["methodN"], out var methodN) && methodN > 0)
@@ -229,6 +242,12 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     {
         var page = await queries.DetailAsync(n, ct);
         if (page == null) return NotFound();
+        if (page.Document.DocumentTypeN == DocumentType.Sale && page.Invoice != null)
+        {
+            ViewData["DebitLinks"] = await queries.DebitLinksAsync(page.Invoice.N,
+                page.Document.StandaloneInvoiceN.HasValue ? null : n, ct);
+            ViewData["DebitSourceN"] = page.Invoice.N;
+        }
         if (page.Document.DocumentTypeN == DocumentType.Credit)
         {
             var link = (await queries.DocumentCreditLinksAsync([n], ct)).GetValueOrDefault(n);

@@ -62,12 +62,19 @@
         </a>
     </div>
     <small>@string.Join(" · ", order.OrderItems.OrderBy(i => i.N).Select(i => $"{i.ProductName} × {i.Quantity}"))</small>
-    @if (order.CreditedAmount > 0)
+    @if (order.DebitedAmount > 0 || order.CreditedAmount > 0)
     {
         <p class="mn-note">
-            @L("Първоначална стойност", "Original total") @order.TotalAmount.ToString("N2") € ·
-            @L("Кредитни разписки", "Credits") −@order.CreditedAmount.ToString("N2") €.
-            @L("Върнатите пари се записват отделно.", "Refunds are recorded separately.")
+            @L("Първоначална стойност", "Original total") @order.TotalAmount.ToString("N2") €
+            @if (order.DebitedAmount > 0)
+            {
+                <span>· @L("Дебитни известия", "Debit notes") +@order.DebitedAmount.ToString("N2") €</span>
+            }
+            @if (order.CreditedAmount > 0)
+            {
+                <span>· @L("Кредитни разписки", "Credits") −@order.CreditedAmount.ToString("N2") €.</span>
+                @L("Върнатите пари се записват отделно.", "Refunds are recorded separately.")
+            }
         </p>
     }
     <dl class="mn-stats">

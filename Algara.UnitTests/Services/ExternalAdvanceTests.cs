@@ -86,13 +86,22 @@ public sealed class ExternalAdvanceTests
         Assert.Equal((Number, InvoiceNumber.Issued, InvoiceType.Advance), (invoice.Number, invoice.InvoiceNumberN, invoice.InvoiceTypeN));
         Assert.Equal((PaidOn, PaidOn.AddDays(1), now), (invoice.TaxDate, invoice.InvoiceDate, invoice.CreatedAtUtc));
         Assert.Equal((300m, 60m, 360m), (invoice.NetAmount, invoice.VatAmount, invoice.TotalAmount));
-        Assert.Equal((175L, 584, 8), (invoice.Advance!.PaymentN, invoice.Advance.OrderN, invoice.PartnerN));
-        Assert.Equal("Аванс-0000000098.pdf", invoice.Advance.ExternalFile!.FileName);
-        Assert.Equal(file.Contents, invoice.Advance.ExternalFile.Contents);
+        var details = Assert.IsType<InvoiceDetail>(invoice.Details);
+        Assert.Equal(InvoiceType.Advance, details.InvoiceTypeN);
+        Assert.Equal((175L, 584, 8), (details.PaymentN!.Value, details.OrderN!.Value, invoice.PartnerN));
+        Assert.Equal("Аванс-0000000098.pdf", details.AdvanceFile!.FileName);
+        Assert.Equal(file.Contents, details.AdvanceFile.Contents);
+        Assert.Null(details.CreditFile);
         Assert.Equal("RegisteredExternal", Assert.Single(invoice.History).Action);
-        Assert.Empty(invoice.Items);
+        var line = Assert.Single(invoice.Items);
+        Assert.Equal(InvoiceLineType.Advance, line.LineType);
+        Assert.True(line.IsService);
+        Assert.Equal(1, line.Quantity);
+        Assert.Equal(page.Draft.Name, line.Name);
+        Assert.Equal(300m, line.UnitPrice);
+        Assert.Equal((300m, 60m, 360m), (line.NetAmount, line.VatAmount, line.TotalAmount));
+        Assert.Null(line.SourceInvoiceItemN);
         Assert.Empty(invoice.Receipts);
-        Assert.Empty(invoice.Deductions);
         Assert.Equal(page.Draft.Payment, InvoiceIssuance.ReadAdvance(invoice).Payment);
     }
 

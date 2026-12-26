@@ -8,6 +8,13 @@ public sealed record CreditNotePreview(
     DateOnly InvoiceDate, DateOnly TaxDate, string Reason,
     string Name, string? Specification, string Unit, int Quantity, decimal VatRate,
     decimal Net, decimal Vat, decimal Total, int? PayType, string? PaymentMethod,
-    string? Number = null, string? IssuedBy = null);
+    string? Number = null, string? IssuedBy = null)
+{
+    public int? AdvanceItemN { get; init; }
+    public bool IsService { get; init; }
+    public int? ProductN { get; init; }
+    public int? VariantN { get; init; }
+    public string? Sku { get; init; }
+}
 
 public sealed record CreditNotePage(CreditNotePreview Note, string? Token = null, SalesDocumentPage? Receipt = null);

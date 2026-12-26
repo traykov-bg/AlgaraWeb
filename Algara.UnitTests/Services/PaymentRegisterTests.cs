@@ -28,6 +28,33 @@ public sealed class PaymentRegisterTests
         Assert.Equal(100m, order.TotalAmount);
     }
 
+    [Theory]
+    [InlineData(0, 200, "Partial", "Остатък", 60)]
+    [InlineData(0, 225, "Partial", "Остатък", 35)]
+    [InlineData(0, 260, "Paid", "Платена", null)]
+    [InlineData(230, 260, "Overpaid", "За връщане", 230)]
+    [InlineData(230, 30, "Paid", "Платена", null)]
+    public void DebitAndReturnKeepTheAdditionalServiceSeparate(int credit, int paid, string state, string label, int? due)
+    {
+        var day = new DateOnly(2026, 12, 26);
+        var order = new Order { TotalAmount = 200, DebitedAmount = 60, CreditedAmount = credit, Status = OrderStatus.Delivered };
+        Assert.Equal(260m - credit, order.AmountDue);
+        Assert.Equal(state, PaymentRules.State(order, paid, day));
+        Assert.Equal((label, (decimal?)due), AdminOrderRead.Balance(order, paid, true));
+        Assert.Equal(200m, order.TotalAmount);
+        Assert.Empty(order.Payments);
+    }
+
+    [Fact]
+    public void OutstandingDebitCountsForOverdueAndDeliveryWarnings()
+    {
+        var day = new DateOnly(2026, 12, 26);
+        var order = new Order { Status = OrderStatus.Shipped, TotalAmount = 200, DebitedAmount = 60, PaymentDueOn = day };
+        Assert.Equal("Overdue", PaymentRules.State(order, 200, day.AddDays(1)));
+        Assert.NotNull(OrderStatusPaymentNotice.Create(order, OrderStatus.Delivered, 200, false, 0, false));
+        Assert.Null(OrderStatusPaymentNotice.Create(order, OrderStatus.Delivered, 260, false, 0, false));
+    }
+
     [Fact]
     public void PaymentNoticeUsesActualBalanceAtDelivery()
     {

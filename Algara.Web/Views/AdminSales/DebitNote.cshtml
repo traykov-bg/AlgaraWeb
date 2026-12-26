@@ -1,0 +1,116 @@
+﻿@model DebitNoteForm
+@{
+    Layout = "_AdminLayout";
+    var note = Model.Preview;
+    var issued = note?.Number != null;
+    ViewData["Title"] = issued ? $"Дебитно известие №{note!.Number}" :
+        note != null ? "Преглед на дебитно известие" : "Дебитно известие";
+    var origin = new Dictionary<string, string>();
+    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
+        if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-standalone.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-debit-note.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title" data-debit-heading>@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>Издадени фактури
+        </a>
+        <a asp-action="Index" class="aw-link">Към документите</a>
+        @if (note?.Number != null)
+        {
+            <a asp-action="IssuedInvoice" asp-route-n="@note.SourceInvoiceN" class="btn btn-outline-secondary">Фактура №@note.SourceNumber</a>
+            <button type="button" class="btn btn-primary" data-debit-print><i class="bi bi-printer" aria-hidden="true"></i> Печат / PDF</button>
+        }
+        else
+        {
+            <a class="btn btn-outline-primary" asp-action="DebitNote">Друга фактура</a>
+        }
+    </div>
+</header>
+@if (Model.Error != null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+@if (note?.Number != null)
+{
+    @if (TempData["InvoiceSaved"] is string message)
+    {
+        <partial name="_AdminSaveNotice" model="message" />
+    }
+    <section class="aw-panel mb-3 debit-source">
+        <header class="aw-head">
+            <div>
+                <h2>@(note.OrderN.HasValue ? $"Поръчка №{note.OrderN}" : $"Самостоятелна фактура №{note.SourceNumber}")</h2>
+                <small>@note.Recipient.Name</small>
+            </div>
+            <div class="aw-actions">
+                @if (note.OrderN.HasValue)
+                {
+                    <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@note.OrderN">Към поръчката</a>
+                    <a class="aw-link" asp-action="Document" asp-route-n="@note.ReceiptN">Разписка №@note.ReceiptNumber</a>
+                    @if (ViewData["CanCredit"] is true)
+                    {
+                        <a class="btn btn-outline-primary" asp-action="Credit" asp-route-n="@note.ReceiptN"
+                           staff-permission="Payments.Correct">Кредитна разписка</a>
+                    }
+                    <a class="btn btn-primary" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN">Плащания по поръчката</a>
+                }
+                else
+                {
+                    <a class="btn btn-primary" asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@note.SourceNumber">Плащания по фактурата</a>
+                }
+            </div>
+        </header>
+        <partial name="_DebitBalance" model="Model" />
+        <a asp-action="DebitNote" asp-route-invoiceN="@note.SourceInvoiceN" asp-route-receiptN="@note.ReceiptN"
+           class="aw-link mt-2" staff-permission="Payments.Correct,Orders.ChangeStatus">
+            <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>Ново увеличение
+        </a>
+    </section>
+    <partial name="_DebitPaper" model="note" />
+}
+else
+{
+    @if (note != null && Model.Token != null)
+    {
+        <section data-sale-preview>
+            <div class="aw-head mb-3">
+                <div class="aw-actions">
+                    <button type="button" class="btn btn-outline-primary" data-debit-edit><i class="bi bi-pencil" aria-hidden="true"></i> Към редакция</button>
+                    <button type="button" class="btn btn-outline-secondary" data-debit-print><i class="bi bi-printer" aria-hidden="true"></i> Пробен печат</button>
+                </div>
+                @if (Model.LastNumber.HasValue)
+                {
+                    <small class="text-muted">Следващ №@((Model.LastNumber.Value + 1).ToString("D10")) в общата поредица</small>
+                }
+            </div>
+            <div data-draft-paper><partial name="_DebitPaper" model="note" /></div>
+            <form method="post" asp-action="IssueDebitNote" class="aw-panel mt-3 invoice-confirm" data-debit-confirm>
+                <input type="hidden" name="token" value="@Model.Token" />
+                <div>
+                    <strong>@(note.OrderN.HasValue ? $"Поръчка №{note.OrderN}" : $"Фактура №{note.SourceNumber}")</strong>
+                    · Остатък преди @note.DueBefore.ToString("N2") € · След увеличението @note.DueAfter.ToString("N2") €
+                    <label class="sale-check mt-2">
+                        <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                        <span>Проверих фактура №@note.SourceNumber, основанието и увеличението с <strong>@note.Total.ToString("N2") €</strong>.</span>
+                    </label>
+                    <small class="text-muted">Плащането се записва отделно. Складовите наличности се запазват.</small>
+                </div>
+                <button type="submit" class="btn btn-primary" disabled>Издай дебитното известие</button>
+            </form>
+        </section>
+    }
+    <div data-debit-editor hidden="@(note != null && Model.Token != null)">
+        <partial name="_DebitEditor" model="Model" />
+    </div>
+    <noscript>Включете JavaScript за избор на редове, преглед и издаване.</noscript>
+}
+@section Scripts {
+    <script src="~/js/admin-debit-note.js" asp-append-version="true" defer></script>
+}

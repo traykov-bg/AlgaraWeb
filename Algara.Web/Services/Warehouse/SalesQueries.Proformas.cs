@@ -200,7 +200,7 @@ public sealed partial class SalesQueries
         if (invoice?.Proforma is not { } p) return null;
         var orderN = p.OrderN ?? p.ConvertedOrderN;
         var current = orderN == null ? null : await db.Orders.Where(o => o.N == orderN)
-            .Select(o => new { Paid = o.Payments.Sum(r => r.Amount), Total = o.TotalAmount - o.CreditedAmount })
+            .Select(o => new { Paid = o.Payments.Sum(r => r.Amount), Total = o.TotalAmount + o.DebitedAmount - o.CreditedAmount })
             .SingleOrDefaultAsync(ct);
         return ProformaRules.Read(invoice, PaymentRules.Today(clock), current?.Paid, current?.Total - current?.Paid);
     }

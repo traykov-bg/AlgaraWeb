@@ -16,18 +16,19 @@ public sealed class ExternalCreditNoteFileTests
     {
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
         var original = new ExternalCreditNoteFile { FileName = "credit.pdf", Contents = [1] };
-        var note = new InvoiceCreditNote
+        var note = new InvoiceDetail
         {
-            SourceInvoiceN = 110, OrderN = 584, ExternalFile = original,
-            DocumentN = advance ? null : 327, RefundN = advance ? 184 : null
+            CompanyN = 9, InvoiceTypeN = InvoiceType.Credit, SourceInvoiceN = 110, OrderN = 584,
+            CreditFile = original, DocumentN = advance ? null : 327, PaymentN = advance ? 184 : null
         };
-        var invoice = new Invoice { InvoiceTypeN = InvoiceType.Credit, CreditNote = note };
+        var invoice = new Invoice { CompanyN = 9, InvoiceTypeN = InvoiceType.Credit, Details = note };
 
         var key = db.Invoices.Add(invoice).Property(i => i.N);
         Assert.True(key.IsTemporary);
         Assert.Equal(key.CurrentValue, db.Entry(note).Property(c => c.InvoiceN).CurrentValue);
         Assert.Equal(key.CurrentValue, db.Entry(original).Property(f => f.InvoiceN).CurrentValue);
-        Assert.Same(note, original.CreditNote);
+        Assert.Same(note, original.Details);
+        Assert.Null(note.AdvanceFile);
         Assert.Same(original, Assert.Single(db.ExternalCreditNoteFiles.Local));
     }
 

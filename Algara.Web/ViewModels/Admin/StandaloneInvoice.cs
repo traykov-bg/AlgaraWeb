@@ -48,7 +48,9 @@ public sealed record StandalonePreview : InvoicePage
     public WarehouseOption? Handover { get; init; }
     public List<StandalonePayment> Payments { get; init; } = [];
     public decimal Paid => Payments.Sum(p => p.Amount);
-    public decimal Due => Totals.Total - Paid;
+    public decimal DebitedAmount { get; init; }
+    public decimal AdjustedTotal => Totals.Total + DebitedAmount;
+    public decimal Due => AdjustedTotal - Paid;
     public int Goods => Totals.Lines.Where(l => !l.Item.IsService).Sum(l => l.Quantity);
 }
 

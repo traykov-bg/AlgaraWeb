@@ -1,0 +1,30 @@
+﻿@model DebitNoteForm
+@if (Model.Selected is { } part)
+{
+    <dl class="debit-balance">
+        <div><dt>След корекции</dt><dd>@part.Total.ToString("N2") €</dd></div>
+        <div><dt>Платено общо</dt><dd>@part.Paid.ToString("N2") €</dd></div>
+        <div><dt>@(part.Due < 0 ? "За връщане" : "За доплащане")</dt><dd>@Math.Abs(part.Due).ToString("N2") €</dd></div>
+    </dl>
+    <details class="mt-3">
+        <summary>Плащания и корекции</summary>
+        <dl class="aw-labels mt-2">
+            <div><dt>Първоначална стойност</dt><dd>@part.Original.ToString("N2") €</dd></div>
+            @if (part.Credited > 0) { <div><dt>Кредитирано</dt><dd>−@part.Credited.ToString("N2") €</dd></div> }
+            @foreach (var link in Model.Debits)
+            {
+                <div>
+                    <dt><a asp-action="IssuedInvoice" asp-route-n="@link.N">Дебитно известие №@link.Number</a> · @link.Date.ToString("dd.MM.yyyy") г.</dt>
+                    <dd>+@link.Total.ToString("N2") €</dd>
+                </div>
+            }
+            <div><dt>Стойност след корекции</dt><dd>@part.Total.ToString("N2") €</dd></div>
+            <div><dt>Платено общо</dt><dd>@part.Paid.ToString("N2") €</dd></div>
+            <div><dt>Остатък</dt><dd>@part.Due.ToString("N2") €</dd></div>
+        </dl>
+        @if (Model.Preview is { Number: not null } note)
+        {
+            <small>Остатък при издаване на това известие · @note.DueAfter.ToString("N2") €. Последващите плащания не променят отпечатания документ.</small>
+        }
+    </details>
+}

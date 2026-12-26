@@ -35,8 +35,9 @@ public sealed partial class SalesQueries
         if (await CompanyAsync(ct) is not { } company) return null;
         if (await StandaloneSales(company.N).AnyAsync(i => i.N == n, ct))
             return await StandaloneAsync(company.N, n, ct);
-        var invoice = await db.Invoices.AsNoTracking().Include(i => i.Items).Include(i => i.Receipts)
-            .Include(i => i.Advance).Include(i => i.Deductions)
+        var invoice = await db.Invoices.AsNoTracking().Include(i => i.Receipts).Include(i => i.Details)
+            .Include(i => i.Items).ThenInclude(l => l.Details)
+            .Include(i => i.Items).ThenInclude(l => l.SourceInvoiceItem).ThenInclude(s => s!.Invoice)
             .AsSplitQuery().SingleOrDefaultAsync(i => i.N == n && i.CompanyN == company.N &&
                 (i.InvoiceTypeN == InvoiceType.Sale || i.InvoiceTypeN == InvoiceType.Advance) &&
                 i.Direction == DocumentDirection.Outgoing && i.Status == "Issued", ct);
@@ -48,7 +49,7 @@ public sealed partial class SalesQueries
             if (!sale.Combined) sale.External = await ExternalSaleInfoAsync(sale, n, invoice.CreatedAtUtc, ct);
             return sale;
         }
-        if (invoice.Advance == null) return null;
+        if (invoice.Details == null) return null;
         var page = InvoiceIssuance.ReadAdvance(invoice);
         var original = await db.ExternalAdvanceFiles.Where(f => f.InvoiceN == n)
             .Select(f => f.FileName).SingleOrDefaultAsync(ct);
@@ -59,7 +60,7 @@ public sealed partial class SalesQueries
                 .Select(d => new { d.N, d.Number }).SingleOrDefaultAsync(ct);
             page.External = new(n, original, invoice.CreatedAtUtc, receipt?.N, receipt?.Number);
         }
-        page.FinalInvoice = await db.InvoiceAdvanceDeductions.Where(d => d.AdvanceInvoiceN == n &&
+        page.FinalInvoice = await db.InvoiceAdvanceDeductions.Where(d => d.SourceInvoiceItem!.InvoiceN == n &&
                 d.Invoice.CompanyN == company.N)
             .Select(d => new WarehouseOption(d.InvoiceN, d.Invoice.Number)).SingleOrDefaultAsync(ct);
         var current = (await InvoicedAdvancesAsync(company.N, [page.OrderN], ct))

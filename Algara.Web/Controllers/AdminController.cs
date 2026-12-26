@@ -586,7 +586,7 @@ namespace Algara.Web.Controllers
                 NeedsTransfer   = needsTransfer.Contains(o.N),
                 Preview         = previews[o.N],
                 Paid            = paid?.GetValueOrDefault(o.N),
-                Tracked         = o.CreditedAmount > 0 || o.DepositPercent.HasValue || paid?.ContainsKey(o.N) == true,
+                Tracked         = o.CreditedAmount > 0 || o.DebitedAmount > 0 || o.DepositPercent.HasValue || paid?.ContainsKey(o.N) == true,
                 UserDisplayName = o.ContactName ?? (userMap.TryGetValue(o.UserN ?? 0, out var u) ? (u.DisplayName ?? u.UserName) : $"#{o.UserN}"),
                 UserEmail       = o.ContactEmail ?? (userMap.TryGetValue(o.UserN ?? 0, out var u2) ? u2.Email : string.Empty),
             });
@@ -665,14 +665,16 @@ namespace Algara.Web.Controllers
                     .SingleOrDefaultAsync(HttpContext.RequestAborted);
                 var invoices = await shop.Invoices.Where(i => i.Direction == DocumentDirection.Outgoing &&
                         i.Status == "Issued" && shop.OwnCompanyRegisters.Any(c => c.CompanyN == i.CompanyN) &&
-                        (i.InvoiceTypeN == InvoiceType.Advance && i.Advance != null && i.Advance.OrderN == n ||
-                         i.InvoiceTypeN == InvoiceType.Sale && i.Receipts.Any(r => r.OrderN == n) ||
-                         i.InvoiceTypeN == InvoiceType.Credit && i.CreditNote != null && i.CreditNote.OrderN == n &&
-                             i.CreditNote.SourceInvoice.CompanyN == i.CompanyN))
+                        (i.InvoiceTypeN == InvoiceType.Sale && i.Receipts.Any(r => r.OrderN == n) ||
+                         i.Details != null && i.Details.OrderN == n &&
+                            (i.InvoiceTypeN == InvoiceType.Advance ||
+                             (i.InvoiceTypeN == InvoiceType.Debit || i.InvoiceTypeN == InvoiceType.Credit) &&
+                                 i.Details.SourceInvoice!.CompanyN == i.CompanyN)))
                     .OrderBy(i => i.N).Select(i => new { i.N, i.Number, i.InvoiceTypeN, Combined = i.Receipts.Count > 1 })
                     .ToListAsync(HttpContext.RequestAborted);
                 vm.Invoices = invoices.Select(i => new WarehouseOption(i.N,
                     (i.InvoiceTypeN == InvoiceType.Advance ? "Авансова фактура" :
+                        i.InvoiceTypeN == InvoiceType.Debit ? "Дебитно известие" :
                         i.InvoiceTypeN == InvoiceType.Credit ? "Кредитно известие" : i.Combined ? "Обща фактура" : "Фактура") +
                     " №" + i.Number)).ToList();
                 ViewData["ShowAdvances"] = vm.SalesActive && vm.SingleReport == null && order.CreationChannel != "DirectSale" &&
@@ -689,7 +691,7 @@ namespace Algara.Web.Controllers
                 if (canViewPayments)
                 {
                     vm.Paid = paid;
-                    vm.Tracked = order.CreditedAmount > 0m || order.DepositPercent.HasValue || paid != 0m ||
+                    vm.Tracked = order.CreditedAmount > 0m || order.DebitedAmount > 0m || order.DepositPercent.HasValue || paid != 0m ||
                         await shop.OrderPayments.AnyAsync(p => p.OrderN == n, HttpContext.RequestAborted);
                     vm.RequiredDeposit = PaymentRules.Deposit(preview, exempt);
                 }
@@ -713,7 +715,8 @@ namespace Algara.Web.Controllers
             // Calculate missing legacy terms on a detached preview; viewing an order must not freeze them.
             var preview = new Order
             {
-                Status = order.Status, TotalAmount = order.TotalAmount, CreditedAmount = order.CreditedAmount, DepositPercent = order.DepositPercent,
+                Status = order.Status, TotalAmount = order.TotalAmount, CreditedAmount = order.CreditedAmount,
+                DebitedAmount = order.DebitedAmount, DepositPercent = order.DepositPercent,
                 DepositRequired = order.DepositRequired, DepositRecheckRequired = order.DepositRecheckRequired,
                 DeliverySnapshot = order.DeliverySnapshot, OrderItems = order.OrderItems
             };

@@ -48,6 +48,7 @@ public sealed class InvoiceType
 {
     public const int Sale = 1;
     public const int Credit = 2;
+    public const int Debit = 3;
     public const int Advance = 4;
     public const int Proforma = 5;
     public const int SalesReport = 6;

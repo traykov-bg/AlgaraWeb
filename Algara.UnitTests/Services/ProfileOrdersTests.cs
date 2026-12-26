@@ -114,6 +114,8 @@ public sealed class ProfileOrdersTests
     public void SharedOrdersShowTheSiteAndItemsWithoutPrivateFields(int companyPartnerN)
     {
         var order = Example();
+        order.DebitedAmount = 60m;
+        order.CreditedAmount = 25m;
         var query = new ProfileOrderQuery(null, null, 1);
         var sites = new[] { new Partner { N = 5, CompanyPartnerN = companyPartnerN, SiteName = "Studio" } }.AsQueryable();
         var row = Assert.Single(query.Rows(new[] { order }.AsQueryable(), sites, 10, 1));
@@ -122,6 +124,8 @@ public sealed class ProfileOrdersTests
         Assert.Equal("Studio", row.SiteName);
         var shared = ProfileOrderQuery.SharedDetails(order);
         Assert.Equal(order.TotalAmount, shared.TotalAmount);
+        Assert.Equal(order.TotalAmount + 35m, row.TotalAmount);
+        Assert.Equal(row.TotalAmount, shared.AmountDue);
         Assert.Equal(order.OrderItems.Count, shared.OrderItems.Count);
         Assert.Null(shared.ContactName);
         Assert.Null(shared.Comment);

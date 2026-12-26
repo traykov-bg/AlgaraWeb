@@ -63,6 +63,23 @@ public class CombinedPaymentTests
     }
 
     [Fact]
+    public void DebitOnOneSettledOrderReopensOnlyThatReceiptForCombinedPayments()
+    {
+        var orders = new List<CombinedBalance> { Order(580, 7, 448, 448), Order(583, 15, 190, 190) };
+        var page = new CombinedPayments(1, 2, "0000000001", new(2026, 12, 21), new(2026, 12, 21), 1, orders, []);
+        var previous = page.Fingerprint();
+        var affected = new Algara.Data.Models.Order { TotalAmount = 190m, DebitedAmount = 60m };
+        orders[1] = orders[1] with { Sale = affected.AmountDue, DebitedAmount = affected.DebitedAmount };
+        Assert.NotEqual(previous, page.Fingerprint());
+        Assert.Equal(60m, page.Due);
+        Assert.Equal(0m, orders[0].Due);
+        Assert.Equal(new PaymentShare(583, 25m), Assert.Single(CombinedPaymentRules.Allocate(orders, 25m)));
+        orders[1] = orders[1] with { Paid = 215m };
+        Assert.Empty(CombinedPaymentRules.Allocate(orders, 35.01m));
+        Assert.Equal(new PaymentShare(583, 35m), Assert.Single(CombinedPaymentRules.Allocate(orders, 35m)));
+    }
+
+    [Fact]
     public void ReviewIncludesOrderVersionsAndBalancesEvenIfTotalDueDoesNotChange()
     {
         var page = new CombinedPayments(1, 2, "0000000001", new(2026, 12, 21), new(2026, 12, 21), 1,

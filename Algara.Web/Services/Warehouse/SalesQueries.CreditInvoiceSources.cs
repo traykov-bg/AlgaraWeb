@@ -34,6 +34,10 @@ public sealed partial class SalesQueries
               AND NOT EXISTS (SELECT 1 FROM OPENJSON(r.CreditNumbers) j WHERE j.[value] = d.Number)
             """);
         var credits = Documents(companyN).Where(d => afterIssue.Contains(d.N));
+        var increases = Debits(companyN).SelectMany(d => d.Invoice.Items)
+            .Where(l => l.LineType == InvoiceLineType.Debit);
+        // Compare in cents: SQL Server widens decimal SUM to precision 38, so adding a
+        // price to that sum can otherwise round away the last cent before comparison.
         return from r in db.InvoiceReceipts
                join o in db.Orders on r.OrderN equals o.N
                join part in CreditReceiptTotals(companyN) on r.DocumentN equals part.DocumentN
@@ -46,11 +50,14 @@ public sealed partial class SalesQueries
                    Used = credits.Where(d => d.SourceDocumentN == r.DocumentN).Sum(d => d.TotalAmount),
                    Limit = r.Document.Store.Partner.IsActive &&
                        (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
-                       r.Invoice.Items.Any(line => line.VatRate == 20m &&
-                           (r.DocumentDate == null || line.ReceiptDocumentN == r.DocumentN) && line.TotalAmount >
+                       r.Invoice.Items.Any(line => line.LineType == InvoiceLineType.Sale && line.VatRate == 20m &&
+                           (r.DocumentDate == null || line.ReceiptDocumentN == r.DocumentN) &&
+                           (long)(line.TotalAmount * 100) + increases.Where(l => l.SourceInvoiceItemN == line.N &&
+                               l.Invoice.Details!.SourceInvoiceN == r.InvoiceN && l.Invoice.Details.DocumentN == r.DocumentN)
+                               .Sum(l => (long)(l.TotalAmount * 100)) >
                            credits.Where(d => d.SourceDocumentN == r.DocumentN &&
-                               d.Items.Any(t => t.SourceDocumentItemN == line.DocumentItemN)).Sum(d => d.TotalAmount))
-                       ? o.TotalAmount - o.CreditedAmount : 0m
+                               d.Items.Any(t => t.SourceDocumentItemN == line.DocumentItemN)).Sum(d => (long)(d.TotalAmount * 100)))
+                       ? o.TotalAmount + part.PriceIncreases - o.CreditedAmount : 0m
                };
     }
 
@@ -59,19 +66,20 @@ public sealed partial class SalesQueries
         // A refund is a real, signed ledger entry. A credit note for that same entry must
         // not consume the advance again. Transfers have no reliable source payment.
         return IssuedAdvances(companyN).Where(a =>
-                a.VatRate == 20m && a.Payment.Kind == PaymentEntryKind.Receipt &&
+                a.Invoice.Items.Any(l => l.LineType == InvoiceLineType.Advance && l.VatRate == 20m) &&
+                a.Payment!.Kind == PaymentEntryKind.Receipt &&
                 a.Payment.Amount == a.Invoice.TotalAmount && a.Payment.PaidOn == a.Invoice.TaxDate &&
-                !db.InvoiceAdvanceDeductions.Any(d => d.AdvanceInvoiceN == a.InvoiceN) &&
-                !a.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null ||
+                !db.InvoiceAdvanceDeductions.Any(d => d.SourceInvoiceItem!.InvoiceN == a.InvoiceN) &&
+                !a.Order!.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null ||
                     t.ReversesN == a.PaymentN && (t.Kind != PaymentEntryKind.Refund || t.Amount >= 0 ||
                         t.PaidOn < a.Invoice.TaxDate || t.PaidOn > today || t.RecordedAtUtc < a.Invoice.CreatedAtUtc ||
                         db.OrderPayments.Any(c => c.ReversesN == t.N))))
             .Select(a => new CreditCandidate
             {
-                InvoiceN = a.InvoiceN, OrderN = a.OrderN, PaymentN = a.PaymentN, Total = a.Invoice.TotalAmount,
+                InvoiceN = a.InvoiceN, OrderN = a.OrderN!.Value, PaymentN = a.PaymentN, Total = a.Invoice.TotalAmount,
                 Combined = false, ReceiptN = null,
-                Used = -a.Order.Payments.Where(t => t.ReversesN == a.PaymentN).Sum(t => t.Amount),
-                Limit = a.Order.Payments.Sum(t => t.Amount)
+                Used = -a.Order!.Payments.Where(t => t.ReversesN == a.PaymentN).Sum(t => t.Amount),
+                Limit = a.Order!.Payments.Sum(t => t.Amount)
             });
     }
 
@@ -92,8 +100,10 @@ public sealed partial class SalesQueries
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
         var today = PaymentRules.Today(clock);
+        var debits = Debits(company.N);
         var invoices = IssuedBy(company.N, advances ? InvoiceType.Advance : InvoiceType.Sale)
-            .Where(i => i.InvoiceDate <= today && i.TaxDate <= today && i.TotalAmount > 0 &&
+            .Where(i => i.InvoiceDate <= today && i.TaxDate <= today &&
+                (i.TotalAmount > 0 || !advances && i.TotalAmount == 0 && debits.Any(d => d.SourceInvoiceN == i.N)) &&
                 i.PayType > 0 && !string.IsNullOrWhiteSpace(i.PaymentMethod) &&
                 !db.InvoiceCreditNotes.Any(c => c.SourceInvoiceN == i.N &&
                     (c.Invoice.CompanyN != company.N || c.Invoice.InvoiceTypeN != InvoiceType.Credit ||

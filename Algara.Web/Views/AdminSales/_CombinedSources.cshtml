@@ -27,10 +27,20 @@
                 <span>Продажба @Euro(part.Sale) · Платени @Euro(part.Paid) ·
                     @(part.Paid > part.Sale ? $"Надплатени {Euro(part.Paid - part.Sale)}" : $"Остават {Euro(part.Due)}")</span>
             }
-            else if (creditable?.Contains(part.Receipt.N) == true)
+            else
             {
-                <a asp-action="Credit" asp-route-n="@part.Receipt.N" class="btn btn-outline-primary btn-sm"
-                   staff-permission="Payments.Correct">Кредитна разписка по №@part.Receipt.Number</a>
+                <div class="aw-actions">
+                    @if (creditable?.Contains(part.Receipt.N) == true)
+                    {
+                        <a asp-action="Credit" asp-route-n="@part.Receipt.N" class="btn btn-outline-primary btn-sm"
+                           staff-permission="Payments.Correct">Кредитна разписка по №@part.Receipt.Number</a>
+                    }
+                    @if (ViewData["DebitSourceN"] is int sourceN)
+                    {
+                        <a asp-action="DebitNote" asp-route-invoiceN="@sourceN" asp-route-receiptN="@part.Receipt.N"
+                           class="btn btn-outline-primary btn-sm" staff-permission="Payments.Correct,Orders.ChangeStatus">Дебитно известие по №@part.Receipt.Number</a>
+                    }
+                </div>
             }
         </div>
     }

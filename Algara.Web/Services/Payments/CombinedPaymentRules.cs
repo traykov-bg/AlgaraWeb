@@ -7,6 +7,7 @@ namespace Algara.Web.Services.Payments;
 public sealed record CombinedBalance(int OrderN, DateTime Placed, int DocumentN, string Number,
     decimal Sale, decimal Paid, byte[] Version)
 {
+    public decimal DebitedAmount { get; init; }
     public decimal Due => Math.Max(0m, Sale - Paid);
     public decimal Excess => Math.Max(0m, Paid - Sale);
 }
