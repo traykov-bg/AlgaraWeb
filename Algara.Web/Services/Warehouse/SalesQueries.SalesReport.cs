@@ -27,7 +27,7 @@ public sealed partial class SalesQueries
         return new(company.SiteName, reports, count, page, pages, pageSize);
     }
 
-    public async Task<SalesReportData?> SalesReportAsync(DateOnly period, CancellationToken ct)
+    public async Task<SalesReportData?> SalesReportAsync(DateOnly period, CancellationToken ct, int? reviewOrderN = null)
     {
         var today = ReportToday;
         if (period.Day != 1 || period > today || await CompanyAsync(ct) is not { } company) return null;
@@ -35,7 +35,7 @@ public sealed partial class SalesQueries
             .Select(r => r.Snapshot).SingleOrDefaultAsync(ct);
         if (saved != null) return Read(saved);
         if (await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
-        return await ReportDraftAsync(company, period, today, ct);
+        return await ReportDraftAsync(company, period, today, ct, reviewOrderN);
     }
 
     private IQueryable<ReportPayment> ReportPayments(int[] orders, DateOnly through) =>
@@ -51,7 +51,8 @@ public sealed partial class SalesQueries
 
     // Fetch payments for the orders involved in this period, including the original receipts
     // of advances paid before this month. Never fetch invoice file contents or customer contacts.
-    internal async Task<SalesReportData> ReportDraftAsync(Partner company, DateOnly month, DateOnly today, CancellationToken ct)
+    internal async Task<SalesReportData> ReportDraftAsync(Partner company, DateOnly month, DateOnly today, CancellationToken ct,
+        int? reviewOrderN = null)
     {
         var through = Last(month) < today ? Last(month) : today;
         // A later standalone handover has already been billed in full, including any services.
@@ -76,6 +77,8 @@ public sealed partial class SalesQueries
         var ids = rows.Where(d => d.OrderN.HasValue).Select(d => d.OrderN!.Value)
             .Concat(await payOrders.Distinct().ToArrayAsync(ct)).Distinct().Order().ToArray();
         var report = new List<SalesReportDocument>();
+        var reviews = new List<DepositReviewStatus>();
+        DepositReviewContext? context = null;
         var retail = await RetailPartnerRegistry.Assigned(db).Select(p => (int?)p.N).SingleOrDefaultAsync(ct);
         var closed = (await db.SalesReports.Where(r => !r.IsSingle && r.CompanyN == company.N && r.Period != month)
             .Select(r => r.Period).ToArrayAsync(ct)).ToHashSet();
@@ -118,6 +121,11 @@ public sealed partial class SalesQueries
                 .Join(db.DocumentItems.Where(l => l.Document.OrderN.HasValue && group.Contains(l.Document.OrderN.Value)),
                     i => i.DocumentItemN, l => l.N, (i, l) => l.DocumentN).Distinct().ToListAsync(ct)).ToHashSet();
 
+            var latest = await db.DepositReviews.AsNoTracking().Where(r => r.CompanyN == company.N &&
+                    r.Period == month && group.Contains(r.OrderN))
+                .GroupBy(r => r.OrderN).Select(g => g.OrderByDescending(r => r.N).First())
+                .ToDictionaryAsync(r => r.OrderN, ct);
+
             foreach (var order in orders)
             {
                 var partner = partners.GetValueOrDefault(order.PartnerN ?? 0);
@@ -129,7 +137,33 @@ public sealed partial class SalesQueries
                         order.ContactName, order.HasPhone);
                 var account = new ReportAccount(month, order, customer, sales[order.N].ToArray(), bills[order.N].ToArray(),
                     advanceBills[order.N].ToArray(), notes[order.N].ToArray(), history[order.N].ToArray(), closed, legacy);
-                report.AddRange(account.Build(receipts, payments[order.N].ToArray()));
+                var entries = payments[order.N].ToArray();
+                var disputed = account.ReviewPayments(entries);
+                var rowsForOrder = account.Build(receipts, entries).ToArray();
+                if (disputed.Length > 0)
+                {
+                    var fingerprint = DepositFingerprint(company.N, month, order, entries, sales[order.N],
+                        history[order.N], rowsForOrder);
+                    var last = latest.GetValueOrDefault(order.N);
+                    var resolved = last is { Reopened: false } && last.Fingerprint == fingerprint;
+                    if (resolved)
+                    {
+                        var decision = Decision(last!);
+                        var reviewed = account.Build(receipts, entries, decision).ToArray();
+                        resolved = CoversCorrections(disputed, reviewed, decision);
+                        if (resolved) rowsForOrder = reviewed;
+                    }
+                    reviews.Add(new(order.N, last?.N ?? 0, resolved, disputed.Length,
+                        -disputed.Sum(p => Cents(p.Amount)), fingerprint));
+                    if (reviewOrderN == order.N)
+                    {
+                        var errors = new DepositResolution(disputed.Select(p => p.N).ToHashSet(), [], null);
+                        var preview = account.Build(receipts, entries, errors).ToArray();
+                        context = ReviewContext(entries, disputed, history[order.N], preview,
+                            CoversCorrections(disputed, preview, errors));
+                    }
+                }
+                report.AddRange(rowsForOrder);
             }
         }
         foreach (var doc in byOrder[null])
@@ -140,6 +174,7 @@ public sealed partial class SalesQueries
             string.Join(", ", new[] { company.City, company.Address }.Where(s => !string.IsNullOrWhiteSpace(s))),
             Month(month), through, report.OrderBy(d => d.Day).ThenBy(d => d.Type == "deduct").ThenBy(d => d.Order)
                 .ThenBy(d => d.Key, StringComparer.Ordinal).ToArray());
+        data = data with { DepositReviews = reviews.OrderBy(r => r.OrderN).ToArray(), ReviewContext = context };
         return data with { Version = Fingerprint(data) };
     }
 }

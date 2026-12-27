@@ -38,6 +38,23 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
  public static void AdvanceOrderVersion(EntityEntry<Order> order) =>
   order.Property(o => o.Status).IsModified = true;
 
+ // Neither a reduction nor a refund reversal can be posted to a frozen deposit
+ // period. After handover the payment no longer adjusts the deposit.
+ internal static IQueryable<SalesReportSource> ClosedDepositSources(IQueryable<SalesReportSource> sources,
+     IQueryable<SalesReport> reports, IQueryable<Document> documents, OrderPayment change, OrderPayment original)
+ {
+  var month = new DateOnly(change.PaidOn.Year, change.PaidOn.Month, 1);
+  var receiptN = original.Kind == PaymentEntryKind.Refund ? original.ReversesN : original.N;
+  return sources.Where(s => s.OrderN == change.OrderN && s.PaymentN == receiptN &&
+      s.Kind == "Deposit" && !s.Report.IsSingle &&
+      reports.Any(r => !r.IsSingle && r.Period == month && r.CompanyN == s.Report.CompanyN) &&
+      !documents.Any(d => !d.IsCancelled && d.OrderN == s.OrderN &&
+          d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing &&
+          (change.RecordedAtUtc > (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) ||
+           change.SubmissionId == (d.OriginalSubmissionId ?? d.SubmissionId) ||
+           change.PaidOn > (d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate))));
+ }
+
  public Task<string?> RecordAsync(int n,PaymentForm f,ClaimsPrincipal actor,CancellationToken ct,PreparedPrivateDocument? document=null) => WriteAsync(actor,f.Kind==PaymentEntryKind.Receipt?PermissionCatalog.Payments.Record:PermissionCatalog.Payments.Correct,async()=> {
   if(!await CanViewPaymentsAsync(actor,ct)) return "Нямате право за преглед. / Permission denied.";
   var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -49,6 +66,7 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
   if(f.PaidOn<new DateOnly(2000,1,1) || f.PaidOn>PaymentRules.Today(clock) || string.IsNullOrWhiteSpace(f.Location) || f.Location.Length>200 || f.Note?.Length>1000) return "Проверете датата и мястото. / Check date and location.";
   var paid=o.Payments.Sum(p=>p.Amount);
   string methodName; int? methodN;
+  OrderPayment? original = null;
   if(f.Kind==PaymentEntryKind.Receipt) {
    if(o.Status==OrderStatus.Cancelled || amount>o.AmountDue-paid) return "Сумата надвишава остатъка или поръчката е отказана. / Amount exceeds balance or order is cancelled.";
    var method=await db.PaymentMethods.SingleOrDefaultAsync(m=>m.N==f.MethodN && m.IsActive,ct);
@@ -56,7 +74,7 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
    methodName=method.Name;methodN=method.N;
   } else {
    if(f.Kind is not (PaymentEntryKind.Correction or PaymentEntryKind.Refund) || string.IsNullOrWhiteSpace(f.Note)) return "Посочете вид и причина за обратния запис. / A reversal needs a reason.";
-   var original=o.Payments.SingleOrDefault(p=>p.N==f.ReversesN && PaymentRules.CanReverse(f.Kind,p));
+   original=o.Payments.SingleOrDefault(p=>p.N==f.ReversesN && PaymentRules.CanReverse(f.Kind,p));
    if(original==null) return "Изберете допустим оригинален запис. / Select an eligible original entry.";
    if(amount>Math.Abs(original.Amount)-PaymentRules.AppliedAmounts(o.Payments).GetValueOrDefault(original.N)) return "Обратният запис надвишава наличната сума. / Reversal exceeds available amount.";
    amount=f.Kind==PaymentEntryKind.Correction && original.Amount<0?amount:-amount;
@@ -71,6 +89,9 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
   }
   var now=clock.GetUtcNow().UtcDateTime;
   var payment=new OrderPayment{OrderN=n,SubmissionId=f.SubmissionId,Kind=f.Kind,Amount=amount,MethodN=methodN,MethodName=methodName,Location=f.Location.Trim(),PaidOn=f.PaidOn,RecordedAtUtc=now,ActorId=actorId,ActorName=actor.Identity?.Name??actorId,Note=f.Note?.Trim(),ReversesN=f.Kind==PaymentEntryKind.Receipt?null:f.ReversesN};
+  if (original != null &&
+      await ClosedDepositSources(db.SalesReportSources, db.SalesReports, db.Documents, payment, original).AnyAsync(ct))
+   return "За избраната дата месечният отчет е приключен. Проверете датата и отчетеното капаро със счетоводството. / The monthly sales report is closed. Check the date and reported deposit with accounting.";
   db.OrderPayments.Add(payment);
   if(document!=null) db.OrderPaymentDocuments.Add(CreateDocument(payment,document,actorId,now));
   AdvanceOrderVersion(db.Entry(o));

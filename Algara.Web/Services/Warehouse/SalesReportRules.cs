@@ -44,6 +44,7 @@ public static class SalesReportRules
     // Previously closed periods supply the frozen amount, never an editable key.
     public static SalesReportDocument[]? Select(SalesReportData data, string[] omitted, string[] included)
     {
+        if (data.DepositReviews.Any(r => !r.Resolved)) return null;
         var allowed = data.Documents.Where(Selectable).Select(d => d.Key).ToHashSet(StringComparer.Ordinal);
         var dropped = omitted.ToHashSet(StringComparer.Ordinal);
         if (dropped.Count != omitted.Length || !dropped.IsSubsetOf(allowed)) return null;
@@ -53,6 +54,36 @@ public static class SalesReportRules
         if (selected.Length == 0 || selected.Length != included.Length ||
             !selected.Select(d => d.Key).ToHashSet(StringComparer.Ordinal).SetEquals(included)) return null;
         return selected;
+    }
+
+    public static string? ReviewError(DepositReviewRequest request, DepositPaymentRow[] payments, DateOnly last)
+    {
+        const string invalid = "Изберете основание точно веднъж за всяка от посочените корекции.";
+        if (request.Reopen)
+            return request.Choices.Length == 0 && request.Settlement == null && request.Note == null &&
+                request.RefundDate == null && request.RefundAmount == 0m ? null : invalid;
+        var pending = payments.Where(p => p.NeedsChoice).ToDictionary(p => p.PaymentN);
+        if (pending.Count == 0 || request.Choices.Length != pending.Count) return invalid;
+        long returned = 0;
+        var old = false;
+        foreach (var choice in request.Choices)
+        {
+            if (choice == null || choice.Kind is not ("refund" or "error") || string.IsNullOrEmpty(choice.PaymentN) ||
+                !pending.Remove(choice.PaymentN, out var payment) || payment.Amount >= 0) return invalid;
+            if (choice.Kind == "error") old = true;
+            else returned -= payment.Amount;
+        }
+        if (string.IsNullOrWhiteSpace(request.Note) || request.Note.Length > 600)
+            return "Попълнете обосновка до 600 знака.";
+        if (old && (string.IsNullOrWhiteSpace(request.Settlement) || request.Settlement.Length > 500))
+            return "Опишете как е уредена разликата със счетоводството (до 500 знака).";
+        if (!old && request.Settlement != null) return invalid;
+        if (request.RefundAmount != returned / 100m)
+            return "Върнатата сума не съвпада с избраните записи.";
+        if (returned == 0) return request.RefundDate == null ? null : invalid;
+        if (request.RefundDate is not { } day || day < request.Period || day > last)
+            return "Потвърдете дата на връщане в отчетния месец до предаването на стоката.";
+        return null;
     }
 
     public static SalesReport Create(SalesReportData data, SalesReportRequest request, SalesReportDocument[] selected,
@@ -91,7 +122,8 @@ public static class SalesReportRules
                 Kind = d.Type switch
                 {
                     "sale" => "Sale", "return" or "credit" => "Credit", "deposit" => "Deposit",
-                    "refund" => "Refund", "deduct" => "Deduction", _ => throw new InvalidOperationException()
+                    "refund" => d.Gross > 0 ? "RefundUndo" : "Refund",
+                    "prior" => "PriorCorrection", "deduct" => "Deduction", _ => throw new InvalidOperationException()
                 },
                 NetAmount = d.Net / 100m, VatAmount = d.Vat / 100m, TotalAmount = d.Gross / 100m
             }).ToList()

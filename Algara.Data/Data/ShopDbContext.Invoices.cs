@@ -16,6 +16,7 @@ public partial class ShopDbContext
     public DbSet<InvoiceItem> InvoiceItems { get; set; }
     public DbSet<InvoiceHistory> InvoiceHistory { get; set; }
     public DbSet<SupplierInvoiceDetail> SupplierInvoiceDetails => Set<SupplierInvoiceDetail>();
+    public DbSet<DepositReview> DepositReviews => Set<DepositReview>();
     public DbSet<SalesReport> SalesReports { get; set; }
     public DbSet<SalesReportSource> SalesReportSources { get; set; }
 
@@ -158,6 +159,32 @@ public partial class ShopDbContext
                 t.HasCheckConstraint("CK_StandalonePayments_Receipt", "[Amount] > 0 AND LEN(LTRIM([MethodName])) > 0"));
         });
 
+        model.Entity<DepositReview>(b =>
+        {
+            b.HasKey(r => r.N);
+            b.HasOne<Partner>().WithMany().HasForeignKey(r => r.CompanyN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderN).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(r => r.SubmissionId).IsUnique();
+            b.HasIndex(r => new { r.CompanyN, r.Period, r.OrderN, r.N });
+            b.Property(r => r.Fingerprint).HasMaxLength(64);
+            b.Property(r => r.ActorId).HasMaxLength(450);
+            b.Property(r => r.ActorName).HasMaxLength(256);
+            b.Property(r => r.Created).HasDefaultValueSql("SYSDATETIMEOFFSET()");
+            b.Property(r => r.Note).HasMaxLength(600);
+            b.Property(r => r.Settlement).HasMaxLength(500);
+            b.Property(r => r.RefundAmount).HasPrecision(19, 2);
+            b.ToTable("DepositReviews", t =>
+            {
+                t.HasCheckConstraint("CK_DepositReviews_Source",
+                    "DAY([Period]) = 1 AND LEN([Fingerprint]) = 64 AND ISJSON([Snapshot]) = 1 AND ISJSON([Choices]) = 1");
+                t.HasCheckConstraint("CK_DepositReviews_Decision",
+                    "([Reopened] = 1 AND [Choices] = '[]' AND [Note] IS NULL AND [Settlement] IS NULL AND [RefundAmount] = 0 AND [RefundDate] IS NULL) OR " +
+                    "([Reopened] = 0 AND [Choices] <> '[]' AND [Note] IS NOT NULL AND LEN([Note]) > 0 AND " +
+                    "(([RefundAmount] = 0 AND [RefundDate] IS NULL AND [Settlement] IS NOT NULL) OR " +
+                    "([RefundAmount] > 0 AND [RefundDate] IS NOT NULL AND [RefundDate] BETWEEN [Period] AND EOMONTH([Period]))))");
+            });
+        });
+
         model.Entity<SalesReport>(b =>
         {
             b.HasKey(r => r.InvoiceN);
@@ -181,7 +208,7 @@ public partial class ShopDbContext
                 .HasForeignKey(s => s.InvoiceN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Document>().WithMany().HasForeignKey(s => s.DocumentN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Order>().WithMany().HasForeignKey(s => s.OrderN).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne<OrderPayment>().WithMany().HasForeignKey(s => new { s.PaymentN, s.OrderN })
+            b.HasOne(s => s.Payment).WithMany().HasForeignKey(s => new { s.PaymentN, s.OrderN })
                 .HasPrincipalKey(p => new { p.N, p.OrderN }).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(s => s.DocumentN).IsUnique().HasFilter("[DocumentN] IS NOT NULL");
             // A deposit can be reported once and deducted once, possibly months apart.
@@ -194,10 +221,11 @@ public partial class ShopDbContext
             {
                 t.HasCheckConstraint("CK_SalesReportSources_Source",
                     "([Kind] IN ('Sale','Credit') AND [DocumentN] IS NOT NULL AND [PaymentN] IS NULL) OR " +
-                    "([Kind] IN ('Deposit','Deduction','Refund') AND [DocumentN] IS NULL AND [PaymentN] IS NOT NULL)");
+                    "([Kind] IN ('Deposit','Deduction','Refund','RefundUndo','PriorCorrection') AND [DocumentN] IS NULL AND [PaymentN] IS NOT NULL)");
                 t.HasCheckConstraint("CK_SalesReportSources_Amounts",
                     "[NetAmount] + [VatAmount] = [TotalAmount] AND " +
-                    "(([Kind] IN ('Sale','Deposit') AND [TotalAmount] >= 0) OR " +
+                    "(([Kind] IN ('Sale','Deposit','RefundUndo') AND [TotalAmount] >= 0) OR " +
+                    "([Kind] IN ('PriorCorrection') AND [TotalAmount] = 0 AND [NetAmount] = 0) OR " +
                     "([Kind] IN ('Credit','Deduction','Refund') AND [TotalAmount] <= 0))");
             });
         });

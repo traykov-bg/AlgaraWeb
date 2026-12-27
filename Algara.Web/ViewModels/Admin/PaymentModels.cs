@@ -32,7 +32,7 @@ public sealed class PaymentForm
   var original = Order.Payments.SingleOrDefault(p => p.N == paymentN && p.OrderN == Order.N &&
       p.Kind == PaymentEntryKind.Receipt && p.Amount > 0);
   if (original == null) return;
-  var used = Order.Payments.Where(p => p.ReversesN == paymentN).Sum(p => Math.Abs(p.Amount));
+  var used = Services.Payments.PaymentRules.AppliedAmounts(Order.Payments).GetValueOrDefault(paymentN);
   if (used >= original.Amount) return;
   AdvanceRefundLimit = Math.Min(available, Math.Min(Paid, original.Amount - used));
   Kind = PaymentEntryKind.Refund;

@@ -14,13 +14,14 @@
     const pageSize = 10;
     const typeLabel = {
         sale: 'Стокова разписка', credit: 'Кредитна разписка', return: 'Кредитна разписка',
-        deposit: 'Получено капаро', deduct: 'Приспаднато капаро', refund: 'Върнато капаро'
+        deposit: 'Получено капаро', deduct: 'Приспаднато капаро', refund: 'Върнато капаро',
+        prior: 'Корекция за минал период'
     };
     const kindLabel = {
         person: 'Физическо лице · лични нужди', firm: 'Фирма или неин обект', retail: 'Клиент на дребно',
         contact: 'Само име и телефон · продажба на дребно', unknown: 'Неуточнен получател'
     };
-    const automatic = d => d.type === 'deduct' || d.type === 'refund';
+    const automatic = d => d.type === 'deduct' || d.type === 'refund' || d.type === 'prior';
     const correction = d => d.type === 'credit' || d.type === 'return';
     const allowed = new Set(data.documents.filter(d => !automatic(d) && !d.reason).map(d => d.key));
     const documents = new Map(data.documents.map(d => [d.key, d]));
@@ -115,7 +116,8 @@
     const euro = new Intl.NumberFormat('bg-BG', { useGrouping: 'always', minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const money = value => euro.format(value / 100) + ' €';
     const date = value => value.split('-').reverse().join('.');
-    const title = d => typeLabel[d.type] + ' №' + d.no;
+    const title = d => (d.type === 'refund' && d.gross > 0 ? 'Отмяна на връщане' : typeLabel[d.type]) + ' №' + d.no;
+    const refundLabel = net => net > 0 ? 'Отменени връщания' : 'Върнати капара';
     const productName = line => [line.name, line.variant].filter(Boolean).join(' · ');
     const quantity = line => line.service ? 'Услуга' : line.qty ? line.qty + ' ' + (line.unit || 'бр.') : 'Само цена';
     const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
@@ -144,7 +146,7 @@
         const metric = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${amount(value, true)}</dd></div>`;
         const count = (label, value) => `<div class="between"><dt>${label}</dt><dd><b>${value}</b></dd></div>`;
         const byType = type => report.rows.filter(d => d.type === type).length;
-        const cash = byType('deposit') + byType('deduct') + byType('refund');
+        const cash = byType('deposit') + byType('deduct') + byType('refund') + byType('prior');
         return `<dl class="aw-panel summary">
             ${metric('Общо с ДДС', values.gross, 'total')}${metric('Данъчна основа', values.net)}${metric('ДДС', values.vat)}
             ${counts ? `<div>${count('Стокови разписки', byType('sale'))}${count('Кредитни разписки', report.rows.filter(correction).length)}
@@ -287,7 +289,8 @@
     function documentTable(rows, outside = false, choices = false) {
         function documentCell(d) {
             const check = choices && (!outside || allowed.has(d.key)) ? selectionBox(d) : '';
-            const hint = d.type === 'deduct' ? 'Автоматично при включена разписка' : d.type === 'refund' ? 'Автоматично по капарото' : '';
+            const hint = d.type === 'deduct' ? 'Автоматично при включена разписка' : d.type === 'refund' ? 'Автоматично по капарото' :
+                d.type === 'prior' ? 'Уредена отделно · ' + money(d.paid) : '';
             const status = !outside && (d.reason || hint);
             return `<div class="doc-cell">${check}<div>${source(d)}
                 <small>${date(d.day)} г.${d.origin ? ' · по стокова №' + escape(d.origin) : ''}</small>
@@ -332,7 +335,7 @@
         const deposits = amountFor('deposit'), deductions = amountFor('deduct'), refunds = amountFor('refund');
         const parts = ['Стоки и услуги ' + money(sum(report.products, 'gross'))];
         if (deposits) parts.push('получени капара ' + money(deposits));
-        if (refunds) parts.push('върнати капара ' + money(refunds));
+        if (refunds) parts.push(refundLabel(refunds).toLowerCase() + ' ' + money(refunds));
         if (deductions) parts.push('приспаднати капара ' + money(deductions));
         const count = report.products.length === 1 ? '1 позиция' : report.products.length + ' позиции';
         return `<div class="note"><b>${count} · ${report.qty} бр. стоки</b> · ${parts.join(' · ')}
@@ -381,6 +384,7 @@
             <p>${escape([data.vatNumber, data.address].filter(Boolean).join(' · '))}</p>
             <p>Търговски обект · Магазин (включително предаванията от цеха)</p>`;
         const main = state.paper === 'main';
+        const refunds = amountFor('refund');
         return `<article class="aw-panel paper" ${main ? '' : 'hidden'}>
             ${mast('Отчет за извършените продажби')}
             <h3>Продажби без фактура</h3>${taxTable()}
@@ -388,7 +392,7 @@
             <p>Стокови разписки · ${report.rows.filter(d => d.type === 'sale').length} &nbsp;
                 Кредитни разписки · ${report.rows.filter(correction).length}</p>
             ${report.rows.some(d => automatic(d) || d.type === 'deposit') ?
-                `<p>Получени капара · ${money(amountFor('deposit'))} &nbsp; Върнати капара · ${money(amountFor('refund'))}
+                `<p>Получени капара · ${money(amountFor('deposit'))} &nbsp; ${refundLabel(refunds)} · ${money(refunds)}
                     &nbsp; Приспадания · ${money(amountFor('deduct'))}</p>` : ''}
             <div class="between sign"><div>Съставил &nbsp; ${escape(data.author || '___________________')}</div>
                 <div>Подпис &nbsp; __________________</div></div>
@@ -447,6 +451,7 @@
             if (offsets.length) sections.push('При предаване · ' + amount(d.gross + sum(offsets, 'gross'), true));
         }
         if (d.type === 'deposit' || automatic(d)) {
+            if (d.type === 'prior') sections.push('Разлика за минал период · ' + amount(d.paid) + ' · без промяна на текущата сума');
             const payment = d.originalPaymentN || d.paymentN;
             const connected = all.filter(x => x.key !== d.key && payment && (x.originalPaymentN || x.paymentN) === payment);
             for (const other of connected) sections.push(`${source(other)} · ${date(other.day)} г. · ${amount(other.gross)}`);

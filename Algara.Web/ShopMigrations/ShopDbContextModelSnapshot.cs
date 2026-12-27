@@ -280,6 +280,89 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("CustomerDossierEvents");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.DepositReview", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Choices")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CompanyN")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<int>("OrderN")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("RefundAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<DateOnly?>("RefundDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("Reopened")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Settlement")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("OrderN");
+
+                    b.HasIndex("SubmissionId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyN", "Period", "OrderN", "N");
+
+                    b.ToTable("DepositReviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DepositReviews_Decision", "([Reopened] = 1 AND [Choices] = '[]' AND [Note] IS NULL AND [Settlement] IS NULL AND [RefundAmount] = 0 AND [RefundDate] IS NULL) OR ([Reopened] = 0 AND [Choices] <> '[]' AND [Note] IS NOT NULL AND LEN([Note]) > 0 AND (([RefundAmount] = 0 AND [RefundDate] IS NULL AND [Settlement] IS NOT NULL) OR ([RefundAmount] > 0 AND [RefundDate] IS NOT NULL AND [RefundDate] BETWEEN [Period] AND EOMONTH([Period]))))");
+
+                            t.HasCheckConstraint("CK_DepositReviews_Source", "DAY([Period]) = 1 AND LEN([Fingerprint]) = 64 AND ISJSON([Snapshot]) = 1 AND ISJSON([Choices]) = 1");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.Document", b =>
                 {
                     b.Property<int>("N")
@@ -3369,9 +3452,9 @@ namespace Algara.Web.ShopMigrations
 
                     b.ToTable("SalesReportSources", null, t =>
                         {
-                            t.HasCheckConstraint("CK_SalesReportSources_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND (([Kind] IN ('Sale','Deposit') AND [TotalAmount] >= 0) OR ([Kind] IN ('Credit','Deduction','Refund') AND [TotalAmount] <= 0))");
+                            t.HasCheckConstraint("CK_SalesReportSources_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND (([Kind] IN ('Sale','Deposit','RefundUndo') AND [TotalAmount] >= 0) OR ([Kind] IN ('PriorCorrection') AND [TotalAmount] = 0 AND [NetAmount] = 0) OR ([Kind] IN ('Credit','Deduction','Refund') AND [TotalAmount] <= 0))");
 
-                            t.HasCheckConstraint("CK_SalesReportSources_Source", "([Kind] IN ('Sale','Credit') AND [DocumentN] IS NOT NULL AND [PaymentN] IS NULL) OR ([Kind] IN ('Deposit','Deduction','Refund') AND [DocumentN] IS NULL AND [PaymentN] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_SalesReportSources_Source", "([Kind] IN ('Sale','Credit') AND [DocumentN] IS NOT NULL AND [PaymentN] IS NULL) OR ([Kind] IN ('Deposit','Deduction','Refund','RefundUndo','PriorCorrection') AND [DocumentN] IS NULL AND [PaymentN] IS NOT NULL)");
                         });
                 });
 
@@ -4252,6 +4335,21 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Fabric");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.DepositReview", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Algara.Data.Models.Document", b =>
                 {
                     b.HasOne("Algara.Data.Models.DocumentType", null)
@@ -5052,11 +5150,13 @@ namespace Algara.Web.ShopMigrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("Algara.Data.Models.OrderPayment", null)
+                    b.HasOne("Algara.Data.Models.OrderPayment", "Payment")
                         .WithMany()
                         .HasForeignKey("PaymentN", "OrderN")
                         .HasPrincipalKey("N", "OrderN")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Payment");
 
                     b.Navigation("Report");
                 });

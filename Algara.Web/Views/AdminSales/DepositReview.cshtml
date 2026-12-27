@@ -1,0 +1,389 @@
+﻿@model DepositReviewPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = $"Корекции по поръчка №{Model.OrderN}";
+    var bg = CultureInfo.GetCultureInfo("bg-BG");
+    var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
+    var start = DateOnly.ParseExact(Model.Month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var last = Model.Receipt is { } sale && sale.Day < Model.Through ? sale.Day : Model.Through;
+    var corrections = Model.Payments.Where(p => p.NeedsChoice).ToArray();
+    var reduction = -corrections.Sum(p => p.Amount);
+    var other = Model.CurrentTotal - Model.CurrentOrderTotal;
+    var canWrite = !Model.Closed && Model.Ticket != null && (Model.Resolved || corrections.Length > 0);
+    var decision = Model.Resolved ? Model.History.FirstOrDefault() : null;
+    var choices = decision?.Choices.ToDictionary(x => x.PaymentN, x => x.Kind);
+    var history = Model.History.Skip(decision == null ? 0 : 1);
+    var reports = Model.Payments.Where(p => p.ReportMonth != null).DistinctBy(p => p.ReportMonth);
+    string Money(long cents) => (cents / 100m).ToString("N2", bg) + " €";
+    string Numbers(IEnumerable<string> ids) => string.Join(", ", ids.Select(id => "№" + id));
+    string Kind(string kind) => kind == "error" ? "Грешка в стария запис" : "Действително връщане";
+    string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    string Stamp(DepositReviewHistory row) => $"{row.Actor} · {TimeZoneInfo.ConvertTime(row.Created, zone):dd.MM.yyyy HH:mm}";
+    string Entry(DepositPaymentRow row) => row.Kind switch
+    {
+        "refund" => $"Връщане по №{row.OriginalN}",
+        "correction" when row.Amount > 0 => $"Корекция на връщане №{row.OriginalN}",
+        "correction" => $"Корекция по №{row.OriginalN}",
+        "allocation" => "Разпределение",
+        _ => row.ReportNumber != null ? "Отчетено капаро" : "Получено плащане"
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-deposit-review.css" asp-append-version="true" />
+}
+<div class="deposit-review">
+    <header class="aw-heading">
+        <div>
+            <div class="dr-row">
+                <h1 class="admin-title">@ViewData["Title"]</h1>
+                <span class="aw-tag @(Model.Resolved ? "good" : "")">
+                    <i class="bi @(Model.Resolved ? "bi-check-circle" : "bi-lock")" aria-hidden="true"></i>
+                    @(Model.Closed ? "Приключен месец" : Model.Resolved ? "Решен случай" : "Изисква решение")
+                </span>
+            </div>
+            <p class="dr-muted mt-2">@Model.Company · @start.ToString("MMMM yyyy", bg) г.</p>
+        </div>
+        <div class="aw-actions">
+            <a class="aw-link dr-jump" href="#dr-decision">Към решението <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+            <a class="btn btn-outline-primary" asp-action="SalesReport" asp-route-month="@Model.Month">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>Към месечния отчет
+            </a>
+        </div>
+    </header>
+    @if (Model.Error != null)
+    {
+        <p class="alert alert-danger mb-3" role="alert">@Model.Error</p>
+    }
+    <div class="dr-columns">
+        <div class="aw-stack">
+            <section class="aw-panel dr-ledger">
+                <header class="aw-head">
+                    <h2><i class="bi bi-clock-history" aria-hidden="true"></i>История на капарото</h2>
+                    @foreach (var source in reports)
+                    {
+                        <a class="aw-link" asp-action="SalesReport" asp-route-month="@source.ReportMonth" target="_blank" rel="noopener">
+                            Отчет №@source.ReportNumber · @source.Day.ToString("MMMM yyyy", bg)
+                            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        </a>
+                    }
+                </header>
+                <table>
+                    <caption class="visually-hidden">История на плащанията и корекциите по поръчка №@Model.OrderN</caption>
+                    <thead>
+                        <tr><th scope="col">Дата</th><th scope="col">Платежен запис</th><th class="dr-number" scope="col">Промяна</th><th class="dr-number" scope="col">Платено общо</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var entry in Model.Payments)
+                        {
+                            var basis = choices?.GetValueOrDefault(entry.PaymentN);
+                            <tr class="@(entry.NeedsChoice ? basis != null ? "dr-done" : "dr-issue" : null)">
+                                <td><time datetime="@Iso(entry.Day)">@entry.Day.ToString("dd.MM.yyyy")</time></td>
+                                <td>
+                                    <span class="dr-id">№@entry.PaymentN</span> <strong>@Entry(entry)</strong>
+                                    @if (entry.NeedsChoice)
+                                    {
+                                        <small>@(basis == null ? "За изясняване" : Kind(basis))</small>
+                                    }
+                                    else if (entry.ReportNumber != null)
+                                    {
+                                        <small>Включено в отчет №@entry.ReportNumber</small>
+                                    }
+                                </td>
+                                <td class="dr-number @(entry.Amount < 0 ? "dr-negative" : "dr-positive")">@(entry.Amount > 0 ? "+" : "")@Money(entry.Amount)</td>
+                                <td class="dr-number"><strong>@Money(entry.Balance)</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (Model.ReceiptIncluded)
+                {
+                    <div class="aw-total">
+                        <span>За приспадане по отчетени капара <b>@Money(Model.OldBalance)</b> и за месеца <b>@Money(Model.NewBalance)</b></span>
+                        <strong>@Money(Model.OldBalance + Model.NewBalance)</strong>
+                    </div>
+                }
+                @if (Model.Payments.Any(p => !string.IsNullOrWhiteSpace(p.Note)))
+                {
+                    <details class="mt-2">
+                        <summary>Бележки към плащанията</summary>
+                        <dl class="aw-labels">
+                            @foreach (var p in Model.Payments.Where(p => !string.IsNullOrWhiteSpace(p.Note)))
+                            {
+                                <div><dt>№@p.PaymentN · @Entry(p)</dt><dd>@p.Note</dd></div>
+                            }
+                        </dl>
+                    </details>
+                }
+            </section>
+            @if (Model.Receipt is { } receipt)
+            {
+                <section class="aw-panel">
+                    <header class="aw-head">
+                        <h2><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Стокова разписка №@receipt.No</h2>
+                        <a class="aw-link" asp-action="Document" asp-route-n="@receipt.DocumentN" target="_blank" rel="noopener">
+                            @receipt.Day.ToString("dd.MM.yyyy") г. <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        </a>
+                    </header>
+                    <dl class="dr-stat">
+                        <div><dt>Продажба</dt><dd>@Money(receipt.Gross)</dd></div>
+                        <div><dt>Платено при издаване</dt><dd>@Money(receipt.Paid)</dd></div>
+                        <div><dt>@(receipt.Gross >= receipt.Paid ? "За доплащане" : "Надплатено")</dt><dd>@Money(Math.Abs(receipt.Gross - receipt.Paid))</dd></div>
+                    </dl>
+                    @if (receipt.Lines.Length > 0)
+                    {
+                        <details class="mt-3">
+                            <summary>Редове на разписката</summary>
+                            <dl class="aw-labels">
+                                @foreach (var line in receipt.Lines)
+                                {
+                                    <div><dt>@line.Name @line.Variant · @line.Qty @line.Unit</dt><dd>@Money(line.Gross)</dd></div>
+                                }
+                            </dl>
+                        </details>
+                    }
+                    @if (!Model.ReceiptIncluded)
+                    {
+                        <p class="aw-warn mt-2">Разписката не участва в сумата на отчета. @receipt.Reason</p>
+                    }
+                </section>
+            }
+            @if (Model.Payments.Any(p => p.Kind == "correction" && p.Amount > 0))
+            {
+                <p class="dr-muted"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Положителната корекция на връщане възстановява съответната част от първоначалното капаро. Тя не е ново плащане.</p>
+            }
+        </div>
+        <aside class="aw-stack" id="dr-decision">
+            <section class="aw-panel">
+                @if (decision != null)
+                {
+                    <header class="aw-head"><h2>Записано решение</h2></header>
+                    <small>@Stamp(decision)</small>
+                    <dl class="aw-labels">
+                        @foreach (var group in decision.Choices.GroupBy(x => x.Kind))
+                        {
+                            <div><dt>@Kind(group.Key)</dt><dd>@Numbers(group.Select(x => x.PaymentN))</dd></div>
+                        }
+                        @if (decision.Settlement != null)
+                        {
+                            <div><dt>Сверка със счетоводството</dt><dd>@decision.Settlement</dd></div>
+                        }
+                        @if (decision.RefundDate is { } refundDay)
+                        {
+                            <div><dt>Върнати на @refundDay.ToString("dd.MM.yyyy") г.</dt><dd>@Money(decision.RefundCents)</dd></div>
+                        }
+                        <div><dt>Обосновка</dt><dd>@decision.Note</dd></div>
+                    </dl>
+                    <div class="dr-effect dr-ready">
+                        <div class="dr-row"><span>По поръчката за месеца</span><strong>@Money(Model.CurrentOrderTotal)</strong></div>
+                        <div class="dr-row"><span>@(Model.Closed ? "Приключен отчет" : "Проект за месеца")</span><strong>@Money(Model.CurrentTotal)</strong></div>
+                    </div>
+                }
+                else if (canWrite)
+                {
+                    <header class="aw-head">
+                        <h2>Основание за корекциите</h2>
+                        <button class="aw-link" type="button" data-open-comparison>
+                            <i class="bi bi-layout-split" aria-hidden="true"></i>Сравни вариантите
+                        </button>
+                    </header>
+                    <p class="dr-muted">Платежни записи <strong>@Numbers(corrections.Select(p => p.PaymentN))</strong> · <strong>@Money(-reduction)</strong></p>
+                    <fieldset class="dr-choices" id="dr-common">
+                        <legend class="visually-hidden">Общо основание</legend>
+                        <label>
+                            <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                            <span><strong>Грешка в стария запис</strong><small>Първоначалната сума е била завишена. Няма върнати пари.</small></span>
+                            <input type="radio" name="basis" value="error" autocomplete="off" />
+                        </label>
+                        <label>
+                            <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+                            <span><strong>Действително връщане</strong><small>Клиентът е получил обратно пари от капарото през отчетния месец.</small></span>
+                            <input type="radio" name="basis" value="refund" autocomplete="off" />
+                        </label>
+                    </fieldset>
+                    @if (corrections.Length > 1)
+                    {
+                        <label class="dr-check mt-2"><input type="checkbox" id="dr-separate" autocomplete="off" />Различни основания по записи</label>
+                    }
+                    <div class="dr-list" id="dr-split" hidden>
+                        @foreach (var p in corrections)
+                        {
+                            <label>
+                                <span><strong>№@p.PaymentN</strong> · @Money(p.Amount)<small>@p.Day.ToString("dd.MM.yyyy") г.</small></span>
+                                <select class="form-select" data-payment="@p.PaymentN" data-cents="@(-p.Amount)" autocomplete="off">
+                                    <option value="">Избери основание</option>
+                                    <option value="error">Грешка в стария запис</option>
+                                    <option value="refund">Действително връщане</option>
+                                </select>
+                            </label>
+                        }
+                    </div>
+                    <div class="dr-effect" id="dr-effect">
+                        <strong>Месечен отчет · @start.ToString("MMMM yyyy", bg) г.</strong>
+                        <div class="dr-row my-2" aria-live="polite">
+                            <div><small>Сега</small><span>@Money(Model.CurrentTotal)</span></div>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            <div class="text-end"><small>След решението</small><strong data-total>—</strong></div>
+                        </div>
+                        <small>При първоначалния избор на документи. По №@Model.OrderN сега участват @Money(Model.CurrentOrderTotal).</small>
+                        <details class="mt-2" id="dr-math" hidden>
+                            <summary>Как се получава сумата</summary>
+                            <dl class="aw-labels">
+                                @if (Model.ReceiptIncluded && Model.Receipt is { } included)
+                                {
+                                    <div><dt>Стокова разписка №@included.No</dt><dd>@Money(included.Gross)</dd></div>
+                                    <div><dt>Приспадане на отчетени капара</dt><dd>@Money(-Model.OldBalance)</dd></div>
+                                    <div><dt>Приспадане на капара за месеца</dt><dd>@Money(-Model.NewBalance)</dd></div>
+                                    <div><dt>Плащания и други движения за месеца</dt><dd>@Money(Model.ErrorOrderTotal - included.Gross + Model.OldBalance + Model.NewBalance)</dd></div>
+                                }
+                                else
+                                {
+                                    <div><dt>Преди разглежданите връщания</dt><dd>@Money(Model.ErrorOrderTotal)</dd></div>
+                                }
+                                <div><dt>Връщане по избраните записи</dt><dd data-refund></dd></div>
+                                <div><dt>Общо по №@Model.OrderN</dt><dd data-order></dd></div>
+                                <div><dt>Останали поръчки</dt><dd>@Money(other)</dd></div>
+                            </dl>
+                        </details>
+                    </div>
+                    <dialog id="dr-comparison" aria-labelledby="dr-compare-title">
+                        <header class="aw-head"><h2 id="dr-compare-title">Двата варианта за №@Model.OrderN</h2></header>
+                        <p class="dr-muted mb-3">При едно основание за всички разглеждани записи · @Money(reduction)</p>
+                        <table>
+                            <thead><tr><th scope="col">По поръчката</th><th scope="col">Грешка в записа</th><th scope="col">Върнати пари</th></tr></thead>
+                            <tbody>
+                                <tr><th scope="row">Отделна сверка за стария период</th><td>@Money(-reduction)</td><td>@Money(0)</td></tr>
+                                <tr><th scope="row">Върнати през месеца</th><td>@Money(0)</td><td>@Money(-reduction)</td></tr>
+                                <tr><th scope="row">По №@Model.OrderN за месеца</th><td>@Money(Model.ErrorOrderTotal)</td><td>@Money(Model.ErrorOrderTotal - reduction)</td></tr>
+                                <tr><th scope="row">Проект за месеца</th><td><strong>@Money(other + Model.ErrorOrderTotal)</strong></td><td><strong>@Money(other + Model.ErrorOrderTotal - reduction)</strong></td></tr>
+                            </tbody>
+                        </table>
+                        <p class="dr-muted mt-3">Оригиналният отчет се пази. При грешка разликата се урежда отделно със счетоводството.</p>
+                        <div class="aw-actions justify-content-end mt-3">
+                            <button type="button" class="btn btn-outline-primary" data-dismiss>Затвори</button>
+                        </div>
+                    </dialog>
+                }
+                else
+                {
+                    <h2>Преглед на корекциите</h2>
+                    <p class="aw-warn mt-3">@(Model.Closed ? "Месецът е приключен." : "Решението е недостъпно. Проверете свързаните документи и отворете отново отчета.")</p>
+                }
+                @if (canWrite)
+                {
+                    <form id="dr-form" method="post" asp-action="ResolveDepositReview" autocomplete="off" novalidate
+                          data-order-cents="@Model.ErrorOrderTotal" data-other-cents="@other">
+                        <input type="hidden" name="Ticket" value="@Model.Ticket" />
+                        @if (decision != null)
+                        {
+                            <input type="hidden" name="Reopen" value="true" />
+                            <button class="btn btn-outline-primary mt-3" type="button" id="dr-preview" disabled>Нов преглед</button>
+                        }
+                        else
+                        {
+                            <input type="hidden" name="Choices" />
+                            <div class="dr-fields mt-3" id="dr-evidence" hidden>
+                                <h3>Потвърждение на данните</h3>
+                                <fieldset id="dr-error" hidden disabled>
+                                    <legend>Грешка · <span data-old-label></span></legend>
+                                    <label for="dr-settlement" class="form-label">Как е уредена разликата със счетоводството?</label>
+                                    <textarea class="form-control" rows="2" name="Settlement" id="dr-settlement" maxlength="500" required></textarea>
+                                    <small>Разликата за стария период не се изважда повторно от този месец.</small>
+                                </fieldset>
+                                <fieldset id="dr-refund" hidden disabled>
+                                    <legend>Връщане · <span data-refund-label></span></legend>
+                                    <div class="dr-pair">
+                                        <label>Върната сума (€)
+                                            <input class="form-control" name="RefundAmount" type="text" inputmode="decimal" maxlength="22" required />
+                                        </label>
+                                        <label>Дата на връщане
+                                            <input class="form-control" type="date" name="RefundDate" min="@Iso(start)" max="@Iso(last)" required />
+                                        </label>
+                                    </div>
+                                    <small>Потвърдете вече върнатите пари за периода @start.ToString("dd.MM.yyyy") – @last.ToString("dd.MM.yyyy") г.</small>
+                                </fieldset>
+                                <div>
+                                    <label class="form-label" for="dr-note">Обосновка на решението</label>
+                                    <textarea class="form-control" id="dr-note" name="Note" rows="3" maxlength="600" required
+                                              placeholder="Какво проверихте и какво установихте?"></textarea>
+                                </div>
+                            </div>
+                            <p id="dr-invalid" class="text-danger mt-2" role="alert" hidden></p>
+                            <button class="btn btn-primary w-100 mt-3" type="button" id="dr-preview" disabled>
+                                Преглед на решението <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            </button>
+                            <small class="mt-2 text-center"><i class="bi bi-lock" aria-hidden="true"></i> Приключването на месеца е блокирано до запис на решение.</small>
+                        }
+                        <noscript>Включете JavaScript, за да запишете или преразгледате решение.</noscript>
+                        <dialog id="dr-confirm" aria-labelledby="dr-confirm-title">
+                            <header class="aw-head"><h2 id="dr-confirm-title">@(decision == null ? "Потвърди решението" : "Нов преглед")</h2></header>
+                            <p>Поръчка №@Model.OrderN · @start.ToString("MMMM yyyy", bg) г.</p>
+                            @if (decision == null)
+                            {
+                                <dl class="aw-labels">
+                                    <div data-old-result><dt>Грешка в стария запис</dt><dd data-old-label></dd></div>
+                                    <div data-old-result><dt>Уреждане</dt><dd data-settlement></dd></div>
+                                    <div data-return-result><dt>Действително връщане</dt><dd data-refund-label></dd></div>
+                                    <div data-return-result><dt>Дата на връщане</dt><dd data-date></dd></div>
+                                    <div><dt>Обосновка</dt><dd data-note></dd></div>
+                                    <div><dt>По поръчката за месеца</dt><dd data-order></dd></div>
+                                    <div><dt>Останали поръчки</dt><dd>@Money(other)</dd></div>
+                                </dl>
+                                <div class="aw-total"><span>Проект след решението</span><strong data-total></strong></div>
+                                <p class="dr-info mt-3">Записът не променя приключения отчет и не създава ново плащане. Показаните суми са при първоначалния избор на документи.</p>
+                            }
+                            else
+                            {
+                                <p class="aw-warn my-3">Приключването на месеца ще бъде блокирано до ново решение. Досегашното решение ще се запази в историята.</p>
+                            }
+                            <label class="dr-check mt-3">
+                                <input name="Confirmed" type="checkbox" value="true" required />
+                                @(decision == null ? "Проверих записите и основанието. Потвърждавам отражението върху отчета." : "Връщам поръчката за нов преглед.")
+                            </label>
+                            <div class="aw-actions justify-content-end mt-3">
+                                <button type="button" class="btn btn-outline-secondary" data-dismiss>Отказ</button>
+                                <button type="submit" class="btn btn-primary" disabled>@(decision == null ? "Запиши решение" : "Върни за преглед")</button>
+                            </div>
+                        </dialog>
+                    </form>
+                }
+            </section>
+            @if (history.Any())
+            {
+                <details class="aw-panel">
+                    <summary>Предишни решения (@history.Count())</summary>
+                    <ol class="aw-history">
+                        @foreach (var entry in history)
+                        {
+                            <li>
+                                <strong>@(entry.Reopened ? "Върнато за нов преглед" : "Записано решение")</strong>
+                                <small>@Stamp(entry)</small>
+                                @foreach (var group in entry.Choices.GroupBy(x => x.Kind))
+                                {
+                                    <p>@Kind(group.Key) · @Numbers(group.Select(x => x.PaymentN))</p>
+                                }
+                                @if (entry.RefundDate is { } refundDate)
+                                {
+                                    <p>@refundDate.ToString("dd.MM.yyyy") г. · @Money(entry.RefundCents)</p>
+                                }
+                                @if (entry.Settlement != null)
+                                {
+                                    <p>@entry.Settlement</p>
+                                }
+                                @if (entry.Note != null)
+                                {
+                                    <p>@entry.Note</p>
+                                }
+                            </li>
+                        }
+                    </ol>
+                </details>
+            }
+        </aside>
+    </div>
+</div>
+@section Scripts {
+    @if (canWrite)
+    {
+        <script src="~/js/admin-deposit-review.js" asp-append-version="true" defer></script>
+    }
+}

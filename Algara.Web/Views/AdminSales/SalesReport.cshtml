@@ -6,6 +6,7 @@
     var start = DateOnly.ParseExact(report.Month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
     var end = new DateOnly(start.Year, start.Month, DateTime.DaysInMonth(start.Year, start.Month));
     var closed = report.Number != null;
+    var blocked = report.DepositReviews.Any(r => !r.Resolved);
     string Period(DateOnly day) => day.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 }
 @section Styles {
@@ -57,6 +58,35 @@
             Изборът и сумите са запазени.
         </div>
     }
+    @if (report.DepositReviews.Length > 0)
+    {
+        <section class="aw-panel mb-3 no-print" aria-labelledby="deposit-reviews-title">
+            <h2 id="deposit-reviews-title">Корекции на отчетени капара</h2>
+            @foreach (var entry in report.DepositReviews)
+            {
+                <div class="between mt-2">
+                    <div>
+                        <strong>Поръчка №@entry.OrderN</strong>
+                        <span class="aw-tag @(entry.Resolved ? "good" : "")">@(entry.Resolved ? "Решено" : "Изисква решение")</span>
+                        <small>Записи · @entry.Count &nbsp; Общо · −@((entry.Amount / 100m).ToString("N2", CultureInfo.GetCultureInfo("bg-BG"))) €</small>
+                    </div>
+                    @if (Model.CanClose)
+                    {
+                        <a class="aw-link" asp-action="DepositReview" asp-route-month="@report.Month" asp-route-orderN="@entry.OrderN">
+                            @(entry.Resolved ? "Виж решението" : "Прегледай корекциите")
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </a>
+                    }
+                </div>
+            }
+            @if (blocked)
+            {
+                <p class="note caution mt-2 mb-0"><i class="bi bi-lock" aria-hidden="true"></i>
+                    Месецът остава отворен до решение по всяка поръчка с неизяснена корекция на отчетено капаро.
+                </p>
+            }
+        </section>
+    }
     <script type="application/json" id="sales-report-data">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(report, System.Text.Json.JsonSerializerOptions.Web))</script>
     <noscript>Включете JavaScript, за да прегледате документите и сумите за месеца.</noscript>
     <div id="report-content"></div>
@@ -66,6 +96,11 @@
             @if (!Model.CanClose)
             {
                 <p>Нямате право да приключвате отчет за продажбите.</p>
+            }
+            else if (blocked)
+            {
+                <p>Първо изяснете корекциите на отчетените капара.</p>
+                <button type="button" class="primary" disabled>Приключи месеца</button>
             }
             else if (Model.Today < end)
             {

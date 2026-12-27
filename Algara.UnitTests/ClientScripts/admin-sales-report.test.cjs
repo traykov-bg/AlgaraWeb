@@ -244,6 +244,61 @@ test('a refund from an earlier month can stand alone without an empty editable c
     assert.equal(p.get('close-month').disabled, false);
 });
 
+const reviewed = [
+    source(1, 12000),
+    ...[[5, 0, -3000], [6, -10000], [7, 10000], [8, -2000]].map(([id, gross, paid = gross]) =>
+        source(id, gross, { key: 'p' + id, lines: [], order: 19, type: gross ? 'refund' : 'prior', paid,
+            paymentN: String(id), originalPaymentN: '4', originalDay: '2026-11-29', fromNumber: '11' }))
+];
+
+test('reviewed corrections show the old difference separately and resist manual and bulk omission', () => {
+    const mandatory = ['p5', 'p6', 'p7', 'p8'];
+    const p = page(reviewed, { omitted: mandatory });
+    assert.deepEqual(p.omitted(), []);
+    assert.match(p.view(), /Корекция за минал период №5.*Уредена отделно · -30,00 €/);
+    assert.match(p.view(), /Върнато капаро №6/);
+    assert.match(p.view(), /Отмяна на връщане №7/);
+    assert.doesNotMatch(p.view(), /id="choose-p/);
+    p.click('doc:p5');
+    assert.match(p.html('report-detail'), /Разлика за минал период .*?-30,00 €.*без промяна на текущата сума/);
+    assert.match(p.html('report-detail'), /Отчет №11.*По плащане №4.*month=2026-11/);
+    for (const key of mandatory) p.choose(key, false);
+    assert.deepEqual(p.included(), ['d1', ...mandatory]);
+    p.click('unselect-filtered');
+    assert.deepEqual(p.omitted(), ['d1']);
+    assert.deepEqual(p.included(), mandatory);
+    p.click('close');
+    assert.match(p.html('review'), /Автоматични записи · 4/);
+    assert.match(p.html('review'), /-20,00 €/);
+});
+
+test('draft and closed print net the reversed refund and never subtract the earlier error again', () => {
+    const draft = page(reviewed);
+    const closed = page(reviewed, { number: '12', included: draft.included() });
+    for (const p of [draft, closed]) {
+        p.click('tab:print');
+        const view = p.view();
+        const papers = view.slice(view.indexOf('<article'));
+        assert.match(papers, /Върнати капара · -20,00 €/);
+        assert.match(papers, /върнати капара -20,00 €.*Общо 100,00 €/);
+        assert.doesNotMatch(papers, /-30,00 €/);
+    }
+});
+
+test('only a positive net refund is labelled as a reversal in the item breakdown and print', () => {
+    const p = page(reviewed.filter(d => d.key === 'p7' || d.key === 'p8'));
+    p.click('tab:items');
+    assert.match(p.view(), /отменени връщания 80,00 €/);
+    p.click('tab:print');
+    assert.match(p.view(), /Отменени връщания · 80,00 €/);
+    assert.doesNotMatch(p.view(), /върнати капара/i);
+
+    const old = page([source(2, 36000, { lines: [], type: 'deposit', paymentN: '2' })],
+        { number: '11', included: ['d2'] });
+    old.click('tab:print');
+    assert.match(old.view(), /Получени капара · 360,00 € &nbsp; Върнати капара · 0,00 €/);
+});
+
 test('one explicit review is required, cancel resets it, repeated submit cannot issue twice', () => {
     const p = page(sample);
     p.choose('d318', false);

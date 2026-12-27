@@ -11,6 +11,7 @@ internal sealed record ReportOrder(int N, int? PartnerN, string? ContactName, bo
 internal sealed record ReportHandover(int N, int OrderN, string Number, DateOnly Day, DateTime Created, Guid SubmissionId, int? PartnerN);
 internal sealed record ReportPayment(long N, int OrderN, PaymentEntryKind Kind, DateOnly Day, DateTime Recorded,
     Guid SubmissionId, decimal Amount, long? ReversesN, string Location);
+internal sealed record DepositResolution(HashSet<long> Errors, HashSet<long> Refunds, DateOnly? RefundDate);
 internal sealed record ReportEntry(int OrderN, int? DocumentN, long? PaymentN, string Kind, DateOnly Period,
     string Number, decimal Net, decimal Gross, bool IsSingle);
 internal sealed record ReportNote(int OrderN, int? DocumentN, long? RefundN, string Number);
@@ -96,7 +97,8 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
         return row;
     }
 
-    public IEnumerable<SalesReportDocument> Build(Document[] documents, ReportPayment[] payments)
+    public IEnumerable<SalesReportDocument> Build(Document[] documents, ReportPayment[] payments,
+        DepositResolution? decision = null)
     {
         var ledger = new List<SalesReportDocument>();
         var problem = order.Split ? "Проверете разпределените плащания по поръчката" : null;
@@ -110,7 +112,7 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
                 .ToLookup(p => p.ReversesN!.Value);
             foreach (var payment in payments.Where(p => p.Kind == PaymentEntryKind.Receipt && p.Amount > 0 && BeforeHandover(p)))
             {
-                var issue = AddPayment(ledger, payment, reversals, commonIssue);
+                var issue = AddPayment(ledger, payment, reversals, commonIssue, decision);
                 problem ??= issue;
             }
             foreach (var allocation in payments.Where(p => p.Kind == PaymentEntryKind.Allocation &&
@@ -189,7 +191,7 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
     }
 
     private string? AddPayment(List<SalesReportDocument> ledger, ReportPayment payment,
-        ILookup<long, ReportPayment> reversals, string? pending)
+        ILookup<long, ReportPayment> reversals, string? pending, DepositResolution? decision)
     {
         var current = Current(payment.Day);
         var deposit = Deposit(payment);
@@ -197,11 +199,11 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
         var bill = advance ?? bills.FirstOrDefault();
         var prior = history.FirstOrDefault(h => h.PaymentN == payment.N && h.Kind == "Deposit");
         var changes = reversals[payment.N].ToArray();
-        foreach (var adjustment in changes.SelectMany(p => reversals[p.N]).Where(p => Current(p.Day)))
-            ledger.Add(Hold(Reversal(adjustment, deposit, AdvanceNet(Cents(adjustment.Amount))),
-                "Корекция на върнато капаро. Проверете плащането и предходното връщане."));
         if (bill != null)
         {
+            foreach (var adjustment in changes.SelectMany(p => reversals[p.N]).Where(p => Current(p.Day)))
+                ledger.Add(Hold(Reversal(adjustment, deposit, AdvanceNet(Cents(adjustment.Amount))),
+                    "Корекция на върнато капаро. Проверете плащането и предходното връщане."));
             if (current) ledger.Add(Billed(deposit, bill, null));
             foreach (var reversal in changes.Where(p => Current(p.Day)))
                 ledger.Add(Billed(Reversal(reversal, deposit, AdvanceNet(Cents(reversal.Amount))), bill,
@@ -234,28 +236,9 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
         // the refund. The single report deducted only the balance after that refund.
         if (history.Any(h => h.PaymentN == payment.N && h.Kind == "Deduction" && !h.IsSingle))
             issue = "Капарото вече е приспаднато";
-        if (changes.Any(p => p.Day < payment.Day || p.Amount >= 0 || reversals[p.N].Any()) ||
-            payment.Amount + changes.Sum(p => p.Amount) < 0)
-            issue = "Проверете корекциите по капарото";
-        var balance = prior == null ? deposit.Gross : Cents(prior.Gross);
-        var basis = prior == null ? deposit.Net : Cents(prior.Net);
         var refunds = new List<SalesReportDocument>();
-        foreach (var reversal in changes)
-        {
-            var next = balance + Cents(reversal.Amount);
-            var nextBasis = AdvanceNet(next);
-            var refund = Reversal(reversal, deposit, nextBasis - basis);
-            if (Current(reversal.Day))
-                refunds.Add(refund with { Requires = current ? [deposit.Key] : [], FromNumber = prior?.Number });
-            else
-            {
-                var reported = history.FirstOrDefault(h => h.PaymentN == reversal.N && h.Kind == "Refund");
-                if (reported == null || reported.Gross != reversal.Amount || Cents(reported.Net) != refund.Net)
-                    issue = "Проверете отчитането на върнатото капаро за " + Month(reversal.Day);
-            }
-            balance = next;
-            basis = nextBasis;
-        }
+        var problem = ApplyChanges(refunds, payment, changes, reversals, deposit, prior, decision, out var balance, out var basis);
+        issue ??= problem;
         if (current) ledger.Add(issue == null ? Classify(deposit) : Hold(deposit, issue));
         foreach (var refund in refunds)
             ledger.Add(issue == null ? Classify(refund) : Hold(refund, issue));
@@ -268,6 +251,95 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
             Requires = current ? [DocumentKey(sale.N), deposit.Key] : [DocumentKey(sale.N)]
         });
         return null;
+    }
+
+    // Only a correction of a receipt included as a deposit in a closed period
+    // needs a choice. A correction of a refund restores the original balance.
+    internal ReportPayment[] ReviewPayments(ReportPayment[] payments)
+    {
+        if (order.Direct || bills.Length != 0) return [];
+        var deposits = history.Where(h => h.Kind == "Deposit" && h.Period < month &&
+                !advances.Any(a => a.SourceN == h.PaymentN))
+            .Select(h => h.PaymentN).ToHashSet();
+        return payments.Where(p => p.Kind == PaymentEntryKind.Correction && p.Amount < 0 &&
+            Current(p.Day) && p.ReversesN.HasValue && deposits.Contains(p.ReversesN) && BeforeHandover(p)).ToArray();
+    }
+
+    private string? ApplyChanges(List<SalesReportDocument> refunds, ReportPayment payment, ReportPayment[] changes,
+        ILookup<long, ReportPayment> reversals, SalesReportDocument deposit, ReportEntry? prior,
+        DepositResolution? decision, out long balance, out long basis)
+    {
+        balance = prior == null ? deposit.Gross : Cents(prior.Gross);
+        basis = prior == null ? deposit.Net : Cents(prior.Net);
+        string? issue = null;
+        var booked = history.Where(h => h.Kind is "Refund" or "RefundUndo" or "PriorCorrection")
+            .ToDictionary(h => h.PaymentN!.Value);
+        var events = new List<ReportPayment>();
+        foreach (var reversal in changes)
+        {
+            events.Add(reversal);
+            var restores = reversals[reversal.N].ToArray();
+            if (reversal.Day < payment.Day || reversal.Amount >= 0 ||
+                restores.Length > 0 && (reversal.Kind != PaymentEntryKind.Refund ||
+                    restores.Any(r => r.Kind != PaymentEntryKind.Correction || r.Amount <= 0 || r.Day < reversal.Day) ||
+                    restores.Sum(r => r.Amount) > -reversal.Amount))
+                issue = "Проверете корекциите по капарото";
+            events.AddRange(restores);
+        }
+
+        // The limit follows the actual payments. The tax allocation below can put a
+        // later error before an earlier refund that has since been reversed.
+        var actual = deposit.Gross;
+        foreach (var movement in events.OrderBy(p => p.Day).ThenBy(p => p.N))
+        {
+            actual += Cents(movement.Amount);
+            if (actual < 0 || actual > deposit.Gross) issue = "Проверете остатъка по капарото";
+        }
+
+        bool PriorError(ReportPayment p) => Current(p.Day)
+            ? decision?.Errors.Contains(p.N) == true
+            : booked.GetValueOrDefault(p.N)?.Kind == "PriorCorrection";
+
+        DateOnly EffectiveDay(ReportPayment p) =>
+            Current(p.Day) && decision?.Refunds.Contains(p.N) == true ? decision.RefundDate!.Value : p.Day;
+
+        // Apply separately settled errors before calculating the month's refund tax.
+        // On later handovers use the frozen source amounts, including cents assigned
+        // to partial refunds. A restoration is signed positively, never a new receipt.
+        foreach (var change in events.OrderBy(p => First(p.Day)).ThenByDescending(PriorError)
+                     .ThenBy(EffectiveDay).ThenBy(p => p.N))
+        {
+            var next = balance + Cents(change.Amount);
+            var nextBasis = AdvanceNet(next);
+            var row = Reversal(change, deposit, nextBasis - basis);
+            var error = PriorError(change);
+            if (Current(change.Day))
+            {
+                if (prior != null && change.Kind == PaymentEntryKind.Correction && change.Amount < 0 &&
+                    !error && decision?.Refunds.Contains(change.N) != true)
+                    issue = "Нужно е решение за корекция на отчетено капаро";
+                if (error)
+                    row = row with { Type = "prior", Net = 0, Vat = 0, Gross = 0 };
+                refunds.Add(row with
+                {
+                    Day = EffectiveDay(change), Requires = prior == null ? [deposit.Key] : [],
+                    FromNumber = prior?.Number
+                });
+            }
+            else
+            {
+                var old = booked.GetValueOrDefault(change.N);
+                if (old == null || old.Period != First(change.Day) ||
+                    old.Gross != (error ? 0m : change.Amount) ||
+                    !error && old.Kind != (change.Amount > 0 ? "RefundUndo" : "Refund"))
+                    issue = "Проверете отчитането на капарото за " + Month(change.Day);
+                else if (!error) nextBasis = basis + Cents(old.Net);
+            }
+            balance = next;
+            basis = nextBasis;
+        }
+        if (basis != AdvanceNet(balance)) issue = "Проверете основата на отчетеното капаро";
+        return issue;
     }
 
     private static SalesReportDocument Reversal(ReportPayment reversal, SalesReportDocument deposit, long net)

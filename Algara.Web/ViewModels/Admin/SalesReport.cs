@@ -46,6 +46,9 @@ public sealed record SalesReportDocument
 public sealed record SalesReportData(int CompanyN, string Company, string Registration, string? VatNumber,
     string Address, string Month, DateOnly Through, SalesReportDocument[] Documents)
 {
+    public DepositReviewStatus[] DepositReviews { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal DepositReviewContext? ReviewContext { get; init; }
     public string Version { get; init; } = "";
     public string[] Omitted { get; init; } = [];
     public string[] Included { get; init; } = [];

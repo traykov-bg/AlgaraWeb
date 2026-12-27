@@ -32,6 +32,8 @@ public sealed partial class WarehousePostingService
                 throw new Rejected(Stale);
 
             var data = await new SalesQueries(db, clock).ReportDraftAsync(p.Company, request.Period, p.Today, ct);
+            if (data.DepositReviews.Any(r => !r.Resolved))
+                throw new Rejected("Изяснете корекциите по отчетените капара преди приключване на месеца.");
             if (data.Version != request.Version)
                 throw new Rejected("Документите са променени. Прегледайте обновения проект и потвърдете отново.");
             var selected = SalesReportRules.Select(data, request.Omitted, request.Included)

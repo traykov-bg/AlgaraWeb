@@ -22,6 +22,7 @@ public sealed class SalesReportSource
     public SalesReport Report { get; set; } = null!;
     public int? DocumentN { get; set; }
     public long? PaymentN { get; set; }
+    public OrderPayment? Payment { get; set; }
     public int OrderN { get; set; }
     public string Kind { get; set; } = "";
     public decimal NetAmount { get; set; }

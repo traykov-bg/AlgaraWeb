@@ -54,7 +54,20 @@ public sealed partial class SalesQueries
             document.CreatedAtUtc == default ? DateTime.MaxValue : document.CreatedAtUtc,
             document.SubmissionId, document.PartnerN);
         var account = new ReportAccount(period, source, buyer, [sale], [], [], [], history, closed, []);
-        var rows = account.Build([document], payments)
+        DepositResolution? decision = null;
+        if (account.ReviewPayments(payments).Length > 0)
+        {
+            // Validate the decision against the order before this proposed handover.
+            // Only the remaining balance is deducted here. The refund itself stays
+            // in the monthly report, which will also see the new handover.
+            var draft = await ReportDraftAsync(company, period, document.DocumentDate, ct);
+            var review = draft.DepositReviews.SingleOrDefault(r => r.OrderN == order.N);
+            if (review is not { Resolved: true })
+                return (null, "Първо прегледайте корекциите по капарото в месечния отчет или издайте само стокова разписка.");
+            var entry = await db.DepositReviews.AsNoTracking().SingleAsync(r => r.N == review.Revision, ct);
+            decision = Decision(entry);
+        }
+        var rows = account.Build([document], payments, decision)
             .Where(d => d.Type == "sale" || d.Type == "deduct" && d.FromNumber != null).ToArray();
         if (rows[0].Reason is { } reason) return (null, reason);
         var data = new SalesReportData(company.N, company.SiteName, company.RegistrationNumber ?? "", company.VatNumber,

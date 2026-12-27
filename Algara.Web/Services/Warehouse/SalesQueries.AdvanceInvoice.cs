@@ -19,7 +19,9 @@ public sealed partial class SalesQueries
     public static IQueryable<int> UnsettledDepositOrders(IQueryable<SalesReportSource> sources) =>
         sources.Where(s => s.PaymentN.HasValue)
             .GroupBy(s => new { s.Report.CompanyN, s.OrderN })
-            .Where(g => g.Sum(s => s.TotalAmount) != 0m)
+            // A separately settled earlier error releases the corresponding deposit without
+            // reducing this month's turnover. Its original payment is immutable.
+            .Where(g => g.Sum(s => s.Kind == "PriorCorrection" ? s.Payment!.Amount : s.TotalAmount) != 0m)
             .Select(g => g.Key.OrderN);
 
     // At handover the receipt becomes the only source for a new sales invoice.

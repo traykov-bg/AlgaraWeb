@@ -55,6 +55,23 @@ public sealed class AdvanceRefundEntryTests
     }
 
     [Fact]
+    public void CorrectedRefundRestoresThePaymentShareWithinTheInvoiceLimit()
+    {
+        var form = Form();
+        form.Order.Payments.Add(new()
+        {
+            N = PaymentN + 2, OrderN = 42, Kind = PaymentEntryKind.Correction, Amount = 40m,
+            ReversesN = PaymentN + 1
+        });
+        form.Paid += 40m;
+
+        form.PrepareAdvanceRefund(PaymentN, 360m);
+        Assert.Equal(340m, form.AdvanceRefundLimit);
+        form.PrepareAdvanceRefund(PaymentN, 310m);
+        Assert.Equal(310m, form.AdvanceRefundLimit);
+    }
+
+    [Fact]
     public void AStaleOrExhaustedReceiptNeverSelectsAnotherPayment()
     {
         static void Unavailable(PaymentForm form, long id, decimal limit = 300m)

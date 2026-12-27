@@ -16,10 +16,23 @@ public static class PaymentRules
 
  // A combined receipt is recorded once. Its distributed shares can only be refunded
  // on the orders which received the corresponding positive allocation.
- public static Dictionary<long, decimal> AppliedAmounts(IEnumerable<OrderPayment> payments) =>
-     payments.Where(p => p.ReversesN.HasValue || p.AllocatedFromN.HasValue && p.Amount < 0)
-         .GroupBy(p => p.ReversesN ?? p.AllocatedFromN!.Value)
-         .ToDictionary(g => g.Key, g => g.Sum(p => Math.Abs(p.Amount)));
+ public static Dictionary<long, decimal> AppliedAmounts(IEnumerable<OrderPayment> payments)
+ {
+  var bySource = payments.Where(p => p.ReversesN.HasValue || p.AllocatedFromN.HasValue && p.Amount < 0)
+      .ToLookup(p => p.ReversesN ?? p.AllocatedFromN!.Value);
+  return bySource.ToDictionary(g => g.Key, g => g.Sum(Applied));
+
+  decimal Applied(OrderPayment entry)
+  {
+   if (entry.Kind != PaymentEntryKind.Refund || entry.Amount >= 0) return Math.Abs(entry.Amount);
+
+   // A refund correction consumes the refund's own limit but restores that portion
+   // of the receipt or positive allocation. Never release a sibling refund's share.
+   var restored = bySource[entry.N].Where(c => c.OrderN == entry.OrderN &&
+       c.Kind == PaymentEntryKind.Correction && c.Amount > 0).Sum(c => c.Amount);
+   return Math.Max(0m, -entry.Amount - restored);
+  }
+ }
 
  public static bool CanReverse(PaymentEntryKind action, OrderPayment original) => action switch
  {
