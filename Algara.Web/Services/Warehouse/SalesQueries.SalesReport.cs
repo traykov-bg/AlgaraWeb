@@ -39,7 +39,7 @@ public sealed partial class SalesQueries
     }
 
     private IQueryable<ReportPayment> ReportPayments(int[] orders, DateOnly through) =>
-        db.OrderPayments.AsNoTracking().Where(p => orders.Contains(p.OrderN) &&
+        EffectiveOrderPayments().AsNoTracking().Where(p => orders.Contains(p.OrderN) &&
             p.CombinedInvoiceN == null && p.PaidOn <= through)
         .OrderBy(p => p.PaidOn).ThenBy(p => p.N).Select(p => new ReportPayment(p.N, p.OrderN, p.Kind,
             p.PaidOn, p.RecordedAtUtc, p.SubmissionId, p.Amount, p.ReversesN, p.Location));
@@ -67,7 +67,7 @@ public sealed partial class SalesQueries
         // Orders without a handover belong to the one activated warehouse company.
         // Never import payments attached to another issuer's sale or advance.
         var reopened = ReopenedHandoverOrders(db.Documents, company.N);
-        var payOrders = db.OrderPayments.Where(p => p.CombinedInvoiceN == null &&
+        var payOrders = EffectiveOrderPayments().Where(p => p.CombinedInvoiceN == null &&
             p.PaidOn >= month && p.PaidOn <= through &&
             (p.Order.CreationChannel != "DirectSale" || reopened.Contains(p.OrderN)) &&
             !db.ActiveDocuments.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Receipt &&

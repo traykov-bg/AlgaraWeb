@@ -89,7 +89,7 @@ public sealed partial class SalesQueries
         var advanceItemN = source.Items.Single().N;
         if (await db.InvoiceAdvanceDeductions.AnyAsync(d => d.SourceInvoiceItemN == advanceItemN, ct))
             return (null, "Авансът вече е приспаднат. Проверете фактурата по разписката.");
-        var movements = db.OrderPayments.Where(p => p.OrderN == refund.OrderN);
+        var movements = EffectiveOrderPayments().Where(p => p.OrderN == refund.OrderN);
         var reversals = movements.Where(p => p.ReversesN == paymentN);
         if (await AllocationConflictAsync(refund.OrderN, true, ct) ||
             await reversals.AnyAsync(p => p.Kind != PaymentEntryKind.Refund || p.Amount >= 0, ct) ||

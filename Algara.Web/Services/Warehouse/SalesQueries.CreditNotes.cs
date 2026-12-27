@@ -128,10 +128,8 @@ public sealed partial class SalesQueries
                             WHEN EXISTS (SELECT 1 FROM OrderPayments t
                                    WHERE t.OrderN = p.OrderN AND t.Kind = {(int)PaymentEntryKind.Allocation}
                                      AND t.CombinedInvoiceN IS NULL)
-                              OR EXISTS (SELECT 1 FROM OrderPayments t WHERE t.ReversesN = a.PaymentN AND
-                                   (t.Kind <> {(int)PaymentEntryKind.Refund} OR
-                                    EXISTS (SELECT 1 FROM OrderPayments x WHERE x.ReversesN = t.N)))
-                              OR -(SELECT SUM(t.Amount) FROM OrderPayments t WHERE t.ReversesN = a.PaymentN) > original.Amount
+                              OR -(SELECT SUM(t.Amount) FROM OrderPayments t WHERE t.ReversesN = a.PaymentN
+                                   AND t.Kind = {(int)PaymentEntryKind.Refund}) > original.Amount
                             THEN 1 ELSE 0 END
                 FROM OrderPayments p
                 JOIN InvoiceDetails a ON a.PaymentN = p.ReversesN AND a.OrderN = p.OrderN
@@ -148,6 +146,10 @@ public sealed partial class SalesQueries
                 AND n.Direction = {(int)DocumentDirection.Outgoing} AND n.InvoiceTypeN = {InvoiceType.Credit}
             WHERE s.InvoiceN IS NULL OR i.N IS NOT NULL
             """);
+        // Use the same signed adjustments as the advance picker and issuance preview.
+        var ledger = EffectiveOrderPayments();
+        var disputed = ledger.Where(t => t.ReversesN.HasValue &&
+            (t.Kind != PaymentEntryKind.Refund || ledger.Any(x => x.ReversesN == t.N)));
         return from c in candidates
                join part in CreditReceiptTotals(companyN) on c.SaleN equals part.DocumentN into parts
                from p in parts.DefaultIfEmpty()
@@ -157,7 +159,8 @@ public sealed partial class SalesQueries
                    RefundN = c.RefundN, PaymentN = c.PaymentN, OrderN = c.OrderN, Date = c.Date, Amount = c.Amount,
                    Reason = c.Reason, Store = c.Store, ItemName = c.ItemName, Quantity = c.Quantity, Recipient = c.Recipient,
                    SourceInvoiceN = c.SourceInvoiceN, SourceNumber = c.SourceNumber, NoteN = c.NoteN, NoteNumber = c.NoteNumber,
-                   Status = c.Status == CreditNoteLink.Waiting && c.SaleN != null && c.Amount > p!.Remaining
+                   Status = c.Status == CreditNoteLink.Waiting && c.PaymentN != null && disputed.Any(t => t.ReversesN == c.PaymentN)
+                       ? "За проверка" : c.Status == CreditNoteLink.Waiting && c.SaleN != null && c.Amount > p!.Remaining
                        ? "За проверка · над остатъка" : c.Status
                };
     }

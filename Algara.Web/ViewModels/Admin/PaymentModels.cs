@@ -8,6 +8,10 @@ public sealed class PaymentForm
  public string Version { get; set; } = "";
  public Guid SubmissionId { get; set; } = Guid.NewGuid();
  public PaymentEntryKind Kind { get; set; }
+ public bool ConfirmDebt { get; set; }
+ [BindNever,ValidateNever] public long? UndoPaymentN { get; set; }
+ [BindNever,ValidateNever] public string? UndoError { get; set; }
+ [BindNever,ValidateNever] public string? UndoReason { get; set; }
  [Required] public string Amount { get; set; } = "";
  public int? MethodN { get; set; }
  [Required,StringLength(200)] public string Location { get; set; } = "";
@@ -32,9 +36,9 @@ public sealed class PaymentForm
   var original = Order.Payments.SingleOrDefault(p => p.N == paymentN && p.OrderN == Order.N &&
       p.Kind == PaymentEntryKind.Receipt && p.Amount > 0);
   if (original == null) return;
-  var used = Services.Payments.PaymentRules.AppliedAmounts(Order.Payments).GetValueOrDefault(paymentN);
-  if (used >= original.Amount) return;
-  AdvanceRefundLimit = Math.Min(available, Math.Min(Paid, original.Amount - used));
+  var limit = Services.Payments.PaymentRules.ReversalLimit(Order, Paid, PaymentEntryKind.Refund, original);
+  if (limit == 0) return;
+  AdvanceRefundLimit = Math.Min(available, limit);
   Kind = PaymentEntryKind.Refund;
   ReversesN = paymentN;
   Amount = "";

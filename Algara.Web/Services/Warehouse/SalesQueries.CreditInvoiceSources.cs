@@ -68,21 +68,29 @@ public sealed partial class SalesQueries
     {
         // A refund is a real, signed ledger entry. A credit note for that same entry must
         // not consume the advance again. Transfers have no reliable source payment.
+        var ledger = EffectiveOrderPayments();
         return IssuedAdvances(companyN).Where(a =>
                 a.Invoice.Items.Any(l => l.LineType == InvoiceLineType.Advance && l.VatRate == 20m) &&
                 a.Payment!.Kind == PaymentEntryKind.Receipt &&
                 a.Payment.Amount == a.Invoice.TotalAmount && a.Payment.PaidOn == a.Invoice.TaxDate &&
                 !db.InvoiceAdvanceDeductions.Any(d => d.SourceInvoiceItem!.InvoiceN == a.InvoiceN) &&
-                !a.Order!.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null ||
-                    t.ReversesN == a.PaymentN && (t.Kind != PaymentEntryKind.Refund || t.Amount >= 0 ||
-                        t.PaidOn < a.Invoice.TaxDate || t.PaidOn > today || t.RecordedAtUtc < a.Invoice.CreatedAtUtc ||
-                        db.OrderPayments.Any(c => c.ReversesN == t.N))))
+                !ledger.Any(t => t.OrderN == a.OrderN &&
+                    (t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null ||
+                     t.ReversesN == a.PaymentN && (t.Kind != PaymentEntryKind.Refund || t.Amount >= 0 ||
+                         t.PaidOn < a.Invoice.TaxDate || t.PaidOn > today || t.RecordedAtUtc < a.Invoice.CreatedAtUtc ||
+                         ledger.Any(c => c.ReversesN == t.N)))))
             .Select(a => new CreditCandidate
             {
                 InvoiceN = a.InvoiceN, OrderN = a.OrderN!.Value, PaymentN = a.PaymentN, Total = a.Invoice.TotalAmount,
                 Combined = false, ReceiptN = null,
-                Used = -a.Order!.Payments.Where(t => t.ReversesN == a.PaymentN).Sum(t => t.Amount),
-                Limit = a.Order!.Payments.Sum(t => t.Amount)
+                Used = -a.Order!.Payments.Where(t => t.Kind == PaymentEntryKind.Refund && t.ReversesN == a.PaymentN)
+                    .Sum(t => t.Amount),
+                // As in PaymentRules.ReversalLimit, only excess funds can be returned
+                // after handover. Subtract in cents to preserve the last cent of a SQL SUM.
+                Limit = (a.Order!.Payments.Sum(t => (long)(t.Amount * 100)) -
+                    (a.Order.Status == OrderStatus.Shipped || a.Order.Status == OrderStatus.Delivered
+                        ? (long)((a.Order.TotalAmount + a.Order.DebitedAmount - a.Order.CreditedAmount) * 100)
+                        : 0L)) / 100m
             });
     }
 

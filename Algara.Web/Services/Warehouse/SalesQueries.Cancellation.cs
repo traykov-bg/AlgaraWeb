@@ -149,7 +149,7 @@ public sealed partial class SalesQueries
         }
         if (children.Count > 0) form.Blocked ??= "Има последващи документи. Проверете връзките със счетоводството.";
         if (source.InvoiceTypeN == InvoiceType.Advance && source.Details?.PaymentN is long payment &&
-            await db.OrderPayments.AnyAsync(p => p.ReversesN == payment, ct))
+            await EffectiveOrderPayments().AnyAsync(p => p.ReversesN == payment, ct))
             form.Blocked ??= "По аванса има връщане. Проверете плащанията и известията.";
         if (source.InvoiceTypeN == InvoiceType.Credit && source.Details?.PaymentN != null &&
             await db.InvoiceAdvanceDeductions.AnyAsync(l => l.SourceInvoiceItem!.InvoiceN == source.Details.SourceInvoiceN, ct))

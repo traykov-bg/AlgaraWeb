@@ -25,18 +25,34 @@
     var balance = (cancelled ? 0m : order.AmountDue) - Model.Paid;
     var canAddReceipt = canRecordPayment && !cancelled && balance > 0;
     var used = PaymentRules.AppliedAmounts(order.Payments);
-    decimal Limit(OrderPayment p)
+    var undos = PaymentRules.CorrectionUndos(order.Payments);
+    var undoEntries = undos.Values.ToHashSet();
+    var debt = Model.Kind == PaymentEntryKind.Correction &&
+        order.Payments.FirstOrDefault(p => p.N == Model.ReversesN) is { } selected &&
+        PaymentService.Parse(Model.Amount, out var amount) &&
+        amount <= PaymentRules.ReversalLimit(order, Model.Paid, Model.Kind, selected, used)
+        ? PaymentRules.NewDebt(order, Model.Paid, selected, amount) : 0m;
+    decimal RefundLimit(OrderPayment p)
     {
-        var remaining = Math.Abs(p.Amount) - used.GetValueOrDefault(p.N);
-        return Math.Min(remaining, p.Amount > 0 ? Model.Paid : cancelled ? remaining : balance);
+        var limit = PaymentRules.ReversalLimit(order, Model.Paid, PaymentEntryKind.Refund, p, used);
+        return p.N == Model.ReversesN && Model.AdvanceRefundLimit is decimal available
+            ? Math.Min(limit, available) : limit;
     }
-    var originals = order.Payments.Where(p => canCorrectPayment && Limit(p) > 0)
-        .OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N).ToList();
-    var canCorrect = originals.Any(p => PaymentRules.CanReverse(PaymentEntryKind.Correction, p));
-    var canRefund = originals.Any(p => PaymentRules.CanReverse(PaymentEntryKind.Refund, p));
+    var originals = order.Payments.Where(p => canCorrectPayment)
+        .OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N)
+        .Select(p => new
+        {
+            Payment = p,
+            Correction = PaymentRules.ReversalLimit(order, Model.Paid, PaymentEntryKind.Correction, p, used),
+            Refund = RefundLimit(p)
+        }).Where(x => x.Correction > 0 || x.Refund > 0).ToArray();
+    var canCorrect = originals.Any(x => x.Correction > 0);
+    var canRefund = originals.Any(x => x.Refund > 0);
     var refundUnavailable = Model.AdvanceRefundLimit.HasValue &&
         (Model.AdvanceRefundLimit == 0 || !canViewDocuments || !canRefund);
-    var canPost = !refundUnavailable && (canAddReceipt || canCorrect || canRefund);
+    // Never redisplay an unavailable refund as a correction with the posted amount.
+    var canPost = !refundUnavailable && (Model.Kind != PaymentEntryKind.Refund || canRefund) &&
+        (canAddReceipt || canCorrect || canRefund);
     var state = Model.Tracked ? PaymentRules.State(order, Model.Paid, today) : "Legacy";
     var stateLabel = state switch
     {
@@ -124,26 +140,36 @@
                 }
                 <div>
                     <label for="ledger-kind">@L("Действие", "Action")</label>
-                    <select asp-for="Kind" id="ledger-kind" class="form-select">
+                    <select asp-for="Kind" id="ledger-kind" class="form-select" required>
                         @if (canAddReceipt) { <option value="0">@L("Получено плащане", "Receipt")</option> }
-                        @if (canCorrect) { <option value="1">@L("Корекция", "Correction")</option> }
+                        @if (!canAddReceipt && (!canRefund || balance >= 0))
+                        {
+                            <option value="">@L("Изберете действие", "Choose an action")</option>
+                        }
                         @if (canRefund) { <option value="2">@L("Връщане на пари", "Refund")</option> }
+                        @if (canCorrect) { <option value="1">@L("Корекция на грешен запис", "Correct an incorrect entry")</option> }
                     </select>
+                    <small data-correction-hint hidden>
+                        @L("Корекцията поправя грешка в платежен запис.", "Use a correction to fix an incorrect payment entry.")
+                        @if (canRefund)
+                        {
+                            @L("Ако сте върнали пари на клиента, изберете „Връщане на пари“.", "For money returned to the customer, select Refund.")
+                        }
+                    </small>
                     <span asp-validation-for="Kind" class="text-danger"></span>
                 </div>
                 <div data-reversal>
                     <label asp-for="ReversesN">@L("Оригинален запис", "Original entry")</label>
                     <select asp-for="ReversesN" class="form-select">
                         <option value="">—</option>
-                        @foreach (var payment in originals)
+                        @foreach (var entry in originals)
                         {
-                            var correct = PaymentRules.CanReverse(PaymentEntryKind.Correction, payment);
-                            var refund = PaymentRules.CanReverse(PaymentEntryKind.Refund, payment);
-                            if (!correct && !refund) { continue; }
-                            var limit = payment.N == Model.ReversesN && Model.AdvanceRefundLimit is decimal available
-                                ? available : Limit(payment);
-                            <option value="@payment.N" data-can-correct="@(correct ? "true" : "false")" data-can-refund="@(refund ? "true" : "false")"
-                                    data-limit="@limit.ToString("N2")" data-method="@payment.MethodName">
+                            var payment = entry.Payment;
+                            <option value="@payment.N" data-can-correct="@(entry.Correction > 0 ? "true" : "false")" data-can-refund="@(entry.Refund > 0 ? "true" : "false")"
+                                    data-correction-cents="@((long)(entry.Correction * 100))"
+                                    data-debt-threshold="@(!cancelled && balance <= 0 && payment.Amount > 0 ? ((long)(-balance * 100)).ToString() : "")"
+                                    data-correction-limit="@entry.Correction.ToString("N2")" data-refund-limit="@entry.Refund.ToString("N2")"
+                                    data-method="@payment.MethodName">
                                 @Text[PaymentMovementText.KindKey(payment.Kind)] № @payment.N · @payment.PaidOn.ToString("dd.MM.yyyy") · @payment.Amount.ToString("N2") € · @payment.MethodName
                             </option>
                         }
@@ -163,6 +189,14 @@
                     </div>
                 </div>
                 <small data-payment-limit data-label="@L("До", "Up to")" data-balance="@balance.ToString("N2")" role="status"></small>
+                <div class="alert alert-warning text-break" role="alert" data-debt-warning hidden="@(debt <= 0)">
+                    @L("След корекцията клиентът ще дължи", "After the correction the customer will owe")
+                    <strong data-debt-amount>@debt.ToString("N2") €</strong>.
+                    <label class="d-block mt-2">
+                        <input type="checkbox" name="ConfirmDebt" value="true" required="@(debt > 0)" disabled="@(debt <= 0)" />
+                        @L("Потвърждавам новото задължение.", "I confirm the new balance due.")
+                    </label>
+                </div>
                 <div data-payment-method>
                     <label for="ledger-method">@L("Начин на плащане", "Method")</label>
                     <select asp-for="MethodN" id="ledger-method" class="form-select">
@@ -208,6 +242,10 @@
         </details>
     }
     <h3>@L("История на плащанията", "Payment history")</h3>
+    @if (Model.UndoError != null)
+    {
+        <div role="alert" class="alert alert-danger" tabindex="-1">@Model.UndoError</div>
+    }
     @if (order.Payments.Count == 0) { <p class="mn-note">@L("Все още няма записани плащания.", "No payments have been recorded.")</p> }
     <div>
         @foreach (var p in order.Payments.OrderByDescending(p => p.N))
@@ -224,13 +262,44 @@
             var helpId = $"{uploadId}-help";
             var errorId = $"{uploadId}-error";
             <article id="payment-@p.N" class="mn-item">
-                <div><b>@Text[PaymentMovementText.KindKey(p.Kind)] № @p.N</b>
+                <div><b>@(undoEntries.Contains(p.N) ? L("Отмяна на корекция", "Correction cancellation") : Text[PaymentMovementText.KindKey(p.Kind)].Value) № @p.N</b>
                     <b class="@(p.Amount < 0 ? "red" : "green")">@(p.Amount > 0 ? "+" : "")@p.Amount.ToString("N2") €</b></div>
                 <small>@p.PaidOn.ToString("dd.MM.yyyy") · @p.ActorName</small>
                 <p>@p.MethodName · @p.Location</p>
                 @if (p.Note != null) { <small>@p.Note</small> }
                 <small>@L("Въведено", "Recorded") · <time data-client-time data-time-zone="@recorded.Zone" datetime="@DateTime.SpecifyKind(p.RecordedAtUtc, DateTimeKind.Utc).ToString("O")">@recorded.Text</time></small>
                 @if (p.ReversesN.HasValue) { <small>@L("Към запис", "Original entry") № @p.ReversesN</small> }
+                @if (undos.TryGetValue(p.N, out var undoneBy))
+                {
+                    <small>@L("Отменена със запис", "Cancelled by entry") № @undoneBy</small>
+                }
+                else if (canCorrectPayment && PaymentRules.UndoSource(order, p, Model.Paid, used) != null)
+                {
+                    var after = Model.Paid - p.Amount;
+                    var remaining = (cancelled ? 0m : order.AmountDue) - after;
+                    var editing = Model.UndoPaymentN == p.N;
+                    <details open="@editing">
+                        <summary class="mn-link">@L("Отмени корекцията", "Cancel correction")</summary>
+                        <form asp-action="UndoCorrection" asp-route-n="@order.N" asp-route-paymentN="@p.N"
+                              method="post" class="mt-2 text-break" data-undo-correction>
+                            <input type="hidden" name="Version" value="@Model.Version" />
+                            <input type="hidden" name="SubmissionId" value="@Guid.NewGuid()" />
+                            <p>@L("Ще се добави обратен запис за", "This will add a reversing entry of")
+                                <strong class="text-nowrap">@(p.Amount < 0 ? "+" : "")@((-p.Amount).ToString("N2")) €</strong>.
+                                @L("Историята се запазва. Пари не се прехвърлят.", "History is preserved. No money is transferred.")</p>
+                            <p>@L("Нетно платено след отмяната", "Net paid after cancellation") <strong>@after.ToString("N2") €</strong> ·
+                                @(remaining < 0 ? L("За връщане", "Refund due") : L("За плащане", "Due"))
+                                <strong>@Math.Abs(remaining).ToString("N2") €</strong></p>
+                            <label for="undo-reason-@p.N">@L("Причина за отмяната", "Reason for cancellation")</label>
+                            <textarea name="Reason" id="undo-reason-@p.N" class="form-control" rows="2" required maxlength="900">@(editing ? Model.UndoReason : null)</textarea>
+                            <label class="d-block my-2">
+                                <input type="checkbox" name="ConfirmUndo" value="true" required />
+                                @L("Потвърждавам отмяната на корекция", "I confirm cancellation of correction") № @p.N
+                            </label>
+                            <button type="submit" class="btn btn-outline-danger">@L("Отмени корекцията", "Cancel correction")</button>
+                        </form>
+                    </details>
+                }
                 @if (creditLinks != null && creditLinks.TryGetValue(p.N, out var credit))
                 {
                     @if (credit.Note is { } note)

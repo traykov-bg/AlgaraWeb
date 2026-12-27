@@ -70,11 +70,12 @@ public sealed partial class SalesQueries
             }).ToListAsync(ct);
         if (invoices.Count == 0) return [];
         var paymentIds = invoices.Select(a => a.PaymentN).ToArray();
-        var reversals = await db.OrderPayments.Where(p => p.ReversesN.HasValue && paymentIds.Contains(p.ReversesN.Value))
+        var ledger = EffectiveOrderPayments();
+        var reversals = await ledger.Where(p => p.ReversesN.HasValue && paymentIds.Contains(p.ReversesN.Value))
             .Select(p => new
             {
                 p.N, p.OrderN, p.ReversesN, p.Kind, p.Amount, p.PaidOn,
-                Corrected = db.OrderPayments.Any(t => t.ReversesN == p.N)
+                Corrected = ledger.Any(t => t.ReversesN == p.N)
             }).ToListAsync(ct);
         var invoiceIds = invoices.Select(a => a.InvoiceN).ToArray();
         var notes = await db.InvoiceCreditNotes.Where(c => invoiceIds.Contains(c.SourceInvoiceN!.Value))
@@ -138,7 +139,7 @@ public sealed partial class SalesQueries
             return ReportedDepositConflict;
         var foreign = await db.InvoiceAdvances.AnyAsync(a => a.OrderN == orderN && a.Invoice.CompanyN != companyN, ct);
         var transfers = await AllocationConflictAsync(orderN, paymentN.HasValue || advances.Count > 0, ct);
-        var reversed = paymentN.HasValue && await db.OrderPayments.AnyAsync(p => p.ReversesN == paymentN, ct);
+        var reversed = paymentN.HasValue && await EffectiveOrderPayments().AnyAsync(p => p.ReversesN == paymentN, ct);
         return AdvanceConflict(advances, billing, foreign, transfers, reversed);
     }
 
@@ -224,7 +225,7 @@ public sealed partial class SalesQueries
         };
     }
 
-    private IQueryable<OrderPayment> EarlierPayments() => db.OrderPayments.AsNoTracking()
+    private IQueryable<OrderPayment> EarlierPayments() => EffectiveOrderPayments().AsNoTracking()
         .Where(p => p.CombinedInvoiceN == null);
 
     private async Task<AdvancePayment[]> UnbilledAsync(Document receipt, List<InvoicedAdvance> advances,

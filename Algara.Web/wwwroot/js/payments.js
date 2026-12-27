@@ -9,12 +9,37 @@
         const [placeholder, ...options] = original.options;
         const limit = form.querySelector('[data-payment-limit]');
         const note = form.querySelector('[data-payment-note]');
+        const warning = form.querySelector('[data-debt-warning]');
+        const amount = form.querySelector('[name="Amount"]');
+        const confirmDebt = form.querySelector('[name="ConfirmDebt"]');
+        const correctionHint = form.querySelector('[data-correction-hint]');
+        function updateDebt() {
+            if (!warning) return;
+            const source = original.selectedOptions[0];
+            const threshold = source?.dataset.debtThreshold;
+            const value = amount.value.trim().replace(',', '.');
+            const cents = /^(?:\d+(?:\.\d{0,2}0*)?|\.\d{1,2}0*)$/.test(value) ? Math.round(Number(value) * 100) : 0;
+            const debt = kind.value === '1' && threshold && cents <= Number(source.dataset.correctionCents)
+                ? cents - Number(threshold) : 0;
+            const show = debt > 0;
+            warning.hidden = !show;
+            confirmDebt.checked = false;
+            confirmDebt.disabled = !show;
+            confirmDebt.required = show;
+            if (show) {
+                const shown = (debt / 100).toFixed(2);
+                warning.querySelector('[data-debt-amount]').textContent =
+                    (document.documentElement.lang === 'en' ? shown : shown.replace('.', ',')) + ' €';
+            }
+        }
         const sync = () => {
             const correction = kind.value === '1';
             const reversal = correction || kind.value === '2';
-            form.querySelector('[data-payment-method]').hidden = correction;
-            method.disabled = correction;
-            method.required = !correction;
+            const needsMethod = kind.value === '0' || kind.value === '2';
+            form.querySelector('[data-payment-method]').hidden = !needsMethod;
+            method.disabled = !needsMethod;
+            method.required = needsMethod;
+            if (correctionHint) correctionHint.hidden = !correction;
             form.querySelector('[data-reversal]').hidden = !reversal;
             original.disabled = !reversal;
             original.required = reversal;
@@ -28,11 +53,14 @@
             }
             if (limit) {
                 const entry = original.selectedOptions[0];
-                const value = reversal ? entry?.dataset.limit : limit.dataset.balance;
+                const value = !reversal ? (kind.value === '0' ? limit.dataset.balance : '') :
+                    correction ? entry?.dataset.correctionLimit : entry?.dataset.refundLimit;
                 limit.textContent = value ? `${limit.dataset.label} ${value} €` : '';
                 if (correction && entry?.dataset.method) limit.textContent += ' · ' + entry.dataset.method;
             }
+            updateDebt();
         };
+        amount?.addEventListener('input', updateDebt);
         kind.addEventListener('change', sync);
         original.addEventListener('change', sync);
         const panel = form.closest('details');

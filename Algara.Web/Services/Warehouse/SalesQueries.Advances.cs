@@ -29,6 +29,7 @@ public sealed partial class SalesQueries
     {
         if (ids.Length == 0) return [];
         var issued = IssuedAdvances(companyN);
+        var ledger = EffectiveOrderPayments();
         var candidates = AdvanceCandidates(null, companyN);
         var external = ExternalAdvanceCandidates(companyN);
         var payments = await db.OrderPayments.Where(p => ids.Contains(p.N) && p.Kind == PaymentEntryKind.Receipt)
@@ -38,7 +39,7 @@ public sealed partial class SalesQueries
                 CanIssue = allowNew && candidates.Any(c => c.N == p.N) && !db.InvoiceAdvances.Any(a => a.PaymentN == p.N),
                 CanRegister = allowNew && external.Any(c => c.N == p.N),
                 IsExternal = issued.Any(a => a.PaymentN == p.N && a.AdvanceFile != null),
-                Reversed = p.Order.Payments.Any(t => t.ReversesN == p.N),
+                Reversed = ledger.Any(t => t.OrderN == p.OrderN && t.ReversesN == p.N),
                 Transferred = p.Order.Payments.Any(t => t.Kind == PaymentEntryKind.Allocation && t.CombinedInvoiceN == null)
             }).ToListAsync(ct);
         var advances = orderAdvances ??
@@ -76,6 +77,7 @@ public sealed partial class SalesQueries
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
+        var ledger = EffectiveOrderPayments();
         var payments = external ? ExternalAdvanceCandidates(company.N) : AdvanceCandidates(orderN, company.N);
         AdvanceOrderSummary? summary = null;
         List<InvoicedAdvance>? orderAdvances = null;
@@ -91,10 +93,10 @@ public sealed partial class SalesQueries
                 {
                     o.ContactName, o.Status, Total = o.TotalAmount + o.DebitedAmount - o.CreditedAmount,
                     Items = o.OrderItems.OrderBy(i => i.N).Select(i => i.ProductName).ToList(),
-                    Received = o.Payments.Where(p => p.Kind == PaymentEntryKind.Receipt ||
-                        p.Kind == PaymentEntryKind.Correction && p.Amount < 0).Sum(p => p.Amount),
-                    Refunded = -o.Payments.Where(p => p.Kind == PaymentEntryKind.Refund ||
-                        p.Kind == PaymentEntryKind.Correction && p.Amount > 0).Sum(p => p.Amount),
+                    Received = ledger.Where(p => p.OrderN == o.N && (p.Kind == PaymentEntryKind.Receipt ||
+                        p.Kind == PaymentEntryKind.Correction && p.Amount < 0)).Sum(p => p.Amount),
+                    Refunded = -ledger.Where(p => p.OrderN == o.N && (p.Kind == PaymentEntryKind.Refund ||
+                        p.Kind == PaymentEntryKind.Correction && p.Amount > 0)).Sum(p => p.Amount),
                     Transferred = o.Payments.Where(p => p.Kind == PaymentEntryKind.Allocation).Sum(p => p.Amount)
                 }).SingleOrDefaultAsync(ct);
             if (order == null) return null;
@@ -141,7 +143,7 @@ public sealed partial class SalesQueries
             .Select(p => new
             {
                 p.N, p.OrderN, p.Order.ContactName, p.PaidOn, p.MethodName, p.Amount,
-                Adjustments = p.Order.Payments.Where(t => t.ReversesN == p.N).OrderBy(t => t.N)
+                Adjustments = ledger.Where(t => t.OrderN == p.OrderN && t.ReversesN == p.N).OrderBy(t => t.N)
                     .Select(t => new AdvanceAdjustment(t.N, t.Kind, t.PaidOn, t.MethodName, t.Amount)).ToList()
             }).ToListAsync(ct);
         var links = await AdvanceLinksAsync(records.Select(p => p.N).ToArray(), company.N, true, ct, orderAdvances);

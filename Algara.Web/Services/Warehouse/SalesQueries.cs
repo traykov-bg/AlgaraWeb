@@ -13,6 +13,10 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         db.OwnCompanyRegisters.Where(r => r.Company != null && r.Company.IsActive && r.Company.CompanyPartnerN == r.CompanyN)
             .Select(r => r.Company).SingleOrDefaultAsync(ct);
 
+    // Remove both sides of a cancelled correction before restricting by date or
+    // handover. Otherwise a later cancellation can leave one half in a draft.
+    private IQueryable<OrderPayment> EffectiveOrderPayments() => PaymentRules.EffectivePayments(db.OrderPayments);
+
     private IQueryable<Store> Stores(int companyN) =>
         db.Stores.Where(s => s.Partner.CompanyPartnerN == companyN && s.Partner.IsActive);
 
