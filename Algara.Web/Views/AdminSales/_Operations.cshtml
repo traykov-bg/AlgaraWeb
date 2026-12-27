@@ -14,6 +14,7 @@
         ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Payments.Correct, Url.Action("Receipts")),
         ("Кредитно известие", "file-earmark-minus", PermissionCatalog.Payments.View, Url.Action("CreditNotes")),
         ("Дебитно известие", "file-earmark-plus", "Payments.Correct,Orders.ChangeStatus", Url.Action("DebitNote")),
+        ("Анулиране и замяна", "arrow-left-right", "Payments.Correct,Orders.ChangeStatus", Url.Action("CancelInvoice")),
         ("Отчет продажби", "calendar3", PermissionCatalog.Payments.View, Url.Action("SalesReport"))
     };
 }

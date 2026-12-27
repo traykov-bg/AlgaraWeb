@@ -27,7 +27,7 @@ public sealed partial class SalesQueries
         UnreportedAdvancePayments().Where(p => (!orderN.HasValue || p.OrderN == orderN) &&
             p.Kind == PaymentEntryKind.Receipt && p.Amount > 0 &&
             (p.Order.Status == OrderStatus.Pending || p.Order.Status == OrderStatus.Confirmed) &&
-            !db.Documents.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Sale));
+            !db.ActiveDocuments.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Sale));
 
     public async Task<bool> IsAdvanceSourceAsync(long paymentN, CancellationToken ct) =>
         await CompanyAsync(ct) is { } company && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N &&
@@ -224,7 +224,8 @@ public sealed partial class SalesQueries
         CancellationToken ct)
     {
         var entries = await EarlierPayments().Where(p => p.OrderN == receipt.OrderN &&
-                p.RecordedAtUtc <= receipt.CreatedAtUtc && p.SubmissionId != receipt.SubmissionId)
+                p.RecordedAtUtc <= (receipt.OriginalCreatedAtUtc ?? receipt.CreatedAtUtc) &&
+                p.SubmissionId != (receipt.OriginalSubmissionId ?? receipt.SubmissionId))
             .OrderBy(p => p.N).Select(p => new EarlierEntry(p.N, p.OrderN, p.PaidOn, p.Kind, p.Amount, p.ReversesN)).ToListAsync(ct);
         return Unbilled(entries, advances);
     }

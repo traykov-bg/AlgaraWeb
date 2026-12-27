@@ -30,7 +30,8 @@ public sealed partial class SalesQueries
             SELECT d.N AS [Value] FROM Documents d
             JOIN InvoiceReceipts r ON r.DocumentN = d.SourceDocumentN AND r.OrderN = d.OrderN
             JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN}
-            WHERE d.DocumentTypeN = {DocumentType.Credit}
+            WHERE d.DocumentTypeN = {DocumentType.Credit} AND d.IsCancelled = 0
+              AND r.IsCancelled = 0 AND i.Status = N'Issued'
               AND NOT EXISTS (SELECT 1 FROM OPENJSON(r.CreditNumbers) j WHERE j.[value] = d.Number)
             """);
         var credits = Documents(companyN).Where(d => afterIssue.Contains(d.N));
@@ -38,7 +39,7 @@ public sealed partial class SalesQueries
             .Where(l => l.LineType == InvoiceLineType.Debit);
         // Compare in cents: SQL Server widens decimal SUM to precision 38, so adding a
         // price to that sum can otherwise round away the last cent before comparison.
-        return from r in db.InvoiceReceipts
+        return from r in db.ActiveInvoiceReceipts
                join o in db.Orders on r.OrderN equals o.N
                join part in CreditReceiptTotals(companyN) on r.DocumentN equals part.DocumentN
                where r.Document.Store.Partner.CompanyPartnerN == companyN &&

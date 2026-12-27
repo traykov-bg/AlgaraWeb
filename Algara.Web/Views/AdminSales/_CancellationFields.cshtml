@@ -1,0 +1,127 @@
+﻿@model CancellationForm
+@using Microsoft.AspNetCore.Mvc.ViewFeatures
+@{
+    var input = Model.Input;
+    var note = Model.Original.TypeN is InvoiceType.Credit or InvoiceType.Debit;
+    var kinds = note ? new List<string> { "text" } : new List<string> { "data" };
+    if (!note && !Model.HasAdvance) kinds.Insert(0, "client");
+    var canChooseOperator = !Model.External && Model.Original.TypeN is (InvoiceType.Sale or InvoiceType.Advance);
+    if (canChooseOperator) kinds.Add("operator");
+    if (Model.Duplicates.Count > 0) kinds.Add("duplicate");
+    if (!note) kinds.Add("amount");
+    var dataProblem = Model.CurrentParty == null ? "Проверете дали фирмата е активна и има попълнени данни."
+        : Model.CurrentParty == Model.Original.Party ? "Данните в каталога съвпадат с оригинала. Проверете контрагента."
+        : null;
+}
+<section class="aw-panel">
+    <header class="aw-head"><h2>Какво е сгрешено?</h2></header>
+    <label class="sale-field">Причина за анулиране
+        <select asp-for="Input.Kind" class="form-select" required>
+            @foreach (var kind in kinds)
+            {
+                <option value="@kind">@CancellationInput.KindLabel(kind)</option>
+            }
+        </select>
+    </label>
+    @if (kinds.Contains("client"))
+    {
+        var picker = new ViewDataDictionary(ViewData);
+        picker.TemplateInfo.HtmlFieldPrefix = "Input";
+        var selected = input.Kind == "client" && input.RecipientN.HasValue ? Model.Recipient : null;
+        <fieldset data-cancel-kind="client" hidden="@(input.Kind != "client")" disabled="@(input.Kind != "client")">
+            <partial name="_InvoiceRecipientPicker" model="(selected?.Name, input.RecipientN, selected)" view-data="picker" />
+        </fieldset>
+    }
+    @if (!note)
+    {
+        <div class="cancel-fact" data-cancel-kind="data" data-cancel-problem="@dataProblem" hidden="@(input.Kind != "data")">
+            <small>Актуални данни от „Контрагенти“</small>
+            @if (Model.CurrentParty != null)
+            {
+                <partial name="_InvoiceParty" model="Model.CurrentParty" />
+            }
+            @if (dataProblem != null)
+            {
+                <p class="aw-warn">Прегледът е недостъпен. @dataProblem</p>
+                <p>След промяна на данните в „Контрагенти“ отворете документа отново.</p>
+                <a class="aw-link" asp-action="CancelInvoice" asp-route-n="@Model.Original.N">Зареди отново</a>
+            }
+        </div>
+        <div class="wh-note" data-cancel-kind="amount" hidden="@(input.Kind != "amount")">
+            <p>При последваща промяна на стойността фактурата остава в сила. Прегледът за анулиране е недостъпен.</p>
+            <p>При намаление използвайте кредитно известие. При увеличение изберете дебитно известие.</p>
+            <div class="aw-actions">
+                <a class="aw-link" asp-action="CreditNotes">Кредитни известия</a>
+                @if (Model.Original.TypeN == InvoiceType.Sale)
+                {
+                    <a class="aw-link" asp-action="DebitNote" asp-route-invoiceN="@Model.Original.N">Дебитно известие</a>
+                }
+            </div>
+        </div>
+    }
+    @if (canChooseOperator)
+    {
+        <div class="cancel-switch" data-cancel-switch hidden>
+            <span>Ако самата фактура е издадена по погрешка, изберете анулиране без замяна.</span>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-cancel-operator>Избери „Операторска грешка“</button>
+        </div>
+        <div class="wh-note" data-cancel-kind="operator" data-operator-problem="@Model.OperatorProblem" hidden="@(input.Kind != "operator")">
+            @if (Model.OperatorProblem != null)
+            {
+                <p class="aw-warn">@Model.OperatorProblem</p>
+            }
+            else
+            {
+                <p>Само за погрешно издадена фактура, която не фигурира в ДДС дневник на нито една от страните. Няма да се издава протокол.</p>
+            }
+        </div>
+    }
+    @if (note)
+    {
+        <label class="sale-field">Правилно основание в известието *
+            <input asp-for="Input.Grounds" class="form-control" data-original="@Model.Original.Grounds" maxlength="250" required />
+        </label>
+    }
+    @if (Model.Duplicates.Count > 0)
+    {
+        <fieldset data-cancel-kind="duplicate" hidden="@(input.Kind != "duplicate")" disabled="@(input.Kind != "duplicate")">
+            <label class="sale-field">Остава в сила *
+                <select asp-for="Input.RetainedN" class="form-select" required>
+                    <option value="">Изберете валидната фактура</option>
+                    @foreach (var item in Model.Duplicates)
+                    {
+                        <option value="@item.N">@item.Name</option>
+                    }
+                </select>
+            </label>
+            @foreach (var item in Model.Duplicates)
+            {
+                <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@item.N" data-cancel-link="@item.N"
+                   target="_blank" rel="noopener" hidden="@(item.N != input.RetainedN)">Виж валидната фактура <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+            }
+            <label class="sale-check mt-2">
+                <input type="checkbox" name="Input.Verified" value="true" class="form-check-input" required checked="@input.Verified" />
+                <span>Проверих двата документа. Дубликатът няма отделна доставка или плащане.</span>
+            </label>
+        </fieldset>
+    }
+    <fieldset data-cancel-reason>
+        <label class="sale-field">Обосновка *
+            <textarea asp-for="Input.Reason" class="form-control" maxlength="350" rows="2" required placeholder="Опишете допуснатата грешка"></textarea>
+        </label>
+        <small>Обосновката се запазва в историята.</small>
+        <fieldset class="mt-3">
+            <legend class="h6">Фигурира ли документът в ДДС дневник? *</legend>
+            <small>Проверете дневника за продажби на издателя и дневника за покупки на получателя. Достатъчно е вписване при едната страна.</small>
+            <div class="aw-actions mt-2">
+                @foreach (var option in new[] { ("no", "Не"), ("yes", "Да"), ("unknown", "Не знам") })
+                {
+                    <label class="sale-check">
+                        <input type="radio" name="Input.Journal" value="@option.Item1" class="form-check-input" checked="@(input.Journal == option.Item1)" required />
+                        <span>@option.Item2</span>
+                    </label>
+                }
+            </div>
+        </fieldset>
+    </fieldset>
+</section>

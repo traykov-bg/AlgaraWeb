@@ -28,10 +28,12 @@ public sealed partial class SalesQueries
         if (source.Standalone is { } own)
         {
             if (source.Receipts.Count != 0) return [];
-            var paid = await db.StandalonePayments.Where(p => p.InvoiceN == source.N).SumAsync(p => p.Amount, ct);
+            var ledger = own.LedgerN ?? source.N;
+            var paid = await db.StandalonePayments.Where(p => (p.StandaloneInvoice.LedgerN ?? p.InvoiceN) == ledger)
+                .SumAsync(p => p.Amount, ct);
             return [new(null, null, null, source.TotalAmount, 0m, own.DebitedAmount, paid)];
         }
-        var records = await (from r in db.InvoiceReceipts
+        var records = await (from r in db.ActiveInvoiceReceipts
                              join o in db.Orders on r.OrderN equals o.N
                              where r.InvoiceN == source.N && r.Document.OrderN == o.N &&
                                 r.Document.Store.Partner.CompanyPartnerN == source.CompanyN &&
@@ -47,7 +49,10 @@ public sealed partial class SalesQueries
     public async Task<DebitNoteForm?> IssuedDebitNoteAsync(int n, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company) return null;
-        var link = await Debits(company.N).Where(d => d.InvoiceN == n)
+        var link = await db.InvoiceDetails.AsNoTracking().Where(d => d.InvoiceN == n && d.CompanyN == company.N &&
+                d.InvoiceTypeN == InvoiceType.Debit && d.Invoice.InvoiceTypeN == InvoiceType.Debit &&
+                (d.Invoice.Status == "Issued" || d.Invoice.Status == "Cancelled") &&
+                d.Invoice.Direction == DocumentDirection.Outgoing && d.SourceInvoice!.InvoiceTypeN == InvoiceType.Sale)
             .Include(d => d.Invoice).ThenInclude(i => i.Items).ThenInclude(l => l.Details)
             .Include(d => d.SourceInvoice!).ThenInclude(i => i.Standalone)
             .Include(d => d.SourceInvoice!).ThenInclude(i => i.Receipts)

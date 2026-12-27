@@ -4,6 +4,8 @@
 // recipient (possibly a site of that party) is also needed on the future receipt.
 public sealed class StandaloneInvoice
 {
+    // All versions share the original invoice's ledger. Each payment retains its actual invoice.
+    public int? LedgerN { get; set; }
     public int InvoiceN { get; set; }
     public Invoice Invoice { get; set; } = null!;
     public int RecipientN { get; set; }

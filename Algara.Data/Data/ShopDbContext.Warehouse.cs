@@ -70,7 +70,7 @@ public partial class ShopDbContext
             b.Property(d => d.DueAtIssue).HasPrecision(19, 2);
             b.Property(d => d.DepositAtIssue).HasPrecision(19, 2);
             b.HasIndex(d => d.OrderN, "UX_Sale_Order").IsUnique()
-                .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL");
+                .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
             b.HasIndex(d => new { d.OrderN, d.DocumentTypeN });
             b.Property(d => d.RowVersion).IsRowVersion();
             b.HasIndex(d => d.SubmissionId).IsUnique();

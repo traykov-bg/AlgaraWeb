@@ -1,0 +1,44 @@
+﻿@model CancellationRecord
+@{
+    var draft = ViewData["Draft"] is true;
+    var original = Model.Original;
+    var next = Model.Replacement;
+}
+<article class="aw-panel sale-paper cancel-protocol" aria-label="Протокол за анулиране">
+    <header>
+        <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
+        <div>
+            <h2>Протокол за анулиране</h2>
+            <small>чл. 116, ал. 4 от ЗДДС</small>
+            @if (draft) { <strong class="invoice-draft">Проект</strong> }
+        </div>
+        <time>@Model.ActedOn.ToString("dd.MM.yyyy") г.</time>
+    </header>
+    <div class="sale-parties">
+        <div><small>Доставчик</small><partial name="_InvoiceParty" model="Model.Issuer" /></div>
+        <div><small>Получател по оригинала</small><partial name="_InvoiceParty" model="original.Party" /></div>
+    </div>
+    <div class="cancel-fact">
+        <small>Основание за анулиране</small>
+        <strong>@CancellationInput.KindLabel(Model.Kind)</strong>
+        <p class="sale-spec">@Model.Reason</p>
+    </div>
+    <div class="cancel-fact">
+        <small>@(draft ? "За анулиране" : "Анулиран документ")</small>
+        <strong>@original.Title №@original.Number от @original.Date.ToString("dd.MM.yyyy") г.</strong>
+        <p>@original.Party.Name · @original.Total.ToString("N2") €</p>
+    </div>
+    @if (next != null)
+    {
+        <div class="cancel-fact">
+            <small>@(draft ? "Очакван заместител" : "Нов документ")</small>
+            <strong>@next.Title №@next.Number от @next.Date.ToString("dd.MM.yyyy") г.</strong>
+            <p>@next.Party.Name · @next.Total.ToString("N2") €</p>
+        </div>
+    }
+    <footer>
+        <div>За доставчика ................................<small>Име и подпис</small></div>
+        <div>За получателя ................................<small>Име и подпис</small></div>
+    </footer>
+    <p class="text-center mt-4 mb-0">По един екземпляр за всяка от страните.</p>
+</article>

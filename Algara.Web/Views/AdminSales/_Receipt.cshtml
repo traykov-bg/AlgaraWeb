@@ -7,6 +7,10 @@
     string Euro(decimal amount) => amount.ToString("N2") + " €";
 }
 <article class="aw-panel sale-paper" aria-label="@(credit ? "Кредитна разписка" : "Стокова разписка")">
+    @if (d.IsCancelled)
+    {
+        <div class="text-center text-danger fw-bold mb-2">АНУЛИРАН ДОКУМЕНТ</div>
+    }
     <header>
         <strong>АЛГАРА</strong>
         <div>

@@ -28,14 +28,31 @@ public sealed record StandalonePaymentInput(decimal Amount, int MethodN, DateOnl
 
 public sealed partial class PaymentService
 {
-    private IQueryable<Invoice> StandaloneInvoices(int companyN) =>
-        db.StandaloneInvoices.AsNoTracking().Select(s => s.Invoice).Where(i =>
-            i.CompanyN == companyN && i.Direction == DocumentDirection.Outgoing && i.InvoiceTypeN == InvoiceType.Sale &&
-            i.Status == "Issued" && !i.Receipts.Any());
+    private IQueryable<Invoice> StandaloneInvoices(int companyN, string? exactNumber = null) =>
+        PayableStandaloneInvoices(db.StandaloneInvoices.AsNoTracking(), db.InvoiceCancellations, companyN, exactNumber);
+
+    public static IQueryable<Invoice> PayableStandaloneInvoices(IQueryable<StandaloneInvoice> rows,
+        IQueryable<InvoiceCancellation> cancellations, int companyN, string? exactNumber = null)
+    {
+        var active = rows.Where(s => s.Invoice.CompanyN == companyN && s.Invoice.Direction == DocumentDirection.Outgoing &&
+            s.Invoice.InvoiceTypeN == InvoiceType.Sale && s.Invoice.Status == "Issued" && !s.Invoice.Receipts.Any());
+        if (exactNumber != null)
+        {
+            // Payment history links use the number printed when the money was received.
+            // A cancelled duplicate has no replacement and must never redirect to the retained invoice.
+            var ledgers = cancellations.Where(c => c.ReplacementN.HasValue && c.Invoice.CompanyN == companyN &&
+                    c.Invoice.Number == exactNumber && c.Invoice.Status == "Cancelled" && c.Invoice.Standalone != null)
+                .Select(c => c.Invoice.Standalone!.LedgerN ?? c.InvoiceN);
+            active = active.Where(s => s.Invoice.Number == exactNumber ||
+                s.LedgerN.HasValue && ledgers.Contains(s.LedgerN.Value));
+        }
+        return active.Select(s => s.Invoice);
+    }
 
     private static IQueryable<StandalonePaymentRow> PaymentRows(IQueryable<Invoice> query) =>
         query.Select(i => new StandalonePaymentRow(i.N, i.CompanyN, i.Number, i.InvoiceDate, i.DueOn,
-            i.TotalAmount, i.PayType, i.PaymentMethod, i.PartnerSnapshot) { DebitedAmount = i.Standalone!.DebitedAmount });
+            i.TotalAmount, i.PayType, i.PaymentMethod, i.PartnerSnapshot)
+            { DebitedAmount = i.Standalone!.DebitedAmount, LedgerN = i.Standalone!.LedgerN });
 
     private Task<List<PaymentMethod>> StandaloneMethodsAsync(CancellationToken ct) =>
         db.PaymentMethods.AsNoTracking().Where(m => m.IsActive).OrderBy(m => m.N).ToListAsync(ct);
@@ -43,26 +60,28 @@ public sealed partial class PaymentService
     private async Task LoadStandaloneHistoryAsync(List<StandalonePaymentRow> rows, CancellationToken ct)
     {
         if (rows.Count == 0) return;
-        var numbers = rows.Select(r => r.InvoiceN).ToArray();
-        var history = await db.StandalonePayments.AsNoTracking().Where(p => numbers.Contains(p.InvoiceN))
-            .OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N).ToListAsync(ct);
-        var byInvoice = history.ToLookup(p => p.InvoiceN);
-        foreach (var row in rows) row.History = byInvoice[row.InvoiceN].ToArray();
+        // Every replacement points to the first invoice, including after multiple cancellations.
+        var ledgers = rows.Select(r => r.LedgerN ?? r.InvoiceN).Distinct().ToArray();
+        var history = await db.StandalonePayments.AsNoTracking()
+            .Where(p => ledgers.Contains(p.StandaloneInvoice.LedgerN ?? p.InvoiceN))
+            .OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N)
+            .Select(p => new { Ledger = p.StandaloneInvoice.LedgerN ?? p.InvoiceN, Payment = p }).ToListAsync(ct);
+        var byLedger = history.ToLookup(p => p.Ledger, p => p.Payment);
+        foreach (var row in rows) row.History = byLedger[row.LedgerN ?? row.InvoiceN].ToArray();
     }
 
     public async Task<StandalonePaymentReport?> StandaloneReportAsync(string? search, int page, int pageSize, CancellationToken ct)
     {
         if (await new SalesQueries(db, clock).CompanyAsync(ct) is not { } company) return null;
-        var query = StandaloneInvoices(company.N);
         search = search?.Trim().TrimStart('№', '#', ' ');
         if (search?.Length > 120) search = search[..120];
+        var exact = search?.Length == 10 && search.All(char.IsAsciiDigit);
+        var query = StandaloneInvoices(company.N, exact ? search : null);
         var filters = new Dictionary<string, string>();
         if (!string.IsNullOrEmpty(search))
         {
             filters["search"] = search;
-            if (search.Length == 10 && search.All(char.IsAsciiDigit))
-                query = query.Where(i => i.Number == search);
-            else
+            if (!exact)
             {
                 // Use the billing identity as printed, including escaped Cyrillic characters.
                 var matches = db.Database.SqlQuery<int>($"""

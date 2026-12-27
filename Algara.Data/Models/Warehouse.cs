@@ -30,6 +30,10 @@ public sealed class StoreReservation
 
 public sealed class Document
 {
+    public bool IsCancelled { get; set; }
+    // A replacement is printed today, but handover and the original payment cutoff do not move.
+    public DateTime? OriginalCreatedAtUtc { get; set; }
+    public Guid? OriginalSubmissionId { get; set; }
     public int N { get; set; }
     public int StoreN { get; set; }
     public int DocumentTypeN { get; set; }
@@ -75,6 +79,8 @@ public sealed class Document
 
 public sealed class DocumentItem
 {
+    // Replacement rows reference the original physical issue, even after several replacements.
+    public int? OriginalItemN { get; set; }
     public int N { get; set; }
     public int DocumentN { get; set; }
     public int ProductN { get; set; }

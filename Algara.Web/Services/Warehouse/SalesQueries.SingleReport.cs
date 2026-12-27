@@ -34,7 +34,7 @@ public sealed partial class SalesQueries
         {
             if (await db.InvoiceAdvances.AnyAsync(a => a.OrderN == order.N, ct))
                 return (null, "Има авансова фактура. Изберете получателя по аванса за окончателно фактуриране.");
-            if (await db.InvoiceReceipts.AnyAsync(r => r.OrderN == order.N, ct) ||
+            if (await db.ActiveInvoiceReceipts.AnyAsync(r => r.OrderN == order.N, ct) ||
                 await db.SalesReportSources.AnyAsync(s => s.OrderN == order.N &&
                     (s.DocumentN != null || s.Report.CompanyN != company.N), ct))
                 return (null, "Проверете вече издадените документи по поръчката.");

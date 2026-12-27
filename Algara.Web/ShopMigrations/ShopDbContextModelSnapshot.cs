@@ -325,6 +325,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<DateOnly?>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsSupplierNumber")
                         .HasColumnType("bit");
 
@@ -347,6 +350,12 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<int?>("OrderN")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("OriginalCreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("OriginalSubmissionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("PaidAtIssue")
                         .HasPrecision(19, 2)
@@ -447,7 +456,7 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex(new[] { "OrderN" }, "UX_Sale_Order")
                         .IsUnique()
-                        .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL");
+                        .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
 
                     b.ToTable("Documents", null, t =>
                         {
@@ -537,6 +546,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int?>("OrderItemN")
                         .HasColumnType("int");
 
+                    b.Property<int?>("OriginalItemN")
+                        .HasColumnType("int");
+
                     b.Property<int>("ProductN")
                         .HasColumnType("int");
 
@@ -583,6 +595,8 @@ namespace Algara.Web.ShopMigrations
                     b.HasIndex("DocumentN");
 
                     b.HasIndex("OrderItemN");
+
+                    b.HasIndex("OriginalItemN");
 
                     b.HasIndex("SourceDocumentItemN");
 
@@ -1345,6 +1359,81 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.InvoiceCancellation", b =>
+                {
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("ActedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("CreateById");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("datetime2")
+                        .HasColumnName("CreatedAtUtc")
+                        .HasComputedColumnSql("CONVERT(datetime2(7), SWITCHOFFSET([CreatedAt], '+00:00'))");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("InJournal")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(350)
+                        .HasColumnType("nvarchar(350)");
+
+                    b.Property<int?>("ReplacementN")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RetainedN")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ServerCreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset(7)")
+                        .HasColumnName("CreatedAt")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("InvoiceN");
+
+                    b.HasIndex("ReplacementN")
+                        .IsUnique()
+                        .HasFilter("[ReplacementN] IS NOT NULL");
+
+                    b.HasIndex("RetainedN");
+
+                    b.HasIndex("SubmissionId")
+                        .IsUnique();
+
+                    b.ToTable("InvoiceCancellations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceCancellations_Target", "LEN(LTRIM([Reason])) > 0 AND LEN(LTRIM([CreateById])) > 0 AND (([Kind] IN ('client','data','text') AND [ReplacementN] IS NOT NULL AND [ReplacementN] <> [InvoiceN] AND [RetainedN] IS NULL) OR ([Kind] = 'duplicate' AND [RetainedN] IS NOT NULL AND [RetainedN] <> [InvoiceN] AND [ReplacementN] IS NULL AND [InJournal] = 0) OR ([Kind] = 'operator' AND [ReplacementN] IS NULL AND [RetainedN] IS NULL AND [InJournal] = 0))");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.InvoiceDetail", b =>
                 {
                     b.Property<int>("InvoiceN")
@@ -1366,6 +1455,9 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<int>("InvoiceTypeN")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("bit");
 
                     b.Property<int?>("OrderN")
                         .HasColumnType("int");
@@ -1401,13 +1493,13 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("DocumentN")
                         .IsUnique()
-                        .HasFilter("[InvoiceTypeN] = 2 AND [DocumentN] IS NOT NULL");
+                        .HasFilter("[InvoiceTypeN] = 2 AND [DocumentN] IS NOT NULL AND [IsCancelled] = 0");
 
                     b.HasIndex("OrderN");
 
                     b.HasIndex("PaymentN")
                         .IsUnique()
-                        .HasFilter("[PaymentN] IS NOT NULL");
+                        .HasFilter("[PaymentN] IS NOT NULL AND [IsCancelled] = 0");
 
                     b.HasIndex("StandaloneN");
 
@@ -1499,6 +1591,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("InvoiceN")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsService")
                         .HasColumnType("bit");
 
@@ -1589,7 +1684,7 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex(new[] { "SourceInvoiceItemN" }, "UX_InvoiceItems_DeductedAdvance")
                         .IsUnique()
-                        .HasFilter("[LineType] = 3");
+                        .HasFilter("[LineType] = 3 AND [IsCancelled] = 0");
 
                     b.HasIndex(new[] { "InvoiceN" }, "UX_InvoiceItems_SingleLine")
                         .IsUnique()
@@ -1722,6 +1817,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<DateOnly?>("DocumentDate")
                         .HasColumnType("date");
 
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Number")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -1738,7 +1836,8 @@ namespace Algara.Web.ShopMigrations
                     b.HasKey("InvoiceN", "DocumentN");
 
                     b.HasIndex("DocumentN")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsCancelled] = 0");
 
                     b.HasIndex("OrderN");
 
@@ -3174,6 +3273,30 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("Promotions", (string)null);
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.ReceiptReplacement", b =>
+                {
+                    b.Property<int>("DocumentN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InvoiceN")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReplacementN")
+                        .HasColumnType("int");
+
+                    b.HasKey("DocumentN");
+
+                    b.HasIndex("InvoiceN");
+
+                    b.HasIndex("ReplacementN")
+                        .IsUnique();
+
+                    b.ToTable("ReceiptReplacements", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReceiptReplacements_Target", "[DocumentN] <> [ReplacementN]");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.RetailPartnerRegister", b =>
                 {
                     b.Property<int>("N")
@@ -3593,6 +3716,9 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("decimal(19,2)")
                         .HasDefaultValue(0m);
 
+                    b.Property<int?>("LedgerN")
+                        .HasColumnType("int");
+
                     b.Property<int>("RecipientN")
                         .HasColumnType("int");
 
@@ -3601,6 +3727,8 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("InvoiceN");
+
+                    b.HasIndex("LedgerN");
 
                     b.HasIndex("RecipientN");
 
@@ -4069,6 +4197,11 @@ namespace Algara.Web.ShopMigrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Algara.Data.Models.DocumentItem", null)
+                        .WithMany()
+                        .HasForeignKey("OriginalItemN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Algara.Data.Models.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductN")
@@ -4211,6 +4344,31 @@ namespace Algara.Web.ShopMigrations
                         .HasForeignKey("CompanyN", "InvoiceNumberN")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceCancellation", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Invoice", "Invoice")
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.InvoiceCancellation", "InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Invoice", "Replacement")
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.InvoiceCancellation", "ReplacementN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.Invoice", "Retained")
+                        .WithMany()
+                        .HasForeignKey("RetainedN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Invoice");
+
+                    b.Navigation("Replacement");
+
+                    b.Navigation("Retained");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.InvoiceDetail", b =>
@@ -4357,8 +4515,8 @@ namespace Algara.Web.ShopMigrations
             modelBuilder.Entity("Algara.Data.Models.InvoiceReceipt", b =>
                 {
                     b.HasOne("Algara.Data.Models.Document", "Document")
-                        .WithOne()
-                        .HasForeignKey("Algara.Data.Models.InvoiceReceipt", "DocumentN")
+                        .WithMany()
+                        .HasForeignKey("DocumentN")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -4697,6 +4855,33 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Invoice");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.ReceiptReplacement", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Document", "Document")
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.ReceiptReplacement", "DocumentN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.InvoiceCancellation", "Cancellation")
+                        .WithMany("Receipts")
+                        .HasForeignKey("InvoiceN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Document", "Replacement")
+                        .WithOne()
+                        .HasForeignKey("Algara.Data.Models.ReceiptReplacement", "ReplacementN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Cancellation");
+
+                    b.Navigation("Document");
+
+                    b.Navigation("Replacement");
+                });
+
             modelBuilder.Entity("Algara.Data.Models.RetailPartnerRegister", b =>
                 {
                     b.HasOne("Algara.Data.Models.Partner", "Partner")
@@ -4831,6 +5016,11 @@ namespace Algara.Web.ShopMigrations
                         .HasForeignKey("Algara.Data.Models.StandaloneInvoice", "InvoiceN")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.StandaloneInvoice", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerN")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Algara.Data.Models.Partner", null)
                         .WithMany()
@@ -5015,6 +5205,11 @@ namespace Algara.Web.ShopMigrations
                     b.Navigation("Receipts");
 
                     b.Navigation("Standalone");
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.InvoiceCancellation", b =>
+                {
+                    b.Navigation("Receipts");
                 });
 
             modelBuilder.Entity("Algara.Data.Models.InvoiceDetail", b =>

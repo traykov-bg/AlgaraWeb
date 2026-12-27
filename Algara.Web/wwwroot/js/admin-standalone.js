@@ -38,7 +38,8 @@
         store.form.requestSubmit();
     });
 
-    const editor = get('[data-standalone-editor]');
+    const cancellation = get('[data-cancellation-picker]');
+    const editor = cancellation || get('[data-standalone-editor]');
     if (!editor) return;
     get('[data-standalone-edit]')?.addEventListener('click', () => {
         get('[data-sale-preview]').remove();
@@ -58,11 +59,16 @@
     const money = n => euro.format(n / 100);
     const rows = [], list = get('[data-invoice-lines]'), errors = get('[data-standalone-error]');
     const buyer = get('[data-customer-query]'), products = get('[data-product-query]');
-    const recipient = editor.elements.RecipientN, selected = get('[data-selected-customer]');
+    const recipient = editor.elements[cancellation ? 'Input.RecipientN' : 'RecipientN'], selected = get('[data-selected-customer]');
 
     const proforma = get('[data-proforma]'), order = get('[data-proforma-order]');
 
     function refresh() {
+        // Cancellations reuse only the recipient selection, not the invoice line editor.
+        if (cancellation) {
+            recipient.dispatchEvent(new Event('change', { bubbles: true }));
+            return;
+        }
         let error = order ? refreshOrder() : refreshLines();
         const ready = order || rows.length;
         if (buyer && (buyer.value || ready) && !recipient.value) error ||= 'Изберете получател от „Контрагенти“.';
@@ -259,6 +265,7 @@
         const closeBuyer = picker(buyer, match => match.name, selectBuyer);
         get('[data-sale-new]')?.addEventListener('sale-recipient-created', e => { closeBuyer(); selectBuyer(e.detail); });
     }
+    if (cancellation) return;
     if (products) {
         picker(products, p => [p.name, p.sku, p.isService ? 'Услуга' : '', money(cents(p.price))].filter(Boolean).join(' · '),
             product => { products.value = ''; add(product); });

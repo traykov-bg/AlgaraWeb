@@ -552,7 +552,7 @@ namespace Algara.Web.Controllers
                     .ToDictionaryAsync(p => p.N, p => p.Total, ct);
             var countsByOrder = new Dictionary<int, int>();
             if (paid != null && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
-                countsByOrder = await _shopDb.Documents.Where(d => d.OrderN.HasValue && ids.Contains(d.OrderN.Value) &&
+                countsByOrder = await _shopDb.ActiveDocuments.Where(d => d.OrderN.HasValue && ids.Contains(d.OrderN.Value) &&
                         _shopDb.OwnCompanyRegisters.Any(r => r.CompanyN == d.Store.Partner.CompanyPartnerN && r.CompanyN != null))
                     .GroupBy(d => d.OrderN!.Value).Select(g => new { N = g.Key, Count = g.Count() })
                     .ToDictionaryAsync(x => x.N, x => x.Count, ct);
@@ -652,7 +652,7 @@ namespace Algara.Web.Controllers
             vm.SalesActive = await WarehouseAvailability.ActiveCompanyAsync(shop, HttpContext.RequestAborted) != null;
             if (canViewPayments && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
             {
-                vm.Documents = await (from document in shop.Documents
+                vm.Documents = await (from document in shop.ActiveDocuments
                     join type in shop.DocumentTypes on document.DocumentTypeN equals type.N
                     where document.OrderN == n && shop.OwnCompanyRegisters.Any(r => r.CompanyN != null &&
                         r.CompanyN == document.Store.Partner.CompanyPartnerN)
@@ -681,9 +681,10 @@ namespace Algara.Web.Controllers
                     (invoices.Any(i => i.InvoiceTypeN == InvoiceType.Advance) ||
                      await shop.OrderPayments.AnyAsync(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
                          p.Amount > 0 && p.CombinedInvoiceN == null && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Confirmed ||
-                         shop.Documents.Any(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale &&
+                         shop.ActiveDocuments.Any(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale &&
                              shop.OwnCompanyRegisters.Any(c => c.CompanyN == d.Store.Partner.CompanyPartnerN) &&
-                             p.RecordedAtUtc <= d.CreatedAtUtc && p.SubmissionId != d.SubmissionId)), HttpContext.RequestAborted));
+                             p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) &&
+                             p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId))), HttpContext.RequestAborted));
             }
             if (canChange || canViewPayments)
             {

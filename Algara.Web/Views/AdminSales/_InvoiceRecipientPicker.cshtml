@@ -7,7 +7,7 @@
             <i class="bi bi-person-plus" aria-hidden="true"></i>Нов получател
         </a>
     </header>
-    <input type="hidden" name="RecipientN" value="@Model.RecipientN" />
+    <input type="hidden" name="@Html.Name("RecipientN")" value="@Model.RecipientN" />
     <div class="wh-picker">
         <label class="sale-field">Търси по име, код или ЕИК *
             <input type="search" class="form-control" data-customer-query data-url="@Url.Action("Customers")"

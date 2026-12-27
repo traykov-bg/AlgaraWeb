@@ -11,7 +11,7 @@ public static class PaymentRegisterQuery
     {
         // Only the original sale can join an order. Its credits affect the balance,
         // never the number or value of the payments already recorded.
-        var sales = db.Documents.Where(d => d.DocumentTypeN == DocumentType.Sale);
+        var sales = db.ActiveDocuments.Where(d => d.DocumentTypeN == DocumentType.Sale);
         var customer =
             from p in db.OrderPayments.AsNoTracking()
             join d in sales on p.OrderN equals d.OrderN into receipts
@@ -46,9 +46,10 @@ public static class PaymentRegisterQuery
         // just a link, even when the receipt covers only the goods on a mixed bill.
         var standalone =
             from p in db.StandalonePayments.AsNoTracking()
-            let source = p.StandaloneInvoice
-            let i = source.Invoice
-            let receipt = source.Receipt
+            join current in db.StandaloneInvoices.Where(s => s.Invoice.Status == "Issued")
+                on (p.StandaloneInvoice.LedgerN ?? p.InvoiceN) equals (current.LedgerN ?? current.InvoiceN)
+            let i = p.StandaloneInvoice.Invoice
+            let receipt = current.Receipt
             join partner in db.Partners on i.PartnerN equals partner.N
             where i.CompanyN == companyN
             select new PaymentRegisterRow

@@ -1,0 +1,148 @@
+﻿@model CancellationForm
+@{
+    var input = Model.Input;
+    var source = Model.Original;
+    var duplicate = input.Kind == "duplicate";
+    var cancelOnly = input.Kind == "operator";
+    var retained = Model.Duplicates.FirstOrDefault(x => x.N == input.RetainedN);
+    var protocol = !cancelOnly && !duplicate && input.Journal == "yes";
+    var changed = Model.Receipts.Count(r => r.NextNumber != null);
+    var next = source with
+    {
+        Number = Model.NextNumber ?? "", Date = Model.Today, Party = Model.Recipient ?? source.Party,
+        Grounds = input.Kind == "text" ? input.Grounds : source.Grounds
+    };
+    ViewData["Reviewed"] = true;
+    ViewData["Draft"] = true;
+}
+<div class="cancel-layout" data-cancel-preview>
+    <div class="cancel-stack">
+        <section class="aw-panel">
+            <header class="aw-head">
+                <h2>@(cancelOnly ? "Анулиране на фактура без замяна" : duplicate ? "Анулиране на дубликат" : "Проект на заместителя")</h2>
+                <button type="button" class="btn btn-outline-secondary" data-cancel-edit><i class="bi bi-pencil" aria-hidden="true"></i> Към редакция</button>
+            </header>
+            <div class="cancel-fact cancel-old">
+                <small>За анулиране</small>
+                <strong>@source.Title №@source.Number от @source.Date.ToString("dd.MM.yyyy") г.</strong>
+                <partial name="_InvoiceParty" model="source.Party" />
+                @if (source.Grounds != null) { <small>Предишно основание · @source.Grounds</small> }
+            </div>
+            <p class="sale-spec mt-3 mb-0">
+                <strong>@CancellationInput.KindLabel(input.Kind)</strong>
+                @if (input.Reason != CancellationInput.KindLabel(input.Kind)) { <text> · @input.Reason</text> }
+            </p>
+        </section>
+        @if (cancelOnly)
+        {
+            <section class="aw-panel">
+                <partial name="_CancellationOperator" model="(source, Model.Receipts.Count, false)" />
+            </section>
+            <partial name="_CancellationReceipts" model="Model.Receipts" />
+        }
+        else if (duplicate)
+        {
+            <section class="aw-panel">
+                <header class="aw-head"><h2>Остава в сила</h2></header>
+                <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@input.RetainedN" target="_blank" rel="noopener">Фактура @retained?.Name <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                <p class="wh-note">Отпада само дублираното задължение от @source.Total.ToString("N2") €. Няма нов номер.</p>
+            </section>
+        }
+        else
+        {
+            <article class="aw-panel sale-paper cancel-document">
+                <header>
+                    <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
+                    <div><h2>@next.Title</h2><strong class="invoice-draft">Проект · №@next.Number</strong></div>
+                    <time>@next.Date.ToString("dd.MM.yyyy") г.</time>
+                </header>
+                <div class="sale-parties">
+                    <div><small>Доставчик</small><partial name="_InvoiceParty" model="Model.Issuer" /></div>
+                    <div><small>Получател</small><partial name="_InvoiceParty" model="next.Party" /></div>
+                </div>
+                @if (next.Grounds != null) { <p class="sale-spec">Основание · @next.Grounds</p> }
+                <table class="wh-table">
+                    <thead>
+                        <tr><th>Наименование</th><th>Количество</th><th>Основа</th><th>ДДС</th><th>С ДДС</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in next.Lines)
+                        {
+                            <tr>
+                                <td>
+                                    <strong>@line.Name</strong>
+                                    @if (line.Specification != null) { <small class="sale-spec">@line.Specification</small> }
+                                </td>
+                                <td data-label="Количество">@(line.Quantity > 0 ? $"{line.Quantity} {line.Unit}" : "—")</td>
+                                <td data-label="Основа">@line.NetAmount.ToString("N2") €</td>
+                                <td data-label="ДДС">@line.VatAmount.ToString("N2") €</td>
+                                <td data-label="С ДДС"><strong>@line.TotalAmount.ToString("N2") €</strong></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="sale-summary">
+                    <div>
+                        @if (next.Method != null) { <p>Начин на плащане · @next.Method</p> }
+                        <small>Вместо №@source.Number от @source.Date.ToString("dd.MM.yyyy") г.</small>
+                    </div>
+                    <dl class="aw-labels">
+                        <div><dt>Данъчна основа</dt><dd>@next.Net.ToString("N2") €</dd></div>
+                        <div><dt>ДДС</dt><dd>@next.Vat.ToString("N2") €</dd></div>
+                        <div><dt>Общо с ДДС</dt><dd><strong>@next.Total.ToString("N2") €</strong></dd></div>
+                    </dl>
+                </div>
+            </article>
+            <partial name="_CancellationReceipts" model="Model.Receipts" />
+        }
+        @if (protocol)
+        {
+            var draft = new CancellationRecord(source, next, null, Model.Issuer, input.Reason!, input.Kind, Model.Today, "", true, Model.Receipts);
+            <partial name="_CancellationProtocol" model="draft" />
+        }
+    </div>
+    <form method="post" asp-action="CancelConfirm" class="aw-panel cancel-rail" autocomplete="off" data-cancel-confirm>
+        <input type="hidden" name="token" value="@Model.Token" />
+        <header class="aw-head"><h2>Потвърждение</h2></header>
+        <dl class="aw-labels">
+            <div><dt>Анулираме</dt><dd>№@source.Number</dd></div>
+            @if (duplicate)
+            {
+                <div><dt>Запазваме</dt><dd>@retained?.Name</dd></div>
+            }
+            else if (!cancelOnly)
+            {
+                <div><dt>Заместител</dt><dd>№@next.Number</dd></div>
+            }
+            <div><dt>Стойност с ДДС</dt><dd><strong>@source.Total.ToString("N2") €</strong></dd></div>
+            @foreach (var r in Model.Receipts.Where(r => r.NextNumber != null))
+            {
+                <div><dt>Разписка №@r.Number</dt><dd>→ №@r.NextNumber</dd></div>
+            }
+        </dl>
+        @if (duplicate) { <strong>По запазената фактура</strong> }
+        <partial name="_CancellationBalance" model="Model" />
+        @if (protocol)
+        {
+            <label class="sale-check">
+                <input type="checkbox" class="form-check-input" name="protocolChecked" value="true" required />
+                <span>Проверих проекта на протокола за двете страни.</span>
+            </label>
+        }
+        else
+        {
+            <p class="wh-note">Посочено е, че оригиналът не фигурира в ДДС дневник.</p>
+        }
+        <label class="sale-check">
+            <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+            <span>Проверих основанието, данните и номерата. Потвърждавам @(cancelOnly ? "анулирането само на фактурата без замяна" :
+                duplicate ? "анулирането само на дубликата" :
+                changed == 0 ? "анулирането и замяната" : changed == 1 ? "замяната на фактурата и стоковата разписка" :
+                "замяната на фактурата и посочените стокови разписки").</span>
+        </label>
+        <button type="submit" class="btn @(cancelOnly ? "btn-danger" : "btn-primary") w-100 mt-2" disabled>
+            @(cancelOnly ? "Анулирай без замяна" : duplicate ? "Анулирай дубликата" : changed == 0 ? "Анулирай и издай заместител" :
+                changed == 1 ? "Замени двата документа" : $"Замени {changed + 1} документа")
+        </button>
+    </form>
+</div>

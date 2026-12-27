@@ -31,6 +31,26 @@ public class CombinedPaymentTests
         Assert.Empty(CombinedPaymentRules.Allocate(Orders(), amount));
 
     [Fact]
+    public void RecombiningOrdersDoesNotImportPartialAllocationsFromAnUnrelatedInvoice()
+    {
+        // Invoices 8 and 9 used orders 580 and 583. After 9 is cancelled without replacement,
+        // order 583 is grouped with a different order on invoice 15, later replaced twice.
+        var predecessors = new Dictionary<int, int> { [9] = 8, [16] = 15, [17] = 16 };
+        var current = CombinedPaymentRules.InvoiceChain(17, predecessors);
+        Assert.Equal(new[] { 15, 16, 17 }, current.Order());
+        var entries = new OrderPayment[]
+        {
+            new() { N = 11, CombinedInvoiceN = 9, OrderN = 583, Kind = PaymentEntryKind.Allocation,
+                AllocatedFromN = 10, Amount = 70m },
+            new() { N = 12, CombinedInvoiceN = 15, OrderN = 583, Kind = PaymentEntryKind.Receipt, Amount = 50m },
+            new() { N = 13, CombinedInvoiceN = 17, OrderN = 583, Kind = PaymentEntryKind.Receipt, Amount = 20m }
+        };
+        var history = CombinedPaymentRules.History(entries.Where(p => current.Contains(p.CombinedInvoiceN!.Value)));
+        Assert.Equal(new long[] { 13, 12 }, history.Select(r => r.N));
+        Assert.Equal(140m, entries.Sum(p => p.Amount));
+    }
+
+    [Fact]
     public void ReceiptIsCountedOnceAndThePositiveShareIsRefundableOnItsOwnOrder()
     {
         var receipt = new OrderPayment

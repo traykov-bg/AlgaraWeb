@@ -59,19 +59,23 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
 
     [HttpGet("invoices")]
     public async Task<IActionResult> Invoices(string? q, string? method, int page, int pageSize, CancellationToken ct,
-        string? kind = null)
+        string? kind = null, string? status = null)
     {
-        if (!ModelState.IsValid || kind is not (null or "sale" or "advance" or "credit" or "debit")) return BadRequest();
-        var register = await queries.InvoiceRegisterAsync(q, method, page, pageSize, ct, kind);
+        if (!ModelState.IsValid || kind is not (null or "sale" or "advance" or "credit" or "debit") ||
+            status is not (null or "all" or "live" or "cancelled" or "replacement")) return BadRequest();
+        var register = await queries.InvoiceRegisterAsync(q, method, page, pageSize, ct, kind, status: status);
         return register == null ? RedirectToAction(nameof(Index)) : View(register);
     }
 
     [HttpGet("invoices/{n:int}")]
     public async Task<IActionResult> IssuedInvoice(int n, CancellationToken ct)
     {
+        var cancellation = await queries.CancellationContextAsync(n, null, ct);
+        if (cancellation == null) return NotFound();
+        ViewData["Cancellation"] = cancellation;
         if (await queries.IssuedDebitNoteAsync(n, ct) is { } debit)
         {
-            ViewData["CanCredit"] = debit.Input.ReceiptN is int receiptN &&
+            ViewData["CanCredit"] = !cancellation.Cancelled && debit.Input.ReceiptN is int receiptN &&
                 (await queries.DetailAsync(receiptN, ct))?.CanCredit == true;
             return View(nameof(DebitNote), debit);
         }
@@ -84,12 +88,13 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         }
         var issued = await queries.IssuedInvoiceAsync(n, ct);
         if (issued == null) return NotFound();
-        if (issued is StandalonePreview or InvoicePreview)
+        if (!cancellation.Cancelled && issued is (StandalonePreview or InvoicePreview))
         {
             ViewData["DebitLinks"] = await queries.DebitLinksAsync(n, null, ct);
             ViewData["DebitSourceN"] = n;
         }
         if (issued is StandalonePreview standalone) return View("StandaloneIssued", standalone);
+        if (cancellation.Cancelled) return View(nameof(Invoice), issued);
         if (issued is AdvancePreview { External: not null } &&
             int.TryParse(Request.Query["methodN"], out var methodN) && methodN > 0)
             ViewData["SaleMethodN"] = methodN;
@@ -244,16 +249,23 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (page == null) return NotFound();
         if (page.Document.DocumentTypeN == DocumentType.Sale && page.Invoice != null)
         {
-            ViewData["DebitLinks"] = await queries.DebitLinksAsync(page.Invoice.N,
-                page.Document.StandaloneInvoiceN.HasValue ? null : n, ct);
-            ViewData["DebitSourceN"] = page.Invoice.N;
+            ViewData["Cancellation"] = await queries.CancellationContextAsync(page.Invoice.N, n, ct);
+            if (!page.Document.IsCancelled)
+            {
+                ViewData["DebitLinks"] = await queries.DebitLinksAsync(page.Invoice.N,
+                    page.Document.StandaloneInvoiceN.HasValue ? null : n, ct);
+                ViewData["DebitSourceN"] = page.Invoice.N;
+            }
         }
         if (page.Document.DocumentTypeN == DocumentType.Credit)
         {
             var link = (await queries.DocumentCreditLinksAsync([n], ct)).GetValueOrDefault(n);
             page.CreditLink = link;
             if (link?.Note is { } note)
+            {
+                ViewData["Cancellation"] = await queries.CancellationContextAsync(note.N, null, ct);
                 page.PairedNote = (await queries.IssuedCreditNoteAsync(note.N, ct, forPrint: true)).Internal;
+            }
         }
         return page.Document.DocumentTypeN is DocumentType.Sale or DocumentType.Credit
             ? View(page) : RedirectToAction(nameof(Document), "AdminWarehouse", new { n });

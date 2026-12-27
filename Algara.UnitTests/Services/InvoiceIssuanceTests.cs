@@ -160,6 +160,22 @@ public sealed class InvoiceIssuanceTests
     }
 
     [Fact]
+    public void CancellingOnlyTheInvoiceFreesTheReceiptUntilItIsBilledAgain()
+    {
+        var receipt = new Document { N = 321, OrderN = 11, DocumentTypeN = DocumentType.Sale,
+            Direction = DocumentDirection.Outgoing };
+        var documents = new[] { receipt }.AsQueryable();
+        var orders = new[] { new Order { N = 11, Status = OrderStatus.Delivered, TotalAmount = 120m } }.AsQueryable();
+        var links = new List<InvoiceReceipt> { new() { DocumentN = 321, InvoiceN = 15, IsCancelled = true } };
+        Assert.Same(receipt, Assert.Single(SalesQueries.ReceiptsForInvoice(documents, orders, links.AsQueryable())));
+        Assert.Same(receipt, Assert.Single(SalesQueries.ReceiptsForInvoice(documents, orders, links.AsQueryable(), true)));
+        links.Add(new() { DocumentN = 321, InvoiceN = 18 });
+        Assert.Empty(SalesQueries.ReceiptsForInvoice(documents, orders, links.AsQueryable()));
+        links[1].IsCancelled = receipt.IsCancelled = true;
+        Assert.Empty(SalesQueries.ReceiptsForInvoice(documents, orders, links.AsQueryable()));
+    }
+
+    [Fact]
     public void SourceSelectionExcludesAnAlreadyInvoicedReceiptEvenWhenPaidInFull()
     {
         var receipts = new[] { 8, 9, 10 }.Select(n => new Document { N = n, OrderN = n,

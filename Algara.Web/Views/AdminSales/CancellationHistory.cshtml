@@ -1,0 +1,74 @@
+﻿@model CancellationHistoryPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "История на анулирането";
+    ViewData["Reviewed"] = true;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-cancellation.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">@ViewData["Title"]</h1>
+    <div class="aw-actions">
+        <a asp-action="IssuedInvoice" asp-route-n="@Model.InvoiceN" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>Към документа</a>
+        <a asp-action="Invoices" class="aw-link">Издадени фактури</a>
+        <a asp-action="Invoices" asp-route-status="cancelled" class="aw-link">Анулирани документи</a>
+    </div>
+</header>
+@if (TempData["InvoiceSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+@foreach (var item in Model.Records)
+{
+    var original = item.Original;
+    var next = item.Replacement ?? item.Retained;
+    <section class="aw-panel mb-3 cancel-entry">
+        <header class="aw-head">
+            <h2>@CancellationInput.KindLabel(item.Kind)</h2>
+            <small>Анулиране на @item.ActedOn.ToString("dd.MM.yyyy") г. · @item.ActorName</small>
+        </header>
+        @if (item.Reason != CancellationInput.KindLabel(item.Kind)) { <p class="sale-spec">@item.Reason</p> }
+        <div class="sale-grid mb-3">
+            <div class="cancel-fact cancel-old">
+                <small>Анулиран документ</small>
+                <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@original.N">@original.Title №@original.Number</a>
+                <small>@original.Date.ToString("dd.MM.yyyy") г. · @original.Total.ToString("N2") €</small>
+                <partial name="_InvoiceParty" model="original.Party" />
+                @if (original.Grounds != null) { <small>Основание · @original.Grounds</small> }
+            </div>
+            @if (item.Kind == "operator")
+            {
+                <div class="cancel-fact">
+                    <partial name="_CancellationOperator" model="(original, item.Receipts.Count, true)" />
+                    <p>Складовите наличности и плащанията са непроменени.</p>
+                </div>
+            }
+            else if (next != null)
+            {
+                <div class="cancel-fact cancel-new">
+                    <small>@(item.Retained != null ? "Запазен документ" : "Издаден заместител")</small>
+                    <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@next.N">@next.Title №@next.Number</a>
+                    <small>@next.Date.ToString("dd.MM.yyyy") г. · @next.Total.ToString("N2") €</small>
+                    <partial name="_InvoiceParty" model="next.Party" />
+                    @if (next.Grounds != null) { <small>Основание · @next.Grounds</small> }
+                </div>
+            }
+        </div>
+        <partial name="_CancellationReceipts" model="item.Receipts" />
+        <div class="aw-foot">
+            @if (item.InJournal)
+            {
+                <a class="btn btn-outline-primary" asp-action="CancellationProtocol" asp-route-n="@original.N"><i class="bi bi-printer" aria-hidden="true"></i> Протокол за анулиране</a>
+                <span>Разпечатайте протокола за двете страни и осигурете подписите.</span>
+            }
+            else
+            {
+                <small>По данни на служителя оригиналът не фигурира в ДДС дневник.</small>
+            }
+        </div>
+    </section>
+}
+<p class="wh-note">Съхранете всички екземпляри на анулирания документ при издателя.</p>

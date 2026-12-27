@@ -32,7 +32,7 @@ public sealed partial class SalesQueries
                     db.ExternalAdvanceFiles.Any(f => f.InvoiceN == i.N),
                 PaymentN = i.Details != null && i.Details.OrderN == note.OrderN ? i.Details.PaymentN : null,
                 Receipt = i.Receipts.Where(r => r.OrderN == note.OrderN &&
-                        db.Documents.Any(d => d.N == note.DocumentN && d.SourceDocumentN == r.DocumentN) &&
+                        db.ActiveDocuments.Any(d => d.N == note.DocumentN && d.SourceDocumentN == r.DocumentN) &&
                         r.Document.Store.Partner.CompanyPartnerN == note.CompanyN)
                     .Select(r => new { r.DocumentN, r.Number, r.DocumentDate }).FirstOrDefault()
             }).SingleOrDefaultAsync(ct);
@@ -66,7 +66,7 @@ public sealed partial class SalesQueries
                 pendingRefundN: invoiceN == null ? note.RefundN : null);
             if (advances.Any(a => a.Deduction.InvoiceN == note.SourceInvoiceN) &&
                 advances.All(a => !a.Applied && !a.RequiresReview && a.PartnerN == note.PartnerN) &&
-                !await db.InvoiceReceipts.AnyAsync(r => r.OrderN == note.OrderN, ct) &&
+                !await db.ActiveInvoiceReceipts.AnyAsync(r => r.OrderN == note.OrderN, ct) &&
                 !await AllocationConflictAsync(note.OrderN, true, ct))
             {
                 var after = order.Total - advances.Sum(a => a.Deduction.RemainingTotal)

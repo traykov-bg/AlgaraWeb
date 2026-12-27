@@ -8,13 +8,13 @@ namespace Algara.Web.Services.Warehouse;
 public sealed partial class SalesQueries
 {
     private Task<WarehouseOption?> InvoiceLinkAsync(int receiptN, int companyN, CancellationToken ct) =>
-        db.InvoiceReceipts.Where(r => r.DocumentN == receiptN && r.Invoice.CompanyN == companyN)
+        db.ActiveInvoiceReceipts.Where(r => r.DocumentN == receiptN && r.Invoice.CompanyN == companyN)
             .Select(r => new WarehouseOption(r.InvoiceN, r.Invoice.Number)).SingleOrDefaultAsync(ct);
 
     public static IQueryable<Document> ReceiptsForInvoice(IQueryable<Document> documents, IQueryable<Order> orders,
         IQueryable<InvoiceReceipt> invoiced, bool externalSale = false) =>
-        documents.Where(d => d.DocumentTypeN == DocumentType.Sale && (!externalSale || d.Direction == DocumentDirection.Outgoing) &&
-            !invoiced.Any(r => r.DocumentN == d.N) &&
+        documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Sale && (!externalSale || d.Direction == DocumentDirection.Outgoing) &&
+            !invoiced.Any(r => !r.IsCancelled && r.DocumentN == d.N) &&
             orders.Any(o => o.N == d.OrderN &&
             (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
             o.TotalAmount > (externalSale ? 0m : o.CreditedAmount)));
@@ -33,14 +33,14 @@ public sealed partial class SalesQueries
     public async Task<InvoicePage?> IssuedInvoiceAsync(int n, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company) return null;
-        if (await StandaloneSales(company.N).AnyAsync(i => i.N == n, ct))
-            return await StandaloneAsync(company.N, n, ct);
+        if (await StandaloneSales(company.N, includeCancelled: true).AnyAsync(i => i.N == n, ct))
+            return await StandaloneAsync(company.N, n, ct, includeCancelled: true);
         var invoice = await db.Invoices.AsNoTracking().Include(i => i.Receipts).Include(i => i.Details)
             .Include(i => i.Items).ThenInclude(l => l.Details)
             .Include(i => i.Items).ThenInclude(l => l.SourceInvoiceItem).ThenInclude(s => s!.Invoice)
             .AsSplitQuery().SingleOrDefaultAsync(i => i.N == n && i.CompanyN == company.N &&
                 (i.InvoiceTypeN == InvoiceType.Sale || i.InvoiceTypeN == InvoiceType.Advance) &&
-                i.Direction == DocumentDirection.Outgoing && i.Status == "Issued", ct);
+                i.Direction == DocumentDirection.Outgoing && (i.Status == "Issued" || i.Status == "Cancelled"), ct);
         if (invoice == null) return null;
         if (invoice.InvoiceTypeN == InvoiceType.Sale)
         {
@@ -51,6 +51,7 @@ public sealed partial class SalesQueries
         }
         if (invoice.Details == null) return null;
         var page = InvoiceIssuance.ReadAdvance(invoice);
+        if (invoice.Status == "Cancelled") return page;
         var original = await db.ExternalAdvanceFiles.Where(f => f.InvoiceN == n)
             .Select(f => f.FileName).SingleOrDefaultAsync(ct);
         if (original != null)

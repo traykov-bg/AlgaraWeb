@@ -34,6 +34,20 @@ public sealed class ExternalAdvanceSourceTests
             (advances ?? []).AsQueryable(), (invoiced ?? []).AsQueryable(), Company, Today);
 
     [Fact]
+    public void CancelledAdvanceAndSaleLinksDoNotBlockTheOriginalPayment()
+    {
+        var payment = Payment();
+        var advance = new InvoiceDetail { PaymentN = payment.N, OrderN = payment.OrderN, IsCancelled = true };
+        Assert.Same(payment, Assert.Single(Candidates([payment], advances: [advance])));
+        var receipt = Receipt();
+        payment.Order.Status = OrderStatus.Delivered;
+        var link = new InvoiceReceipt { DocumentN = receipt.N, OrderN = payment.OrderN, IsCancelled = true };
+        Assert.Same(payment, Assert.Single(Candidates([payment], [receipt], [advance], [link])));
+        link.IsCancelled = false;
+        Assert.Empty(Candidates([payment], [receipt], [advance], [link]));
+    }
+
+    [Fact]
     public void OnlyActualReceiptsOnOpenOrdersQualifyWithoutASale()
     {
         var pending = Payment(1, OrderStatus.Pending);

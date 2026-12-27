@@ -2,8 +2,9 @@
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = $"Фактура №{Model.Number}";
+    var cancelled = ViewData["Cancellation"] is CancellationContext { Cancelled: true };
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "status", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
 }
 @section Styles {
@@ -15,8 +16,12 @@
     <h1 class="admin-title">@ViewData["Title"]</h1>
     <div class="aw-actions">
         <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left"></i>Издадени фактури</a>
-        <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus">Нова фактура</a>
-        @if (ViewData["DebitSourceN"] is int debitSource)
+        @if (!cancelled)
+        {
+            <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus">Нова фактура</a>
+        }
+        <partial name="_CancellationAction" />
+        @if (!cancelled && ViewData["DebitSourceN"] is int debitSource)
         {
             <a class="btn btn-outline-primary" asp-action="DebitNote" asp-route-invoiceN="@debitSource"
                staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
@@ -24,10 +29,13 @@
         <button type="button" class="btn btn-primary" data-standalone-print><i class="bi bi-printer"></i> Печат / PDF</button>
     </div>
 </header>
+<partial name="_CancellationLinks" />
 @if (TempData["InvoiceSaved"] is string message)
 {
     <partial name="_AdminSaveNotice" model="message" />
 }
+@if (!cancelled)
+{
 <div class="standalone-status mb-3">
     <section class="aw-panel">
         <header class="aw-head">
@@ -76,6 +84,7 @@
     </section>
 </div>
 <partial name="_DebitLinks" />
+}
 <partial name="_InvoicePaper" model="Model" />
 @section Scripts {
     <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>

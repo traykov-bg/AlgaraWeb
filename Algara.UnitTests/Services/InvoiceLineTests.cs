@@ -80,8 +80,8 @@ public sealed class InvoiceLineTests
         var parent = Assert.Single(item.GetForeignKeys(), k => k.PrincipalEntityType == item);
         Assert.Equal("SourceInvoiceItemN", Assert.Single(parent.Properties).Name);
         Assert.Equal(DeleteBehavior.Restrict, parent.DeleteBehavior);
-        Assert.Contains(item.GetIndexes(), index => index.IsUnique && index.GetFilter() == "[LineType] = 3");
-        Assert.Contains(header.GetIndexes(), index => index.IsUnique && index.GetFilter() == "[PaymentN] IS NOT NULL");
+        Assert.Contains(item.GetIndexes(), index => index.IsUnique && index.GetFilter() == "[LineType] = 3 AND [IsCancelled] = 0");
+        Assert.Contains(header.GetIndexes(), index => index.IsUnique && index.GetFilter() == "[PaymentN] IS NOT NULL AND [IsCancelled] = 0");
         Assert.Contains(header.GetIndexes(), index => index.IsUnique && index.GetFilter()!.Contains("[InvoiceTypeN] = 2"));
     }
 

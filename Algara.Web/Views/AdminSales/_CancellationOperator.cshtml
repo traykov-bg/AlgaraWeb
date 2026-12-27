@@ -1,0 +1,35 @@
+﻿@model (CancellationDocument Invoice, int ReceiptCount, bool History)
+<strong>@(Model.History ? "Анулирана без замяна" : "Анулиране без замяна")</strong>
+<p>@(Model.History ? "Няма издаден заместител или нов номер." : "Няма да се издава заместител или да се използва нов номер.")</p>
+@if (Model.Invoice.TypeN == InvoiceType.Advance)
+{
+    <p>Поръчката и записаното авансово плащане се запазват. Нова авансова фактура по същото плащане може да се издаде в Алгара само преди предаването на стоките.</p>
+    @if (Model.Invoice.OrderN is int orderN && Model.Invoice.PaymentN is long paymentN)
+    {
+        <div class="aw-actions mt-2">
+            <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@orderN"
+               target="_blank" rel="noopener">Поръчка №@orderN</a>
+            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@orderN"
+               asp-fragment="payment-@paymentN" target="_blank" rel="noopener">Плащане №@paymentN</a>
+        </div>
+    }
+}
+else if (Model.ReceiptCount == 0)
+{
+    <p>Отпада неплатеното задължение по самостоятелната фактура от <strong>@Model.Invoice.Total.ToString("N2") €</strong>.</p>
+}
+else
+{
+    @if (Model.ReceiptCount == 1)
+    {
+        <p>Стоковата разписка, поръчката и плащанията остават в сила. По разписката може да се издаде нова фактура.</p>
+    }
+    else
+    {
+        <p>Всички стокови разписки, поръчки и плащания остават в сила. Разписките могат да се фактурират отново.</p>
+    }
+    @if (Model.Invoice.Lines.Any(l => l.LineType == InvoiceLineType.AdvanceDeduction))
+    {
+        <p>Авансовите фактури остават валидни и могат да се приспаднат при следващото фактуриране.</p>
+    }
+}

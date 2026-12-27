@@ -10,7 +10,7 @@
     var remaining = Model.SourceTotal + Model.DebitedAmount + Model.OtherNotes.Sum(n => n.Total) + note.Total;
     var due = Model.OrderTotal - Model.Paid;
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "status", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
     ViewData["Title"] = saved ? $"Външно кредитно известие №{note.Number}" : "Външно кредитно известие";
     string Euro(decimal amount) => amount.ToString("N2") + " €";

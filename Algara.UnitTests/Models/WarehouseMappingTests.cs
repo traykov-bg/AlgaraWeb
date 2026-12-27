@@ -53,7 +53,7 @@ public sealed class WarehouseMappingTests
         Assert.Equal(64, lines.FindProperty(nameof(DocumentItem.Sku))!.GetMaxLength());
         var sale = model.FindEntityType(typeof(Document))!;
         Assert.Contains(sale.GetIndexes(), i => i.IsUnique && i.Properties.Count == 1 && i.Properties[0].Name == nameof(Document.OrderN) &&
-            i.GetFilter() == "[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL");
+            i.GetFilter() == "[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
     }
 
     [Theory]

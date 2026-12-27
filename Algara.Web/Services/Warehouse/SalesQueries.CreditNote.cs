@@ -8,15 +8,16 @@ namespace Algara.Web.Services.Warehouse;
 
 public sealed partial class SalesQueries
 {
-    private IQueryable<Invoice> IssuedBy(int companyN, int type) =>
+    private IQueryable<Invoice> IssuedBy(int companyN, int type, bool includeCancelled = false) =>
         db.Invoices.AsNoTracking().Where(i => i.CompanyN == companyN && i.InvoiceTypeN == type &&
-            i.Direction == DocumentDirection.Outgoing && i.Status == "Issued");
+            i.Direction == DocumentDirection.Outgoing && (i.Status == "Issued" || includeCancelled && i.Status == "Cancelled"));
 
     public async Task<(CreditNotePreview? Internal, ExternalCreditNotePage? External)> IssuedCreditNoteAsync(
         int n, CancellationToken ct, bool forPrint = false)
     {
         if (await CompanyAsync(ct) is not { } company) return default;
-        var saved = await IssuedBy(company.N, InvoiceType.Credit).Include(i => i.Details).Include(i => i.Items)
+        var saved = await IssuedBy(company.N, InvoiceType.Credit, includeCancelled: true)
+            .Include(i => i.Details).Include(i => i.Items)
             .Where(i => i.N == n && i.Details != null && i.Details.SourceInvoice!.CompanyN == company.N)
             .Select(i => new { Invoice = i, FileName = i.Details!.CreditFile!.FileName })
             .SingleOrDefaultAsync(ct);

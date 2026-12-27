@@ -14,6 +14,7 @@ public sealed record StandalonePaymentRow(int InvoiceN, int CompanyN, string Num
     public IReadOnlyList<StandalonePayment> History { get; set; } = [];
     public decimal Paid => History.Sum(p => p.Amount);
     public decimal DebitedAmount { get; init; }
+    public int? LedgerN { get; init; }
     public decimal AdjustedTotal => Total + DebitedAmount;
     public decimal Due => AdjustedTotal - Paid;
     public string? Ticket { get; set; }
@@ -23,7 +24,7 @@ public sealed record StandalonePaymentRow(int InvoiceN, int CompanyN, string Num
     public string Fingerprint(IEnumerable<PaymentMethod> methods) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            CompanyN, InvoiceN, Number, InvoiceDate, Total, DebitedAmount, PartnerSnapshot, ExpectedMethodN, ExpectedMethod,
+            CompanyN, InvoiceN, LedgerN, Number, InvoiceDate, Total, DebitedAmount, PartnerSnapshot, ExpectedMethodN, ExpectedMethod,
             Payments = History.Select(p => new { p.N, p.Amount }),
             Methods = methods.Select(m => new { m.N, m.Name })
         })));

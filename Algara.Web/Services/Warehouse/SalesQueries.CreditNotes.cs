@@ -22,7 +22,7 @@ public sealed partial class SalesQueries
             SELECT r.DocumentN, part.Total, COALESCE(debits.PriceIncreases, 0) AS PriceIncreases,
                    part.Total + COALESCE(notes.Amount, 0) AS Remaining
             FROM InvoiceReceipts r
-            JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN}
+            JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN} AND i.Status = N'Issued'
             OUTER APPLY (
                 SELECT CAST(SUM(l.TotalAmount) AS decimal(19,2)) AS Amount
                 FROM InvoiceItems l
@@ -54,6 +54,7 @@ public sealed partial class SalesQueries
                 WHERE cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.SourceInvoiceN = r.InvoiceN
                     AND d.SourceDocumentN = r.DocumentN
             ) notes
+            WHERE r.IsCancelled = 0
             """);
 
     // Both branches return one row per actual correction. Keep the queue, its counts and all
@@ -105,19 +106,19 @@ public sealed partial class SalesQueries
                 FROM Documents d
                 JOIN Partners site ON site.N = d.StoreN AND site.CompanyPartnerN = {companyN}
                 JOIN Documents sale ON sale.N = d.SourceDocumentN AND sale.StoreN = d.StoreN
-                    AND sale.OrderN = d.OrderN AND sale.DocumentTypeN = {DocumentType.Sale}
-                LEFT JOIN InvoiceReceipts r ON r.DocumentN = sale.N AND r.OrderN = d.OrderN
+                    AND sale.OrderN = d.OrderN AND sale.DocumentTypeN = {DocumentType.Sale} AND sale.IsCancelled = 0
+                LEFT JOIN InvoiceReceipts r ON r.DocumentN = sale.N AND r.OrderN = d.OrderN AND r.IsCancelled = 0
                 LEFT JOIN InvoiceDetails cn ON cn.DocumentN = d.N AND cn.SourceInvoiceN = r.InvoiceN
-                    AND cn.InvoiceTypeN = {InvoiceType.Credit}
+                    AND cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.IsCancelled = 0
                 OUTER APPLY (SELECT TOP (1) t.Name, t.Quantity, t.ValueOnly
                              FROM DocumentItems t WHERE t.DocumentN = d.N ORDER BY t.N) item
-                WHERE d.DocumentTypeN = {DocumentType.Credit} AND d.Direction = {(int)DocumentDirection.Outgoing}
+                WHERE d.DocumentTypeN = {DocumentType.Credit} AND d.IsCancelled = 0 AND d.Direction = {(int)DocumentDirection.Outgoing}
                 UNION ALL
                 SELECT NULL, NULL, NULL, NULL, p.N, a.PaymentN, p.OrderN, p.PaidOn,
                        -p.Amount, p.Note, NULL, NULL, NULL, a.InvoiceN, cn.InvoiceN, p.RecordedAtUtc, NULL, 0,
                        CASE WHEN EXISTS (SELECT 1 FROM InvoiceItems x
                                         JOIN InvoiceItems origin ON origin.N = x.SourceInvoiceItemN
-                                        WHERE x.LineType = {(int)InvoiceLineType.AdvanceDeduction}
+                                        WHERE x.LineType = {(int)InvoiceLineType.AdvanceDeduction} AND x.IsCancelled = 0
                                           AND origin.InvoiceN = a.InvoiceN)
                             THEN 2
                             WHEN EXISTS (SELECT 1 FROM OrderPayments t
@@ -130,10 +131,10 @@ public sealed partial class SalesQueries
                             THEN 1 ELSE 0 END
                 FROM OrderPayments p
                 JOIN InvoiceDetails a ON a.PaymentN = p.ReversesN AND a.OrderN = p.OrderN
-                    AND a.InvoiceTypeN = {InvoiceType.Advance}
+                    AND a.InvoiceTypeN = {InvoiceType.Advance} AND a.IsCancelled = 0
                 JOIN OrderPayments original ON original.N = a.PaymentN AND original.Kind = {(int)PaymentEntryKind.Receipt}
                 LEFT JOIN InvoiceDetails cn ON cn.PaymentN = p.N AND cn.SourceInvoiceN = a.InvoiceN
-                    AND cn.InvoiceTypeN = {InvoiceType.Credit}
+                    AND cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.IsCancelled = 0
                 WHERE p.Kind = {(int)PaymentEntryKind.Refund} AND p.Amount < 0
             ) s
             LEFT JOIN Invoices i ON i.N = s.InvoiceN AND i.CompanyN = {companyN} AND i.Status = N'Issued'

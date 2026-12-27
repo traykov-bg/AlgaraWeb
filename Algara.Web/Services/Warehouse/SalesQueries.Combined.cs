@@ -71,9 +71,9 @@ public sealed partial class SalesQueries
             .Select(d => new
             {
                 d.N, d.Number, d.OrderN, d.DocumentDate,
-                Report = reported.Any(r => r.N == d.N) || db.InvoiceReceipts.Any(r =>
+                Report = reported.Any(r => r.N == d.N) || db.ActiveInvoiceReceipts.Any(r =>
                     r.DocumentN == d.N && r.Invoice.InvoiceTypeN == InvoiceType.SalesReport),
-                Invoice = db.InvoiceReceipts.Any(r => r.DocumentN == d.N),
+                Invoice = db.ActiveInvoiceReceipts.Any(r => r.DocumentN == d.N),
                 Reduced = db.Orders.Any(o => o.N == d.OrderN && o.TotalAmount <= o.CreditedAmount)
             }).Where(d => d.Report || d.Invoice || d.Reduced)
             .OrderByDescending(d => d.DocumentDate).ThenByDescending(d => d.N).Take(50)
@@ -148,8 +148,8 @@ public sealed partial class SalesQueries
                 : order.ReportedDeposit ? ReportedDepositConflict
                 : AdvanceConflict(prior, recipient, order.OtherIssuer,
                     order.Transfers && await AllocationConflictAsync(n, prior.Count > 0, ct), false);
-            var unbilled = Unbilled(payments[n].Where(p => p.RecordedAtUtc <= d.CreatedAtUtc &&
-                p.SubmissionId != d.SubmissionId).Select(p => p.Entry), prior);
+            var unbilled = Unbilled(payments[n].Where(p => p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) &&
+                p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId)).Select(p => p.Entry), prior);
             var deductions = prior.Select(a => a.Deduction).ToArray();
             var method = methods.FirstOrDefault(m => m.N == d.PayType);
             var draft = new InvoicePreview

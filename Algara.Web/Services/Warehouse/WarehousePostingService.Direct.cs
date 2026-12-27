@@ -87,7 +87,7 @@ public sealed partial class WarehousePostingService
     private async Task<Draft> CreditAsync(SaleInput input, Document doc, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(doc.Note)) throw new Rejected("Посочете основание за кредитната разписка.");
-        var sale = await db.Documents.Include(d => d.Items).SingleOrDefaultAsync(d => d.N == input.SourceDocumentN &&
+        var sale = await db.ActiveDocuments.Include(d => d.Items).SingleOrDefaultAsync(d => d.N == input.SourceDocumentN &&
             d.DocumentTypeN == DocumentType.Sale && d.StoreN == input.StoreN && d.OrderN != null, ct)
             ?? throw new Rejected("Изберете оригиналната стокова разписка и нейния склад.");
         var period = SalesReportRules.First(doc.DocumentDate);
@@ -115,8 +115,11 @@ public sealed partial class WarehousePostingService
         var line = doc.Items.Single();
         if (!line.ValueOnly)
         {
+            // A reissued receipt never posts stock twice. Its return still consumes the original cost.
+            var sold = source!.Items.Single(i => i.N == line.SourceDocumentItemN);
+            var movementItemN = sold.OriginalItemN ?? sold.N;
             var original = await db.StockMovements.Include(m => m.StoreStock)
-                .SingleOrDefaultAsync(m => m.DocumentItemN == line.SourceDocumentItemN && m.Quantity < 0, ct);
+                .SingleOrDefaultAsync(m => m.DocumentItemN == movementItemN && m.Quantity < 0, ct);
             if (original == null || original.StoreStock.StoreN != doc.StoreN || original.StoreStock.ProductN != line.ProductN ||
                 original.StoreStock.VariantN != line.VariantN) throw new Rejected(Stale);
             var prior = await db.StockMovements.Where(m => m.DocumentItem.SourceDocumentItemN == line.SourceDocumentItemN &&

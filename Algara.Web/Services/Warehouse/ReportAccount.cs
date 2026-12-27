@@ -82,7 +82,7 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
         var row = new SalesReportDocument
         {
             Key = DocumentKey(d.N), DocumentN = d.N > 0 ? d.N : null,
-            Order = d.OrderN ?? 0, No = d.Number, Day = d.DocumentDate,
+            Order = d.OrderN ?? 0, No = d.Number, Day = d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate,
             Type = sign > 0 ? "sale" : d.Items.All(i => i.ValueOnly) ? "credit" : "return",
             OriginN = original?.N, Origin = original?.Number, OriginalDay = original?.Day,
             Kind = party.Kind, Buyer = string.IsNullOrWhiteSpace(name) ? party.Name : name,

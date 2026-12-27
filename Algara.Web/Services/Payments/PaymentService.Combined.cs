@@ -18,7 +18,7 @@ public sealed partial class PaymentService
         if (invoice == null || invoice.Count < 2) return null;
 
         // Membership comes exclusively from the issued invoice. Delivery sites and buyers may differ.
-        var orders = await (from r in db.InvoiceReceipts.AsNoTracking()
+        var orders = await (from r in db.ActiveInvoiceReceipts.AsNoTracking()
             join o in db.Orders on r.OrderN equals o.N
             where r.InvoiceN == invoiceN && r.Document.OrderN == o.N && r.Document.DocumentTypeN == DocumentType.Sale &&
                 r.Document.Store.Partner.CompanyPartnerN == company.N &&
@@ -33,7 +33,17 @@ public sealed partial class PaymentService
             invoice.PayType, orders, methods);
         if (history)
         {
-            var entries = await db.OrderPayments.AsNoTracking().Where(p => p.CombinedInvoiceN == invoiceN)
+            // A replacement keeps all orders. After cancellation without replacement, a new
+            // combined invoice may reuse only some of them. Only follow explicit replacements.
+            var anchor = orders[0].OrderN;
+            var predecessors = await db.InvoiceCancellations.AsNoTracking()
+                .Where(c => c.ReplacementN.HasValue && c.Invoice.CompanyN == company.N &&
+                    c.Invoice.Receipts.Any(r => r.OrderN == anchor))
+                .Select(c => new { Previous = c.InvoiceN, Next = c.ReplacementN!.Value })
+                .ToDictionaryAsync(c => c.Next, c => c.Previous, ct);
+            var invoiceNs = CombinedPaymentRules.InvoiceChain(invoiceN, predecessors);
+            var entries = await db.OrderPayments.AsNoTracking()
+                .Where(p => p.CombinedInvoiceN.HasValue && invoiceNs.Contains(p.CombinedInvoiceN.Value))
                 .OrderBy(p => p.N).ToListAsync(ct);
             page.History = CombinedPaymentRules.History(entries);
         }

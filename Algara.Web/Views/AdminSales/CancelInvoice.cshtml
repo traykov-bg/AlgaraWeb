@@ -1,0 +1,103 @@
+﻿@model CancellationForm
+@{
+    Layout = "_AdminLayout";
+    var source = Model.Original;
+    var preview = Model.Token != null;
+    var cancelOnly = Model.Input.Kind == "operator";
+    ViewData["Title"] = preview ? "Преглед преди потвърждение" : "Анулиране и замяна";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-clients.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-cancellation.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <div>
+        <h1 class="admin-title" data-cancel-title>@ViewData["Title"]</h1>
+        <span class="wh-company">@source.Title №@source.Number от @source.Date.ToString("dd.MM.yyyy") г.</span>
+    </div>
+    <div class="aw-actions">
+        <a class="aw-link" asp-action="CancelInvoice"><i class="bi bi-arrow-left" aria-hidden="true"></i>Друг документ</a>
+        <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@source.N" target="_blank" rel="noopener">Виж оригинала <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+        <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
+    </div>
+</header>
+@if (Model.Error != null)
+{
+    <div class="alert alert-warning" role="alert">@Model.Error</div>
+}
+@if (Model.Blocked != null)
+{
+    <section class="aw-panel">
+        <header class="aw-head"><h2>@source.Party.Name · @source.Total.ToString("N2") €</h2></header>
+        <p class="aw-warn" role="alert">@Model.Blocked</p>
+        @foreach (var link in Model.Dependencies)
+        {
+            <a class="aw-link me-3" asp-action="IssuedInvoice" asp-route-n="@link.N">@link.Name</a>
+        }
+    </section>
+}
+else
+{
+    @if (preview)
+    {
+        <partial name="_CancellationReview" model="Model" />
+    }
+    <form method="post" asp-action="CancelPreview" data-cancellation-picker class="cancel-layout" hidden="@preview" autocomplete="off">
+        <input type="hidden" name="Input.SubmissionId" value="@Model.Input.SubmissionId" />
+        <input type="hidden" name="Input.CompanyN" value="@Model.Input.CompanyN" />
+        <input type="hidden" name="Input.InvoiceN" value="@source.N" />
+        <div class="cancel-stack">
+            <section class="aw-panel">
+                <header class="aw-head"><h2>Оригинал</h2><strong>@source.Total.ToString("N2") €</strong></header>
+                <partial name="_InvoiceParty" model="source.Party" />
+                @if (source.Grounds != null) { <p class="sale-spec mt-2 mb-0">Основание · @source.Grounds</p> }
+                @if (Model.HasAdvance) { <p class="wh-note">По фактурата има приспаднат аванс. При замяна получателят се запазва.</p> }
+            </section>
+            <partial name="_CancellationReceipts" model="Model.Receipts" />
+            <partial name="_CancellationFields" model="Model" />
+        </div>
+        <aside class="aw-panel cancel-rail">
+            <header class="aw-head"><h2>Какво ще се промени</h2></header>
+            <div class="cancel-fact cancel-old">
+                <small>За анулиране</small>
+                <strong>@source.Title №@source.Number</strong>
+                <small>@source.Party.Name · @source.Total.ToString("N2") €</small>
+            </div>
+            <div data-cancel-replace hidden="@(Model.Input.Kind is "operator" or "amount" or "duplicate")">
+                <div class="cancel-fact cancel-new">
+                    <small>Предложен заместител</small>
+                    <strong>@source.Title @(Model.NextNumber == null ? "" : $"№{Model.NextNumber}")</strong>
+                    <small>@Model.Today.ToString("dd.MM.yyyy") г. · @source.Total.ToString("N2") €</small>
+                    <span data-cancel-name></span>
+                </div>
+                <small>Номерът се определя при потвърждение.</small>
+                @if (Model.Receipts.Count > 0)
+                {
+                    <p class="wh-note">При смяна на фирмата се заменят и разписките с грешен получател. Прегледът показва кои номера ще се променят.</p>
+                }
+            </div>
+            @if (!Model.External && source.TypeN is (InvoiceType.Sale or InvoiceType.Advance) && Model.OperatorProblem == null)
+            {
+                <div class="cancel-fact mt-3" data-cancel-kind="operator" hidden="@(!cancelOnly)">
+                    <partial name="_CancellationOperator" model="(source, Model.Receipts.Count, false)" />
+                </div>
+            }
+            <div data-cancel-kept hidden>
+                <p class="wh-note">Отпада само дублираното задължение. Не се издава нов документ.</p>
+            </div>
+            <partial name="_CancellationBalance" model="Model" />
+            <p class="wh-note" role="status" id="cancel-status" data-cancel-message></p>
+            <button type="submit" class="btn btn-primary w-100" aria-describedby="cancel-status" disabled>Преглед преди потвърждение</button>
+        </aside>
+    </form>
+    <noscript>Включете JavaScript за избор на получател и потвърждение.</noscript>
+}
+@section Scripts {
+    <script src="~/js/admin-partner-editor.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin-sale-recipient.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin-standalone.js" asp-append-version="true" defer></script>
+    <script src="~/js/admin-cancellation.js" asp-append-version="true" defer></script>
+}

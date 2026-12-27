@@ -8,13 +8,13 @@ public partial class ShopDbContext
     public DbSet<InvoiceDetail> InvoiceDetails => Set<InvoiceDetail>();
     public DbSet<InvoiceItemDetail> InvoiceItemDetails => Set<InvoiceItemDetail>();
 
-    public IQueryable<InvoiceDetail> InvoiceAdvances => InvoiceDetails.Where(d => d.InvoiceTypeN == InvoiceType.Advance);
-    public IQueryable<InvoiceDetail> InvoiceCreditNotes => InvoiceDetails.Where(d => d.InvoiceTypeN == InvoiceType.Credit);
-    public IQueryable<InvoiceDetail> InvoiceDebitNotes => InvoiceDetails.Where(d => d.InvoiceTypeN == InvoiceType.Debit);
+    public IQueryable<InvoiceDetail> InvoiceAdvances => InvoiceDetails.Where(d => !d.IsCancelled && d.InvoiceTypeN == InvoiceType.Advance);
+    public IQueryable<InvoiceDetail> InvoiceCreditNotes => InvoiceDetails.Where(d => !d.IsCancelled && d.InvoiceTypeN == InvoiceType.Credit);
+    public IQueryable<InvoiceDetail> InvoiceDebitNotes => InvoiceDetails.Where(d => !d.IsCancelled && d.InvoiceTypeN == InvoiceType.Debit);
     public IQueryable<InvoiceItem> InvoiceAdvanceDeductions =>
-        InvoiceItems.Where(l => l.LineType == InvoiceLineType.AdvanceDeduction);
+        InvoiceItems.Where(l => !l.IsCancelled && l.LineType == InvoiceLineType.AdvanceDeduction);
     public IQueryable<InvoiceItem> InvoiceDebitLines =>
-        InvoiceItems.Where(l => l.LineType == InvoiceLineType.Debit || l.LineType == InvoiceLineType.AdditionalService);
+        InvoiceItems.Where(l => !l.IsCancelled && (l.LineType == InvoiceLineType.Debit || l.LineType == InvoiceLineType.AdditionalService));
 
     private static void ConfigureInvoiceDetails(ModelBuilder model)
     {
@@ -31,8 +31,8 @@ public partial class ShopDbContext
             b.HasOne(d => d.Order).WithMany().HasForeignKey(d => d.OrderN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(d => d.Payment).WithMany().HasForeignKey(d => new { d.PaymentN, d.OrderN })
                 .HasPrincipalKey(p => new { p.N, p.OrderN }).OnDelete(DeleteBehavior.Restrict);
-            b.HasIndex(d => d.PaymentN).IsUnique().HasFilter("[PaymentN] IS NOT NULL");
-            b.HasIndex(d => d.DocumentN).IsUnique().HasFilter("[InvoiceTypeN] = 2 AND [DocumentN] IS NOT NULL");
+            b.HasIndex(d => d.PaymentN).IsUnique().HasFilter("[PaymentN] IS NOT NULL AND [IsCancelled] = 0");
+            b.HasIndex(d => d.DocumentN).IsUnique().HasFilter("[InvoiceTypeN] = 2 AND [DocumentN] IS NOT NULL AND [IsCancelled] = 0");
 
             // Only a debit points at the sale receipt. A credit points at the credit receipt.
             b.Property<int?>("SaleReceiptN").HasComputedColumnSql(
@@ -89,7 +89,7 @@ public partial class ShopDbContext
     private void ProtectInvoiceItems()
     {
         if (ChangeTracker.Entries().Any(e => e.State is EntityState.Modified or EntityState.Deleted &&
-            (e.Entity is InvoiceDetail or InvoiceItemDetail or InvoiceItem ||
+            (e.Entity is InvoiceDetail or InvoiceItemDetail or InvoiceItem or InvoiceCancellation or ReceiptReplacement ||
              e.Entity is Invoice i && i.InvoiceTypeN == InvoiceType.Debit)))
             throw new InvalidOperationException("Issued invoice details and lines are immutable.");
 
@@ -132,6 +132,10 @@ public partial class ShopDbContext
                 throw new InvalidOperationException("Invoice lines do not match document type or amounts.");
 
             if (invoice.InvoiceTypeN != InvoiceType.Debit) continue;
+            // Reissuing only the grounds does not increase the customer's debt a second time.
+            if (Database.CurrentTransaction != null && ChangeTracker.Entries<InvoiceCancellation>().Any(c =>
+                c.State == EntityState.Added && c.Entity.Kind == "text" && c.Entity.InvoiceN > 0 &&
+                c.Entity.Replacement == invoice && c.Entity.SubmissionId == invoice.SubmissionId)) continue;
             var d = invoice.Details!;
             if (invoice.Status != "Issued" || invoice.TotalAmount <= 0 ||
                 !changes.Remove((d.OrderN, d.OrderN == null ? d.SourceInvoiceN : null), out var delta) || delta != invoice.TotalAmount)

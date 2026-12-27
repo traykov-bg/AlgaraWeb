@@ -5,6 +5,10 @@
     string UnitPrice(decimal price) => price.ToString("0.00####") + " €";
 }
 <article class="aw-panel sale-paper invoice-paper" aria-label="@(issued ? $"Дебитно известие №{Model.Number}" : "Проект на дебитно известие")">
+    @if (ViewData["Cancellation"] is CancellationContext { Cancelled: true })
+    {
+        <div class="text-center text-danger fw-bold mb-2">АНУЛИРАН ДОКУМЕНТ</div>
+    }
     <header>
         <img src="~/images/algara-logo.svg" alt="Алгара" width="144" height="42" />
         <div>

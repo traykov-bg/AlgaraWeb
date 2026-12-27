@@ -74,6 +74,14 @@ public static class CombinedPaymentRules
         }
     }
 
+    public static int[] InvoiceChain(int invoiceN, IReadOnlyDictionary<int, int> predecessors)
+    {
+        var chain = new HashSet<int>();
+        while (chain.Add(invoiceN) && predecessors.TryGetValue(invoiceN, out var previous))
+            invoiceN = previous;
+        return chain.ToArray();
+    }
+
     public static CombinedReceipt[] History(IEnumerable<OrderPayment> entries)
     {
         // Keep the original distribution even if an order has since received a refund.

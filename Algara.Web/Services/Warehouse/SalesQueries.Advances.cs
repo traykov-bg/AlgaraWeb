@@ -83,7 +83,7 @@ public sealed partial class SalesQueries
         {
             var order = await db.Orders.AsNoTracking().Where(o => o.N == n && o.CreationChannel != "DirectSale" &&
                     !db.InvoiceAdvances.Any(a => a.OrderN == o.N && a.Invoice.CompanyN != company.N) &&
-                    !db.Documents.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale &&
+                    !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale &&
                         d.Store.Partner.CompanyPartnerN != company.N))
                 .Select(o => new
                 {
@@ -97,7 +97,8 @@ public sealed partial class SalesQueries
                 }).SingleOrDefaultAsync(ct);
             if (order == null) return null;
             var receipts = await Documents(company.N).Where(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale)
-                .Select(d => new { d.N, d.CreatedAtUtc, d.SubmissionId }).Take(2).ToListAsync(ct);
+                .Select(d => new { d.N, CreatedAtUtc = d.OriginalCreatedAtUtc ?? d.CreatedAtUtc,
+                    SubmissionId = d.OriginalSubmissionId ?? d.SubmissionId }).Take(2).ToListAsync(ct);
             if (receipts.Count > 1) return null;
             var receipt = receipts.SingleOrDefault();
             if (external)

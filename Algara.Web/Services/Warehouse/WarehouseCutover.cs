@@ -57,12 +57,12 @@ public static class WarehouseCutover
                      .Any(g => g.Sum(i => (long)i.ReservedQuantity) > free[g.Key].Sum(s => (long)s.Quantity - s.ReservedQuantity)))
             error = "Проверете чакащите поръчки. За техните резерви трябва да има свободни бройки във включените складове.";
 
-        var since = await db.Documents.Where(d => d.Store.Partner.CompanyPartnerN == companyN)
+        var since = await db.ActiveDocuments.Where(d => d.Store.Partner.CompanyPartnerN == companyN)
             .MinAsync(d => (DateOnly?)d.DocumentDate, ct);
         var start = OrderTime.StartUtc(since ?? OrderTime.Day(now));
         var handoffs = await db.Orders.Where(o => (o.Status == OrderStatus.Shipped || o.Status == OrderStatus.Delivered) &&
                 (o.DeliveredOn >= since || (o.UpdatedAt ?? o.CreatedAt) >= start) &&
-                !db.Documents.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale))
+                !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale))
             .OrderBy(o => o.N).Select(o => new { o.N, o.RowVersion }).ToListAsync(ct);
         var products = await db.Products.Where(p => !p.IsService && p.OptionKind == ProductOptionKind.None)
             .OrderBy(p => p.N).Select(p => new { p.N, p.StockQuantity }).ToListAsync(ct);

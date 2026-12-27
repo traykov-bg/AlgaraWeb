@@ -70,17 +70,23 @@ public sealed partial class SalesQueries
         return page;
     }
 
-    private IQueryable<Invoice> StandaloneSales(int companyN) =>
+    private IQueryable<Invoice> StandaloneSales(int companyN, bool includeCancelled = false) =>
         db.Invoices.AsNoTracking().Where(i => i.CompanyN == companyN && i.Standalone != null &&
             i.InvoiceTypeN == InvoiceType.Sale && i.InvoiceNumberN == InvoiceNumber.Issued &&
-            i.Direction == DocumentDirection.Outgoing && i.Status == "Issued");
+            i.Direction == DocumentDirection.Outgoing && (i.Status == "Issued" || includeCancelled && i.Status == "Cancelled"));
 
-    internal async Task<StandalonePreview?> StandaloneAsync(int companyN, int n, CancellationToken ct)
+    internal async Task<StandalonePreview?> StandaloneAsync(int companyN, int n, CancellationToken ct,
+        bool includeCancelled = false)
     {
-        var invoice = await StandaloneSales(companyN).Where(i => i.N == n)
-            .Include(i => i.Items).Include(i => i.Standalone!).ThenInclude(s => s.Payments)
-            .Include(i => i.Standalone!).ThenInclude(s => s.Receipt).AsSplitQuery().SingleOrDefaultAsync(ct);
-        return invoice == null ? null : StandaloneInvoiceRules.Read(invoice);
+        var invoice = await StandaloneSales(companyN, includeCancelled).Where(i => i.N == n)
+            .Include(i => i.Items).Include(i => i.Standalone!).ThenInclude(s => s.Receipt)
+            .AsSplitQuery().SingleOrDefaultAsync(ct);
+        if (invoice?.Standalone is not { } sale) return null;
+        // Only populate the untracked preview. Payment identifiers and authors stay on the original entries.
+        var ledger = sale.LedgerN ?? sale.InvoiceN;
+        sale.Payments = await db.StandalonePayments.AsNoTracking()
+            .Where(p => (p.StandaloneInvoice.LedgerN ?? p.InvoiceN) == ledger).ToListAsync(ct);
+        return StandaloneInvoiceRules.Read(invoice);
     }
 
     public async Task<HandoverForm?> HandoverAsync(int n, int? storeN, CancellationToken ct)

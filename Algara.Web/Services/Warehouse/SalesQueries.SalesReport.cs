@@ -55,10 +55,13 @@ public sealed partial class SalesQueries
     {
         var through = Last(month) < today ? Last(month) : today;
         // A later standalone handover has already been billed in full, including any services.
+        // A reissued receipt has a new document date but belongs to the original handover period.
         var documents = Documents(company.N).Where(d => d.StandaloneInvoiceN == null &&
             d.Direction == DocumentDirection.Outgoing &&
             (d.DocumentTypeN == DocumentType.Sale || d.DocumentTypeN == DocumentType.Credit) &&
-            d.DocumentDate >= month && d.DocumentDate <= through);
+            (d.OriginalCreatedAtUtc.HasValue
+                ? d.PostedOn >= month && d.PostedOn <= through
+                : d.DocumentDate >= month && d.DocumentDate <= through));
         var rows = await documents.Include(d => d.Items).Include(d => d.Partner)
             .OrderBy(d => d.N).ToListAsync(ct);
 
@@ -66,7 +69,7 @@ public sealed partial class SalesQueries
         // Never import payments attached to another issuer's sale or advance.
         var payOrders = db.OrderPayments.Where(p => p.CombinedInvoiceN == null &&
             p.PaidOn >= month && p.PaidOn <= through && p.Order.CreationChannel != "DirectSale" &&
-            !db.Documents.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Sale &&
+            !db.ActiveDocuments.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Sale &&
                 d.Store.Partner.CompanyPartnerN != company.N) &&
             !db.InvoiceAdvances.Any(a => a.OrderN == p.OrderN && a.Invoice.CompanyN != company.N))
             .Select(p => p.OrderN);
@@ -89,10 +92,12 @@ public sealed partial class SalesQueries
                 .Select(p => new { p.N, p.CompanyPartnerN, p.SiteName }).ToDictionaryAsync(p => p.N, ct);
             var sales = (await Documents(company.N).Where(d => d.OrderN.HasValue && group.Contains(d.OrderN.Value) &&
                     d.DocumentTypeN == DocumentType.Sale && d.Direction == DocumentDirection.Outgoing)
-                .Select(d => new ReportHandover(d.N, d.OrderN!.Value, d.Number, d.DocumentDate, d.CreatedAtUtc, d.SubmissionId, d.PartnerN))
+                .Select(d => new ReportHandover(d.N, d.OrderN!.Value, d.Number,
+                    d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate,
+                    d.OriginalCreatedAtUtc ?? d.CreatedAtUtc, d.OriginalSubmissionId ?? d.SubmissionId, d.PartnerN))
                 .ToListAsync(ct)).ToLookup(d => d.OrderN);
             var payments = (await ReportPayments(group, through).ToListAsync(ct)).ToLookup(p => p.OrderN);
-            var bills = (await db.InvoiceReceipts.Where(r => group.Contains(r.OrderN) && r.Invoice.CompanyN == company.N)
+            var bills = (await db.ActiveInvoiceReceipts.Where(r => group.Contains(r.OrderN) && r.Invoice.CompanyN == company.N)
                 .Select(r => new ReportBill(r.OrderN, r.DocumentN, r.Invoice.Number, r.Invoice.InvoiceDate,
                     r.ExternalFile != null ? "Външна фактура" : r.Invoice.Receipts.Count > 1 ? "Обща фактура" : "Фактура",
                     r.CreditNumbers))

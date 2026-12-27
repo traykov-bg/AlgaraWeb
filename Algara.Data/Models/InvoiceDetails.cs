@@ -20,6 +20,7 @@ public sealed class InvoiceLineTypeDefinition
 // DocumentN identifies the credit receipt on a credit or the sale receipt on a debit.
 public sealed class InvoiceDetail
 {
+    public bool IsCancelled { get; set; }
     public int InvoiceN { get; set; }
     public Invoice Invoice { get; set; } = null!;
     public int CompanyN { get; set; }

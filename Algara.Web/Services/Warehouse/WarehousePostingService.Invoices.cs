@@ -46,7 +46,7 @@ public sealed partial class WarehousePostingService
             }
             else
             {
-                if (await db.InvoiceReceipts.AnyAsync(r => r.DocumentN == request.ReceiptN, ct))
+                if (await db.ActiveInvoiceReceipts.AnyAsync(r => r.DocumentN == request.ReceiptN, ct))
                     throw new Rejected("По тази разписка вече е издадена фактура. Отворете я от регистъра.");
                 draft = await queries.InvoiceAsync(request.ReceiptN!.Value, request.RecipientN, null,
                     request.MethodN ?? 0, ct, request.NoExternalAdvance) ?? throw new Rejected(Stale);

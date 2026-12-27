@@ -2,8 +2,9 @@
 @{
     Layout = "_AdminLayout";
     var issued = Model.Number != null;
+    var cancelled = ViewData["Cancellation"] is CancellationContext { Cancelled: true };
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "status", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
     var sale = Model as InvoicePreview;
     var advance = Model as AdvancePreview;
@@ -35,7 +36,7 @@
         @if (issued)
         {
             <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>Издадени фактури</a>
-            @if (!combined)
+            @if (!combined && !cancelled)
             {
                 <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@Model.OrderN" class="aw-link">Плащания</a>
             }
@@ -62,17 +63,18 @@
         }
         @if (receipt != null)
         {
-            @if (issued && ViewData["CanCredit"] is true)
+            @if (issued && !cancelled && ViewData["CanCredit"] is true)
             {
                 <a asp-action="Credit" asp-route-n="@receipt.N" class="btn btn-outline-primary" staff-permission="Payments.Correct">Кредитна разписка</a>
             }
             <a asp-action="Document" asp-route-n="@receipt.N" class="btn btn-outline-secondary">Стокова разписка №@receipt.Number</a>
         }
-        else if (advance != null)
+        else if (!cancelled && advance != null)
         {
             <a asp-action="Advances" asp-route-orderN="@Model.OrderN" class="btn btn-outline-secondary">Поръчка №@Model.OrderN</a>
         }
-        @if (issued && sale != null && ViewData["DebitSourceN"] is int debitSource)
+        <partial name="_CancellationAction" />
+        @if (issued && !cancelled && sale != null && ViewData["DebitSourceN"] is int debitSource)
         {
             <a class="btn btn-outline-primary" asp-action="DebitNote" asp-route-invoiceN="@debitSource"
                staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
@@ -85,11 +87,12 @@
         }
     </div>
 </header>
+<partial name="_CancellationLinks" />
 @if (issued && TempData["InvoiceSaved"] is string message)
 {
     <partial name="_AdminSaveNotice" model="message" />
 }
-@if (sale is { Combined: true })
+@if (!cancelled && sale is { Combined: true })
 {
     <partial name="_CombinedSources" model="sale" />
     @if (ViewData["CombinedInvoiceN"] is int invoiceN)
@@ -97,8 +100,8 @@
         @await Component.InvokeAsync("CombinedPayments", new { invoiceN })
     }
 }
-<partial name="_DebitLinks" />
-@if (sale?.External == null && ViewData["CreditLinks"] is List<CreditNoteLink> { Count: > 0 } links)
+@if (!cancelled) { <partial name="_DebitLinks" /> }
+@if (!cancelled && sale?.External == null && ViewData["CreditLinks"] is List<CreditNoteLink> { Count: > 0 } links)
 {
     <section class="aw-panel mb-3">
         <h2 class="h6">Корекции по фактурата</h2>
@@ -133,7 +136,7 @@ else if (advance?.External != null)
 {
     <partial name="_ExternalAdvance" model="advance" />
 }
-else if (advance != null)
+else if (advance != null && !cancelled)
 {
     <div class="aw-panel aw-head mb-3">
         <strong>По плащане №@advance.Payment.N от @advance.TaxDate.ToString("dd.MM.yyyy") г. · @Model.PaymentMethod · @Euro(totals.Total)</strong>
@@ -309,7 +312,7 @@ else if (advance != null)
 {
     <partial name="_InvoicePaper" model="Model" />
 }
-@if (Model.IssueToken != null)
+@if (!cancelled && Model.IssueToken != null)
 {
     var confirm = combined ? "Проверих получателя, всички разписки, корекциите, авансите и общата сума от" :
         advance != null ? "Проверих получателя, датата на получаване и сумата от" :

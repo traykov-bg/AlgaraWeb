@@ -1,0 +1,9 @@
+﻿@model CancellationForm
+@if (Model.Paid.HasValue && Model.Due.HasValue && !(Model.Standalone && Model.Input.Kind == "operator" && ViewData["Reviewed"] is true))
+{
+    <dl class="aw-labels my-3" data-cancel-balance="@Model.Input.Kind" data-standalone="@(Model.Standalone ? "yes" : "no")">
+        <div><dt>Платено</dt><dd>@Model.Paid.Value.ToString("N2") €</dd></div>
+        <div><dt>@(Model.Due < 0 ? "За връщане" : "За плащане")</dt><dd><strong>@Math.Abs(Model.Due.Value).ToString("N2") €</strong></dd></div>
+    </dl>
+}
+<p class="wh-note">Няма ново плащане или складово движение. Оригиналите остават достъпни в историята.</p>

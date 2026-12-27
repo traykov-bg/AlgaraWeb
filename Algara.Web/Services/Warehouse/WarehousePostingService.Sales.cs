@@ -210,7 +210,7 @@ public sealed partial class WarehousePostingService
         var order = await db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == input.OrderN, ct);
         if (order == null || order.Status != OrderStatus.Confirmed || Convert.ToBase64String(order.RowVersion) != input.Version ||
             input.Status is not (OrderStatus.Delivered or OrderStatus.Shipped) ||
-            await db.Documents.AnyAsync(d => d.OrderN == order.N && d.DocumentTypeN == DocumentType.Sale, ct))
+            await db.ActiveDocuments.AnyAsync(d => d.OrderN == order.N && d.DocumentTypeN == DocumentType.Sale, ct))
             throw new Rejected("Проверете поръчката. Нужна е потвърдена поръчка без вече издадена разписка.");
         if (OrderLifecycleService.WaitingForManufacture(order))
             throw new Rejected("Първо отбележете готовността на индивидуалните изделия.");

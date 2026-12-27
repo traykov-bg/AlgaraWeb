@@ -24,20 +24,20 @@ public sealed partial class SalesQueries
         IQueryable<Document> documents, IQueryable<InvoiceDetail> advances,
         IQueryable<InvoiceReceipt> invoiced, int companyN, DateOnly today)
     {
-        var sales = documents.Where(d => d.DocumentTypeN == DocumentType.Sale);
+        var sales = documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Sale);
         return payments.Where(p =>
             p.Kind == PaymentEntryKind.Receipt && p.Amount > 0 && p.PaidOn <= today &&
             p.Order.CreationChannel != "DirectSale" &&
-            !advances.Any(a => a.PaymentN == p.N) &&
-            !advances.Any(a => a.OrderN == p.OrderN && a.Invoice.CompanyN != companyN) &&
-            !invoiced.Any(r => r.OrderN == p.OrderN) &&
+            !advances.Any(a => !a.IsCancelled && a.PaymentN == p.N) &&
+            !advances.Any(a => !a.IsCancelled && a.OrderN == p.OrderN && a.Invoice.CompanyN != companyN) &&
+            !invoiced.Any(r => !r.IsCancelled && r.OrderN == p.OrderN) &&
             ((p.Order.Status == OrderStatus.Pending || p.Order.Status == OrderStatus.Confirmed) &&
                 !sales.Any(d => d.OrderN == p.OrderN) ||
              (p.Order.Status == OrderStatus.Shipped || p.Order.Status == OrderStatus.Delivered) &&
                 sales.Any(d => d.OrderN == p.OrderN && d.Store.Partner.CompanyPartnerN == companyN &&
-                    d.Direction == DocumentDirection.Outgoing && p.SubmissionId != d.SubmissionId &&
-                    p.RecordedAtUtc <= d.CreatedAtUtc && p.PaidOn <= d.DocumentDate &&
-                    !invoiced.Any(r => r.DocumentN == d.N) &&
+                    d.Direction == DocumentDirection.Outgoing && p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId) &&
+                    p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) && p.PaidOn <= d.DocumentDate &&
+                    !invoiced.Any(r => !r.IsCancelled && r.DocumentN == d.N) &&
                     !sales.Any(other => other.OrderN == p.OrderN && other.N != d.N))));
     }
 }

@@ -108,6 +108,8 @@ else
                         <a asp-controller="@(sale ? "AdminSales" : "AdminWarehouse")" asp-action="Document"
                            asp-all-route-data="@detailRoute">@row.Type №@row.Number</a>
                         <small>@row.Date.ToString("dd.MM.yyyy")</small>
+                        @if (row.IsCancelled) { <span class="aw-tag text-danger">Анулирана</span> }
+                        else if (row.IsReplacement) { <span class="aw-tag good">Заместител</span> }
                         @if (creditLinks.TryGetValue(row.N, out var credit))
                         {
                             @if (credit.Note is { } note)

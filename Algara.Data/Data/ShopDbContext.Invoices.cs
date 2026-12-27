@@ -68,6 +68,7 @@ public partial class ShopDbContext
         });
 
         ConfigureInvoiceDetails(model);
+        ConfigureCancellations(model);
 
         model.Entity<Proforma>(b =>
         {
@@ -190,9 +191,9 @@ public partial class ShopDbContext
         model.Entity<InvoiceReceipt>(b =>
         {
             b.HasKey(r => new { r.InvoiceN, r.DocumentN });
-            b.HasIndex(r => r.DocumentN).IsUnique();
+            b.HasIndex(r => r.DocumentN).IsUnique().HasFilter("[IsCancelled] = 0");
             b.HasOne(r => r.Invoice).WithMany(i => i.Receipts).HasForeignKey(r => r.InvoiceN).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne(r => r.Document).WithOne().HasForeignKey<InvoiceReceipt>(r => r.DocumentN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(r => r.Document).WithMany().HasForeignKey(r => r.DocumentN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderN).OnDelete(DeleteBehavior.Restrict);
             b.Property(r => r.Number).HasMaxLength(64);
             b.Property(r => r.Store).HasMaxLength(400);
@@ -227,7 +228,7 @@ public partial class ShopDbContext
             b.HasOne(i => i.SourceInvoiceItem).WithMany().HasForeignKey(i => i.SourceInvoiceItemN)
                 .OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(i => i.SourceInvoiceItemN, "UX_InvoiceItems_DeductedAdvance")
-                .IsUnique().HasFilter("[LineType] = 3");
+                .IsUnique().HasFilter("[LineType] = 3 AND [IsCancelled] = 0");
             b.HasIndex(i => i.InvoiceN, "UX_InvoiceItems_SingleLine").IsUnique().HasFilter("[LineType] IN (2, 4)");
             b.HasIndex(i => new { i.InvoiceN, i.SourceInvoiceItemN }).IsUnique()
                 .HasFilter("[SourceInvoiceItemN] IS NOT NULL");

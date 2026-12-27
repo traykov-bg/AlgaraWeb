@@ -53,6 +53,7 @@ public sealed class ExternalAdvanceFile
 
 public sealed class InvoiceReceipt
 {
+    public bool IsCancelled { get; set; }
     public DateOnly? DocumentDate { get; set; }
     public int InvoiceN { get; set; }
     public int DocumentN { get; set; }
@@ -77,6 +78,7 @@ public sealed class ExternalSaleFile
 
 public sealed class InvoiceItem
 {
+    public bool IsCancelled { get; set; }
     public InvoiceLineType LineType { get; set; } = InvoiceLineType.Sale;
     public int? SourceInvoiceItemN { get; set; }
     public InvoiceItem? SourceInvoiceItem { get; set; }

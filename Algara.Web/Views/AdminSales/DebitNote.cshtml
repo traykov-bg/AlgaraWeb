@@ -5,8 +5,9 @@
     var issued = note?.Number != null;
     ViewData["Title"] = issued ? $"Дебитно известие №{note!.Number}" :
         note != null ? "Преглед на дебитно известие" : "Дебитно известие";
+    var cancelled = ViewData["Cancellation"] is CancellationContext { Cancelled: true };
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "method", "kind", "page", "pageSize" })
+    foreach (var key in new[] { "q", "method", "kind", "status", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
 }
 @section Styles {
@@ -25,6 +26,7 @@
         @if (note?.Number != null)
         {
             <a asp-action="IssuedInvoice" asp-route-n="@note.SourceInvoiceN" class="btn btn-outline-secondary">Фактура №@note.SourceNumber</a>
+            <partial name="_CancellationAction" />
             <button type="button" class="btn btn-primary" data-debit-print><i class="bi bi-printer" aria-hidden="true"></i> Печат / PDF</button>
         }
         else
@@ -33,6 +35,7 @@
         }
     </div>
 </header>
+<partial name="_CancellationLinks" />
 @if (Model.Error != null)
 {
     <div class="alert alert-warning" role="alert">@Model.Error</div>
@@ -43,6 +46,8 @@
     {
         <partial name="_AdminSaveNotice" model="message" />
     }
+    @if (!cancelled)
+    {
     <section class="aw-panel mb-3 debit-source">
         <header class="aw-head">
             <div>
@@ -73,6 +78,7 @@
             <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>Ново увеличение
         </a>
     </section>
+    }
     <partial name="_DebitPaper" model="note" />
 }
 else

@@ -62,7 +62,7 @@ public static class InvoiceIssuance
         return null;
     }
 
-    private static bool Registered(InvoiceParty party) => !string.IsNullOrWhiteSpace(party.Name) &&
+    internal static bool Registered(InvoiceParty party) => !string.IsNullOrWhiteSpace(party.Name) &&
         !string.IsNullOrWhiteSpace(party.RegistrationNumber) && !string.IsNullOrWhiteSpace(party.Address);
 
     // Hash only detached values. A later credit, changed recipient or a new day requires another review.

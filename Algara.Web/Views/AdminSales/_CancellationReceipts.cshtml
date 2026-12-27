@@ -1,0 +1,36 @@
+﻿@model IReadOnlyList<CancellationReceipt>
+@if (Model.Count > 0)
+{
+    <section class="aw-panel cancel-receipts">
+        <header class="aw-head"><h2>Стокови разписки · @Model.Count</h2></header>
+        @foreach (var r in Model)
+        {
+            <div class="cancel-receipt">
+                <div>
+                    <a class="aw-link" asp-action="Document" asp-route-n="@r.N" target="_blank" rel="noopener">Разписка №@r.Number <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                    @if (r.OrderN.HasValue)
+                    {
+                        <span> · </span>
+                        <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@r.OrderN"
+                           target="_blank" rel="noopener">Поръчка №@r.OrderN</a>
+                    }
+                    <small>@r.Store · Предаване на @r.Date.ToString("dd.MM.yyyy") г.</small>
+                    <small>@r.Recipient · @r.Total.ToString("N2") €</small>
+                </div>
+                @if (r.ReplacementN.HasValue)
+                {
+                    <a class="aw-link" asp-action="Document" asp-route-n="@r.ReplacementN">Нова разписка №@r.NextNumber</a>
+                }
+                else if (ViewData["Reviewed"] is true && r.NextNumber != null)
+                {
+                    <span class="aw-tag">Замяна с №@r.NextNumber</span>
+                }
+                else if (ViewData["Reviewed"] is true)
+                {
+                    <span class="aw-tag muted">Запазва се</span>
+                }
+            </div>
+        }
+        <small>Датата на предаване и количествата се запазват. Няма повторно изписване на стоки.</small>
+    </section>
+}
