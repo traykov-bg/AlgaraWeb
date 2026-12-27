@@ -31,6 +31,8 @@ public class OrderPayment
  public string ActorName { get; set; } = "";
  public string? Note { get; set; }
  public long? ReversesN { get; set; }
+ // Optional receipt or credit being settled, independent of the original payment.
+ public int? SettlementDocumentN { get; set; }
  public int? RelatedOrderN { get; set; }
  // Only payments made from a combined invoice and the two legs of each distribution.
  public int? CombinedInvoiceN { get; set; }

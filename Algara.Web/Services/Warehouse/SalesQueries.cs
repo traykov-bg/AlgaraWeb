@@ -431,6 +431,9 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             .SingleAsync(ct);
         var page = Describe(doc, current.Paid, current.TotalAmount + current.DebitedAmount - current.CreditedAmount - current.Paid,
             current.CreditedAmount, doc.SourceDocument?.Number, current.DebitedAmount);
+        if (doc.OrderN is int orderN)
+            page.Settlement = (await PaymentSettlementRules.ForOrderAsync(db, orderN, ct))
+                .SingleOrDefault(s => s.DocumentN == n);
         page.Invoice = await InvoiceLinkAsync(doc.SourceDocumentN ?? n, company.N, ct);
         var report = await db.SalesReportSources.Where(s => s.DocumentN == n && s.Report.CompanyN == company.N)
             .Select(s => new { s.Report.Period, s.Report.Invoice.Number,

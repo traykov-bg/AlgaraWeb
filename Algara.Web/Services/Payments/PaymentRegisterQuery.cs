@@ -7,26 +7,53 @@ namespace Algara.Web.Services.Payments;
 
 public static class PaymentRegisterQuery
 {
-    public static IQueryable<PaymentRegisterRow> Rows(ShopDbContext db, int? companyN, bool suppliers, bool salesAccess)
+    internal static IQueryable<PaymentRegisterRow> CustomerRows(IQueryable<OrderPayment> payments,
+        IQueryable<Document> activeDocuments, IQueryable<OrderPaymentDocument> files, int? companyN, bool salesAccess)
     {
-        // Only the original sale can join an order. Its credits affect the balance,
-        // never the number or value of the payments already recorded.
-        var sales = db.ActiveDocuments.Where(d => d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing);
-        var customer =
-            from p in db.OrderPayments.AsNoTracking()
+        var outgoing = activeDocuments.Where(d => d.Direction == DocumentDirection.Outgoing);
+        var sales = outgoing.Where(d => d.DocumentTypeN == DocumentType.Receipt);
+        var credits = outgoing.Where(d => d.DocumentTypeN == DocumentType.Credit);
+        // A refund made before the first credit still adjusts the original payment.
+        // A legacy refund recorded later needs an explicit link, including on its corrections.
+        var laterRefunds = payments.Where(p => p.Kind == PaymentEntryKind.Refund &&
+            credits.Any(c => c.OrderN == p.OrderN && (c.OriginalCreatedAtUtc ?? c.CreatedAtUtc) <= p.RecordedAtUtc));
+        return
+            from p in payments
+            // UX_Sale_Order gives one current sale, also for advances and replaced receipts.
+            // All other joins use primary keys, never all credits for the same order.
             join d in sales on p.OrderN equals d.OrderN into receipts
             from d in receipts.DefaultIfEmpty()
             where d == null || companyN.HasValue && d.Store.Partner.CompanyPartnerN == companyN
+            join parent in payments on p.ReversesN equals (long?)parent.N into originals
+            from parent in originals.DefaultIfEmpty()
+            let refundN = p.Kind == PaymentEntryKind.Refund ? p.N :
+                p.Kind == PaymentEntryKind.Correction && parent != null && parent.OrderN == p.OrderN
+                    ? (parent.Kind == PaymentEntryKind.Correction ? parent.ReversesN : parent.N) : null
+            join refund in laterRefunds on refundN equals (long?)refund.N into refunds
+            from refund in refunds.DefaultIfEmpty()
+            join c in credits on p.SettlementDocumentN equals (int?)c.N into selected
+            from c in selected.DefaultIfEmpty()
+            let credit = c != null && d != null && c.SourceDocumentN == d.N && c.OrderN == p.OrderN && c.StoreN == d.StoreN
+            let visible = salesAccess && d != null && (credit || refund == null && c == null)
             select new PaymentRegisterRow
             {
-                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = p.OrderN, DocumentN = !salesAccess || d == null ? null : d.N,
-                Number = !salesAccess || d == null ? null : d.Number, Store = !salesAccess || d == null ? null : d.Store.Partner.SiteName,
+                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = p.OrderN,
+                DocumentN = !visible ? null : credit ? c!.N : d!.N,
+                CreditReceipt = visible && credit, UnlinkedRefund = salesAccess && d != null && !visible,
+                Number = !visible ? null : credit ? c!.Number : d!.Number,
+                Store = visible ? d!.Store.Partner.SiteName : null,
                 Party = p.Order.ContactName, PartnerN = p.Order.PartnerN, PaidOn = p.PaidOn,
                 Kind = (PaymentRegisterKind)p.Kind, Amount = p.Amount, MethodN = p.MethodN,
                 Method = p.MethodName, Location = p.Location, Actor = p.ActorName, Note = p.Note,
                 ReversesN = p.ReversesN, RelatedOrderN = p.RelatedOrderN,
-                HasAttachment = db.OrderPaymentDocuments.Any(file => file.OrderPaymentN == p.N)
+                HasAttachment = files.Any(file => file.OrderPaymentN == p.N)
             };
+    }
+
+    public static IQueryable<PaymentRegisterRow> Rows(ShopDbContext db, int? companyN, bool suppliers, bool salesAccess)
+    {
+        var customer = CustomerRows(db.OrderPayments.AsNoTracking(), db.ActiveDocuments, db.OrderPaymentDocuments,
+            companyN, salesAccess);
         if (companyN == null) return customer;
 
         // Supplier payments reduce cash. Refunds have negative amounts on the payable ledger.
@@ -36,7 +63,8 @@ public static class PaymentRegisterQuery
                 p.Document.Store.Partner.CompanyPartnerN == companyN)
             .Select(p => new PaymentRegisterRow
             {
-                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = null, DocumentN = p.DocumentN, Number = p.Document.Number,
+                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = null, DocumentN = p.DocumentN,
+                CreditReceipt = false, UnlinkedRefund = false, Number = p.Document.Number,
                 Store = p.Document.Store.Partner.SiteName, Party = p.Document.Partner!.SiteName,
                 PartnerN = p.Document.PartnerN, PaidOn = p.PaidOn, Kind = p.Amount < 0 ? PaymentRegisterKind.SupplierRefund : PaymentRegisterKind.Supplier,
                 Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
@@ -50,7 +78,8 @@ public static class PaymentRegisterQuery
                 i.InvoiceTypeN == InvoiceType.Sale && i.Supplier != null && i.Supplier.IsExpense
             select new PaymentRegisterRow
             {
-                N = p.N, InvoiceN = i.N, InvoiceNumber = i.Number, OrderN = null, DocumentN = null, Number = null,
+                N = p.N, InvoiceN = i.N, InvoiceNumber = i.Number, OrderN = null, DocumentN = null,
+                CreditReceipt = false, UnlinkedRefund = false, Number = null,
                 Store = null, Party = partner.SiteName, PartnerN = i.PartnerN,
                 PaidOn = p.PaidOn, Kind = p.Amount < 0 ? PaymentRegisterKind.SupplierRefund : PaymentRegisterKind.Supplier,
                 Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
@@ -70,6 +99,7 @@ public static class PaymentRegisterQuery
             {
                 N = p.N, InvoiceN = i.N, InvoiceNumber = i.Number, OrderN = null,
                 DocumentN = receipt == null || receipt.IsCancelled ? null : receipt.N,
+                CreditReceipt = false, UnlinkedRefund = false,
                 Number = receipt == null || receipt.IsCancelled ? null : receipt.Number,
                 Store = receipt == null || receipt.IsCancelled ? null : receipt.Store.Partner.SiteName,
                 Party = partner.SiteName, PartnerN = i.PartnerN, PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Receipt,

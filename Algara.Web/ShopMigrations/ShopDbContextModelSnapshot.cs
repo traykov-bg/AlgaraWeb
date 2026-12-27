@@ -2372,6 +2372,9 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnName("RecordedAt")
                         .HasDefaultValueSql("SYSDATETIMEOFFSET()");
 
+                    b.Property<int?>("SettlementDocumentN")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("SubmissionId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2384,6 +2387,8 @@ namespace Algara.Web.ShopMigrations
                     b.HasIndex("RelatedOrderN");
 
                     b.HasIndex("ReversesN");
+
+                    b.HasIndex("SettlementDocumentN");
 
                     b.HasIndex("SubmissionId")
                         .IsUnique();
@@ -4848,6 +4853,11 @@ namespace Algara.Web.ShopMigrations
                     b.HasOne("Algara.Data.Models.OrderPayment", null)
                         .WithMany()
                         .HasForeignKey("ReversesN")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Algara.Data.Models.Document", null)
+                        .WithMany()
+                        .HasForeignKey("SettlementDocumentN")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("AllocatedFrom");

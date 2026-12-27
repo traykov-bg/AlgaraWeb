@@ -4,16 +4,24 @@ const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const source = readFileSync(require.resolve('../../Algara.Web/wwwroot/js/payments.js'), 'utf8');
 
-function fixture(nested) {
+function fixture(nested, withPapers = false) {
     const field = value => ({ value, addEventListener(type, handler) { this[type] = handler; } });
     const kind = field('0'), method = field('12'), original = field(''), reason = field(''), methodSection = {}, reversal = {};
     const amount = field(''), confirmDebt = field(''), hint = {}, shown = {};
+    const paper = field(''), sourceLabel = { dataset: { original: 'Запис', refund: 'От постъпление' } };
+    paper.options = [
+        { value: '', dataset: {} },
+        { value: '2', dataset: { kind: '0', availableCents: '16898', available: '168,98' } },
+        { value: '7', dataset: { kind: '2', availableCents: '32000', available: '320,00' } },
+        { value: '8', dataset: { kind: '2', availableCents: '19949', available: '199,49' } }
+    ];
+    Object.defineProperty(paper, 'selectedOptions', { get() { return paper.options.filter(x => x.value === this.value); } });
     const warning = { querySelector: key => key === '[data-debt-amount]' ? shown : null };
     original.options = [
         { value: '', dataset: {} },
-        { value: '1', dataset: { canCorrect: 'true', canRefund: 'true', method: 'Каса', debtThreshold: '32000', correctionCents: '76898', correctionLimit: '768,98', refundLimit: '320,00' } },
+        { value: '1', dataset: { canCorrect: 'true', canRefund: 'true', method: 'Каса', debtThreshold: '32000', correctionCents: '76898', correctionLimit: '768,98', refundCents: '32000', refundLimit: '320,00' } },
         { value: '2', dataset: { canCorrect: 'true', canRefund: 'false', method: 'POS', correctionLimit: '23,50', refundLimit: '0,00' } },
-        { value: '3', dataset: { canCorrect: 'false', canRefund: 'true', method: 'Център', correctionLimit: '0,00', refundLimit: '21,30' } }
+        { value: '3', dataset: { canCorrect: 'false', canRefund: 'true', method: 'Център', correctionLimit: '0,00', refundCents: '2130', refundLimit: '21,30' } }
     ];
     original.replaceChildren = (...options) => { original.options = options; };
     Object.defineProperty(original, 'selectedOptions', { get() { return original.options.filter(x => x.value === this.value); } });
@@ -24,6 +32,7 @@ function fixture(nested) {
         querySelector(key) {
             return { '[name="Kind"]': kind, '[name="MethodN"]': method, '[name="ReversesN"]': original,
                 '[name="Note"]': reason, '[data-payment-method]': methodSection, '[data-reversal]': reversal,
+                '[data-settlement-document]': withPapers ? paper : null, '[data-source-label]': sourceLabel,
                 '[data-debt-warning]': warning, '[name="Amount"]': amount, '[name="ConfirmDebt"]': confirmDebt,
                 '[data-correction-hint]': hint, '[data-payment-limit]': limit, '[data-payment-note]': note }[key];
         }
@@ -35,7 +44,7 @@ function fixture(nested) {
             addEventListener: (key, call) => { if (key === 'admin:editor') events.push(call); } }
     });
     if (nested) events.forEach(handler => handler({ detail: { root } }));
-    return { kind, method, original, reason, methodSection, reversal, limit, note, amount, confirmDebt, shown, warning, hint };
+    return { kind, method, original, paper, sourceLabel, reason, methodSection, reversal, limit, note, amount, confirmDebt, shown, warning, hint };
 }
 
 for (const nested of [true, false]) {
@@ -111,6 +120,43 @@ for (const nested of [true, false]) {
         kind.change();
         assert.equal(warning.hidden, true);
         assert.equal(confirmDebt.checked, false);
+    });
+
+    test('document and original payment are independent selections ' + (nested ? 'in the side panel' : 'on the full page'), () => {
+        const { kind, original, paper, limit, sourceLabel } = fixture(nested, true);
+        assert.equal(paper.value, '2');
+        assert.equal(limit.textContent, 'До 168,98 €');
+        kind.value = '2';
+        kind.change();
+        assert.equal(paper.value, '');
+        assert.equal(limit.textContent, '');
+        assert.equal(sourceLabel.textContent, 'От постъпление');
+        paper.value = '8';
+        paper.change();
+        original.value = '1';
+        original.change();
+        assert.equal(limit.textContent, 'До 199,49 €');
+        original.value = '3';
+        original.change();
+        assert.equal(limit.textContent, 'До 21,30 €');
+        paper.value = '2';
+        paper.change();
+        assert.equal(kind.value, '0');
+        assert.equal(original.disabled, true);
+        paper.value = '7';
+        paper.change();
+        assert.equal(kind.value, '2');
+        assert.equal(paper.required, true);
+        assert.equal(limit.textContent, 'До 21,30 €');
+        kind.value = '1';
+        kind.change();
+        assert.equal(paper.disabled, true);
+        assert.equal(paper.value, '');
+        assert.equal(sourceLabel.textContent, 'Запис');
+        paper.options[3].disabled = true;
+        kind.value = '2';
+        kind.change();
+        assert.equal(paper.value, '7');
     });
 
     test('same original switches between the overpayment and correction limits ' + (nested ? 'in the side panel' : 'on the full page'), () => {

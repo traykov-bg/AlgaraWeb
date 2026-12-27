@@ -89,7 +89,12 @@ public sealed partial class PaymentService
             };
             var ids = parts.Select(p => p.OrderN).ToArray();
             var orders = await db.Orders.Where(o => ids.Contains(o.N)).ToDictionaryAsync(o => o.N, ct);
-            db.OrderPayments.AddRange(CombinedPaymentRules.Entries(receipt, parts));
+            var documents = page.Orders.ToDictionary(o => o.OrderN, o => o.DocumentN);
+            foreach (var entry in CombinedPaymentRules.Entries(receipt, parts))
+            {
+                entry.SettlementDocumentN = documents[entry.OrderN];
+                db.OrderPayments.Add(entry);
+            }
             foreach (var part in parts)
             {
                 var order = orders[part.OrderN];

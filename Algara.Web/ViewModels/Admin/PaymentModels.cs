@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Algara.Data.Models;
+using Algara.Web.Services.Payments;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 namespace Algara.Web.ViewModels.Admin;
@@ -18,6 +19,27 @@ public sealed class PaymentForm
  public DateOnly PaidOn { get; set; }
  [StringLength(1000)] public string? Note { get; set; }
  public long? ReversesN { get; set; }
+ public int? SettlementDocumentN { get; set; }
+ [BindNever,ValidateNever] public IReadOnlyList<PaymentSettlement> Settlements { get; set; } = [];
+
+ [BindNever,ValidateNever] public decimal ReceiptLimit => Settlements.FirstOrDefault(s => !s.Credit)?.Available ?? (Order?.AmountDue ?? 0m) - Paid;
+
+ public bool SelectSettlement(int? documentN)
+ {
+  var available = Settlements.Where(d => d.Available > 0 && !d.NeedsReview).ToArray();
+  if (documentN.HasValue)
+  {
+   var selected = available.SingleOrDefault(d => d.DocumentN == documentN);
+   if (selected == null) return false;
+   Kind = selected.Credit ? PaymentEntryKind.Refund : PaymentEntryKind.Receipt;
+   SettlementDocumentN = selected.DocumentN;
+   return true;
+  }
+  if (available.Any(d => d.Credit)) Kind = PaymentEntryKind.Refund;
+  var candidates = available.Where(d => d.Credit == (Kind == PaymentEntryKind.Refund)).ToArray();
+  SettlementDocumentN = candidates.Length == 1 ? candidates[0].DocumentN : null;
+  return true;
+ }
  public IFormFile? Document { get; set; }
  [BindNever,ValidateNever] public Dictionary<long,string> Documents { get; set; } = [];
  [BindNever,ValidateNever] public long? AttachmentPaymentN { get; set; }

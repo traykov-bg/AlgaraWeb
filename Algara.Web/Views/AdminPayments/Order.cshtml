@@ -23,7 +23,17 @@
         order.Payments.Where(p => p.Kind == PaymentEntryKind.Refund).Select(p => p.N), Context.RequestAborted) : null;
     var cancelled = order.Status == OrderStatus.Cancelled;
     var balance = (cancelled ? 0m : order.AmountDue) - Model.Paid;
-    var canAddReceipt = canRecordPayment && !cancelled && balance > 0;
+    var needsReview = Model.Settlements.Any(d => d.NeedsReview);
+    var hasCredits = Model.Settlements.Any(d => d.Credit);
+    var canAddReceipt = canRecordPayment && !cancelled && Model.ReceiptLimit > 0 && !needsReview;
+    string PaperName(PaymentSettlement d, bool compact = false)
+    {
+        if (compact && canViewDocuments)
+            return (d.Credit ? L("Кредитна", "Credit") : L("Стокова", "Sale")) + $" №{d.Number}";
+        return (d.Credit ? L("Кредитна разписка", "Credit receipt") : L("Стокова разписка", "Sales receipt")) +
+            (canViewDocuments ? $" №{d.Number}" : "");
+    }
+    var byDocument = Model.Settlements.ToDictionary(d => d.DocumentN);
     var used = PaymentRules.AppliedAmounts(order.Payments);
     var undos = PaymentRules.CorrectionUndos(order.Payments);
     var undoEntries = undos.Values.ToHashSet();
@@ -47,11 +57,12 @@
             Refund = RefundLimit(p)
         }).Where(x => x.Correction > 0 || x.Refund > 0).ToArray();
     var canCorrect = originals.Any(x => x.Correction > 0);
-    var canRefund = originals.Any(x => x.Refund > 0);
+    var canRefund = originals.Any(x => x.Refund > 0) && !needsReview &&
+        (!hasCredits || Model.Settlements.Any(d => d.Credit && d.Available > 0));
     var refundUnavailable = Model.AdvanceRefundLimit.HasValue &&
         (Model.AdvanceRefundLimit == 0 || !canViewDocuments || !canRefund);
     // Never redisplay an unavailable refund as a correction with the posted amount.
-    var canPost = !refundUnavailable && (Model.Kind != PaymentEntryKind.Refund || canRefund) &&
+    var canPost = !refundUnavailable && (Model.Kind != PaymentEntryKind.Refund || canRefund || ViewData.ModelState.IsValid) &&
         (canAddReceipt || canCorrect || canRefund);
     var state = Model.Tracked ? PaymentRules.State(order, Model.Paid, today) : "Legacy";
     var stateLabel = state switch
@@ -98,6 +109,39 @@
         <div><dt>@(balance < 0 ? L("За връщане", "Refund due") : L("Остатък", "Balance"))</dt><dd>@Math.Abs(balance).ToString("N2") €</dd></div>
         <div><dt>@L("Капаро", "Deposit")</dt><dd>@((cancelled ? 0m : Model.RequiredDeposit).ToString("N2")) €</dd></div>
     </dl>
+    @if (hasCredits)
+    {
+        <section class="mn-documents" aria-label="@L("Салда по разписки", "Receipt balances")" data-receipt-balances>
+            @foreach (var paper in Model.Settlements)
+            {
+                <div class="mn-item" data-receipt-balance>
+                    <div>
+                        @if (canViewDocuments)
+                        {
+                            <a class="mn-link" asp-controller="AdminSales" asp-action="Document" asp-route-n="@paper.DocumentN">@PaperName(paper)</a>
+                        }
+                        else { <strong>@PaperName(paper)</strong> }
+                        <b>@(paper.Credit ? "−" : "")@paper.Total.ToString("N2") €</b>
+                    </div>
+                    @if (paper.NeedsReview)
+                    {
+                        <small>@L("За проверка на връзките с плащанията", "Review payment links")</small>
+                    }
+                    else
+                    {
+                        <small>@(paper.Credit ? L("Върнато", "Refunded") : L("Платено", "Paid")) @paper.Paid.ToString("N2") €
+                            · @(paper.Remaining == 0 ? L("Уредена", "Settled") :
+                                paper.Credit ? L($"За връщане {paper.Available:N2} €", $"Refundable {paper.Available:N2} €") :
+                                L($"Остават {paper.Remaining:N2} €", $"Remaining {paper.Remaining:N2} €"))</small>
+                        @if (paper.Offset > 0)
+                        {
+                            <small>@L("За приспадане по стоковата", "To offset against the sale") @paper.Offset.ToString("N2") €</small>
+                        }
+                    }
+                </div>
+            }
+        </section>
+    }
     <div class="mn-top">
         <span class="mn-chip mn-@state">@stateLabel</span>
         @if (cancelled) { <small>@L("Отказана поръчка", "Cancelled order")</small> }
@@ -125,7 +169,7 @@
     }
     @if (canPost)
     {
-        <details id="payment-entry" class="mn-create" open="@(Model.AdvanceRefundLimit > 0 || Context.Request.Query.ContainsKey("entry") || !ViewData.ModelState.IsValid && !Model.AttachmentPaymentN.HasValue)">
+        <details id="payment-entry" class="mn-create" open="@(Model.AdvanceRefundLimit > 0 || Context.Request.Query.ContainsKey("entry") || Context.Request.Query.ContainsKey("settlementDocumentN") || !ViewData.ModelState.IsValid && !Model.AttachmentPaymentN.HasValue)">
             <summary class="btn btn-primary"><i class="bi bi-plus-lg"></i> @L("Нов запис", "New entry")</summary>
             <form method="post" asp-action="Order" asp-route-n="@order.N" enctype="multipart/form-data" data-payment-form class="mn-entry">
                 <input asp-for="Version" type="hidden" />
@@ -137,6 +181,25 @@
                         @L("Запишете само сума, която вече сте върнали на клиента. След записа изберете „Кредитно известие“ до връщането в историята на плащанията.",
                             "Record only money you have already returned to the customer. After saving, select “Credit note” next to the refund in the payment history.")
                     </p>
+                }
+                @if (Model.Settlements.Count > 0 && (canAddReceipt || hasCredits && canRefund))
+                {
+                    <div>
+                        <label asp-for="SettlementDocumentN">@L("По документ", "Apply to document")</label>
+                        <select asp-for="SettlementDocumentN" class="form-select" data-settlement-document
+                                disabled="@(Model.Kind == PaymentEntryKind.Correction)" required="@(Model.Kind != PaymentEntryKind.Correction)">
+                            <option value="">@L("Изберете разписка", "Select a receipt")</option>
+                            @foreach (var paper in Model.Settlements)
+                            {
+                                var enabled = paper.Available > 0 && (paper.Credit ? canRefund : canAddReceipt);
+                                <option value="@paper.DocumentN" title="@PaperName(paper)" data-kind="@(paper.Credit ? "2" : "0")" disabled="@(!enabled)"
+                                        data-available-cents="@((long)(paper.Available * 100))" data-available="@paper.Available.ToString("N2")">
+                                    @PaperName(paper, true) · @(paper.Remaining == 0 ? L("Уредена", "Settled") : $"{paper.Available:N2} €")
+                                </option>
+                            }
+                        </select>
+                        <span asp-validation-for="SettlementDocumentN" class="text-danger"></span>
+                    </div>
                 }
                 <div>
                     <label for="ledger-kind">@L("Действие", "Action")</label>
@@ -159,18 +222,18 @@
                     <span asp-validation-for="Kind" class="text-danger"></span>
                 </div>
                 <div data-reversal>
-                    <label asp-for="ReversesN">@L("Оригинален запис", "Original entry")</label>
+                    <label asp-for="ReversesN" data-source-label data-original="@L("Оригинален запис", "Original entry")" data-refund="@L("От кое постъпление връщаме", "Refund from payment")">@L("Оригинален запис", "Original entry")</label>
                     <select asp-for="ReversesN" class="form-select">
                         <option value="">—</option>
                         @foreach (var entry in originals)
                         {
                             var payment = entry.Payment;
                             <option value="@payment.N" data-can-correct="@(entry.Correction > 0 ? "true" : "false")" data-can-refund="@(entry.Refund > 0 ? "true" : "false")"
-                                    data-correction-cents="@((long)(entry.Correction * 100))"
+                                    data-refund-cents="@((long)(entry.Refund * 100))" data-correction-cents="@((long)(entry.Correction * 100))"
                                     data-debt-threshold="@(!cancelled && balance <= 0 && payment.Amount > 0 ? ((long)(-balance * 100)).ToString() : "")"
                                     data-correction-limit="@entry.Correction.ToString("N2")" data-refund-limit="@entry.Refund.ToString("N2")"
                                     data-method="@payment.MethodName">
-                                @Text[PaymentMovementText.KindKey(payment.Kind)] № @payment.N · @payment.PaidOn.ToString("dd.MM.yyyy") · @payment.Amount.ToString("N2") € · @payment.MethodName
+                                @Text[PaymentMovementText.KindKey(payment.Kind)] № @payment.N · @payment.Amount.ToString("N2") € · @payment.PaidOn.ToString("dd.MM.yyyy") · @payment.MethodName
                             </option>
                         }
                     </select>
@@ -188,7 +251,7 @@
                         <span asp-validation-for="PaidOn" class="text-danger"></span>
                     </div>
                 </div>
-                <small data-payment-limit data-label="@L("До", "Up to")" data-balance="@balance.ToString("N2")" role="status"></small>
+                <small data-payment-limit data-label="@L("До", "Up to")" data-balance="@Model.ReceiptLimit.ToString("N2")" role="status"></small>
                 <div class="alert alert-warning text-break" role="alert" data-debt-warning hidden="@(debt <= 0)">
                     @L("След корекцията клиентът ще дължи", "After the correction the customer will owe")
                     <strong data-debt-amount>@debt.ToString("N2") €</strong>.
@@ -269,11 +332,26 @@
                 @if (p.Note != null) { <small>@p.Note</small> }
                 <small>@L("Въведено", "Recorded") · <time data-client-time data-time-zone="@recorded.Zone" datetime="@DateTime.SpecifyKind(p.RecordedAtUtc, DateTimeKind.Utc).ToString("O")">@recorded.Text</time></small>
                 @if (p.ReversesN.HasValue) { <small>@L("Към запис", "Original entry") № @p.ReversesN</small> }
+                @if (p.SettlementDocumentN is int targetN && byDocument.TryGetValue(targetN, out var settled))
+                {
+                    <small>@PaperName(settled)</small>
+                }
+                else if (p.Kind is PaymentEntryKind.Receipt or PaymentEntryKind.Allocation &&
+                    Model.Settlements.FirstOrDefault(d => !d.Credit) is { } currentSale)
+                {
+                    <small>@L("По поръчката", "On the order") · @PaperName(currentSale)</small>
+                }
+                else if (needsReview && p.Kind == PaymentEntryKind.Refund && !p.SettlementDocumentN.HasValue)
+                {
+                    <small>@L("За проверка на разписката", "Review receipt link")</small>
+                }
                 @if (undos.TryGetValue(p.N, out var undoneBy))
                 {
                     <small>@L("Отменена със запис", "Cancelled by entry") № @undoneBy</small>
                 }
-                else if (canCorrectPayment && PaymentRules.UndoSource(order, p, Model.Paid, used) != null)
+                else if (canCorrectPayment && PaymentRules.UndoSource(order, p, Model.Paid, used) is { } source &&
+                    (p.Amount < 0 || !source.SettlementDocumentN.HasValue ||
+                     Model.Settlements.Any(d => d.DocumentN == source.SettlementDocumentN && d.Credit && !d.NeedsReview && d.Remaining >= p.Amount)))
                 {
                     var after = Model.Paid - p.Amount;
                     var remaining = (cancelled ? 0m : order.AmountDue) - after;

@@ -37,6 +37,12 @@ public sealed partial class PaymentService
                 PaymentRules.AppliedAmounts(order.Payments));
             if (source == null)
                 return "Корекцията вече е отменена или сумата не е налична. / Correction cancelled or amount unavailable.";
+            if (change.Amount > 0 && source.SettlementDocumentN is int targetN)
+            {
+                var papers = await PaymentSettlementRules.ForOrderAsync(db, order, ct);
+                if (!papers.Any(s => s.DocumentN == targetN && s.Credit && !s.NeedsReview && s.Remaining >= change.Amount))
+                    return "Сумата по кредитната разписка вече е използвана. / Credit receipt balance already used.";
+            }
             if (await FrozenCorrectionAsync(change, source, ct))
                 return "Корекцията засяга приключен отчет. Проверете документите. / Correction affects a closed report.";
 
@@ -44,7 +50,8 @@ public sealed partial class PaymentService
             var undo = new OrderPayment
             {
                 OrderN = n, SubmissionId = submissionId, Kind = PaymentEntryKind.Correction,
-                Amount = -change.Amount, ReversesN = paymentN, MethodN = change.MethodN,
+                Amount = -change.Amount, ReversesN = paymentN, SettlementDocumentN = change.SettlementDocumentN,
+                MethodN = change.MethodN,
                 MethodName = change.MethodName, Location = change.Location,
                 PaidOn = OrderTime.Day(now), RecordedAtUtc = now, ActorId = actorId,
                 ActorName = actor.Identity?.Name ?? actorId, Note = $"Отмяна на корекция №{paymentN} · {reason.Trim()}"

@@ -122,7 +122,8 @@
 {
 <section class="aw-panel mb-3">
     <header class="aw-head" staff-permission="Payments.View">
-        <h2>@(d.StandaloneInvoiceN.HasValue ? "Плащания по фактурата" : "Плащания към момента")</h2>
+        <h2>@(d.StandaloneInvoiceN.HasValue ? "Плащания по фактурата" : Model.Settlement == null ? "Плащания към момента"
+            : credit ? "По кредитната разписка" : "По стоковата разписка")</h2>
         <div class="aw-actions">
             @if (d.StandaloneInvoiceN.HasValue)
             {
@@ -130,20 +131,55 @@
             }
             else
             {
-                <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@d.OrderN" class="aw-link">Регистър на плащанията</a>
+                <a staff-permission="Payments.View,Orders.View" asp-controller="AdminPayments" asp-action="Register"
+                   asp-route-orderN="@d.OrderN" asp-route-documentN="@Model.Settlement?.DocumentN" class="aw-link">Регистър на плащанията</a>
             }
             @if (d.OrderN.HasValue)
             {
-                <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@d.OrderN" class="btn btn-sm btn-outline-primary">
+                <a staff-permission="Payments.View,Orders.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@d.OrderN" class="btn btn-sm btn-outline-primary">
                     <i class="bi bi-credit-card"></i>Плащания по поръчката
                 </a>
+                @if (Model.Settlement is { Available: > 0, NeedsReview: false })
+                {
+                    <a staff-permission="@(credit ? "Orders.View,Payments.Correct" : "Orders.View,Payments.Record")"
+                       asp-controller="AdminPayments" asp-action="Order" asp-route-n="@d.OrderN"
+                       asp-route-settlementDocumentN="@d.N" asp-fragment="payment-entry" class="btn btn-sm btn-primary">
+                        @(credit ? "Връщане на пари" : "Постъпление")
+                    </a>
+                }
             }
         </div>
     </header>
+    @if (Model.Settlement is { } settlement)
+    {
+        <div class="aw-actions sale-balance mb-2" staff-permission="Payments.View">
+            <span>Сума <b>@settlement.Total.ToString("N2") €</b></span>
+            <span>@(credit ? "Върнати пари" : "Постъпления") <b>@settlement.Paid.ToString("N2") €</b></span>
+            @if (settlement.NeedsReview)
+            {
+                <strong class="aw-tag">За проверка</strong>
+            }
+            else
+            {
+                @if (credit && settlement.Offset > 0)
+                {
+                    <span>За приспадане <b>@settlement.Offset.ToString("N2") €</b></span>
+                }
+                <strong class="aw-tag @(settlement.Remaining == 0 ? "good" : null)">
+                    @(credit ? "Остатък по кредита" : "Остатък по разписката") @settlement.Remaining.ToString("N2") €
+                </strong>
+                @if (credit && settlement.Available > 0)
+                {
+                    <span>За връщане <b>@settlement.Available.ToString("N2") €</b></span>
+                }
+            }
+        </div>
+    }
     <div class="aw-actions sale-balance" staff-permission="Payments.View">
+        @if (Model.Settlement != null) { <strong>Общо по поръчката</strong> }
         @if (Model.Credited > 0) { <span>Кредитирано <b>@Model.Credited.ToString("N2") €</b></span> }
         @if (Model.Debited > 0) { <span>Дебитни известия <b>+@Model.Debited.ToString("N2") €</b></span> }
-        <span>Платено <b>@Model.Paid.ToString("N2") €</b></span>
+        <span>@(Model.Settlement == null ? "Платено" : "Нетно платено") <b>@Model.Paid.ToString("N2") €</b></span>
         <strong class="aw-tag @(Model.Due == 0 ? "good" : null)">
             @(Model.Due == 0 ? "Изплатено" : Model.Due < 0 ? $"За връщане {Math.Abs(Model.Due):N2} €" : $"За доплащане {Model.Due:N2} €")
         </strong>

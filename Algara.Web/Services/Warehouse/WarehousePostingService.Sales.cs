@@ -105,13 +105,6 @@ public sealed partial class WarehousePostingService
                     order.CreatedByStaffId = p.ActorId;
                     order.CreatedAt = p.Now;
                     order.ConfirmedAtUtc = p.Now;
-                    if (method != null)
-                        order.Payments.Add(new OrderPayment
-                        {
-                            SubmissionId = input.SubmissionId, Kind = PaymentEntryKind.Receipt, Amount = d.PaidAtIssue,
-                            MethodN = method.N, MethodName = method.Name, PaidOn = p.Today, RecordedAtUtc = p.Now,
-                            ActorId = p.ActorId, ActorName = p.ActorName, Location = "Магазин"
-                        });
                     db.Orders.Add(order);
                     // The order trigger generates the totals and the line keys. Nothing commits here.
                     await db.SaveChangesAsync(ct);
@@ -132,6 +125,18 @@ public sealed partial class WarehousePostingService
                 await AddCreditNoteAsync(note, input.SubmissionId, p, ct, d);
             if (input.IssueInvoice)
                 await AddSaleCompanionAsync(draft, p, ct);
+            if (source == null && input.OrderN == null && method != null)
+            {
+                // The receipt key and payment are created under the same posting lock and transaction.
+                if (!input.IssueInvoice) await SaveAndVerifyDocumentsAsync(ct);
+                db.OrderPayments.Add(new OrderPayment
+                {
+                    OrderN = order.N, SettlementDocumentN = d.N,
+                    SubmissionId = input.SubmissionId, Kind = PaymentEntryKind.Receipt, Amount = d.PaidAtIssue,
+                    MethodN = method.N, MethodName = method.Name, PaidOn = p.Today, RecordedAtUtc = p.Now,
+                    ActorId = p.ActorId, ActorName = p.ActorName, Location = "Магазин"
+                });
+            }
             db.Set<OrderEvent>().Add(new OrderEvent
             {
                 OrderN = order.N, OccurredAtUtc = p.Now, ActorId = p.ActorId,

@@ -59,16 +59,20 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
   if(!await CanViewPaymentsAsync(actor,ct)) return "Нямате право за преглед. / Permission denied.";
   var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
   var previous=await db.OrderPayments.SingleOrDefaultAsync(p=>p.SubmissionId==f.SubmissionId,ct);
-  if(previous!=null) return previous.OrderN==n && previous.ActorId==actorId ? null : "Невалиден идентификатор. / Invalid submission.";
+  if(previous!=null) return previous.OrderN==n && previous.ActorId==actorId && previous.Kind==f.Kind &&
+      (!f.SettlementDocumentN.HasValue || previous.SettlementDocumentN==f.SettlementDocumentN)
+      ? null : "Невалиден идентификатор. / Invalid submission.";
   var o=await db.Orders.Include(o=>o.Payments).SingleOrDefaultAsync(o=>o.N==n,ct);
   if(o==null || Convert.ToBase64String(o.RowVersion)!=f.Version) return "Поръчката е променена. Презаредете. / Order changed; reload.";
   if(f.SubmissionId==Guid.Empty || !Parse(f.Amount,out var amount) || !PaymentRules.Money(amount)) return "Невалидна сума. / Invalid amount.";
   if(f.PaidOn<new DateOnly(2000,1,1) || f.PaidOn>PaymentRules.Today(clock) || string.IsNullOrWhiteSpace(f.Location) || f.Location.Length>200 || f.Note?.Length>1000) return "Проверете датата и мястото. / Check date and location.";
   var paid=o.Payments.Sum(p=>p.Amount);
+  var papers = await PaymentSettlementRules.ForOrderAsync(db, o, ct);
+  var sale = papers.SingleOrDefault(d => !d.Credit);
   string methodName; int? methodN;
   OrderPayment? original = null;
   if(f.Kind==PaymentEntryKind.Receipt) {
-   if(o.Status==OrderStatus.Cancelled || amount>o.AmountDue-paid) return "Сумата надвишава остатъка или поръчката е отказана. / Amount exceeds balance or order is cancelled.";
+   if(o.Status==OrderStatus.Cancelled || amount>(sale?.Available ?? o.AmountDue-paid)) return "Сумата надвишава остатъка или поръчката е отказана. / Amount exceeds balance or order is cancelled.";
    var method=await db.PaymentMethods.SingleOrDefaultAsync(m=>m.N==f.MethodN && m.IsActive,ct);
    if(method==null)return "Изберете активен начин на плащане. / Select an active payment method.";
    methodName=method.Name;methodN=method.N;
@@ -86,8 +90,16 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
    }
 
   }
+  if (PaymentSettlementRules.Validate(papers, f.Kind, f.SettlementDocumentN, Math.Abs(amount)) is { } targetError)
+   return targetError;
   var now=clock.GetUtcNow().UtcDateTime;
   var payment=new OrderPayment{OrderN=n,SubmissionId=f.SubmissionId,Kind=f.Kind,Amount=amount,MethodN=methodN,MethodName=methodName,Location=f.Location.Trim(),PaidOn=f.PaidOn,RecordedAtUtc=now,ActorId=actorId,ActorName=actor.Identity?.Name??actorId,Note=f.Note?.Trim(),ReversesN=f.Kind==PaymentEntryKind.Receipt?null:f.ReversesN};
+  payment.SettlementDocumentN = f.Kind switch
+  {
+   PaymentEntryKind.Correction => original!.SettlementDocumentN,
+   PaymentEntryKind.Receipt => sale?.DocumentN,
+   _ => f.SettlementDocumentN
+  };
   if (original != null &&
       await ClosedDepositSources(db.SalesReportSources, db.SalesReports, db.Documents, payment, original).AnyAsync(ct))
    return "За избраната дата месечният отчет е приключен. Проверете датата и отчетеното капаро със счетоводството. / The monthly sales report is closed. Check the date and reported deposit with accounting.";

@@ -48,6 +48,8 @@ public sealed class PaymentRegisterRow
     public string? InvoiceNumber { get; init; }
     public int? OrderN { get; init; }
     public int? DocumentN { get; init; }
+    public bool CreditReceipt { get; init; }
+    public bool UnlinkedRefund { get; init; }
     public string? Number { get; init; }
     public string? Store { get; init; }
     public string? Party { get; init; }

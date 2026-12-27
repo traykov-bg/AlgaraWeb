@@ -74,6 +74,7 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
  {
   var o=await db.Orders.AsNoTracking().Include(o=>o.OrderItems).Include(o=>o.Payments).SingleOrDefaultAsync(o=>o.N==n);
   if(o==null)return false; f.Order=o;f.Methods=await db.PaymentMethods.AsNoTracking().Where(m=>m.IsActive).OrderBy(m=>m.Name).ToListAsync();f.Paid=o.Payments.Sum(p=>p.Amount);
+  f.Settlements = await PaymentSettlementRules.ForOrderAsync(db, o, HttpContext.RequestAborted);
   f.Documents=await db.OrderPaymentDocuments.AsNoTracking().Where(d=>d.OrderPayment.OrderN==n)
    .Select(d=>new {d.OrderPaymentN,d.FileName}).ToDictionaryAsync(d=>d.OrderPaymentN,d=>d.FileName,HttpContext.RequestAborted);
   f.Tracked = o.DepositPercent.HasValue || o.CreditedAmount > 0 || o.DebitedAmount > 0 || o.Payments.Count > 0;
@@ -82,11 +83,21 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;
  }
  [HttpGet("orders/{n:int}")]
- public async Task<IActionResult> Order([FromRoute] int n, [FromQuery] long? refundPaymentN = null)
+ public async Task<IActionResult> Order([FromRoute] int n, [FromQuery] long? refundPaymentN = null,
+     [FromQuery] int? settlementDocumentN = null)
  {
   var f = new PaymentForm { PaidOn = PaymentRules.Today(clock) };
   if (!await Fill(n, f)) return NotFound();
   f.Version = Convert.ToBase64String(f.Order.RowVersion);
+  if (Request.Query.ContainsKey(nameof(settlementDocumentN)))
+  {
+   if (settlementDocumentN is not > 0 || Request.Query[nameof(settlementDocumentN)].Count != 1 ||
+       Request.Query.ContainsKey(nameof(refundPaymentN))) return BadRequest();
+   var permissions = HttpContext.RequestServices.GetRequiredService<StaffAccessService>();
+   if (!await permissions.HasPermissionAsync(User, PermissionCatalog.Sales.View, HttpContext.RequestAborted)) return Forbid();
+   if (!f.SelectSettlement(settlementDocumentN)) return NotFound();
+  }
+  else f.SelectSettlement(null);
   if (!Request.Query.ContainsKey(nameof(refundPaymentN))) return View(f);
   if (refundPaymentN is not long paymentN || paymentN <= 0 ||
       Request.Query[nameof(refundPaymentN)].Count != 1) return BadRequest();
@@ -123,7 +134,9 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(!await Fill(n,f))return NotFound();
   if(f.Kind is not (PaymentEntryKind.Receipt or PaymentEntryKind.Correction or PaymentEntryKind.Refund)) ModelState.AddModelError(nameof(f.Kind),"Невалидно действие. / Invalid action.");
   if(f.Kind!=PaymentEntryKind.Correction && !f.Methods.Any(m=>m.N==f.MethodN)) ModelState.AddModelError(nameof(f.MethodN),"Изберете активен начин. / Select an active method.");
-  if(f.Kind==PaymentEntryKind.Receipt && amount>f.Order.AmountDue-f.Paid) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава остатъка. / Amount exceeds balance.");
+  if (PaymentSettlementRules.Validate(f.Settlements, f.Kind, f.SettlementDocumentN, amount) is { } settlementError)
+   ModelState.AddModelError(nameof(f.SettlementDocumentN), settlementError);
+  if(f.Kind==PaymentEntryKind.Receipt && amount>f.ReceiptLimit) ModelState.AddModelError(nameof(f.Amount),"Сумата надвишава остатъка. / Amount exceeds balance.");
   if(f.Kind is PaymentEntryKind.Correction or PaymentEntryKind.Refund) {
    var original=f.Order.Payments.SingleOrDefault(p=>p.N==f.ReversesN && PaymentRules.CanReverse(f.Kind,p));
    if(original==null) ModelState.AddModelError(nameof(f.ReversesN),"Изберете допустим оригинален запис. / Select an eligible original entry.");

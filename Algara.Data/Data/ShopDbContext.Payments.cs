@@ -132,6 +132,8 @@ public partial class ShopDbContext
    b.HasOne(p => p.Order).WithMany(o => o.Payments).HasForeignKey(p => p.OrderN).OnDelete(DeleteBehavior.Restrict);
    b.HasOne<PaymentMethod>().WithMany().HasForeignKey(p => p.MethodN).OnDelete(DeleteBehavior.Restrict);
    b.HasOne<OrderPayment>().WithMany().HasForeignKey(p => p.ReversesN).OnDelete(DeleteBehavior.Restrict);
+   b.HasOne<Document>().WithMany().HasForeignKey(p => p.SettlementDocumentN).OnDelete(DeleteBehavior.Restrict);
+   b.HasIndex(p => p.SettlementDocumentN);
    b.HasOne<Order>().WithMany().HasForeignKey(p => p.RelatedOrderN).OnDelete(DeleteBehavior.Restrict);
    b.HasOne<Invoice>().WithMany().HasForeignKey(p => p.CombinedInvoiceN).OnDelete(DeleteBehavior.Restrict);
    b.HasOne(p => p.AllocatedFrom).WithMany().HasForeignKey(p => p.AllocatedFromN).OnDelete(DeleteBehavior.Restrict);

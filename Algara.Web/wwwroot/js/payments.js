@@ -6,6 +6,8 @@
         const kind = form.querySelector('[name="Kind"]');
         const method = form.querySelector('[name="MethodN"]');
         const original = form.querySelector('[name="ReversesN"]');
+        const paper = form.querySelector('[data-settlement-document]');
+        const sourceLabel = form.querySelector('[data-source-label]');
         const [placeholder, ...options] = original.options;
         const limit = form.querySelector('[data-payment-limit]');
         const note = form.querySelector('[data-payment-note]');
@@ -36,6 +38,16 @@
             const correction = kind.value === '1';
             const reversal = correction || kind.value === '2';
             const needsMethod = kind.value === '0' || kind.value === '2';
+            if (sourceLabel) sourceLabel.textContent = correction ? sourceLabel.dataset.original : sourceLabel.dataset.refund;
+            if (paper) {
+                paper.disabled = correction;
+                paper.required = needsMethod;
+                if (correction) paper.value = '';
+                else if (paper.selectedOptions[0]?.dataset.kind !== kind.value || paper.selectedOptions[0]?.disabled) {
+                    const choices = Array.from(paper.options).filter(o => !o.disabled && o.dataset.kind === kind.value);
+                    paper.value = choices.length === 1 ? choices[0].value : '';
+                }
+            }
             form.querySelector('[data-payment-method]').hidden = !needsMethod;
             method.disabled = !needsMethod;
             method.required = needsMethod;
@@ -49,17 +61,29 @@
                 const selected = original.value;
                 const eligible = options.filter(option => (correction ? option.dataset.canCorrect : option.dataset.canRefund) === 'true');
                 original.replaceChildren(placeholder, ...eligible);
-                original.value = eligible.some(option => option.value === selected) ? selected : '';
+                original.value = eligible.some(option => option.value === selected) ? selected :
+                    paper && !correction && eligible.length === 1 ? eligible[0].value : '';
             }
             if (limit) {
                 const entry = original.selectedOptions[0];
-                const value = !reversal ? (kind.value === '0' ? limit.dataset.balance : '') :
+                let value = !reversal ? (kind.value === '0' ? limit.dataset.balance : '') :
                     correction ? entry?.dataset.correctionLimit : entry?.dataset.refundLimit;
+                if (paper && needsMethod) {
+                    const target = paper.selectedOptions[0];
+                    if (!paper.value) value = '';
+                    else if (!reversal || !value || Number(target.dataset.availableCents) < Number(entry.dataset.refundCents))
+                        value = target.dataset.available;
+                }
                 limit.textContent = value ? `${limit.dataset.label} ${value} €` : '';
                 if (correction && entry?.dataset.method) limit.textContent += ' · ' + entry.dataset.method;
             }
             updateDebt();
         };
+        paper?.addEventListener('change', () => {
+            const target = paper.selectedOptions[0];
+            if (target?.dataset.kind) kind.value = target.dataset.kind;
+            sync();
+        });
         amount?.addEventListener('input', updateDebt);
         kind.addEventListener('change', sync);
         original.addEventListener('change', sync);

@@ -1,5 +1,6 @@
 ﻿using Algara.Data.Models;
 using Algara.Web.Services.Inquiries;
+using Algara.Web.Services.Payments;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Algara.Web.ViewModels.Admin;
@@ -71,6 +72,7 @@ public sealed class SalesPage
 
 public sealed class SalesDocumentPage
 {
+    public PaymentSettlement? Settlement { get; set; }
     public InvoicePreview? PairedInvoice { get; set; }
     public SalesReportData? SingleReport { get; set; }
     public CreditNotePreview? PairedNote { get; set; }

@@ -176,9 +176,14 @@
                             @if (row.DocumentN is int documentN)
                             {
                                 <a class="mn-related" asp-controller="@(supplier ? "AdminWarehouse" : "AdminSales")" asp-action="Document" asp-route-n="@documentN">
-                                    @(supplier ? L("Доставка", "Delivery") : L("Разписка", "Receipt")) № @row.Number
+                                    @(supplier ? L("Доставка", "Delivery") : row.CreditReceipt
+                                        ? L("Кредитна разписка", "Credit receipt") : L("Стокова разписка", "Sales receipt")) № @row.Number
                                 </a>
                                 <small>@row.Store</small>
+                            }
+                            else if (row.UnlinkedRefund)
+                            {
+                                <small>@L("За проверка · без свързана кредитна разписка", "Review required · no linked credit receipt")</small>
                             }
                             <small>@row.Party</small>
                         </span>
