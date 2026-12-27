@@ -52,7 +52,7 @@
         {
             <div>
                 <small>@title</small>
-                <partial name="_InvoiceParty" model="party" />
+                <partial name="~/Views/AdminSales/_InvoiceParty.cshtml" model="party" />
                 @if (proforma?.SiteName != null && title == "Получател")
                 {
                     <small>Обект · @proforma.SiteName</small>
@@ -89,7 +89,7 @@
         }
         @if (Model is StandalonePreview or ProformaPreview)
         {
-            <partial name="_InvoiceLines" model="totals.Lines" />
+            <partial name="~/Views/AdminSales/_InvoiceLines.cshtml" model="totals.Lines" />
         }
         @foreach (var group in sale?.Groups ?? [])
         {
@@ -106,7 +106,7 @@
                     </td>
                 </tr>
             }
-            <partial name="_InvoiceLines" model="group.Lines" />
+            <partial name="~/Views/AdminSales/_InvoiceLines.cshtml" model="group.Lines" />
             @foreach (var d in group.Deductions.Where(a => a.RemainingTotal > 0))
             {
                 <tr>

@@ -1,9 +1,11 @@
 ﻿@model SupplierInvoicePage
+@inject Algara.Identity.Authorization.StaffAccessService Access
 @{
     var preview = ViewData["Preview"] is true;
+    var showPayments = await Access.HasPermissionAsync(User, "Payments.View", Context.RequestAborted);
     var note = Model.Invoice.InvoiceTypeN != InvoiceType.Sale;
 }
-<h2>@(preview ? "След завеждане" : "Текущи задължения")</h2>
+<h2>@(!showPayments ? "По документа" : preview ? "След завеждане" : "Текущи задължения")</h2>
 @foreach (var row in Model.Balances)
 {
     var previous = row.Due - row.Change;
@@ -17,27 +19,28 @@
         </h3>
         <dl class="si-figures">
             <div><dt>@(row.DeliveryN.HasValue ? "Цяла доставка с ДДС" : "По фактурата")</dt><dd>@row.Amount.ToString("N2") €</dd></div>
-            @if (row.Adjustment != 0)
+            @if (showPayments && row.Adjustment != 0)
             {
-                <div><dt>Корекции с известия</dt><dd>@row.Adjustment.ToString("N2") €</dd></div>
+                <div><dt>Корекции и прихващания</dt><dd>@row.Adjustment.ToString("N2") €</dd></div>
             }
-            <div><dt>Платено</dt><dd>@row.Paid.ToString("N2") €</dd></div>
+            <div staff-permission="Payments.View"><dt>Платено нетно</dt><dd>@row.Paid.ToString("N2") €</dd></div>
             @if (preview && note && row.Change != 0)
             {
-                <div><dt>@(previous < 0 ? "Преди · за получаване" : "Преди · за плащане")</dt><dd>@Math.Abs(previous).ToString("N2") €</dd></div>
+                <div staff-permission="Payments.View"><dt>@(previous < 0 ? "Преди · за получаване" : "Преди · за плащане")</dt><dd>@Math.Abs(previous).ToString("N2") €</dd></div>
                 <div><dt>Това известие</dt><dd>@row.Change.ToString("N2") €</dd></div>
             }
-            <div class="si-total"><dt>@(row.Due < 0 ? "За получаване" : "За плащане")</dt><dd>@Math.Abs(row.Due).ToString("N2") €</dd></div>
+            <div staff-permission="Payments.View" class="si-total"><dt>@(row.Due < 0 ? "За получаване" : "За плащане")</dt><dd>@Math.Abs(row.Due).ToString("N2") €</dd></div>
         </dl>
         @if (row.Remaining is int left)
         {
-            <small>@(left > 0 ? $"Остават за фактуриране {left} бр." : "Фактурирана изцяло")</small>
+            <small>@(left > 0 ? $"Остават за фактуриране {left} бр." : "Няма останали бройки за фактуриране")</small>
         }
-        @if (row.Due < 0)
+        @if (showPayments && !preview)
         {
-            <p class="wh-note">Сумата е надплатена. Възстановяването на пари е отделна операция.</p>
+            int? expenseN = row.DeliveryN.HasValue ? null : Model.Original?.N ?? Model.Invoice.N;
+            <partial name="_SupplierSettlementLinks" model="new SupplierSettlementLinks(row.DeliveryN, expenseN, row.Due)" />
         }
-        else if (!preview && row.Due > 0)
+        @if (showPayments && !preview && row.Due > 0)
         {
             @if (row.DeliveryN.HasValue)
             {
@@ -54,7 +57,7 @@
 }
 @if (preview)
 {
-    <p class="wh-note">@(note ? "Коригира се само задължението." : Model.Invoice.Supplier?.IsExpense == true
+    <p class="wh-note">@(Model.Invoice.Supplier?.ReturnDocumentN != null ? "Намалението вече е отразено с връщането." : note ? "Коригира се само задължението." : Model.Invoice.Supplier?.IsExpense == true
         ? "За тази фактура ще се открие отделно задължение." : "Задълженията и плащанията остават по доставките.")
         Количествата и себестойността в склада се запазват.</p>
 }

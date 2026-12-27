@@ -29,6 +29,12 @@
                 <dd><a asp-action="Details" asp-route-n="@original.N">@(original.IsSupplierNumber ? "№" : "Служебен №")@original.Number от @original.Date.ToString("dd.MM.yyyy") г.</a></dd>
             </div>
         }
+        @if (invoice.Supplier?.ReturnDocumentN is int returnN)
+        {
+            <div class="si-wide"><dt>Върната стока</dt>
+                <dd><a asp-controller="AdminSupplierReturns" asp-action="Details" asp-route-n="@returnN">Кредитна разписка №@Model.ReturnNumber</a>
+                    · без повторна корекция на задължението</dd></div>
+        }
         @if (invoice.Supplier?.Reason is string reason)
         {
             <div class="si-wide"><dt>Основание</dt><dd>@reason</dd></div>
@@ -49,7 +55,8 @@
                 <strong>@line.Name</strong>
                 @if (source?.DeliveryN != null) { <small>Доставка №@source.Number · @source.Store</small> }
                 <small>
-                    @if (invoice.InvoiceTypeN != InvoiceType.Sale) { <text>Корекция</text> }
+                    @if (invoice.Supplier?.ReturnDocumentN != null) { <text>Върнати @(source?.Returned) бр.</text> }
+                    else if (invoice.InvoiceTypeN != InvoiceType.Sale) { <text>Корекция</text> }
                     else if (invoice.Supplier?.IsExpense == true) { <text>Услуга или разход</text> }
                     else { <text>@line.Quantity @line.Unit</text> }
                     · @line.VatRate.ToString("0") % ДДС

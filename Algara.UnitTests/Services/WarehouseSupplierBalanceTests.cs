@@ -71,12 +71,10 @@ public sealed class WarehouseSupplierBalanceTests
         Assert.Contains("[SupplierPayments]", sql);
         Assert.Contains("[SourceInvoiceItemN]", sql);
         Assert.DoesNotContain("[Contents]", sql);
-        if (expenses)
-        {
-            Assert.Contains("UNION ALL", sql);
-            Assert.Contains("[IsExpense]", sql);
-        }
-        else Assert.DoesNotContain("UNION ALL", sql);
+        // The delivery subtotal itself unions price notes, returns and both offset legs.
+        Assert.Contains("[SupplierOffsets]", sql);
+        Assert.Contains("[ReturnDocumentN]", sql);
+        Assert.Equal(expenses, sql.Contains("[TargetInvoiceN]"));
         var totals = bills.GroupBy(r => 1).Select(g => new
         {
             Due = g.Sum(r => r.Total + r.Adjustment > r.Paid ? r.Total + r.Adjustment - r.Paid : 0m),
@@ -106,7 +104,7 @@ public sealed class WarehouseSupplierBalanceTests
         Assert.Equal(40m, new WarehouseBill { IsExpense = true, Total = 60m, Paid = 20m }.Balance);
 
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
-        var supplier = PaymentRegisterQuery.Filter(PaymentRegisterQuery.Rows(db, 3), new() { Kind = PaymentRegisterKind.Supplier });
+        var supplier = PaymentRegisterQuery.Filter(PaymentRegisterQuery.Rows(db, 3, true, true), new() { Kind = PaymentRegisterKind.Supplier });
         var sql = PaymentRegisterQuery.Page(supplier, 1, 20).ToQueryString();
         Assert.Contains("[IsExpense]", sql);
         Assert.Contains("[SupplierPayments]", sql);

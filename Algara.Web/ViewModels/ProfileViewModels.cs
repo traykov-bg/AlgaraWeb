@@ -26,6 +26,7 @@ namespace Algara.Web.ViewModels
         public string AddressBookVersion { get; set; } = string.Empty;
         public IReadOnlyList<ProfileAddressViewModel> Addresses { get; set; } = Array.Empty<ProfileAddressViewModel>();
         public IReadOnlyList<ProfileOrderRowViewModel> CurrentOrders { get; set; } = Array.Empty<ProfileOrderRowViewModel>();
+        public IReadOnlyList<ProfileDocumentLink> Documents { get; set; } = [];
         public IReadOnlyList<ProfileOrderRowViewModel> OrderHistory { get; set; } = Array.Empty<ProfileOrderRowViewModel>();
         public IReadOnlyList<CustomerSite> OrderSites { get; set; } = [];
         public bool CanManageSiteOrders { get; set; }
@@ -223,8 +224,14 @@ namespace Algara.Web.ViewModels
         public string StatusCssClass { get; set; } = string.Empty;
     }
 
+    public sealed record ProfileDocumentLink(int OrderN, int N, string Number, decimal Total, bool Invoice, bool Combined);
+
+    public sealed record ProfileDocumentPage(int N, bool Print, Admin.SalesDocumentPage? Receipt = null,
+        Admin.InvoicePreview? Invoice = null);
+
     public class ProfileOrderDetailViewModel
     {
+        public IReadOnlyList<ProfileDocumentLink> Documents { get; set; } = [];
         public CustomerAssistanceViewModel? Assistance { get; set; }
         public string DisplayName { get; set; } = string.Empty;
         public string LoginEmail { get; set; } = string.Empty;

@@ -121,3 +121,14 @@ body:has(.access-editor:modal) { overflow:hidden; }
     .access-heading .access-button { padding-inline:.5rem; font-size:.82rem; gap:.25rem; }
     .access-heading .access-button svg { width:1rem; }
 }
+
+.access-document-preview { background:var(--admin-soft); padding:.85rem 1rem; border-radius:.8rem; margin:.9rem 0; }
+.access-document-preview summary { font-weight:600; cursor:pointer; }
+.access-roles, .access-facts, .access-check { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; font-size:.875rem; }
+.access-roles label { display:flex; gap:.4rem; align-items:center; cursor:pointer; }
+.access-roles input { accent-color:var(--admin-accent); }
+.access-check { margin:.85rem 0; }
+.access-check select { flex:1 1 17rem; min-width:0; max-width:100%; font-size:.9rem; }
+.access-check strong { flex:1 1 10rem; }
+.access-document-preview [data-allowed] { padding:.3rem .6rem; border-radius:.5rem; color:#685042; background:#fff; }
+.access-document-preview [data-allowed=true] { color:#284c36; background:#e2eee3; }

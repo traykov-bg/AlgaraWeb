@@ -33,28 +33,29 @@
            aria-current="@Current(controller is "AdminSchedule" or "AdminScheduleTeams")" title="@ScheduleText["Title"]">
             <partial name="_AdminIcon" model="@("calendar")" /><span>График</span>
         </a>
-        <a class="admin-item" asp-controller="AdminSales" asp-action="Index" staff-permission="Settings.Manage,Partners.View,Orders.View,Payments.View"
-           aria-current="@Current(controller is "AdminSales" or "AdminSupplierInvoices")" title="Документи" data-query="q">
+        <a class="admin-item" asp-controller="AdminSales" asp-action="Index" staff-permission="Sales.View"
+           aria-current="@Current(controller == "AdminSales")" title="Документи" data-query="q">
             <partial name="_AdminIcon" model="@("documents")" /><span>Документи</span>
         </a>
         <a class="admin-item" asp-controller="AdminPayments" asp-action="Index" staff-permission="Payments.View,Orders.View"
            aria-current="@Current(controller == "AdminPayments")" title="Плащания" data-query="search">
             <partial name="_AdminIcon" model="@("card")" /><span>Плащания</span>
         </a>
-        @if (await NavigationAccess.HasPermissionAsync(User, "Payments.View", Context.RequestAborted))
+        @{
+            var stock = await NavigationAccess.HasPermissionAsync(User, "Warehouse.View", Context.RequestAborted);
+        }
+        @if (stock || await NavigationAccess.HasPermissionAsync(User, "Suppliers.View", Context.RequestAborted))
         {
-            <a class="admin-item" asp-controller="AdminWarehouse" asp-action="Index" staff-permission="Settings.Manage,Partners.View"
-               aria-current="@Current(controller is "AdminWarehouse" or "AdminWarehouseReconciliation")" title="Склад" data-query="q">
-                <partial name="_AdminIcon" model="@("truck")" /><span>Склад</span>
+            <a class="admin-item" asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="@(stock ? null : "deliveries")"
+               aria-current="@Current(controller is "AdminWarehouse" or "AdminWarehouseReconciliation" or "AdminSupplierReturns" or "AdminSupplierSettlements")"
+               title="@(stock ? "Склад" : "Доставки")" data-query="q">
+                <partial name="_AdminIcon" model="@("truck")" /><span>@(stock ? "Склад" : "Доставки")</span>
             </a>
         }
-        else
-        {
-            <a class="admin-item" asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage,Partners.View,Orders.View"
-               aria-current="@Current(controller == "AdminWarehouseReconciliation")" title="Сверяване и резервации">
-                <partial name="_AdminIcon" model="@("truck")" /><span>Сверяване</span>
-            </a>
-        }
+        <a class="admin-item" asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Suppliers.Invoices"
+           aria-current="@Current(controller == "AdminSupplierInvoices")" title="Получени документи" data-query="q">
+            <partial name="_AdminIcon" model="@("documents")" /><span>Получени документи</span>
+        </a>
     </div>
     <div class="admin-nav-set">
         <div class="admin-caption">Управление</div>

@@ -1,24 +1,31 @@
 ﻿@model SalesRegister
 @using Algara.Identity.Authorization
+@using Algara.Web.Services.Warehouse
 @{
     var warehouse = new WarehouseFilter { StoreN = Model.OperationStoreN };
+    Task<bool> Allowed(string key) => SalesAccess.HasPermissionAsync(User, key, Context.RequestAborted);
+    var issue = await Allowed(PermissionCatalog.Sales.Issue);
+    var external = issue || await Allowed(PermissionCatalog.Sales.Correct);
+    var showWarehouse = await Allowed(PermissionCatalog.Suppliers.Receive) ||
+        await Allowed(PermissionCatalog.Suppliers.Invoices) || await Allowed(PermissionCatalog.Suppliers.Return) ||
+        await WarehousePermissions.HasOperationsAsync(SalesAccess, User, Context.RequestAborted);
     var sales = new[]
     {
-        ("Стокова разписка по поръчка", "file-earmark-text", PermissionCatalog.Orders.ChangeStatus, Url.Action("Orders")),
-        ("Директна продажба", "shop", PermissionCatalog.Orders.Create, Url.Action("Prepare", new { storeN = Model.OperationStoreN })),
-        ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Payments.Correct, Url.Action("Receipts"))
+        ("Стокова разписка по поръчка", "file-earmark-text", PermissionCatalog.Sales.Handover, Url.Action("Orders")),
+        ("Директна продажба", "shop", "Sales.Handover,Orders.Create", Url.Action("Prepare", new { storeN = Model.OperationStoreN })),
+        ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Sales.Correct, Url.Action("Receipts"))
     };
     var invoices = new[]
     {
-        ("Авансова фактура", "file-earmark-text", PermissionCatalog.Payments.View, Url.Action("Advances")),
-        ("Проформа", "file-earmark-ruled", PermissionCatalog.Orders.ChangeStatus, Url.Action("Proforma")),
-        ("Самостоятелна фактура", "file-earmark-plus", PermissionCatalog.Orders.ChangeStatus, Url.Action("Standalone")),
-        ("Фактура по разписка", "receipt", PermissionCatalog.Payments.View, Url.Action("InvoiceReceipts")),
-        ("Обща фактура", "files", PermissionCatalog.Payments.View, Url.Action("CombinedInvoice")),
-        ("Кредитно известие", "file-earmark-minus", PermissionCatalog.Payments.View, Url.Action("CreditNotes")),
-        ("Дебитно известие", "file-earmark-plus", "Payments.Correct,Orders.ChangeStatus", Url.Action("DebitNote")),
-        ("Анулиране и замяна", "arrow-left-right", "Payments.Correct,Orders.ChangeStatus", Url.Action("CancelInvoice")),
-        ("Отчет продажби", "calendar3", PermissionCatalog.Payments.View, Url.Action("SalesReport"))
+        ("Авансова фактура", "file-earmark-text", PermissionCatalog.Sales.Issue, Url.Action("Advances")),
+        ("Проформа", "file-earmark-ruled", PermissionCatalog.Sales.Issue, Url.Action("Proforma")),
+        ("Самостоятелна фактура", "file-earmark-plus", PermissionCatalog.Sales.Issue, Url.Action("Standalone")),
+        ("Фактура по разписка", "receipt", PermissionCatalog.Sales.Issue, Url.Action("InvoiceReceipts")),
+        ("Обща фактура", "files", PermissionCatalog.Sales.Issue, Url.Action("CombinedInvoice")),
+        ("Кредитно известие", "file-earmark-minus", PermissionCatalog.Sales.Correct, Url.Action("CreditNotes")),
+        ("Дебитно известие", "file-earmark-plus", PermissionCatalog.Sales.Correct, Url.Action("DebitNote")),
+        (issue ? "Анулиране и замяна" : "Анулиране", "arrow-left-right", PermissionCatalog.Sales.Cancel, Url.Action("CancelInvoice")),
+        ("Отчет продажби", "calendar3", PermissionCatalog.Sales.View, Url.Action("SalesReport"))
     };
 
     async Task RenderLinksAsync((string Label, string Icon, string Permission, string? Url)[] links)
@@ -41,38 +48,47 @@
         <section>
             <h2 class="dropdown-header">Продажби</h2>
             @{ await RenderLinksAsync(sales); }
-            <details name="document-operation-group" staff-permission="Payments.View">
+            <details name="document-operation-group">
                 <summary class="dropdown-item">
                     <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Фактурни документи
                     <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
                 </summary>
                 @{ await RenderLinksAsync(invoices); }
             </details>
-            <details name="document-operation-group" staff-permission="Payments.View">
-                <summary class="dropdown-item">
-                    <i class="bi bi-folder2-open" aria-hidden="true"></i>Външни документи
-                    <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
-                </summary>
-                <partial name="_ExternalOperationLinks" model="Model.SalesActive" />
-            </details>
+            @if (external)
+            {
+                <details name="document-operation-group">
+                    <summary class="dropdown-item">
+                        <i class="bi bi-folder2-open" aria-hidden="true"></i>Външни документи
+                        <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
+                    </summary>
+                    <partial name="_ExternalOperationLinks" model="Model.SalesActive" />
+                </details>
+            }
             @if (!Model.SalesActive)
             {
-                <a class="dropdown-item sale-activation" asp-controller="AdminWarehouseReconciliation" asp-action="Index">
+                <a class="dropdown-item sale-activation" asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage">
                     <i class="bi bi-info-circle" aria-hidden="true"></i>Първо сверете наличностите
                 </a>
             }
         </section>
-        <section class="sale-warehouse">
-            <h2 class="dropdown-header">Склад</h2>
-            <a class="dropdown-item" asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="deliveries"
-               asp-route-operation="delivery" asp-route-storeN="@warehouse.StoreN">
-                <i class="bi bi-truck" aria-hidden="true"></i>Нова доставка
-            </a>
-            <a class="dropdown-item" asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Payments.View">
-                <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>Документи от доставчици
-            </a>
-            <partial name="_WarehouseOperationLinks" model="warehouse" />
-        </section>
+        @if (showWarehouse)
+        {
+            <section class="sale-warehouse">
+                <h2 class="dropdown-header">Склад</h2>
+                <a class="dropdown-item" asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="deliveries"
+                   staff-permission="Suppliers.Receive" asp-route-operation="delivery" asp-route-storeN="@warehouse.StoreN">
+                    <i class="bi bi-truck" aria-hidden="true"></i>Нова доставка
+                </a>
+                <a class="dropdown-item" asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Suppliers.Invoices">
+                    <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>Документи от доставчици
+                </a>
+                <a class="dropdown-item" asp-controller="AdminSupplierReturns" asp-action="Create" staff-permission="Suppliers.Return">
+                    <i class="bi bi-box-arrow-up" aria-hidden="true"></i>Връщане към доставчик
+                </a>
+                <partial name="_WarehouseOperationLinks" model="warehouse" />
+            </section>
+        }
         <section>
             <h2 class="dropdown-header">Преглед</h2>
             <a class="dropdown-item" asp-action="Invoices">
@@ -81,10 +97,10 @@
             <a class="dropdown-item" asp-action="Proformas">
                 <i class="bi bi-file-earmark-ruled" aria-hidden="true"></i>Издадени проформи
             </a>
-            <a class="dropdown-item" asp-controller="Admin" asp-action="Orders">
+            <a class="dropdown-item" asp-controller="Admin" asp-action="Orders" staff-permission="Orders.View">
                 <i class="bi bi-bag" aria-hidden="true"></i>Към поръчките
             </a>
-            <a class="dropdown-item" asp-controller="AdminPayments" asp-action="Register">
+            <a class="dropdown-item" asp-controller="AdminPayments" asp-action="Register" staff-permission="Payments.View">
                 <i class="bi bi-credit-card" aria-hidden="true"></i>Регистър на плащанията
             </a>
         </section>

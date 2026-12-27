@@ -27,11 +27,11 @@
         {
             <a asp-action="IssuedInvoice" asp-route-n="@note.SourceInvoiceN" class="btn btn-outline-secondary">Фактура №@note.SourceNumber</a>
             <partial name="_CancellationAction" />
-            <button type="button" class="btn btn-primary" data-debit-print><i class="bi bi-printer" aria-hidden="true"></i> Печат / PDF</button>
+            <button staff-permission="Sales.Print" type="button" class="btn btn-primary" data-debit-print><i class="bi bi-printer" aria-hidden="true"></i> Печат / PDF</button>
         }
         else
         {
-            <a class="btn btn-outline-primary" asp-action="DebitNote">Друга фактура</a>
+            <a staff-permission="Sales.Correct" class="btn btn-outline-primary" asp-action="DebitNote">Друга фактура</a>
         }
     </div>
 </header>
@@ -57,24 +57,27 @@
             <div class="aw-actions">
                 @if (note.OrderN.HasValue)
                 {
-                    <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@note.OrderN">Към поръчката</a>
+                    <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@note.OrderN">Към поръчката</a>
                     <a class="aw-link" asp-action="Document" asp-route-n="@note.ReceiptN">Разписка №@note.ReceiptNumber</a>
                     @if (ViewData["CanCredit"] is true)
                     {
                         <a class="btn btn-outline-primary" asp-action="Credit" asp-route-n="@note.ReceiptN"
-                           staff-permission="Payments.Correct">Кредитна разписка</a>
+                           staff-permission="Sales.Correct">Кредитна разписка</a>
                     }
-                    <a class="btn btn-primary" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN">Плащания по поръчката</a>
+                    <a staff-permission="Payments.View" class="btn btn-primary" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN">Плащания по поръчката</a>
                 }
                 else
                 {
-                    <a class="btn btn-primary" asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@note.SourceNumber">Плащания по фактурата</a>
+                    <a staff-permission="Payments.View" class="btn btn-primary" asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@note.SourceNumber">Плащания по фактурата</a>
                 }
             </div>
         </header>
-        <partial name="_DebitBalance" model="Model" />
+        @if (await SalesAccess.HasPermissionAsync(User, "Payments.View", Context.RequestAborted))
+        {
+            <partial name="_DebitBalance" model="Model" />
+        }
         <a asp-action="DebitNote" asp-route-invoiceN="@note.SourceInvoiceN" asp-route-receiptN="@note.ReceiptN"
-           class="aw-link mt-2" staff-permission="Payments.Correct,Orders.ChangeStatus">
+           class="aw-link mt-2" staff-permission="Sales.Correct">
             <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>Ново увеличение
         </a>
     </section>
@@ -89,7 +92,7 @@ else
             <div class="aw-head mb-3">
                 <div class="aw-actions">
                     <button type="button" class="btn btn-outline-primary" data-debit-edit><i class="bi bi-pencil" aria-hidden="true"></i> Към редакция</button>
-                    <button type="button" class="btn btn-outline-secondary" data-debit-print><i class="bi bi-printer" aria-hidden="true"></i> Пробен печат</button>
+                    <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-debit-print><i class="bi bi-printer" aria-hidden="true"></i> Пробен печат</button>
                 </div>
                 @if (Model.LastNumber.HasValue)
                 {

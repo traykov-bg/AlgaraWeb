@@ -169,7 +169,6 @@
 [data-operation="delivery"] .wh-product {
     grid-template-columns:minmax(180px,2fr) minmax(75px,.5fr) minmax(135px,1fr) minmax(104px,.8fr) minmax(100px,.8fr) auto;
 }
-[data-operation="scrap"] .wh-product { grid-template-columns:2fr 1fr 1fr auto; }
 .wh-product .form-control { margin-top:4px; }
 .wh-description, .wh-amount { overflow-wrap:anywhere; }
 .wh-text { margin:4px 0 0; font-size:13px; border:none; background:none; padding:0; color:var(--admin-accent); }
@@ -194,6 +193,7 @@
 .wh-positive { color:#266553; }
 [data-operation="inventory"] .wh-amount { font-size:14px; font-variant-numeric:tabular-nums; }
 [data-operation="inventory"] .wh-product { grid-template-columns:minmax(170px,2fr) minmax(100px,.65fr) minmax(125px,1fr) minmax(125px,1fr) auto; }
+.wh-product.wh-fixed-price { grid-template-columns:2fr 1fr 1fr auto; }
 [data-operation="inventory"] [data-wh-load-status] { display:block; margin-block:7px; }
 .wh-end { margin:12px 0 18px; }
 .wh-operation footer { padding-top:16px; border-top:1px solid var(--admin-line); justify-content:flex-end; gap:22px; }

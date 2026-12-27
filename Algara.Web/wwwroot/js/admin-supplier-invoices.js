@@ -46,6 +46,7 @@
     function line(row) {
         const text = row.querySelector('[data-si-value]').value.trim();
         const data = row.dataset;
+        if (mode === 'return') return [-BigInt(data.net), -BigInt(data.net) - BigInt(data.vat)];
         if (mode === 'goods') {
             if (!/^\d+$/.test(text)) return null;
             const qty = BigInt(text);

@@ -65,7 +65,8 @@ public static class SupplierInvoiceRules
         if (form.TypeN is not (InvoiceType.Sale or InvoiceType.Credit or InvoiceType.Debit) ||
             form.SubmissionId == Guid.Empty || form.SupplierN <= 0 || form.CompanyN <= 0 ||
             form.SupplierN == form.CompanyN || (form.TypeN == InvoiceType.Sale) != (form.SourceN == null) ||
-            form.Expense && form.SourceN != null || form.SourceN is <= 0) return Stale;
+            form.Expense && form.SourceN != null || form.SourceN is <= 0 ||
+            form.ReturnN.HasValue && (form.ReturnN <= 0 || form.TypeN != InvoiceType.Credit)) return Stale;
         if (form.Date == null || form.Date > today || form.Date < new DateOnly(2000, 1, 1))
             return "Проверете датата на получения документ.";
         if (form.Expense && (form.DueOn == null || form.DueOn < form.Date))
@@ -91,6 +92,9 @@ public static class SupplierInvoiceRules
         if (page.DuplicateN != null) return Duplicate;
         if (page.Original?.Date > form.Date) return "Датата на известието е преди датата на фактурата.";
         var sources = page.Sources.ToDictionary(s => s.N);
+        if (form.ReturnN != null && (page.ReturnNumber == null || page.Original?.Expense != false ||
+            form.Rows.Count != sources.Count || form.Rows.Any(r => !sources.TryGetValue(r.N, out var s) ||
+                r.Net != s.Net || s.Net + s.Vat <= 0))) return Stale;
         var number = form.Number?.Trim();
         invoice.IsSupplierNumber = !string.IsNullOrWhiteSpace(number);
         if (!invoice.IsSupplierNumber && page.LastNumber == long.MaxValue)
@@ -107,7 +111,7 @@ public static class SupplierInvoiceRules
         invoice.DueOn = form.Expense ? form.DueOn : null;
         invoice.Supplier = new SupplierInvoiceDetail
         {
-            IsExpense = form.Expense, SourceInvoiceN = form.SourceN,
+            IsExpense = form.Expense, SourceInvoiceN = form.SourceN, ReturnDocumentN = form.ReturnN,
             Reason = form.SourceN.HasValue ? form.Reason?.Trim() : null
         };
         foreach (var row in form.Rows)
@@ -127,9 +131,9 @@ public static class SupplierInvoiceRules
             else if (!sources.TryGetValue(row.N, out var source)) return Stale;
             else if (form.SourceN.HasValue)
             {
-                if (row.Net is null or 0) continue;
+                if (row.Net is null || row.Net == 0 && !form.ReturnN.HasValue) continue;
                 if (!originals.TryGetValue(row.N, out var original)) return Stale;
-                if (!PaymentRules.Money(row.Net.Value))
+                if (form.ReturnN == null && (source.Remaining <= 0 || !PaymentRules.Money(row.Net.Value)))
                     return "Въведете положителна сума без ДДС за коригираните редове.";
                 if (form.TypeN == InvoiceType.Credit && row.Net > source.Net)
                     return $"Намалението за „{source.Name}“ надхвърля остатъка от {source.Net:N2} € без ДДС.";
@@ -142,7 +146,8 @@ public static class SupplierInvoiceRules
                 item.Specification = original.Specification;
                 item.IsService = original.IsService;
                 item.VatRate = original.VatRate;
-                (item.NetAmount, item.VatAmount) = Adjustment(source, form.TypeN, row.Net.Value);
+                (item.NetAmount, item.VatAmount) = form.ReturnN.HasValue
+                    ? (-source.Net, -source.Vat) : Adjustment(source, form.TypeN, row.Net.Value);
             }
             else
             {
@@ -184,7 +189,7 @@ public static class SupplierInvoiceRules
         var invoice = page.Invoice;
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            page.Input, page.Original, page.Sources, page.Balances,
+            page.Input, page.Original, page.Sources, page.Balances, page.ReturnNumber,
             invoice.IssuerSnapshot, invoice.PartnerSnapshot, invoice.Number, invoice.NetAmount, invoice.VatAmount,
             Rows = invoice.Items.Select(r => new { r.DocumentItemN, r.SourceInvoiceItemN, r.ProductN, r.VariantN,
                 r.Sku, r.Name, r.Specification, r.Quantity, r.UnitPrice, r.Discount, r.VatRate, r.NetAmount, r.VatAmount })

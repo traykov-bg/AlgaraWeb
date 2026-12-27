@@ -83,7 +83,8 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
     {
         var access = new StaffAccessService(identity);
         if (!await access.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct) ||
-            !await access.HasPermissionAsync(actor, PermissionCatalog.Orders.ChangeStatus, ct)) return false;
+            !await access.HasPermissionAsync(actor, issuingReceipt
+                ? PermissionCatalog.Sales.Handover : PermissionCatalog.Orders.ChangeStatus, ct)) return false;
         var order = await db.Orders.Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == n, ct);
         if (order == null || Convert.ToBase64String(order.RowVersion) != version) return false;
         var companyN = await WarehouseCutover.ActiveCompanyAsync(db, ct);

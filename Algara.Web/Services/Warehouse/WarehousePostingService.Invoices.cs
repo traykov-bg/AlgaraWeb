@@ -58,7 +58,7 @@ public sealed partial class WarehousePostingService
                 throw new Rejected(Stale);
 
             return await AddInvoiceAsync(draft, request.SubmissionId, p, ct);
-        }, invoice => invoice.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+        }, invoice => invoice.N, PermissionCatalog.Sales.Issue);
 
     private async Task<Invoice> AddInvoiceAsync(InvoicePage draft, Guid submissionId, Posting p, CancellationToken ct)
     {

@@ -13,14 +13,14 @@
     <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Търси</button>
     @if (!string.IsNullOrEmpty(Model.Search))
     {
-        <a class="aw-link" asp-action="Proforma" asp-route-pageSize="@Model.PageSize">Изчисти</a>
+        <a staff-permission="Sales.Issue" class="aw-link" asp-action="Proforma" asp-route-pageSize="@Model.PageSize">Изчисти</a>
     }
 </form>
 @if (Model.Count == 0)
 {
     <section class="wh-empty wh-panel">
         <h2>@(filters.Count == 0 ? "Няма поръчки за проформа" : "Няма поръчки по избраните условия")</h2>
-        <a asp-action="Proforma" asp-route-standalone="true">Самостоятелна проформа</a>
+        <a staff-permission="Sales.Issue" asp-action="Proforma" asp-route-standalone="true">Самостоятелна проформа</a>
     </section>
 }
 else
@@ -40,7 +40,7 @@ else
             {
                 <tr>
                     <td>
-                        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.N">Поръчка №@row.N</a>
+                        <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.N">Поръчка №@row.N</a>
                         <small>@OrderTime.InSofia(row.CreatedAt).ToString("dd.MM.yyyy") г.</small>
                     </td>
                     <td data-label="Клиент">@row.Customer</td>
@@ -53,7 +53,7 @@ else
                     <td class="text-end">
                         @if (row.Balance > 0)
                         {
-                            <a class="btn btn-outline-primary btn-sm" asp-action="Proforma" asp-route-orderN="@row.N"
+                            <a staff-permission="Sales.Issue" class="btn btn-outline-primary btn-sm" asp-action="Proforma" asp-route-orderN="@row.N"
                                aria-label="Избери поръчка №@row.N">Избери</a>
                         }
                         else { <span class="aw-tag good">Платена</span> }

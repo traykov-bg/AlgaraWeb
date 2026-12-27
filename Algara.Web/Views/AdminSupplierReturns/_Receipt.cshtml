@@ -1,0 +1,49 @@
+﻿@model SupplierReturnPage
+@{
+    var receipt = Model.Receipt;
+    var preview = receipt.N == 0;
+}
+<section class="wh-panel si-card">
+    <div class="wh-title">
+        <h2>Кредитна разписка @(receipt.IsSupplierNumber ? "№" : "· служебен №")@receipt.Number</h2>
+        <span class="si-pill">@(preview ? "Проект" : receipt.DocumentDate.ToString("dd.MM.yyyy"))</span>
+    </div>
+    @foreach (var line in receipt.Items)
+    {
+        var row = line.SupplierReturn!;
+        var number = preview
+            ? Model.Options.First(o => o.DeliveryItemN == line.SourceDocumentItemN && o.InvoiceItemN == row.InvoiceItemN).InvoiceNumber
+            : row.InvoiceItem?.Invoice.Number;
+        <div class="si-line">
+            <div>
+                <strong>@line.Name · @line.Units @line.Unit</strong>
+                <small>@(number == null ? "Без фактура" : $"Фактура №{number}")</small>
+                <small>@row.NetAmount.ToString("N2") € без ДДС · @row.VatAmount.ToString("N2") € ДДС</small>
+            </div>
+            <strong class="si-money">@((row.NetAmount + row.VatAmount).ToString("N2")) €</strong>
+        </div>
+    }
+    <dl class="si-figures">
+        <div><dt>Данъчна основа</dt><dd>@receipt.NetAmount.ToString("N2") €</dd></div>
+        <div><dt>ДДС</dt><dd>@receipt.VatAmount.ToString("N2") €</dd></div>
+        <div class="si-total"><dt>Намаление с ДДС</dt><dd>@receipt.TotalAmount.ToString("N2") €</dd></div>
+        <div staff-permission="Prices.Cost"><dt>Складова стойност</dt><dd>@receipt.Items.Sum(i => i.StockValue!.Value).ToString("N2") €</dd></div>
+    </dl>
+    <p>Основание · @receipt.Note</p>
+    @if (preview)
+    {
+        <h3>Изписване от „@Model.Delivery.Store.Partner.SiteName“</h3>
+        @foreach (var group in receipt.Items.GroupBy(i => (i.ProductN, i.VariantN)))
+        {
+            var pos = Model.Options.First(o => o.DeliveryItemN == group.First().SourceDocumentItemN);
+            <div class="si-line">
+                <div>@group.First().Name<small>Запазени @pos.Reserved бр.<span staff-permission="Prices.Cost"> · @((pos.StockValue / pos.Available).ToString("N2")) € средна себестойност</span></small></div>
+                <strong>@pos.Available → @(pos.Available + group.Sum(r => r.Quantity)) бр.</strong>
+            </div>
+        }
+    }
+    else
+    {
+        <small>Записано от @receipt.CreatedByName · @receipt.PostedOn.ToString("dd.MM.yyyy") г.</small>
+    }
+</section>

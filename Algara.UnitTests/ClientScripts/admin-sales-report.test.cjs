@@ -14,13 +14,13 @@ function source(id, gross, options = {}) {
     };
 }
 
-function page(documents, data = {}, { store = new Map(), actor = 'a', canClose = true, error = false } = {}) {
+function page(documents, data = {}, { store = new Map(), actor = 'a', canClose = true, canPrint = true, error = false } = {}) {
     const element = props => ({
         ...props, dataset: {}, innerHTML: '', focus() {}, scrollIntoView() {}, getBoundingClientRect: () => ({ top: 0 }),
         addEventListener(type, cb) { this[type] = cb; }, showModal() { this.open = true; }, close() { this.open = false; }
     });
     const root = element();
-    Object.assign(root.dataset, { actor, period: '/sales-report', document: '/documents/0', error: error ? '1' : '0' });
+    Object.assign(root.dataset, { actor, canPrint: canPrint ? '1' : '0', period: '/sales-report', document: '/documents/0', error: error ? '1' : '0' });
     const nodes = new Map();
     const get = id => {
         if (!nodes.has(id)) nodes.set(id, element({ id }));
@@ -62,6 +62,16 @@ const sample = [
     source(320, 6000, { reason: 'Фирма', review: true }),
     source(321, 11000, { reason: 'Фактура', invoice: 'INV-10' })
 ];
+
+test('sales report without print access does not render print controls or printable papers', () => {
+    const p = page(sample, {}, { canPrint: false });
+    assert.doesNotMatch(p.view(), /tab:print/);
+    p.click('tab:print');
+    assert.doesNotMatch(p.view(), /print-controls|print-skip/);
+    p.click('print');
+    p.click('tab:items');
+    assert.match(p.view(), /Стол 319/);
+});
 
 test('preselection uses signed document totals, manual exclusions affect all tabs', () => {
     const p = page(sample);

@@ -16,7 +16,7 @@ using Microsoft.Extensions.Options;
 namespace Algara.Web.Controllers;
 
 [Authorize(Policy = "Staff")]
-[RequirePermission(PermissionCatalog.Settings.Manage, PermissionCatalog.Partners.View, PermissionCatalog.Payments.View)]
+[RequirePermission(PermissionCatalog.Suppliers.Invoices)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 [Route("admin/supplier-invoices")]
 public sealed class AdminSupplierInvoicesController(SupplierInvoiceQueries queries, WarehousePostingService service,
@@ -35,13 +35,13 @@ public sealed class AdminSupplierInvoicesController(SupplierInvoiceQueries queri
 
     [HttpGet("create")]
     public async Task<IActionResult> Create(int? supplierN, int? deliveryN, [FromQuery] int[] selected,
-        bool expense, int? sourceN, CancellationToken ct, int typeN = InvoiceType.Sale)
+        bool expense, int? sourceN, CancellationToken ct, int typeN = InvoiceType.Sale, int? returnN = null)
     {
         if (!ModelState.IsValid) return BadRequest();
         if (!await AllowedAsync(typeN, ct)) return Forbid();
         var input = new SupplierInvoiceInput
         {
-            TypeN = typeN, SupplierN = supplierN ?? 0, SourceN = sourceN, Expense = expense
+            TypeN = typeN, SupplierN = supplierN ?? 0, SourceN = sourceN, Expense = expense, ReturnN = returnN
         };
         var form = await queries.FormAsync(input, deliveryN, selected, true, ct);
         if (form == null) return NotFound();

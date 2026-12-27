@@ -113,7 +113,9 @@ public sealed partial class WarehousePostingService
                 });
             }
             return cancellation;
-        }, c => c.InvoiceN, orders: true, payment: false, salePermission: PermissionCatalog.Payments.Correct, requireChangeStatus: true);
+        }, c => c.InvoiceN, input.IssuesReplacement
+            ? [PermissionCatalog.Sales.Cancel, PermissionCatalog.Sales.Issue]
+            : [PermissionCatalog.Sales.Cancel]);
 
     private static InvoiceHistory CancellationAudit(Posting p, string action, string audit, int invoiceN = 0) => new()
     {

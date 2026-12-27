@@ -18,7 +18,8 @@ public sealed partial class SalesQueries
             OrderN = i.Details?.OrderN, PaymentN = i.Details?.PaymentN
         };
 
-    public async Task<CancellationForm?> CancellationFormAsync(CancellationInput input, bool initial, CancellationToken ct)
+    public async Task<CancellationForm?> CancellationFormAsync(CancellationInput input, bool initial, CancellationToken ct,
+        bool canReplace = true)
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
@@ -48,7 +49,7 @@ public sealed partial class SalesQueries
         {
             input.SubmissionId = Guid.NewGuid();
             input.CompanyN = company.N;
-            input.Kind = note ? "text" : form.HasAdvance || form.CurrentParty != null && form.CurrentParty != original.Party
+            input.Kind = !canReplace ? "operator" : note ? "text" : form.HasAdvance || form.CurrentParty != null && form.CurrentParty != original.Party
                 ? "data" : "client";
         }
         if (company.N != input.CompanyN) return null;

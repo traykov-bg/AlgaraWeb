@@ -1,0 +1,24 @@
+﻿@model SupplierSettlementPage
+@inject Algara.Identity.Authorization.StaffAccessService Access
+@{
+    var bill = Model.Source;
+}
+<header class="wh-head">
+    <div>
+        <h1 class="admin-title">@ViewData["Title"]</h1>
+        <span class="wh-company">@bill.Supplier ·
+            @if (bill.IsExpense && !await Access.HasPermissionAsync(User, "Suppliers.Invoices"))
+            {
+                @bill.SettlementName
+            }
+            else
+            {
+                <a asp-controller="@(bill.IsExpense ? "AdminSupplierInvoices" : "AdminWarehouse")"
+               asp-action="@(bill.IsExpense ? "Details" : "Document")" asp-route-n="@bill.N">@bill.SettlementName</a>
+            }
+            · @bill.DocumentDate.ToString("dd.MM.yyyy") @(bill.IsExpense ? "" : " · " + bill.Store)
+        </span>
+    </div>
+    <a class="btn btn-outline-primary" asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="debts">Към задълженията</a>
+</header>
+@if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }

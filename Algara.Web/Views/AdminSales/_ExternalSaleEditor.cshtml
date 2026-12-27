@@ -60,10 +60,10 @@
                     <div class="mt-2" data-advance-link hidden>
                         @foreach (var p in draft.UnbilledPayments.Where(p => !p.Transferred && externalLinks?.GetValueOrDefault(p.N)?.CanRegisterExternal == true))
                         {
-                            <a class="aw-link d-block" asp-action="ExternalAdvance" asp-route-paymentN="@p.N"
+                            <a staff-permission="Sales.Issue" class="aw-link d-block" asp-action="ExternalAdvance" asp-route-paymentN="@p.N"
                                asp-route-recipientN="@draft.RecipientN" asp-route-methodN="@draft.MethodN">Свържи авансова фактура с плащане №@p.N →</a>
                         }
-                        <a class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@draft.OrderN">Виж авансите по поръчка №@draft.OrderN →</a>
+                        <a staff-permission="Sales.Issue" class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@draft.OrderN">Виж авансите по поръчка №@draft.OrderN →</a>
                     </div>
                 </fieldset>
             }

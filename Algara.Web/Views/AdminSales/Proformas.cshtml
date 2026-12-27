@@ -22,7 +22,7 @@
     <div><h1 class="admin-title">Документи</h1><span class="wh-company">@Model.CompanyName</span></div>
     @if (Model.SalesActive)
     {
-        <a asp-action="Proforma" class="btn btn-primary" staff-permission="Orders.ChangeStatus"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нова проформа</a>
+        <a asp-action="Proforma" class="btn btn-primary" staff-permission="Sales.Issue"><i class="bi bi-plus-lg" aria-hidden="true"></i> Нова проформа</a>
     }
 </header>
 <nav class="wh-tabs" aria-label="Регистри на документи">
@@ -31,14 +31,14 @@
     <a asp-action="Proformas" aria-current="page">Издадени проформи</a>
     @if (Model.SalesActive)
     {
-        <a asp-action="CreditNotes" asp-route-orderN="@Model.OrderN">Кредитни известия</a>
+        <a staff-permission="Sales.Correct" asp-action="CreditNotes" asp-route-orderN="@Model.OrderN">Кредитни известия</a>
         <a asp-action="SalesReports">Отчети за продажбите</a>
     }
 </nav>
 @if (Model.OrderN.HasValue)
 {
     <div class="aw-actions mb-3">
-        <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN</a>
+        <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN</a>
         <a class="aw-link" asp-action="Proformas">Всички проформи</a>
     </div>
 }
@@ -98,7 +98,7 @@ else
                         @(row.SourceOrderN.HasValue ? kind : "Самостоятелна")
                         @if (linked.HasValue)
                         {
-                            <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@linked">Поръчка №@linked</a></small>
+                            <small><a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@linked">Поръчка №@linked</a></small>
                         }
                     </td>
                     <td data-label="Състояние">

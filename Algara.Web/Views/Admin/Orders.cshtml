@@ -91,7 +91,7 @@
                     <span>
                         <span class="aw-tag @AdminOrderRead.Tone(order.Status)">@AdminOrderRead.Status(order.Status)</span>
                         @if (order.CreationChannel == "DirectSale") { <small>Директна продажба</small> }
-                        <small staff-permission="Settings.Manage,Partners.View,Orders.View,Payments.View">
+                        <small staff-permission="Sales.View">
                             <i class="bi bi-file-earmark-text" aria-hidden="true"></i> Документи · @row.DocumentCount
                         </small>
                         @if (order.Status == OrderStatus.Confirmed)

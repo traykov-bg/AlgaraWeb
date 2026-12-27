@@ -41,6 +41,10 @@
 <data name="Collected" xml:space="preserve"><value>Collected</value></data>
 <data name="Cancelled" xml:space="preserve"><value>Cancelled</value></data>
 <data name="Back" xml:space="preserve"><value>Back to orders</value></data>
+<data name="Receipt" xml:space="preserve"><value>Sales receipt #{0}</value></data>
+<data name="Invoice" xml:space="preserve"><value>Invoice #{0}</value></data>
+<data name="CombinedInvoice" xml:space="preserve"><value>Combined invoice #{0}</value></data>
+<data name="PrintDocument" xml:space="preserve"><value>Print / PDF</value></data>
 <data name="Updated" xml:space="preserve"><value>Updated</value></data>
 <data name="Progress" xml:space="preserve"><value>Order status</value></data>
 <data name="Items" xml:space="preserve"><value>Items</value></data>

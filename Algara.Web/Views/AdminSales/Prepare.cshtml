@@ -105,8 +105,8 @@ else
                 <div class="aw-actions mb-3">
                     <button type="button" class="btn btn-outline-primary" data-paper="receipt" aria-pressed="true" aria-controls="receipt">Кредитна разписка</button>
                     <button type="button" class="btn btn-outline-primary" data-paper="note" aria-pressed="false" aria-controls="note">Кредитно известие</button>
-                    <button type="button" class="btn btn-outline-secondary" data-print-sale>Пробен печат</button>
-                    <button type="button" class="btn btn-outline-secondary" data-print-both>Печат на двата проекта</button>
+                    <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-print-sale>Пробен печат</button>
+                    <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-print-both>Печат на двата проекта</button>
                 </div>
                 <div id="receipt" data-draft-paper><partial name="_Receipt" model="Model.Preview" /></div>
                 <div id="note" data-draft-paper hidden><partial name="_CreditNotePaper" model="paired" /></div>
@@ -118,7 +118,7 @@ else
                     <p class="alert alert-warning">Клиентът е поискал фактура. Избрали сте издаване само на стокова разписка.</p>
                 }
                 <div class="aw-actions justify-content-end mb-3">
-                    <button type="button" class="btn btn-outline-secondary" data-print-sale>Пробен печат</button>
+                    <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-print-sale>Пробен печат</button>
                 </div>
                 <div data-draft-paper><partial name="_Receipt" model="Model.Preview" /></div>
             }
@@ -197,7 +197,7 @@ else
                                 }
                             </dl>
                             <div class="aw-total">Общо с ДДС<strong>@order.TotalAmount.ToString("N2") €</strong></div>
-                            <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@input.OrderN" class="aw-link mt-2">Сверяване и резервации</a>
+                            <a staff-permission="Settings.Manage" asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@input.OrderN" class="aw-link mt-2">Сверяване и резервации</a>
                         }
                     </section>
                 </div>
@@ -242,7 +242,7 @@ else
                     @if (!direct)
                     {
                         <p class="text-muted">Издаването използва вече записаните суми по поръчката.</p>
-                        <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@input.OrderN">Плащания по поръчката</a>
+                        <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@input.OrderN">Плащания по поръчката</a>
                         <details class="mt-2" staff-permission="Payments.Override" open="@(!string.IsNullOrWhiteSpace(input.PaymentException))">
                             <summary>Изключение при непълно плащане</summary>
                             <label class="sale-field">Основание

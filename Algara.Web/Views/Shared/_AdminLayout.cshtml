@@ -40,6 +40,11 @@
     <link rel="stylesheet" href="~/css/admin-workspace.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin-work.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
+    @if (settingsController == "AdminSales" &&
+        !await StaffAccess.HasPermissionAsync(User, PermissionCatalog.Sales.Print, Context.RequestAborted))
+    {
+        <style media="print">html body.admin-shell { display: none !important; }</style>
+    }
 </head>
 <body class="admin-shell">
 <a class="visually-hidden-focusable admin-skip" href="#admin-main">Към съдържанието</a>

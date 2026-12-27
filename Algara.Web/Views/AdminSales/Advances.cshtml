@@ -24,7 +24,7 @@
         <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
         @if (!external)
         {
-            <a class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@order?.N">Външна авансова фактура</a>
+            <a staff-permission="Sales.Issue" class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@order?.N">Външна авансова фактура</a>
         }
         @if (order != null) { <a class="aw-link" asp-action="@action" asp-route-pageSize="@Model.PageSize">Всички аванси</a> }
     </div>
@@ -71,7 +71,7 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
             @if (order != null)
             {
                 <h2>Плащания по поръчката</h2>
-                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.N">Поръчка №@order.N →</a>
+                <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@order.N">Поръчка №@order.N →</a>
             }
             else
             {
@@ -89,7 +89,7 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
                 else
                 {
                     <h2>@(external ? "Няма плащания за свързване с външна фактура" : "Няма плащания преди предаване")</h2>
-                    <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@order?.N">Регистър на плащанията</a>
+                    <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@order?.N">Регистър на плащанията</a>
                 }
             </div>
         }
@@ -105,7 +105,7 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
                 }
                 <div class="aw-head">
                     <div>
-                        <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                        <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
                            asp-fragment="payment-@row.N">Плащане №@row.N</a>
                         <small class="d-block text-muted">@row.PaidOn.ToString("dd.MM.yyyy") г. · @row.Method</small>
                     </div>
@@ -127,7 +127,7 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
                     else if (row.Link is { CanRegisterExternal: true } && (external || !row.Link.CanIssue))
                     {
                         <span class="aw-tag muted">Без връзка</span>
-                        <a class="btn btn-primary btn-sm" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">
+                        <a staff-permission="Sales.Issue" class="btn btn-primary btn-sm" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">
                             @(external ? "Свържи фактура" : "Външна авансова фактура")
                         </a>
                     }
@@ -136,7 +136,7 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
                         <span class="aw-tag">Без свързана фактура</span>
                         @if (order.Total > 0)
                         {
-                            <a class="aw-link" asp-action="Invoice" asp-route-n="@receiptN">Проверка на капарото</a>
+                            <a staff-permission="Sales.Issue" class="aw-link" asp-action="Invoice" asp-route-n="@receiptN">Проверка на капарото</a>
                         }
                     }
                     else if (!external && row.Link is { CanIssue: true })
@@ -145,22 +145,22 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
                         <div class="aw-actions">
                             @if (row.Link.CanRegisterExternal)
                             {
-                                <a class="aw-link" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">Външна авансова фактура</a>
+                                <a staff-permission="Sales.Issue" class="aw-link" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">Външна авансова фактура</a>
                             }
-                            <a class="btn btn-primary btn-sm" asp-action="Advance" asp-route-paymentN="@row.N">Преглед на авансова фактура</a>
+                            <a staff-permission="Sales.Issue" class="btn btn-primary btn-sm" asp-action="Advance" asp-route-paymentN="@row.N">Преглед на авансова фактура</a>
                         </div>
                     }
                     else
                     {
                         <span class="aw-tag">За проверка</span>
-                        <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN">История на плащанията</a>
+                        <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN">История на плащанията</a>
                     }
                 </div>
                 @foreach (var adjustment in row.Adjustments)
                 {
                     <div class="aw-total">
                         <div>
-                            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                            <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
                                asp-fragment="payment-@adjustment.N">@(adjustment.Kind == PaymentEntryKind.Refund ? "Връщане" : "Корекция") по плащане №@row.N</a>
                             <small class="d-block text-muted">@adjustment.PaidOn.ToString("dd.MM.yyyy") г. · @adjustment.Method</small>
                         </div>
@@ -188,11 +188,11 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
                 else if (order.ReceiptN is int receipt)
                 {
                     <a class="aw-link" asp-action="Document" asp-route-n="@receipt">Стокова разписка</a>
-                    @if (order.Total > 0) { <a class="btn btn-primary" asp-action="Invoice" asp-route-n="@receipt">Фактура по разписка</a> }
+                    @if (order.Total > 0) { <a staff-permission="Sales.Issue" class="btn btn-primary" asp-action="Invoice" asp-route-n="@receipt">Фактура по разписка</a> }
                 }
                 else if (order.Status == OrderStatus.Confirmed)
                 {
-                    <a class="aw-link" asp-action="Prepare" asp-route-orderN="@order.N" staff-permission="Orders.ChangeStatus">Към предаването →</a>
+                    <a class="aw-link" asp-action="Prepare" asp-route-orderN="@order.N" staff-permission="Sales.Handover">Към предаването →</a>
                 }
             </footer>
         }
@@ -220,7 +220,7 @@ else if (order == null || order.Status is OrderStatus.Pending or OrderStatus.Con
                 <div><dt>Приспаднат аванс</dt><dd>@Euro(order.Deducted)</dd></div>
             </dl>
             <p class="wh-note">Издаването на фактура запазва плащанията и наличностите без промяна.</p>
-            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@order.N">Всички плащания по поръчката</a>
+            <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@order.N">Всички плащания по поръчката</a>
         </aside>
     }
 </div>

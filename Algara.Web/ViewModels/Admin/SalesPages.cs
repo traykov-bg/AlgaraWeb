@@ -114,7 +114,7 @@ public sealed class SalesFilter
 }
 
 public sealed record SalesRow(int N, string Number, int TypeN, string Type, DocumentDirection Direction,
-    DateOnly Date, string Store, string? Partner, int? OrderN, decimal Total, string? PaymentMethod)
+    DateOnly Date, string Store, string? Partner, int? OrderN, decimal? Total, string? PaymentMethod)
 {
     public bool IsReplacement { get; init; }
 }

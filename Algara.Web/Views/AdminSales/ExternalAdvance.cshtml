@@ -20,10 +20,10 @@
     <div class="aw-actions">
         @if (Model.ReceiptN.HasValue)
         {
-            <a class="aw-link" asp-action="Invoice" asp-route-n="@Model.ReceiptN" asp-route-recipientN="@draft.RecipientN"
+            <a staff-permission="Sales.Issue" class="aw-link" asp-action="Invoice" asp-route-n="@Model.ReceiptN" asp-route-recipientN="@draft.RecipientN"
                asp-route-methodN="@Model.MethodN" asp-route-advanceCheck="external">← Проверка на аванса</a>
         }
-        <a class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@payment.OrderN">Избери друго плащане</a>
+        <a staff-permission="Sales.Issue" class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@payment.OrderN">Избери друго плащане</a>
         <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
     </div>
 </header>
@@ -58,7 +58,7 @@
             </header>
             <strong class="external-payment">@Euro(payment.Amount)</strong>
             <p class="text-muted">@payment.PaidOn.ToString("dd.MM.yyyy") г. · @draft.PaymentMethod</p>
-            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@payment.OrderN"
+            <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@payment.OrderN"
                asp-fragment="payment-@payment.N">Към плащанията →</a>
         </section>
         <section class="aw-panel">

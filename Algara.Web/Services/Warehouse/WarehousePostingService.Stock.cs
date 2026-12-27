@@ -8,6 +8,8 @@ namespace Algara.Web.Services.Warehouse;
 
 public sealed partial class WarehousePostingService
 {
+    internal static string[] StockPermissions(WarehouseInput form) => WarehousePermissions.Required(form);
+
     private async Task<Document> PostStockAsync(Posting p, WarehouseInput form, CancellationToken ct)
     {
         if (form.SubmissionId == Guid.Empty || form.Note?.Length > 2000 || form.Lines.Count == 0)

@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Algara.Data.Models;
 using Algara.Identity.Authorization;
 using Algara.Web.Authorization;
 using Algara.Web.ViewModels.Admin;
@@ -15,7 +16,7 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector CancellationProtector =>
         protection.CreateProtector("Algara.Cancellation.Preview.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("cancellation"), RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("cancellation"), RequirePermission(PermissionCatalog.Sales.Cancel)]
     public async Task<IActionResult> CancelInvoice(int? n, string? q, string? method, int page, int pageSize,
         string? kind, CancellationToken ct)
     {
@@ -28,16 +29,21 @@ public sealed partial class AdminSalesController
         var context = await queries.CancellationContextAsync(n.Value, null, ct);
         if (context == null) return NotFound();
         if (context.Cancelled) return RedirectToAction(nameof(CancellationHistory), new { n });
-        var form = await queries.CancellationFormAsync(new() { InvoiceN = n.Value }, true, ct);
+        var canReplace = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
+        var form = await queries.CancellationFormAsync(new() { InvoiceN = n.Value }, true, ct, canReplace);
+        if (!canReplace && form is { Blocked: null } && form.Original.TypeN is InvoiceType.Credit or InvoiceType.Debit)
+            form.Blocked = "За замяна на известие е необходимо и право за издаване.";
         return form == null ? InvoiceProblem(null, "Проверете избрания документ.", 409) : View(form);
     }
 
     [HttpPost("cancellation/preview"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Cancel)]
     public async Task<IActionResult> CancelPreview([FromForm, Bind(Prefix = "Input")] CancellationInput input,
         CancellationToken ct)
     {
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } actor) return Forbid();
+        if (input.IssuesReplacement && !await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct))
+            return Forbid();
         var form = await queries.CancellationFormAsync(input, false, ct);
         if (form == null) return InvoiceProblem(null, "Проверете избрания документ и връзките му.", 409);
         if (!ModelState.IsValid)
@@ -51,7 +57,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("cancellation/confirm"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Cancel)]
     public async Task<IActionResult> CancelConfirm([FromForm] string? token, [FromForm] bool confirmed,
         [FromForm] bool protocolChecked, CancellationToken ct)
     {
@@ -61,6 +67,8 @@ public sealed partial class AdminSalesController
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
         { return InvoiceProblem(null, "Прегледът липсва или е изтекъл. Прегледайте анулирането отново.", 400); }
         if (ticket == null || ticket.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
+        if (ticket.Input.IssuesReplacement && !await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct))
+            return Forbid();
         if (ticket.Input.Journal is not ("yes" or "no") || ticket.Input.Journal == "yes" && !protocolChecked)
             return BadRequest();
         var (n, error) = await service.CancelInvoiceAsync(ticket.Input, ticket.Fingerprint, User, ct);
@@ -89,7 +97,7 @@ public sealed partial class AdminSalesController
         return page == null ? NotFound() : View(page);
     }
 
-    [HttpGet("cancellation/protocol")]
+    [HttpGet("cancellation/protocol"), RequirePermission(PermissionCatalog.Sales.Print)]
     public async Task<IActionResult> CancellationProtocol(int n, CancellationToken ct)
     {
         if (!ModelState.IsValid || n <= 0) return BadRequest();

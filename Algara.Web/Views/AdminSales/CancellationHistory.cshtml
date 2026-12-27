@@ -61,7 +61,7 @@
         <div class="aw-foot">
             @if (item.InJournal)
             {
-                <a class="btn btn-outline-primary" asp-action="CancellationProtocol" asp-route-n="@original.N"><i class="bi bi-printer" aria-hidden="true"></i> Протокол за анулиране</a>
+                <a staff-permission="Sales.Print" class="btn btn-outline-primary" asp-action="CancellationProtocol" asp-route-n="@original.N"><i class="bi bi-printer" aria-hidden="true"></i> Протокол за анулиране</a>
                 <span>Разпечатайте протокола за двете страни и осигурете подписите.</span>
             }
             else

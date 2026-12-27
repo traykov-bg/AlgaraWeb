@@ -82,10 +82,16 @@ public partial class ShopDbContext
                 .HasForeignKey<SupplierInvoiceDetail>(d => d.InvoiceN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(d => d.SourceInvoice).WithMany().HasForeignKey(d => d.SourceInvoiceN)
                 .OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(d => d.ReturnDocument).WithMany().HasForeignKey(d => d.ReturnDocumentN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(d => new { d.ReturnDocumentN, d.SourceInvoiceN }).IsUnique()
+                .HasFilter("[ReturnDocumentN] IS NOT NULL");
             b.Property(d => d.Reason).HasMaxLength(1000);
             b.Property(d => d.FileName).HasMaxLength(160);
             b.ToTable("SupplierInvoiceDetails", t =>
             {
+                t.HasCheckConstraint("CK_SupplierInvoiceDetails_Return",
+                    "[ReturnDocumentN] IS NULL OR ([SourceInvoiceN] IS NOT NULL AND [IsExpense] = 0)");
                 t.HasCheckConstraint("CK_SupplierInvoiceDetails_Source",
                     "([SourceInvoiceN] IS NULL AND [Reason] IS NULL) OR " +
                     "([SourceInvoiceN] IS NOT NULL AND [SourceInvoiceN] <> [InvoiceN] AND [IsExpense] = 0 " +

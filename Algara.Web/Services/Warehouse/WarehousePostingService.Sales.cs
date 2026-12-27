@@ -33,8 +33,16 @@ public sealed partial class WarehousePostingService
     }
 
     public static string SalePermission(SaleInput input) => input.SourceDocumentN.HasValue
-        ? PermissionCatalog.Payments.Correct
-        : input.OrderN.HasValue ? PermissionCatalog.Orders.ChangeStatus : PermissionCatalog.Orders.Create;
+        ? PermissionCatalog.Sales.Correct : PermissionCatalog.Sales.Handover;
+
+    public static string[] SalePermissions(SaleInput input)
+    {
+        var required = new List<string> { SalePermission(input) };
+        if (input.SourceDocumentN == null && input.OrderN == null) required.Add(PermissionCatalog.Orders.Create);
+        if (input.IssueInvoice) required.Add(PermissionCatalog.Sales.Issue);
+        if (RecordsPayment(input)) required.Add(PermissionCatalog.Payments.Record);
+        return required.ToArray();
+    }
 
     public static bool RecordsPayment(SaleInput input) =>
         input.SourceDocumentN == null && input.OrderN == null && input.Payment != "none";
@@ -133,8 +141,7 @@ public sealed partial class WarehousePostingService
                     Method = method?.Name, Source = source?.Number, input.ValueOnly })
             });
             return d;
-        }, orders: true, payment: RecordsPayment(input), salePermission: SalePermission(input),
-            requireChangeStatus: input.IssueCreditNote || input.IssueInvoice);
+        }, SalePermissions(input));
 
     private async Task<Draft> PrepareSaleAsync(SaleInput input, Partner company, DateTime now, CancellationToken ct)
     {

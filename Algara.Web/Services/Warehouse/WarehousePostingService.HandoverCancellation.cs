@@ -86,5 +86,5 @@ public sealed partial class WarehousePostingService
                 await db.DocumentItems.AnyAsync(i => i.DocumentN == receipt.N, ct))
                 throw new Rejected(Stale);
             return receipt;
-        }, orders: true, salePermission: PermissionCatalog.Payments.Correct, requireChangeStatus: true);
+        }, PermissionCatalog.Sales.Cancel);
 }

@@ -16,7 +16,7 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector ProformaProtector =>
         protection.CreateProtector("Algara.Proforma.Preview.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("proforma"), RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("proforma"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> Proforma(int? orderN, bool standalone, int? copyN, string? q,
         int page, int pageSize, CancellationToken ct)
     {
@@ -28,7 +28,7 @@ public sealed partial class AdminSalesController
         return InvoiceProblem(null, "Проверете собствената фирма, статуса на поръчката и дали тя вече има разписка.", 409);
     }
 
-    [HttpPost("proforma/preview"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("proforma/preview"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> PreviewProforma([FromForm] ProformaInput input, CancellationToken ct)
     {
         var form = await queries.ProformaFormAsync(input, false, ct);
@@ -47,7 +47,7 @@ public sealed partial class AdminSalesController
         return View(nameof(Proforma), form);
     }
 
-    [HttpPost("proforma/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("proforma/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> IssueProforma([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct)
     {
         if (!confirmed || !ModelState.IsValid || string.IsNullOrWhiteSpace(token)) return BadRequest();

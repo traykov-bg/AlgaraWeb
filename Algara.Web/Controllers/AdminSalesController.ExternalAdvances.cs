@@ -19,7 +19,7 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector ExternalAdvanceProtector =>
         protection.CreateProtector("Algara.ExternalAdvance.Registration.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("external-advances")]
+    [HttpGet("external-advances"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> ExternalAdvances(int? orderN, string? q, int page, int pageSize, CancellationToken ct)
     {
         if (!ModelState.IsValid) return BadRequest();
@@ -29,7 +29,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpGet("external-advances/check-number")]
-    [RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [RequireAnyPermission(PermissionCatalog.Sales.Issue, PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> CheckExternalAdvanceNumber([FromQuery] string? number, CancellationToken ct)
     {
         if (!ExternalAdvanceRules.ValidNumber(number)) return BadRequest();
@@ -37,7 +37,7 @@ public sealed partial class AdminSalesController
         return Json(new { available = !await queries.InvoiceNumberTakenAsync(company.N, number!, ct) });
     }
 
-    [HttpGet("external-advances/{paymentN:long}")]
+    [HttpGet("external-advances/{paymentN:long}"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> ExternalAdvance([FromRoute] long paymentN, int? recipientN,
         string? recipientSearch, int? methodN, CancellationToken ct)
     {
@@ -51,7 +51,7 @@ public sealed partial class AdminSalesController
         var draft = page.Draft;
         draft.Error = ExternalAdvanceRules.BlockReason(page);
         if (draft.Error == null && string.IsNullOrEmpty(draft.RecipientSearch) &&
-            await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct))
+            await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct))
         {
             var ticket = new ExternalAdvanceTicket(User.FindFirstValue(ClaimTypes.NameIdentifier)!,
                 ExternalAdvanceRules.Request(page, Guid.NewGuid()));
@@ -61,7 +61,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("external-advances/{paymentN:long}"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Issue)]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> RegisterExternalAdvance([FromRoute] long paymentN, [FromForm] string? token,
         [FromForm] string? number, [FromForm] string? invoiceDate, [FromForm] string? amount,
@@ -112,7 +112,7 @@ public sealed partial class AdminSalesController
         return RedirectToAction(nameof(IssuedInvoice), new { n = invoiceN, methodN });
     }
 
-    [HttpGet("invoices/{n:int}/original")]
+    [HttpGet("invoices/{n:int}/original"), RequirePermission(PermissionCatalog.Sales.Print)]
     public async Task<IActionResult> ExternalAdvanceFile([FromRoute] int n, CancellationToken ct)
     {
         if (await queries.ExternalOriginalAsync(n, ct) is not { } file ||

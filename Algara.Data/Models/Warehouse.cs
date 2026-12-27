@@ -116,6 +116,7 @@ public sealed class DocumentItem
     public Product Product { get; set; } = null!;
     public ProductVariant? Variant { get; set; }
     public DocumentItem? SourceDocumentItem { get; set; }
+    public SupplierReturnLine? SupplierReturn { get; set; }
 }
 
 public sealed class DocumentHistory
@@ -151,6 +152,7 @@ public sealed class SupplierPayment
     public int? InvoiceN { get; set; }
     public int MethodN { get; set; }
     public Guid SubmissionId { get; set; }
+    // Outgoing payments are positive. Money received back from a supplier is negative.
     public decimal Amount { get; set; }
     public DateOnly PaidOn { get; set; }
     public DateTime CreatedAtUtc { get; set; }

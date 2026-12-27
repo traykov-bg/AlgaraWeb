@@ -24,12 +24,12 @@
             </td>
             <td data-label="Получател">
                 @(row.Recipient ?? "—")
-                <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a></small>
+                <small><a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a></small>
             </td>
             <td data-label="@sourceLabel">
                 @if (row.PaymentN.HasValue)
                 {
-                    <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                    <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
                        asp-fragment="payment-@row.PaymentN">Плащане №@row.PaymentN</a>
                 }
                 else
@@ -46,24 +46,24 @@
                 }
             </td>
             <td class="text-end">
-                <div class="credit-source-actions" staff-permission="Payments.Correct,Orders.ChangeStatus">
+                <div class="credit-source-actions" staff-permission="Sales.Correct">
                     @foreach (var link in row.Pending)
                     {
                         <div>
                             <small>@(link.RefundN.HasValue ? $"Връщане №{link.RefundN}" : $"Кредитна разписка №{link.DocumentNumber}") · @link.Amount.ToString("N2") €</small>
-                            <a class="btn btn-sm btn-primary" asp-action="CreditNote" asp-route-documentN="@link.DocumentN"
+                            <a staff-permission="Sales.Correct" class="btn btn-sm btn-primary" asp-action="CreditNote" asp-route-documentN="@link.DocumentN"
                                asp-route-refundN="@link.RefundN">Кредитно известие</a>
                         </div>
                     }
                     @if (row.Available > 0 && !Model.Advances)
                     {
-                        <a class="btn btn-sm @(row.Pending.Count == 0 ? "btn-primary" : "btn-outline-primary")"
+                        <a staff-permission="Sales.Correct" class="btn btn-sm @(row.Pending.Count == 0 ? "btn-primary" : "btn-outline-primary")"
                            asp-action="CreditFromInvoice" asp-route-invoiceN="@row.InvoiceN"
                            asp-route-receiptN="@(row.Combined ? row.ReceiptN : null)">Нова разписка и известие</a>
                     }
                     else if (row.Available > 0 && row.Pending.Count == 0)
                     {
-                        <a class="btn btn-sm btn-outline-primary" asp-controller="AdminPayments" asp-action="Order"
+                        <a staff-permission="Payments.View" class="btn btn-sm btn-outline-primary" asp-controller="AdminPayments" asp-action="Order"
                            asp-route-n="@row.OrderN" asp-route-refundPaymentN="@row.PaymentN"
                            asp-fragment="payment-entry">Запиши връщане</a>
                     }

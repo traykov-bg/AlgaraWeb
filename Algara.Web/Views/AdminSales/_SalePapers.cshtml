@@ -13,10 +13,10 @@
         </button>
     </div>
     <div class="aw-actions">
-        <button type="button" class="btn btn-outline-secondary" data-print-sale>
+        <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-print-sale>
             <i class="bi bi-printer" aria-hidden="true"></i>@(issued ? "Печат / PDF" : "Пробен печат")
         </button>
-        <button type="button" class="btn btn-outline-secondary" data-print-both>
+        <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-print-both>
             @(issued ? "Печат на двата документа" : "Печат на двата проекта")
         </button>
     </div>

@@ -6,6 +6,7 @@
     const field = name => editor.elements['Input.' + name];
     const query = selector => editor.querySelector(selector);
     const original = query('[data-cancel-name]');
+    const replacement = query('[data-cancel-replace]');
     const buyer = query('[data-customer-query]');
     const message = query('[data-cancel-message]');
     const submit = query('button[type=submit]');
@@ -34,11 +35,11 @@
         const reason = query('[data-cancel-reason]');
         reason.hidden = reason.disabled = kind === 'amount';
         if (shortcut) shortcut.hidden = kind !== 'amount' && kind !== 'data';
-        query('[data-cancel-replace]').hidden = duplicate || cancelOnly || kind === 'amount';
+        if (replacement) replacement.hidden = duplicate || cancelOnly || kind === 'amount';
         query('[data-cancel-kept]').hidden = !duplicate;
         if (balance) balance.hidden = duplicate || balance.dataset.cancelBalance === 'duplicate' ||
             (cancelOnly && balance.dataset.standalone === 'yes' && !operatorProblem);
-        original.textContent = kind === 'client' && field('RecipientN')?.value ? buyer.value : '';
+        if (original) original.textContent = kind === 'client' && field('RecipientN')?.value ? buyer.value : '';
 
         let missing = '';
         if (kind === 'amount') missing = 'При промяна на стойността се издава известие. За погрешно издадена фактура изберете „Операторска грешка“.';
@@ -102,7 +103,7 @@
     const review = document.querySelector('[data-cancel-preview]');
     document.querySelector('[data-cancel-edit]')?.addEventListener('click', () => {
         review.remove();
-        document.querySelector('[data-cancel-title]').textContent = 'Анулиране и замяна';
+        document.querySelector('[data-cancel-title]').textContent = replacement ? 'Анулиране и замяна' : 'Анулиране';
         editor.hidden = false;
         field('Kind').focus({ preventScroll: true });
         refresh();
@@ -126,5 +127,6 @@
         update();
     }
     window.addEventListener('pageshow', refresh);
+    if (!replacement && field('Kind').value === 'operator') selectKind();
     refresh();
 })();

@@ -18,7 +18,7 @@
                     <a asp-action="Document" asp-route-n="@part.Receipt.N" class="aw-link">Стокова разписка №@part.Receipt.Number</a>
                 }
                 · @part.Receipt.DocumentDate.ToString("dd.MM.yyyy") · @part.Store ·
-                <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@part.Receipt.OrderN" class="aw-link">Поръчка №@part.Receipt.OrderN</a>
+                <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@part.Receipt.OrderN" class="aw-link">Поръчка №@part.Receipt.OrderN</a>
                 @foreach (var d in part.Deductions)
                 {
                     <a class="aw-link d-block" asp-action="IssuedInvoice" asp-route-n="@d.InvoiceN">Авансова фактура №@d.Number · @Euro(d.Total)</a>
@@ -40,12 +40,12 @@
                     @if (creditable?.Contains(part.Receipt.N) == true)
                     {
                         <a asp-action="Credit" asp-route-n="@part.Receipt.N" class="btn btn-outline-primary btn-sm"
-                           staff-permission="Payments.Correct">Кредитна разписка по №@part.Receipt.Number</a>
+                           staff-permission="Sales.Correct">Кредитна разписка по №@part.Receipt.Number</a>
                     }
                     @if (ViewData["DebitSourceN"] is int sourceN)
                     {
                         <a asp-action="DebitNote" asp-route-invoiceN="@sourceN" asp-route-receiptN="@part.Receipt.N"
-                           class="btn btn-outline-primary btn-sm" staff-permission="Payments.Correct,Orders.ChangeStatus">Дебитно известие по №@part.Receipt.Number</a>
+                           class="btn btn-outline-primary btn-sm" staff-permission="Sales.Correct">Дебитно известие по №@part.Receipt.Number</a>
                     }
                 </div>
             }

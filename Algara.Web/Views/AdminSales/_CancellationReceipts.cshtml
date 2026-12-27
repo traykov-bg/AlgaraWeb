@@ -18,7 +18,7 @@
                     @if (r.OrderN.HasValue)
                     {
                         <span> · </span>
-                        <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@r.OrderN"
+                        <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@r.OrderN"
                            target="_blank" rel="noopener">Поръчка №@r.OrderN</a>
                     }
                     <small>@r.Store · Предаване на @r.Date.ToString("dd.MM.yyyy") г.</small>

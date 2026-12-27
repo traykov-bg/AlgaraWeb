@@ -176,10 +176,11 @@ public partial class ShopDbContext
             b.Property(p => p.Note).HasMaxLength(2000);
             b.ToTable("SupplierPayments", t =>
             {
-                t.HasCheckConstraint("CK_SupplierPayments_Amount", "[Amount] > 0");
+                t.HasCheckConstraint("CK_SupplierPayments_Amount", "[Amount] <> 0");
                 t.HasCheckConstraint("CK_SupplierPayments_Source",
                     "([DocumentN] IS NULL AND [InvoiceN] IS NOT NULL) OR ([DocumentN] IS NOT NULL AND [InvoiceN] IS NULL)");
             });
         });
+        ConfigureSupplierReturns(model);
     }
 }

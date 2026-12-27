@@ -9,7 +9,7 @@ namespace Algara.Web.Controllers;
 
 public sealed partial class AdminSalesController
 {
-    [HttpGet("proformas/{n:int}/order"), RequirePermission(PermissionCatalog.Orders.Create)]
+    [HttpGet("proformas/{n:int}/order"), RequirePermission(PermissionCatalog.Orders.Create, PermissionCatalog.Partners.View)]
     public async Task<IActionResult> ProformaOrder([FromRoute] int n, [FromServices] StaffOrderService staff,
         [FromServices] IdentityDbContext identity, CancellationToken ct)
     {
@@ -20,7 +20,7 @@ public sealed partial class AdminSalesController
         return View(page);
     }
 
-    [HttpPost("proformas/{n:int}/order"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.Create)]
+    [HttpPost("proformas/{n:int}/order"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.Create, PermissionCatalog.Partners.View)]
     public async Task<IActionResult> CreateProformaOrder([FromRoute] int n, [FromForm] ProformaOrderForm input,
         [FromServices] StaffOrderService staff, [FromServices] IdentityDbContext identity, CancellationToken ct)
     {

@@ -1,0 +1,45 @@
+﻿@model SupplierReturnPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Връщане към доставчик";
+    var receipt = Model.Receipt;
+}
+@section Styles { <partial name="_Styles" /> }
+<partial name="_Header" model="Model" />
+<div class="si-columns">
+    <div class="si-stack">
+        <partial name="_Delivery" model="Model" />
+        @if (Model.Links.Count > 0)
+        {
+            <section class="wh-panel si-card">
+                <h2>Фактурирани бройки</h2>
+                @foreach (var link in Model.Links) { <partial name="_SupplierReturnLink" model="link" /> }
+            </section>
+        }
+        <partial name="_Receipt" model="Model" />
+        @if (!receipt.IsSupplierNumber)
+        {
+            <form class="wh-panel si-card" asp-action="Reference" method="post" staff-permission="Suppliers.Return">
+                <input type="hidden" name="companyN" value="@Model.Input.CompanyN" />
+                <input type="hidden" name="n" value="@receipt.N" />
+                <input type="hidden" name="previous" value="@receipt.Number" />
+                <label for="original">Оригинален номер на кредитната разписка</label>
+                <input id="original" name="number" class="form-control" maxlength="64" required />
+                <button class="btn btn-outline-primary mt-2" type="submit">Запази оригиналния номер</button>
+            </form>
+        }
+        @foreach (var entry in receipt.History.Where(h => h.Action == "SupplierNumber"))
+        {
+            var details = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(entry.Details!);
+            <p class="wh-note">@entry.ActorName · служебен №@details?["Previous"] → оригинален №@details?["Number"]</p>
+        }
+    </div>
+    <aside class="wh-panel si-card">
+        <h2>Текущо по доставка №@Model.Delivery.Number</h2>
+        <dl staff-permission="Payments.View" class="si-figures">
+            <div class="si-total"><dt>@(Model.Due < 0 ? "За получаване" : "За плащане")</dt><dd>@Math.Abs(Model.Due).ToString("N2") €</dd></div>
+        </dl>
+        <partial name="_SupplierSettlementLinks" model="new SupplierSettlementLinks(Model.Delivery.N, null, Model.Due)" />
+        <a asp-action="Create" class="btn btn-outline-primary" asp-route-deliveryN="@Model.Delivery.N" staff-permission="Suppliers.Return">Ново връщане</a>
+    </aside>
+</div>

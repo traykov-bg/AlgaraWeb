@@ -1,16 +1,20 @@
 ﻿@model WarehouseFilter
+@inject Algara.Identity.Authorization.StaffAccessService WarehouseAccess
 <div class="wh-actions">
     @if (Model.Tab == "stock")
     {
         <partial name="_DirectSale" model="@Model.StoreN" />
     }
-    <details class="wh-menu">
-        <summary class="btn btn-outline-primary"><i class="bi bi-boxes"></i> Складова операция <i class="bi bi-chevron-down"></i></summary>
-        <div>
-            <partial name="_WarehouseOperationLinks" model="Model" />
-        </div>
-    </details>
-    <a class="btn btn-primary" asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()" asp-route-operation="delivery">
+    @if (await WarehousePermissions.HasOperationsAsync(WarehouseAccess, User, Context.RequestAborted))
+    {
+        <details class="wh-menu">
+            <summary class="btn btn-outline-primary"><i class="bi bi-boxes"></i> Складова операция <i class="bi bi-chevron-down"></i></summary>
+            <div>
+                <partial name="_WarehouseOperationLinks" model="Model" />
+            </div>
+        </details>
+    }
+    <a class="btn btn-primary" asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()" asp-route-operation="delivery" staff-permission="Suppliers.Receive">
         <i class="bi bi-plus-lg"></i> Нова доставка
     </a>
 </div>

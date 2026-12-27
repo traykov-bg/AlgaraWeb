@@ -45,7 +45,7 @@ public sealed partial class WarehousePostingService
                 p.ActorId, p.ActorName, p.Now);
             db.Invoices.Add(invoice);
             return invoice;
-        }, invoice => invoice.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+        }, invoice => invoice.N, PermissionCatalog.Sales.Issue);
 
     // All external documents share the issued series. The increment and the original
     // are committed together, so even a failed attachment insert leaves the series intact.

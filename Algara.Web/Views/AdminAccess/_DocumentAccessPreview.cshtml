@@ -1,0 +1,47 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminAccessFormViewModel
+@using Algara.Identity.Authorization
+@using Algara.Web.ViewModels.Admin
+@{
+    var actions = PermissionCatalog.All
+        .Where(d => PermissionCatalog.IsDocumentPermission(d.Key) ||
+            d.Key is PermissionCatalog.Orders.View or PermissionCatalog.Payments.View or
+                PermissionCatalog.Payments.Record or PermissionCatalog.Payments.Correct)
+        .Select(d => (Keys: d.Key, Title: d.Name))
+        .Concat(new[]
+        {
+            ("Sales.Cancel Sales.Issue", "Анулиране и замяна"),
+            ("Sales.Handover Sales.Issue", "Предаване с фактура"),
+            ("Sales.Handover Orders.Create", "Директна продажба"),
+            ("Prices.Purchase Payments.Record", "Плащане към доставчик")
+        });
+}
+<details class="access-document-preview" data-access-preview hidden>
+    <summary>Преглед като служител · Документи и склад</summary>
+    <p>Провери текущия избор заедно с права от други роли. Тук не се назначават роли.</p>
+    @if (Model.PreviewGrants.Count > 0)
+    {
+        <div class="access-roles">
+            @foreach (var (role, grants) in Model.PreviewGrants)
+            {
+                <label><input type="checkbox" data-extra-role="@string.Join(" ", grants)" />
+                    @AdminAccessFormViewModel.RoleLabel(role)</label>
+            }
+        </div>
+    }
+    <div class="access-check">
+        <select class="form-select" aria-label="Проверка на операция" data-access-operation>
+            @foreach (var (keys, title) in actions)
+            {
+                <option value="@keys">@title</option>
+            }
+        </select>
+        <strong role="status" data-access-result></strong>
+    </div>
+    <div class="access-facts" aria-live="polite">
+        <span data-check="Sales.Issue">Издаване</span>
+        <span data-check="Sales.Correct">Корекции</span>
+        <span data-check="Sales.Cancel">Анулиране</span>
+        <span data-check="Prices.Purchase">Покупни цени</span>
+        <span data-check="Prices.Cost">Складова себестойност</span>
+    </div>
+</details>

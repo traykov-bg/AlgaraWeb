@@ -45,7 +45,7 @@
                 <div class="external-file attached">
                     <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                     <div><strong>@file.FileName</strong><small>Оригинал на фактурата</small></div>
-                    <a class="btn btn-outline-primary btn-sm" asp-action="ExternalAdvanceFile" asp-route-n="@file.InvoiceN"
+                    <a staff-permission="Sales.Print" class="btn btn-outline-primary btn-sm" asp-action="ExternalAdvanceFile" asp-route-n="@file.InvoiceN"
                        target="_blank" rel="noopener noreferrer">Преглед на оригинала <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
                 </div>
                 <small class="d-block text-muted mt-2">Регистрирана в Алгара на @registered.ToString("dd.MM.yyyy") г. · @sale.IssuedBy</small>
@@ -79,9 +79,9 @@
                                 <div class="aw-actions">
                                     <span class="aw-tag">За кредитно известие</span>
                                     <a class="btn btn-outline-primary btn-sm" asp-action="CreditNote" asp-route-documentN="@c.N"
-                                       staff-permission="Payments.Correct,Orders.ChangeStatus">Кредитно известие</a>
+                                       staff-permission="Sales.Correct">Кредитно известие</a>
                                     <a class="aw-link" asp-action="ExternalCreditNote" asp-route-documentN="@c.N"
-                                       staff-permission="Payments.Correct,Orders.ChangeStatus">Свържи външно известие</a>
+                                       staff-permission="Sales.Correct">Свържи външно известие</a>
                                 </div>
                             }
                             else { <span class="aw-tag">За проверка</span> }
@@ -95,7 +95,7 @@
                     {
                         <p class="text-muted">Преди да издадете известие, проверете дали вече има такова в друга програма.</p>
                     }
-                    <a class="aw-link" asp-action="CreditNotes" asp-route-orderN="@sale.OrderN" asp-route-state="all">Всички корекции →</a>
+                    <a staff-permission="Sales.Correct" class="aw-link" asp-action="CreditNotes" asp-route-orderN="@sale.OrderN" asp-route-state="all">Всички корекции →</a>
                 </section>
             }
         </div>
@@ -177,16 +177,16 @@
             }
         </section>
         <section class="aw-panel">
-            <header class="aw-head"><h2>Плащания към момента</h2></header>
+            <header class="aw-head" staff-permission="Payments.View"><h2>Плащания към момента</h2></header>
             <dl class="aw-labels">
                 <div><dt>Продажба след корекциите</dt><dd>@Euro(Model.CurrentTotal)</dd></div>
-                <div><dt>Платено</dt><dd>@Euro(Model.Paid)</dd></div>
-                <div><dt>@(due < 0 ? "За връщане" : "За доплащане")</dt><dd><strong>@Euro(Math.Abs(due))</strong></dd></div>
+                <div staff-permission="Payments.View"><dt>Платено</dt><dd>@Euro(Model.Paid)</dd></div>
+                <div staff-permission="Payments.View"><dt>@(due < 0 ? "За връщане" : "За доплащане")</dt><dd><strong>@Euro(Math.Abs(due))</strong></dd></div>
             </dl>
             <small class="text-muted">Свързването запазва плащанията и наличностите.</small>
             <div class="aw-foot">
-                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@sale.OrderN">Поръчка №@sale.OrderN →</a>
-                <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@sale.OrderN">Плащания →</a>
+                <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@sale.OrderN">Поръчка №@sale.OrderN →</a>
+                <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@sale.OrderN">Плащания →</a>
             </div>
         </section>
     </aside>

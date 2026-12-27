@@ -34,7 +34,7 @@ else if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Mode
     <div class="wh-empty wh-panel">
         <h2>@(Model.CompanyN == 0 ? "Изберете собствена фирма" : "Създайте склад към избраната фирма")</h2>
         <p>Първо настройте фирмата и складовете, за да започнете да завеждате наличности.</p>
-        <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers" class="btn btn-primary">Служебни регистри</a>
+        <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers" class="btn btn-primary" staff-permission="Settings.Manage">Служебни регистри</a>
     </div>
 }
 else
@@ -61,7 +61,7 @@ else
                 @if (f.Tab == "stock")
                 {
                     <p>След първото завеждане на артикул тук ще виждате количествата за всеки склад.</p>
-                    <a class="btn btn-outline-primary" asp-action="Index" asp-all-route-data="@f.Routes()" asp-route-operation="opening">Начално салдо</a>
+                    <a class="btn btn-outline-primary" asp-action="Index" asp-all-route-data="@f.Routes()" asp-route-operation="opening" staff-permission="Settings.Manage">Начално салдо</a>
                 }
             </div>
         }
@@ -76,7 +76,7 @@ else
             <section class="wh-panel" aria-label="Резултати">
                 <div class="wh-count">
                     <span><strong>@(Model.Skip + 1)–@Math.Min(Model.Skip + f.PageSize, Model.Count)</strong> от @Model.Count</span>
-                    <small>Сумите и количествата са за всички резултати.</small>
+                    <small>Обобщението включва всички резултати.</small>
                 </div>
                 <partial name="_Results" model="Model" />
                 @if (Model.Pages > 1)

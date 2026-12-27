@@ -16,7 +16,7 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector CombinedProtector =>
         protection.CreateProtector("Algara.CombinedInvoice.Preview.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("combined-invoice")]
+    [HttpGet("combined-invoice"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> CombinedInvoice(int? recipientN, int? receiptN, [FromQuery] int[] receiptNs,
         int? methodN, CancellationToken ct)
     {
@@ -25,7 +25,7 @@ public sealed partial class AdminSalesController
         return page == null ? RedirectToAction(nameof(Index)) : View(page);
     }
 
-    [HttpPost("combined-invoice/preview"), ValidateAntiForgeryToken]
+    [HttpPost("combined-invoice/preview"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> PreviewCombinedInvoice([FromForm] int recipientN, [FromForm] int[] receiptNs,
         [FromForm] int? methodN, [FromForm] int[] checkedReceiptNs, CancellationToken ct)
     {
@@ -35,7 +35,7 @@ public sealed partial class AdminSalesController
             return CombinedProblem(recipientN, "Изберете фирма и поне две различни разписки.", 400);
         var (draft, error) = await queries.CombinedDraftAsync(recipientN, selection, methodN, ct);
         if (draft == null) return CombinedProblem(recipientN, error!, 409);
-        if (await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct))
+        if (await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct))
         {
             var request = new InvoiceRequest(Guid.NewGuid(), draft.CompanyN, null, recipientN,
                 draft.MethodN, InvoiceIssuance.Fingerprint(draft), Combined: selection);
@@ -45,7 +45,7 @@ public sealed partial class AdminSalesController
         return View(nameof(Invoice), draft);
     }
 
-    [HttpPost("combined-invoice/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("combined-invoice/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> IssueCombinedInvoice([FromForm] string? token, [FromForm] bool confirmed,
         [FromForm] bool zeroConfirmed, CancellationToken ct)
     {

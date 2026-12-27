@@ -80,12 +80,11 @@ public sealed class HandoverCancellationTests
     }
 
     [Fact]
-    public void CorrectionNeedsBothPermissionsAndProtectedPost()
+    public void HandoverCancellationNeedsCancellationPermissionAndProtectedPost()
     {
         var method = typeof(AdminSalesController).GetMethod(nameof(AdminSalesController.ConfirmCancelHandover))!;
         var permissions = method.GetCustomAttributes<RequirePermissionAttribute>().SelectMany(a => a.Permissions).ToArray();
-        Assert.Contains(PermissionCatalog.Payments.Correct, permissions);
-        Assert.Contains(PermissionCatalog.Orders.ChangeStatus, permissions);
+        Assert.Equal(PermissionCatalog.Sales.Cancel, Assert.Single(permissions));
         Assert.NotNull(method.GetCustomAttribute<HttpPostAttribute>());
         Assert.NotNull(method.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
     }

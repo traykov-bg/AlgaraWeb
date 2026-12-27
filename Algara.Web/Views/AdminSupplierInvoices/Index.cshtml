@@ -9,16 +9,21 @@
 @section Styles { <partial name="_Styles" /> }
 <header class="wh-head">
     <div><h1 class="admin-title">Получени документи</h1><span class="wh-company">Фактури и известия от доставчици</span></div>
-    <a class="btn btn-primary" asp-action="Create" staff-permission="Payments.Record">
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> Нова фактура
-    </a>
+    <div class="wh-actions">
+        <a class="btn btn-outline-primary" asp-controller="AdminSupplierReturns" asp-action="Create" staff-permission="Suppliers.Return">
+            Връщане към доставчик
+        </a>
+        <a class="btn btn-primary" asp-action="Create" staff-permission="Suppliers.Invoices">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Нова фактура
+        </a>
+    </div>
 </header>
 <nav class="wh-tabs" aria-label="Регистри на документи">
-    <a asp-controller="AdminSales" asp-action="Index" staff-permission="Orders.View">Стокови документи</a>
-    <a asp-controller="AdminSales" asp-action="Invoices" staff-permission="Orders.View">Издадени фактури</a>
+    <a asp-controller="AdminSales" asp-action="Index" staff-permission="Sales.View">Стокови документи</a>
+    <a asp-controller="AdminSales" asp-action="Invoices" staff-permission="Sales.View">Издадени фактури</a>
     <a asp-action="Index" aria-current="page">Получени документи</a>
     <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="deliveries">Доставки</a>
-    <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="debts">Задължения към доставчици</a>
+    <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="debts" staff-permission="Payments.View">Задължения към доставчици</a>
 </nav>
 @if (TempData["SupplierSaved"] is string message)
 {

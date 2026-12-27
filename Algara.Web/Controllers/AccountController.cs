@@ -228,6 +228,8 @@ namespace Algara.Web.Controllers
                 DisplayName = ProfileDisplayName(user),
                 LoginEmail = user.Email,
                 Order = shared ? ProfileOrderQuery.SharedDetails(order) : order,
+                Documents = await new CustomerDocumentAccess(_shopDb, user.N, canUseSiteMemberships)
+                    .LinksAsync([order.N], ct),
                 IsShared = shared,
                 SiteName = siteName,
                 Images = images,
@@ -242,6 +244,36 @@ namespace Algara.Web.Controllers
                 StatusLabel = StatusLabel(order.Status),
                 StatusCssClass = StatusCssClass(order.Status)
             });
+        }
+
+        [Authorize]
+        [HttpGet("account/documents/receipts/{n:int}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Receipt(int n, bool print = false)
+        {
+            var ct = HttpContext.RequestAborted;
+            if (n <= 0 || await DocumentAccessAsync(ct) is not { } access ||
+                await access.ReceiptAsync(n, ct) is not { } receipt) return NotFound();
+            return View("Document", new ProfileDocumentPage(n, print, Receipt: receipt));
+        }
+
+        [Authorize]
+        [HttpGet("account/documents/invoices/{n:int}")]
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Invoice(int n, bool print = false)
+        {
+            var ct = HttpContext.RequestAborted;
+            if (n <= 0 || await DocumentAccessAsync(ct) is not { } access ||
+                await access.InvoiceAsync(n, ct) is not { } invoice) return NotFound();
+            return View("Document", new ProfileDocumentPage(n, print, Invoice: invoice));
+        }
+
+        private async Task<CustomerDocumentAccess?> DocumentAccessAsync(CancellationToken ct)
+        {
+            Response.Headers["Referrer-Policy"] = "no-referrer";
+            var user = await StaffAccessService.FindAuthenticatedUserAsync(_identityDb, User, ct);
+            return user == null ? null : new CustomerDocumentAccess(_shopDb, user.N,
+                !await CustomerOrderAccess.IsStaffAsync(_identityDb, user.N, ct));
         }
 
         [Authorize]
@@ -549,6 +581,8 @@ namespace Algara.Web.Controllers
             model.OrderPageCount = pages.PageCount;
             model.HasMoreOrders = pages.Page < pages.PageCount;
             model.CurrentOrders = await query.Rows(matching, _shopDb.Partners, userN, pages.Page).ToListAsync(ct);
+            model.Documents = await new CustomerDocumentAccess(_shopDb, userN, canUseSiteMemberships)
+                .LinksAsync(model.CurrentOrders.Select(o => o.N).ToArray(), ct);
             var images = await ProfileOrderQuery.ImagesAsync(_shopDb, model.CurrentOrders.SelectMany(o => o.Lines)
                 .Select(i => (i.ProductN, i.VariantN)), Request.PathBase, ct);
             foreach (var order in model.CurrentOrders)

@@ -11,6 +11,7 @@ public sealed class SupplierInvoiceInput
     public int SupplierN { get; set; }
     public int TypeN { get; set; } = InvoiceType.Sale;
     public int? SourceN { get; set; }
+    public int? ReturnN { get; set; }
     public bool Expense { get; set; }
     public string? Number { get; set; }
     public DateOnly? Date { get; set; }
@@ -32,7 +33,10 @@ public sealed class SupplierInvoiceRowInput
 public sealed record SupplierChoice(int N, string Name);
 public sealed record SupplierDeliveryChoice(int N, string Number, DateOnly Date, string Store, int Remaining, decimal Total);
 public sealed record SupplierInvoiceSource(int N, string Name, int? DeliveryN, string? Number,
-    string? Store, int Quantity, int Remaining, decimal Net, decimal Vat, decimal Rate, decimal PreviousNet, decimal PreviousVat);
+    string? Store, int Quantity, int Remaining, decimal Net, decimal Vat, decimal Rate, decimal PreviousNet, decimal PreviousVat)
+{
+    public int Returned { get; init; }
+}
 public sealed record SupplierBalanceRow(int? DeliveryN, string Name, decimal Amount, decimal Adjustment, decimal Paid,
     decimal Change, int? Remaining)
 {
@@ -67,6 +71,8 @@ public sealed class SupplierInvoicePage
     public List<SupplierBalanceRow> Balances { get; set; } = [];
     public SupplierInvoiceLink? Original { get; set; }
     public List<SupplierInvoiceLink> Notes { get; set; } = [];
+    public List<SupplierReturnLink> Returns { get; set; } = [];
+    public string? ReturnNumber { get; set; }
     public Invoice Invoice { get; set; } = new();
     public List<PaymentMethod> Methods { get; set; } = [];
     public List<SupplierPayment> Payments { get; set; } = [];

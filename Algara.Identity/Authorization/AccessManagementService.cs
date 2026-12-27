@@ -93,7 +93,9 @@ public sealed class AccessManagementService(IdentityDbContext db)
             return required switch
             {
                 PermissionCatalog.Products.ChangePrice => "Създаването на продукт изисква право за задаване на цена.",
-                PermissionCatalog.Orders.View => "Графикът и плащанията изискват право за преглед на поръчките.",
+                PermissionCatalog.Orders.View => "Графикът, плащанията и предаването изискват право за преглед на поръчките.",
+                _ when PermissionCatalog.IsDocumentPermission(required) || required == PermissionCatalog.Payments.Correct =>
+                    $"Включете и правото „{PermissionCatalog.Find(required)!.Name}“.",
                 PermissionCatalog.Scheduling.Manage => "Разрешаването на застъпващи се посещения изисква право за организиране на графика.",
                 PermissionCatalog.Partners.View => "Работата с групи или свързването на акаунт изисква преглед на контрагентите.",
                 PermissionCatalog.Users.ManagePartnerLinks => "Поканите за клиентски акаунт изискват право за свързване с контрагент.",

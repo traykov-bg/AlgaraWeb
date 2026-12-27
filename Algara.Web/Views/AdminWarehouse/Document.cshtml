@@ -10,12 +10,15 @@
     var routes = Model.Origin?.Routes();
     var title = $"{Model.Type} №{d.Number}";
     ViewData["Title"] = title;
-    var amounts = WarehouseValuation.Calculate(d.Items);
+    var prices = delivery ? Model.Access.Purchase : Model.Access.Cost;
+    var amounts = prices ? WarehouseValuation.Calculate(d.Items) : null;
     string Euro(decimal amount) => amount.ToString("N2") + " €";
     string Signed(decimal amount) => amount.ToString("+#,##0.00####;-#,##0.00####;0.00") + " €";
     string ActionName(string code) => code switch
     {
         "Posted" => "Заведен документ", "TransferReceived" => "Прието прехвърляне", "TransferReversed" => "Обратно прехвърляне",
+        "SupplierRefund" => "Получени пари от доставчика", "SupplierOffsetSource" => "Прихванато вземане",
+        "SupplierOffsetTarget" => "Прихванато задължение",
         "SupplierPayment" => "Плащане към доставчик", "SupplierNumber" => "Добавен номер от доставчик", _ => code
     };
     var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
@@ -50,12 +53,21 @@
         <div><dt>Дата на движение</dt><dd>@d.PostedOn.ToString("dd.MM.yyyy")</dd></div>
         @if (delivery)
         {
-            <div><dt>Падеж</dt><dd>@d.DueOn?.ToString("dd.MM.yyyy")</dd></div>
+            @if (Model.Access.Financial)
+            {
+                <div><dt>Падеж</dt><dd>@d.DueOn?.ToString("dd.MM.yyyy")</dd></div>
+            }
             <div><dt>Вид на номера</dt><dd>@(d.IsSupplierNumber ? "От доставчика" : "Служебен")</dd></div>
         }
         @if (d.OrderN.HasValue)
         {
-            <div staff-permission="Orders.View"><dt>Поръчка</dt><dd><a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@d.OrderN">№@d.OrderN</a></dd></div>
+            <div staff-permission="Orders.View"><dt>Поръчка</dt><dd>
+                @if (Model.Access.Settings)
+                {
+                    <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@d.OrderN">№@d.OrderN</a>
+                }
+                else { <span>№@d.OrderN</span> }
+            </dd></div>
         }
         <div><dt>Записал</dt><dd>@d.CreatedByName</dd></div>
     </dl>
@@ -65,12 +77,21 @@
             <strong>Свързани документи</strong>
             @foreach (var linked in Model.Related)
             {
-                <a asp-action="Document" asp-all-route-data="@routes" asp-route-n="@linked.N">@linked.Name <i class="bi bi-arrow-up-right"></i></a>
+                @if (delivery)
+                {
+                    <a asp-controller="AdminSupplierReturns" asp-action="Details" asp-route-n="@linked.N">@linked.Name <i class="bi bi-arrow-up-right"></i></a>
+                }
+                else
+                {
+                    <a asp-action="Document" asp-all-route-data="@routes" asp-route-n="@linked.N">@linked.Name <i class="bi bi-arrow-up-right"></i></a>
+                }
             }
         </div>
     }
     <table class="wh-table">
-        <thead><tr><th>Артикул и вариант</th><th>@quantityLabel</th><th>Ед. цена</th>@if (delivery) { <th>Отстъпка</th> }<th>@valueLabel</th></tr></thead>
+        <thead><tr><th>Артикул и вариант</th><th>@quantityLabel</th>
+            @if (prices) { <th>Ед. цена</th>@if (delivery) { <th>Отстъпка</th> }<th>@valueLabel</th> }
+        </tr></thead>
         <tbody>
         @for (int i = 0; i < d.Items.Count; i++)
         {
@@ -79,24 +100,33 @@
                 <td>@line.Name</td>
                 <td data-label="@quantityLabel">
                     @(inventory ? line.Quantity.ToString("+0;-0;0") : line.Units.ToString()) @line.Unit
-                    @if (delivery)
+                    @if (delivery && prices)
                     {
                         var invoiced = Model.InvoicedUnits.GetValueOrDefault(line.N);
-                        <small>Фактурирани @invoiced · Остават @(line.Units - invoiced)</small>
+                        var returned = Model.ReturnedUnbilled.GetValueOrDefault(line.N);
+                        <small>Фактурирани @invoiced · Остават @(line.Units - invoiced - returned)</small>
+                        @if (returned > 0) { <small>Върнати без фактура @returned бр.</small> }
                     }
                 </td>
-                <td data-label="Ед. цена">
-                    @line.UnitPrice.ToString("#,##0.00####") €
-                    @if (delivery) { <small>@(line.UnitPriceIncludesVat ? "с ДДС" : "без ДДС")</small> }
-                </td>
-                @if (delivery) { <td data-label="Отстъпка">@line.Discount.ToString("0.##")%</td> }
-                <td data-label="@valueLabel"><strong>@(inventory ? Signed(line.StockValue!.Value) : Euro(delivery ? line.StockValue!.Value : amounts.NetByLine[i]))</strong></td>
+                @if (prices)
+                {
+                    <td data-label="Ед. цена">
+                        @line.UnitPrice.ToString("#,##0.00####") €
+                        @if (delivery) { <small>@(line.UnitPriceIncludesVat ? "с ДДС" : "без ДДС")</small> }
+                    </td>
+                    @if (delivery) { <td data-label="Отстъпка">@line.Discount.ToString("0.##")%</td> }
+                    <td data-label="@valueLabel"><strong>@(inventory ? Signed(line.StockValue!.Value) : Euro(delivery ? line.StockValue!.Value : amounts!.NetByLine[i]))</strong></td>
+                }
             </tr>
         }
         </tbody>
     </table>
     <div class="wh-balance">
-        @if (inventory)
+        @if (!prices)
+        {
+            <strong>@(inventory ? "Обща промяна" : "Общо") @d.Items.Sum(i => inventory ? (long)i.Quantity : i.Units) бр.</strong>
+        }
+        else if (inventory)
         {
             var surplus = d.Items.Where(i => i.Quantity > 0).ToArray();
             var shortage = d.Items.Where(i => i.Quantity < 0).ToArray();
@@ -125,10 +155,10 @@
 @if (Model.ReturnTransfer is { } reverse)
 {
     var line = reverse.Lines.Single();
-    <details class="wh-panel wh-detail" staff-permission="@(line.OrderItemN.HasValue ? "Orders.View" : "Settings.Manage")">
+    <details class="wh-panel wh-detail" staff-permission="@(line.OrderItemN.HasValue ? "Warehouse.Transfer,Orders.View" : "Warehouse.Transfer")">
         <summary>Обратно прехвърляне</summary>
         <form method="post" asp-action="Post" asp-all-route-data="@routes">
-            <p>Връщате @line.Quantity бр. от „@d.Partner?.SiteName“ в „@d.Store.Partner.SiteName“ по текущата средна себестойност. Двете нови движения ще се свържат с този документ.</p>
+            <p>Връщате @line.Quantity бр. от „@Model.PartnerName“ в „@Model.StoreName“ по текущата средна себестойност. Двете нови движения ще се свържат с този документ.</p>
             <input type="hidden" name="SourceDocumentN" value="@d.N" />
             <input type="hidden" name="CompanyN" value="@Model.CompanyN" />
             <input type="hidden" name="SubmissionId" value="@reverse.SubmissionId" />
@@ -146,18 +176,20 @@
         </form>
     </details>
 }
-@if (delivery)
+@if (delivery && prices)
 {
     <section class="wh-panel">
         <div class="wh-count">
             <strong>Документи от доставчика</strong>
+            <a class="btn btn-outline-primary" asp-controller="AdminSupplierReturns" asp-action="Create"
+               asp-route-deliveryN="@d.N" staff-permission="Suppliers.Return">Върни стока</a>
             @if (Model.RemainingUnits > 0)
             {
                 <a class="btn btn-outline-primary" asp-controller="AdminSupplierInvoices" asp-action="Create"
-                   asp-route-deliveryN="@d.N" staff-permission="Payments.Record">Входяща фактура</a>
+                   asp-route-deliveryN="@d.N" staff-permission="Suppliers.Invoices">Входяща фактура</a>
             }
         </div>
-        @if (Model.SupplierDocuments.Count > 0)
+        @if (Model.Access.Invoices && Model.SupplierDocuments.Count > 0)
         {
             <table class="wh-table">
                 <thead><tr><th>Документ</th><th>Дата</th><th>Сума за тази доставка с ДДС</th></tr></thead>
@@ -174,6 +206,10 @@
                         <td>
                             <a asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@linked.N">@type №@linked.Number</a>
                             @if (linked.Internal) { <small>Служебен №</small> }
+                            @if (linked.ReturnN is int returnN)
+                            {
+                                <small><a asp-controller="AdminSupplierReturns" asp-action="Details" asp-route-n="@returnN">По връщане</a> · сумата вече е отразена</small>
+                            }
                         </td>
                         <td data-label="Дата">@linked.Date.ToString("dd.MM.yyyy")</td>
                         <td data-label="За тази доставка с ДДС">@(linked.TypeN == InvoiceType.Sale ? Euro(linked.Amount) : Signed(linked.Amount))</td>
@@ -189,7 +225,7 @@
             }
             else
             {
-                <strong>Доставката е фактурирана изцяло.</strong>
+                <strong>Няма останали бройки за фактуриране.</strong>
             }
         </div>
     </section>

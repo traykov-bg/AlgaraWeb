@@ -16,7 +16,7 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector DebitProtector =>
         protection.CreateProtector("Algara.DebitNote.Preview.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("debit-note"), RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("debit-note"), RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> DebitNote(int? invoiceN, int? receiptN, string? q, string? method,
         int page, int pageSize, CancellationToken ct)
     {
@@ -31,7 +31,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("debit-note/preview"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> PreviewDebitNote([FromForm] DebitNoteInput input, CancellationToken ct)
     {
         var form = await queries.DebitFormAsync(input, false, ct);
@@ -51,7 +51,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("debit-note/issue"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> IssueDebitNote([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct)
     {
         if (!confirmed || !ModelState.IsValid || string.IsNullOrWhiteSpace(token)) return BadRequest();

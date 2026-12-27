@@ -45,7 +45,7 @@ public sealed partial class AdminSalesController
         if (data == null) return RedirectToAction(nameof(Index));
         var today = queries.ReportToday;
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-        var canClose = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
+        var canClose = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Report, ct);
         string? token = null;
         if (data.Number == null && canClose && data.Through == SalesReportRules.Last(period))
         {
@@ -62,7 +62,7 @@ public sealed partial class AdminSalesController
         return View(nameof(SalesReport), new SalesReportPage(data, today, canClose, token, actorKey, error));
     }
 
-    [HttpPost("sales-report/close"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("sales-report/close"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Report)]
     public async Task<IActionResult> CloseSalesReport([FromForm] string? ticket, [FromForm] string? omitted,
         [FromForm] string? included, [FromForm] bool confirmed, CancellationToken ct)
     {

@@ -57,13 +57,15 @@
         };
     }
 
-    function inventoryIssue(row) {
+    function inventoryIssue(row, canPrice = true) {
         if (row.product.missing) return 'Липсва артикул. Обновете списъка или премахнете реда.';
         if (row.review) return 'Наличността е променена. Проверете преброените бройки.';
         if (!/^\d+$/.test(row.quantity) || Number(row.quantity) > 1000000)
             return 'Въведете цяло число от 0 до 1 000 000.';
         if (Number(row.quantity) < row.balance.reserved) return 'Бройките са по-малко от запазените.';
         if (Number(row.quantity) > row.balance.quantity) {
+            if (!canPrice && !row.balance.quantity)
+                return 'Нова наличност може да се заведе от служител с право за складова себестойност.';
             if (!row.price && !row.balance.quantity) return 'Въведете единична себестойност.';
             const price = scaled(row.price);
             if (row.price && (price == null || price < 10000n || price > 999999990000n))
@@ -72,11 +74,11 @@
         return '';
     }
 
-    function inventoryTotals(rows) {
+    function inventoryTotals(rows, canPrice = true) {
         const totals = { count: 0, invalid: 0, inbound: 0, outbound: 0, added: 0, removed: 0 };
         for (const row of rows) {
             totals.count++;
-            if (inventoryIssue(row)) { totals.invalid++; continue; }
+            if (inventoryIssue(row, canPrice)) { totals.invalid++; continue; }
             const delta = Number(row.quantity) - row.balance.quantity;
             if (delta > 0) { totals.inbound++; totals.added += delta; }
             if (delta < 0) { totals.outbound++; totals.removed -= delta; }
@@ -196,6 +198,8 @@
     }
     if (!form) return;
     const op = form.dataset.operation;
+    const canCost = form.dataset.cost !== 'false';
+    const hasCost = balance => canCost && balance.value != null;
     const single = ['scrap', 'transfer'].includes(op);
     const store = form.querySelector('#wh-store');
     const destination = form.querySelector('#wh-destination');
@@ -260,7 +264,7 @@
         container.after(bottom.controls);
 
         function summary() {
-            const t = inventoryTotals(rows.values());
+            const t = inventoryTotals(rows.values(), canCost);
             const any = t.inbound + t.outbound > 0;
             const parts = [
                 'Общо редове · ' + t.count,
@@ -290,19 +294,21 @@
             const acknowledge = element.querySelector('[data-replace]');
             const balance = row.balance;
             quantity.value = row.quantity;
-            price.value = row.price;
+            if (price) price.value = row.price;
             element.querySelector('[data-name]').textContent = row.product.name;
             element.querySelector('[data-sku]').textContent = [row.product.sku, row.product.variant].filter(Boolean).join(' · ');
             info.textContent = 'По отчет ' + balance.quantity + ' · Запазени ' + balance.reserved +
-                (balance.quantity ? ' · Средно ' + display(round(stockAmount(balance).value, BigInt(balance.quantity))) : '');
+                (balance.quantity && hasCost(balance) ? ' · Средно ' + display(round(stockAmount(balance).value, BigInt(balance.quantity))) : '');
             problem.className = 'wh-count-error';
             info.after(problem);
             acknowledge.textContent = 'Потвърди преброените бройки';
             function update() {
                 const delta = Number(row.quantity) - balance.quantity;
-                price.disabled = !row.quantity || delta <= 0;
-                price.required = delta > 0 && !balance.quantity;
-                const error = inventoryIssue(row);
+                if (price) {
+                    price.disabled = !row.quantity || delta <= 0;
+                    price.required = delta > 0 && !balance.quantity;
+                }
+                const error = inventoryIssue(row, canCost);
                 problem.hidden = !error;
                 problem.textContent = error;
                 acknowledge.hidden = !row.review || !!row.product.missing;
@@ -311,12 +317,14 @@
                     total.className = 'wh-negative';
                     return;
                 }
-                const stock = stockAmount(balance);
-                const value = delta > 0
-                    ? (scaled(row.price) ?? round(stock.value, BigInt(balance.quantity))) * BigInt(delta)
-                    : transferAmounts(stock, { quantity: 0, value: 0n }, -delta, null).value;
-                total.textContent = delta === 0 ? 'Без промяна' :
-                    (delta > 0 ? '+' : '') + delta + ' бр. · ' + display(value);
+                total.textContent = delta === 0 ? 'Без промяна' : (delta > 0 ? '+' : '') + delta + ' бр.';
+                if (delta && hasCost(balance)) {
+                    const stock = stockAmount(balance);
+                    const value = delta > 0
+                        ? (scaled(row.price) ?? round(stock.value, BigInt(balance.quantity))) * BigInt(delta)
+                        : transferAmounts(stock, { quantity: 0, value: 0n }, -delta, null).value;
+                    total.textContent += ' · ' + display(value);
+                }
                 total.className = delta > 0 ? 'wh-positive' : delta < 0 ? 'wh-negative' : '';
             }
             acknowledge.addEventListener('click', () => {
@@ -332,7 +340,7 @@
                 update();
                 summary();
             });
-            price.addEventListener('input', () => {
+            price?.addEventListener('input', () => {
                 row.manual = true;
                 row.price = price.value;
                 update();
@@ -350,7 +358,7 @@
         function render(focusKey, pageChanged = false) {
             const term = filter.value.trim().toLowerCase();
             const visible = [...rows.values()].filter(row => (!term || row.terms.includes(term)) &&
-                (!showingIssues || inventoryIssue(row)));
+                (!showingIssues || inventoryIssue(row, canCost)));
             const focus = focusKey ? visible.findIndex(row => row.key === focusKey) : -1;
             const pages = Math.max(1, Math.ceil(visible.length / pageSize));
             if (focus >= 0) page = Math.floor(focus / pageSize) + 1;
@@ -486,7 +494,7 @@
             const discount = scaled(keys.Discount?.value ?? '0', 2);
             const available = from.quantity - from.reserved;
             let info = store.value ? 'Налични ' + from.quantity + ' · Запазени ' + from.reserved + ' · Свободни ' + available : '';
-            if (store.value && from.quantity) info += ' · Средно ' + display(round(stockAmount(from).value, BigInt(from.quantity)));
+            if (store.value && from.quantity && hasCost(from)) info += ' · Средно ' + display(round(stockAmount(from).value, BigInt(from.quantity)));
             element.querySelector('[data-available]').textContent = info;
             if (price) {
                 if (basis) element.querySelector('[data-price-label]').textContent = showGross() ? 'Цена с ДДС' : 'Цена без ДДС';
@@ -500,12 +508,17 @@
             if (op === 'delivery') return amount;
             let value = BigInt(counted) * amount.micros;
             if (single) {
-                const fromValue = stockAmount(from);
-                const to = stockAmount(selected(product, destination));
-                const transfer = transferAmounts(fromValue, to, counted, op === 'transfer' ? micros : null);
-                value = transfer.value;
                 if (store.value && counted > (keys.OrderItemN?.value ? from.reserved : available))
                     messages.push('Проверете наличността и запазените бройки в склада.');
+                const to = selected(product, destination);
+                if (!hasCost(from) || !hasCost(to)) {
+                    element.querySelector('[data-total]').textContent = counted + ' бр.';
+                    if (destination?.value && store.value && counted)
+                        messages.push('В приемащия склад след прехвърлянето · ' + (to.quantity + counted) + ' бр.');
+                    return amount;
+                }
+                const transfer = transferAmounts(stockAmount(from), stockAmount(to), counted, op === 'transfer' ? micros : null);
+                value = transfer.value;
                 if (destination?.value && store.value && counted) {
                     messages.push('В приемащия склад след прехвърлянето · ' + (to.quantity + counted) + ' бр. по ' + display(transfer.target));
                     if (transfer.difference !== 0n) {

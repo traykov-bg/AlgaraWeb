@@ -4,7 +4,8 @@
     var source = Model.Original;
     var preview = Model.Token != null;
     var cancelOnly = Model.Input.Kind == "operator";
-    ViewData["Title"] = preview ? "Преглед преди потвърждение" : "Анулиране и замяна";
+    var canIssue = await SalesAccess.HasPermissionAsync(User, "Sales.Issue", Context.RequestAborted);
+    ViewData["Title"] = preview ? "Преглед преди потвърждение" : canIssue ? "Анулиране и замяна" : "Анулиране";
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
@@ -19,7 +20,7 @@
         <span class="wh-company">@source.Title №@source.Number от @source.Date.ToString("dd.MM.yyyy") г.</span>
     </div>
     <div class="aw-actions">
-        <a class="aw-link" asp-action="CancelInvoice"><i class="bi bi-arrow-left" aria-hidden="true"></i>Друг документ</a>
+        <a staff-permission="Sales.Cancel" class="aw-link" asp-action="CancelInvoice"><i class="bi bi-arrow-left" aria-hidden="true"></i>Друг документ</a>
         <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@source.N" target="_blank" rel="noopener">Виж оригинала <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
         <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
     </div>
@@ -66,7 +67,7 @@ else
                 <strong>@source.Title №@source.Number</strong>
                 <small>@source.Party.Name · @source.Total.ToString("N2") €</small>
             </div>
-            <div data-cancel-replace hidden="@(Model.Input.Kind is "operator" or "amount" or "duplicate")">
+            <div data-cancel-replace staff-permission="Sales.Issue" hidden="@(Model.Input.Kind is "operator" or "amount" or "duplicate")">
                 <div class="cancel-fact cancel-new">
                     <small>Предложен заместител</small>
                     <strong>@source.Title @(Model.NextNumber == null ? "" : $"№{Model.NextNumber}")</strong>

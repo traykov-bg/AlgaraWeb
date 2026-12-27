@@ -58,7 +58,7 @@
         else
         {
             <h2>Няма потвърдени поръчки без стокова разписка</h2>
-            <a asp-controller="Admin" asp-action="Orders">Към поръчките</a>
+            <a staff-permission="Orders.View" asp-controller="Admin" asp-action="Orders">Към поръчките</a>
         }
     </div>
 }
@@ -88,7 +88,7 @@ else
                         }
                         else
                         {
-                            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a>
+                            <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a>
                         }
                         <small>@row.Date.ToString("dd.MM.yyyy")</small>
                     </td>
@@ -106,11 +106,11 @@ else
                         }
                         else if (row.InProduction)
                         {
-                            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">В изработка</a>
+                            <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">В изработка</a>
                         }
                         else
                         {
-                            <a class="btn btn-sm btn-outline-primary" asp-action="Prepare" asp-route-orderN="@row.OrderN"
+                            <a staff-permission="Sales.Handover" class="btn btn-sm btn-outline-primary" asp-action="Prepare" asp-route-orderN="@row.OrderN"
                                aria-label="Избери поръчка №@row.OrderN">Избери</a>
                         }
                     </td>

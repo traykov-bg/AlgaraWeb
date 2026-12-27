@@ -32,7 +32,7 @@ public sealed partial class WarehousePostingService
             if (invoice.InvoiceDate != p.Today || InvoiceIssuance.Fingerprint(invoice) != fingerprint)
                 throw new Rejected(Stale);
             return await AddInvoiceAsync(invoice, input.SubmissionId, p, ct);
-        }, i => i.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+        }, i => i.N, PermissionCatalog.Sales.Issue);
 
     private sealed record IssueAudit(string Fingerprint);
 
@@ -120,5 +120,5 @@ public sealed partial class WarehousePostingService
                 CreatedAtUtc = p.Now, Details = JsonSerializer.Serialize(new { doc.SubmissionId, doc.StoreN, doc.Number, doc.TotalAmount })
             });
             return doc;
-        }, orders: true, salePermission: PermissionCatalog.Orders.Create, requireChangeStatus: true);
+        }, PermissionCatalog.Sales.Handover);
 }

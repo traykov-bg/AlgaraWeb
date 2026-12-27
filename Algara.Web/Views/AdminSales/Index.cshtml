@@ -31,7 +31,7 @@
     <a asp-action="Index" aria-current="page">Стокови документи</a>
     <a asp-action="Invoices">Издадени фактури</a>
     <a asp-action="Proformas" asp-route-orderN="@f.OrderN">Издадени проформи</a>
-    @if (Model.SalesActive) { <a asp-action="CreditNotes" asp-route-orderN="@f.OrderN" asp-route-state="waiting">Кредитни известия</a> }
+    @if (Model.SalesActive) { <a staff-permission="Sales.Correct" asp-action="CreditNotes" asp-route-orderN="@f.OrderN" asp-route-state="waiting">Кредитни известия</a> }
     @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>
 @if (TempData["HandoverCancelled"] is string undoNotice)
@@ -95,7 +95,7 @@
         <h2>Няма документи по избраните условия</h2>
         @if (f.OrderN.HasValue)
         {
-            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@f.OrderN">Към поръчка №@f.OrderN</a>
+            <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@f.OrderN">Към поръчка №@f.OrderN</a>
         }
         else { <a asp-action="Index">Изчисти филтрите</a> }
     </div>
@@ -133,8 +133,8 @@ else
                                 <span class="aw-tag @(credit.Pending ? "" : "muted")">@credit.Status</span>
                                 @if (credit.Pending)
                                 {
-                                    <small staff-permission="Payments.Correct,Orders.ChangeStatus">
-                                        <a asp-action="CreditNote" asp-route-documentN="@row.N">Кредитно известие</a>
+                                    <small staff-permission="Sales.Correct">
+                                        <a staff-permission="Sales.Correct" asp-action="CreditNote" asp-route-documentN="@row.N">Кредитно известие</a>
                                     </small>
                                 }
                             }
@@ -145,12 +145,18 @@ else
                     <td data-label="Поръчка">
                         @if (row.OrderN.HasValue)
                         {
-                            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">№@row.OrderN</a>
+                            <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">№@row.OrderN</a>
                         }
                         else { <text>—</text> }
                     </td>
                     <td data-label="Начин на плащане">@(row.PaymentMethod ?? "—")</td>
-                    <td data-label="Сума" class="text-end"><strong class="@(total < 0 ? "wh-negative" : null)">@total.ToString(row.TypeN == DocumentType.Inventory ? "+#,##0.00####;-#,##0.00####;0.00" : "N2") €</strong></td>
+                    <td data-label="Сума" class="text-end">
+                        @if (total is decimal amount)
+                        {
+                            <strong class="@(amount < 0 ? "wh-negative" : null)">@amount.ToString(row.TypeN == DocumentType.Inventory ? "+#,##0.00####;-#,##0.00####;0.00" : "N2") €</strong>
+                        }
+                        else { <span aria-label="Скрита сума">—</span> }
+                    </td>
                 </tr>
             }
             </tbody>

@@ -63,7 +63,7 @@ else if (partner != null)
         {
             <p class="alert alert-warning" role="alert">
                 @Model.Staff.Error
-                <a class="aw-link" asp-action="ProformaOrder" asp-route-n="@bill.N">Нов преглед</a>
+                <a staff-permission="Orders.Create,Partners.View" class="aw-link" asp-action="ProformaOrder" asp-route-n="@bill.N">Нов преглед</a>
             </p>
         }
         <div class="row g-3">

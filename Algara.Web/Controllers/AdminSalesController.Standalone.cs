@@ -19,22 +19,22 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector HandoverProtector =>
         protection.CreateProtector("Algara.Standalone.Handover.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("standalone"), RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("standalone"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> Standalone(CancellationToken ct)
     {
         var page = await queries.StandaloneFormAsync(new(), true, ct);
         return page == null ? RedirectToAction(nameof(Index)) : View(page);
     }
 
-    [HttpGet("standalone/recipient"), RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("standalone/recipient"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> StandaloneRecipient(int n, CancellationToken ct) =>
         await queries.StandaloneRecipientAsync(n, ct) is { } party ? PartialView("_InvoiceParty", party) : NotFound();
 
-    [HttpGet("standalone/products"), RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("standalone/products"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> StandaloneProducts(string? q, CancellationToken ct) =>
         Json(await queries.StandaloneProductsAsync(q, ct));
 
-    [HttpPost("standalone/preview"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("standalone/preview"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> PreviewStandalone([FromForm] StandaloneInput input, CancellationToken ct)
     {
         var form = await queries.StandaloneFormAsync(input, false, ct);
@@ -53,7 +53,7 @@ public sealed partial class AdminSalesController
         return View(nameof(Standalone), form);
     }
 
-    [HttpPost("standalone/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("standalone/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> IssueStandalone([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct)
     {
         if (!confirmed || !ModelState.IsValid || string.IsNullOrWhiteSpace(token)) return BadRequest();
@@ -77,7 +77,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpGet("invoices/{n:int}/handover")]
-    [RequirePermission(PermissionCatalog.Orders.Create, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Handover)]
     public async Task<IActionResult> Handover([FromRoute] int n, int? storeN, CancellationToken ct)
     {
         if (!ModelState.IsValid) return BadRequest();
@@ -93,7 +93,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("invoices/{n:int}/handover"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Orders.Create, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Handover)]
     public async Task<IActionResult> IssueHandover([FromRoute] int n, [FromForm] string? token,
         [FromForm] bool confirmed, CancellationToken ct)
     {

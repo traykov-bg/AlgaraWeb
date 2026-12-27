@@ -1,10 +1,15 @@
 ﻿@using System.Text.Json
 @model SupplierInvoicePage
+@inject Algara.Identity.Authorization.StaffAccessService Access
 @{
+    var showPayments = await Access.HasPermissionAsync(User, "Payments.View", Context.RequestAborted);
     var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
     string Description(InvoiceHistory row)
     {
         if (row.Action == "SupplierPayment") return "Плащане към доставчика";
+        if (row.Action == "SupplierRefund") return "Получени пари от доставчика";
+        if (row.Action == "SupplierOffsetSource") return "Прихванато вземане";
+        if (row.Action == "SupplierOffsetTarget") return "Прихванато задължение";
         if (row.Details != null)
         {
             try
@@ -29,6 +34,7 @@
     <summary>История и номерация</summary>
     @foreach (var row in Model.Invoice.History)
     {
+        if (!showPayments && row.Action is "SupplierPayment" or "SupplierRefund" or "SupplierOffsetSource" or "SupplierOffsetTarget") { continue; }
         <div class="si-entry">
             <strong>@Description(row)</strong>
             <small>@TimeZoneInfo.ConvertTimeFromUtc(row.CreatedAtUtc, zone).ToString("dd.MM.yyyy HH:mm") · @row.ActorName</small>

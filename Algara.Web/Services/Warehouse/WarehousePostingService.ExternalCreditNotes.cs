@@ -44,7 +44,7 @@ public sealed partial class WarehousePostingService
             var invoice = ExternalCreditNoteRules.Create(page, input, request.SubmissionId, original, p.ActorId, p.ActorName, p.Now);
             db.Invoices.Add(invoice);
             return invoice;
-        }, i => i.N, orders: true, payment: false, salePermission: PermissionCatalog.Payments.Correct, requireChangeStatus: true);
+        }, i => i.N, PermissionCatalog.Sales.Correct);
         return (result.N, result.Error, invalid);
     }
 }

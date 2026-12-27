@@ -1,0 +1,40 @@
+﻿@model SupplierSettlementPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Преглед · " + Model.Title;
+    var input = Model.Input;
+}
+@section Styles { <partial name="~/Views/AdminSupplierInvoices/_Styles.cshtml" /> }
+<partial name="_Source" />
+<div class="si-columns">
+    <section class="wh-panel si-card">
+        <h2>@Model.Title</h2>
+        <dl class="si-figures">
+            <div><dt>Документ</dt><dd>@Model.Source.SettlementName</dd></div>
+            @if (Model.Target is { } target)
+            {
+                <div><dt>Към задължението по</dt><dd>@target.SettlementName · @target.DocumentDate.ToString("dd.MM.yyyy")</dd></div>
+                <div><dt>Доставчик</dt><dd>@target.Supplier @target.Store</dd></div>
+            }
+            else { <div><dt>Начин на получаване</dt><dd>@Model.Method</dd></div> }
+            <div><dt>Дата</dt><dd>@input.PaidOn?.ToString("dd.MM.yyyy")</dd></div>
+            <div class="si-total"><dt>Сума</dt><dd>@input.Amount.ToString("N2") €</dd></div>
+        </dl>
+        @if (input.Note != null) { <p>@input.Note</p> }
+        <form asp-action="Edit" method="post">
+            <input type="hidden" name="token" value="@Model.Token" />
+            <button class="btn btn-outline-primary" type="submit">Назад за редакция</button>
+        </form>
+    </section>
+    <aside class="wh-panel si-card">
+        <partial name="_Effect" />
+        <form asp-action="Save" method="post" class="si-confirm">
+            <input type="hidden" name="token" value="@Model.Token" />
+            <label class="si-check">
+                <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                @(input.Offset ? "Потвърждавам договореното с доставчика прихващане." : "Потвърждавам, че сумата е получена от доставчика.")
+            </label>
+            <button class="btn btn-primary w-100" type="submit">@(input.Offset ? "Запиши прихващането" : "Запиши получената сума")</button>
+        </form>
+    </aside>
+</div>

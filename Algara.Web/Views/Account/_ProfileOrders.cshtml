@@ -34,6 +34,10 @@
             }
         </div>
     }
+    @if (Model.Documents.Any(d => d.Combined))
+    {
+        <partial name="_ProfileDocumentLinks" model="Model.Documents.Where(d => d.Combined).DistinctBy(d => d.N).ToList()" />
+    }
     @foreach (var row in Model.CurrentOrders)
     {
         var dateExtra = !string.IsNullOrWhiteSpace(row.SiteName) ? row.SiteName : row.IsCustom ? T["Custom"].Value : null;
@@ -71,6 +75,10 @@
             <strong class="prTotal">@row.TotalAmount.ToString("N2") €</strong>
             <span class="prArrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
         </a>
+        @if (Model.Documents.Any(d => d.OrderN == row.N && !d.Combined))
+        {
+            <partial name="_ProfileDocumentLinks" model="Model.Documents.Where(d => d.OrderN == row.N && !d.Combined).ToList()" />
+        }
     }
     @if (Model.OrderPageCount > 1)
     {

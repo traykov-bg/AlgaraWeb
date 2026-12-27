@@ -1,0 +1,14 @@
+﻿@model SupplierReturnPage
+@{ var doc = Model.Delivery; }
+<section class="wh-panel si-card">
+    <div class="wh-title">
+        <h2>Доставка №@doc.Number</h2>
+        <span class="si-pill">@doc.DocumentDate.ToString("dd.MM.yyyy") г.</span>
+    </div>
+    <dl class="si-info">
+        <div><dt>Доставчик</dt><dd>@doc.Partner!.SiteName</dd></div>
+        <div><dt>Склад на доставката</dt><dd>@doc.Store.Partner.SiteName</dd></div>
+        <div><dt>Общо с ДДС</dt><dd>@doc.TotalAmount.ToString("N2") €</dd></div>
+        <div staff-permission="Payments.View"><dt>Платено след възстановявания</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
+    </dl>
+</section>

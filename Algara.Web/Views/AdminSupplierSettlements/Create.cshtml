@@ -1,0 +1,81 @@
+﻿@model SupplierSettlementPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = Model.Title;
+    var input = Model.Input;
+}
+@section Styles { <partial name="~/Views/AdminSupplierInvoices/_Styles.cshtml" /> }
+<partial name="_Source" />
+@if (!Model.CanSubmit)
+{
+    <p class="wh-note">@(Model.Source.Balance >= 0 ? "Няма сума за получаване по този документ." :
+        input.Offset ? "Няма друго непогасено задължение към този доставчик." : "Добавете активен начин на плащане в настройките.")</p>
+    <a asp-action="History" asp-route-deliveryN="@input.DeliveryN" asp-route-invoiceN="@input.InvoiceN">История на операциите</a>
+}
+else
+{
+    <form class="si-columns" id="ss-form" method="post" asp-action="Preview"
+          data-claim="@((-Model.Source.Balance).ToString("0.00", CultureInfo.InvariantCulture))">
+        <section class="wh-panel si-card si-stack">
+            <h2>@(input.Offset ? "Към кое задължение?" : "Получено от доставчика")</h2>
+            <input type="hidden" name="SubmissionId" value="@input.SubmissionId" />
+            <input type="hidden" name="CompanyN" value="@input.CompanyN" />
+            <input type="hidden" name="Offset" value="@(input.Offset ? "true" : "false")" />
+            @if (input.DeliveryN.HasValue) { <input type="hidden" name="DeliveryN" value="@input.DeliveryN" /> }
+            else { <input type="hidden" name="InvoiceN" value="@input.InvoiceN" /> }
+            <div>
+                @if (input.Offset)
+                {
+                    <label for="ss-target">Задължение към същия доставчик</label>
+                    <select class="form-select" name="Target" id="ss-target" required>
+                        <option value="">Изберете документ</option>
+                        @foreach (var bill in Model.Targets)
+                        {
+                            <option value="@bill.SettlementKey" selected="@(input.Target == bill.SettlementKey)"
+                                data-name="@bill.SettlementName" data-due="@bill.Balance.ToString("0.00", CultureInfo.InvariantCulture)">
+                                @bill.SettlementName · @bill.DocumentDate.ToString("dd.MM.yyyy") · @bill.Balance.ToString("N2") €
+                                @(bill.IsExpense ? "" : " · " + bill.Store) · @bill.Supplier
+                            </option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <label for="ss-method">Начин на получаване</label>
+                    <select class="form-select" name="MethodN" id="ss-method" required>
+                        <option value="">Изберете</option>
+                        @foreach (var method in Model.Methods)
+                        {
+                            <option value="@method.N" selected="@(input.MethodN == method.N)">@method.Name</option>
+                        }
+                    </select>
+                }
+            </div>
+            <div class="si-fields">
+                <div>
+                    <label for="ss-amount">@(input.Offset ? "Сума за прихващане" : "Получена сума"), €</label>
+                    <input id="ss-amount" class="form-control" name="Amount" required inputmode="decimal" maxlength="16"
+                           value="@(ViewData.ModelState["Amount"]?.AttemptedValue ?? input.Amount.ToString("0.00"))" />
+                    <small>Може да въведете част от сумата.</small>
+                </div>
+                <div>
+                    <label for="ss-date">Дата</label>
+                    <input type="date" id="ss-date" class="form-control" name="PaidOn" required
+                           min="@Model.Source.DocumentDate.ToString("yyyy-MM-dd")" max="@Model.Today.ToString("yyyy-MM-dd")"
+                           value="@input.PaidOn?.ToString("yyyy-MM-dd")" />
+                </div>
+            </div>
+            <div>
+                <label for="ss-note">@(input.Offset ? "Основание или номер на споразумение" : "Номер на операция или бележка") (по избор)</label>
+                <textarea class="form-control" id="ss-note" name="Note" rows="2" maxlength="2000">@input.Note</textarea>
+            </div>
+        </section>
+        <aside class="wh-panel si-card si-summary">
+            <div aria-live="polite"><partial name="_Effect" /><p id="ss-error" class="text-danger" hidden></p></div>
+            <button type="submit" class="btn btn-primary w-100">Преглед</button>
+        </aside>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/admin-supplier-settlements.js" asp-append-version="true"></script>
+}

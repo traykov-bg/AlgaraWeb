@@ -7,7 +7,7 @@ namespace Algara.Web.Services.Payments;
 
 public static class PaymentRegisterQuery
 {
-    public static IQueryable<PaymentRegisterRow> Rows(ShopDbContext db, int? companyN)
+    public static IQueryable<PaymentRegisterRow> Rows(ShopDbContext db, int? companyN, bool suppliers, bool salesAccess)
     {
         // Only the original sale can join an order. Its credits affect the balance,
         // never the number or value of the payments already recorded.
@@ -19,8 +19,8 @@ public static class PaymentRegisterQuery
             where d == null || companyN.HasValue && d.Store.Partner.CompanyPartnerN == companyN
             select new PaymentRegisterRow
             {
-                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = p.OrderN, DocumentN = d == null ? null : d.N,
-                Number = d == null ? null : d.Number, Store = d == null ? null : d.Store.Partner.SiteName,
+                N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = p.OrderN, DocumentN = !salesAccess || d == null ? null : d.N,
+                Number = !salesAccess || d == null ? null : d.Number, Store = !salesAccess || d == null ? null : d.Store.Partner.SiteName,
                 Party = p.Order.ContactName, PartnerN = p.Order.PartnerN, PaidOn = p.PaidOn,
                 Kind = (PaymentRegisterKind)p.Kind, Amount = p.Amount, MethodN = p.MethodN,
                 Method = p.MethodName, Location = p.Location, Actor = p.ActorName, Note = p.Note,
@@ -29,7 +29,7 @@ public static class PaymentRegisterQuery
             };
         if (companyN == null) return customer;
 
-        // SupplierPayments stores a positive amount paid to the supplier.
+        // Supplier payments reduce cash. Refunds have negative amounts on the payable ledger.
         // Sign it once here. Keep each source's original key, including collisions.
         var supplier = db.SupplierPayments.AsNoTracking()
             .Where(p => p.DocumentN != null && p.Document.DocumentTypeN == DocumentType.Receipt && p.Document.Direction == DocumentDirection.Incoming &&
@@ -38,7 +38,7 @@ public static class PaymentRegisterQuery
             {
                 N = p.N, InvoiceN = null, InvoiceNumber = null, OrderN = null, DocumentN = p.DocumentN, Number = p.Document.Number,
                 Store = p.Document.Store.Partner.SiteName, Party = p.Document.Partner!.SiteName,
-                PartnerN = p.Document.PartnerN, PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Supplier,
+                PartnerN = p.Document.PartnerN, PaidOn = p.PaidOn, Kind = p.Amount < 0 ? PaymentRegisterKind.SupplierRefund : PaymentRegisterKind.Supplier,
                 Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
                 Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
             });
@@ -52,7 +52,7 @@ public static class PaymentRegisterQuery
             {
                 N = p.N, InvoiceN = i.N, InvoiceNumber = i.Number, OrderN = null, DocumentN = null, Number = null,
                 Store = null, Party = partner.SiteName, PartnerN = i.PartnerN,
-                PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Supplier,
+                PaidOn = p.PaidOn, Kind = p.Amount < 0 ? PaymentRegisterKind.SupplierRefund : PaymentRegisterKind.Supplier,
                 Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
                 Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
             };
@@ -76,7 +76,9 @@ public static class PaymentRegisterQuery
                 Amount = p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = p.Location,
                 Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
             };
-        return customer.Concat(supplier).Concat(expenses).Concat(standalone);
+        // Scope the source before applying search, pagination and subtotals.
+        var rows = suppliers ? customer.Concat(supplier).Concat(expenses) : customer;
+        return salesAccess ? rows.Concat(standalone) : rows;
     }
 
     public static IQueryable<PaymentRegisterRow> Filter(IQueryable<PaymentRegisterRow> rows, PaymentRegisterFilter filter)
@@ -93,7 +95,10 @@ public static class PaymentRegisterQuery
             var reference = search.TrimStart('#', '№', ' ');
             int.TryParse(reference, out var n);
             if (reference.StartsWith('0')) n = 0;
-            rows = rows.Where(p => p.OrderN == n || p.Number != null && p.Number.Contains(search)
+            // In the general register a prefixed number disambiguates an invoice
+            // from a same-number delivery. The supplier refund filter covers both sources.
+            var documentSearch = filter.Kind == PaymentRegisterKind.SupplierRefund ? reference : search;
+            rows = rows.Where(p => p.OrderN == n || documentSearch != "" && p.Number != null && p.Number.Contains(documentSearch)
                 || reference != "" && p.InvoiceNumber != null && p.InvoiceNumber.Contains(reference)
                 || p.Party != null && p.Party.Contains(search) || p.Location != null && p.Location.Contains(search)
                 || p.Store != null && p.Store.Contains(search) || p.Note != null && p.Note.Contains(search));

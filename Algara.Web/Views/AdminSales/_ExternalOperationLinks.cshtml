@@ -1,13 +1,13 @@
 ﻿@model bool
-@foreach (var (action, label) in new[]
+@foreach (var (action, label, permission) in new[]
 {
-    ("ExternalAdvances", "Външна авансова фактура"),
-    ("ExternalSales", "Външна фактура по разписка"),
-    ("ExternalCreditNotes", "Външно кредитно известие")
+    ("ExternalAdvances", "Външна авансова фактура", "Sales.Issue"),
+    ("ExternalSales", "Външна фактура по разписка", "Sales.Issue"),
+    ("ExternalCreditNotes", "Външно кредитно известие", "Sales.Correct")
 })
 {
     <a class="dropdown-item text-wrap @(!Model ? "disabled" : null)" aria-disabled="@(!Model ? "true" : null)"
-       href="@(Model ? Url.Action(action) : null)">
+       staff-permission="@permission" href="@(Model ? Url.Action(action) : null)">
         <i class="bi bi-file-earmark-arrow-up me-1" aria-hidden="true"></i>@label
     </a>
 }

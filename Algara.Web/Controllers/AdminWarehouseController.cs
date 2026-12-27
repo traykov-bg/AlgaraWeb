@@ -11,7 +11,6 @@ using System.Text.Json;
 namespace Algara.Web.Controllers;
 
 [Authorize(Policy = "Staff")]
-[RequirePermission(PermissionCatalog.Settings.Manage, PermissionCatalog.Partners.View, PermissionCatalog.Payments.View)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 [Route("admin/warehouse")]
 public sealed class AdminWarehouseController(WarehouseQueries queries, WarehousePostingService service,
@@ -20,13 +19,24 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
     private const string InvalidForm = "Проверете датите, количествата и сумите във формуляра.";
     private const string ChangedCompany = "Собствената фирма е променена. Проверете избраните складове и започнете отново.";
 
-    [HttpGet("")]
+    private async Task<bool> CanPostAsync(WarehouseInput form, CancellationToken ct)
+    {
+        foreach (var key in WarehousePostingService.StockPermissions(form))
+            if (!await access.HasPermissionAsync(User, key, ct)) return false;
+        return true;
+    }
+
+    [HttpGet(""), RequireAnyPermission(PermissionCatalog.Warehouse.View, PermissionCatalog.Suppliers.View)]
     public async Task<IActionResult> Index([FromQuery] WarehouseFilter filter, CancellationToken ct)
     {
         filter.Normalize(PaymentRules.Today(clock));
+        var rights = await WarehousePermissions.ReadAsync(access, User, ct);
+        if (!rights.Stock && !Request.Query.ContainsKey("tab")) filter.Tab = "deliveries";
+        if (!rights.CanList(filter.Tab) || filter.Operation is { } op &&
+            !await CanPostAsync(new WarehouseInput { Operation = op }, ct)) return Forbid();
         if (filter.Tab == "reconcile" && filter.Operation == null)
             return RedirectToAction(nameof(Index), filter.ListController, new RouteValueDictionary(filter.Routes(true)));
-        return View(await queries.LoadAsync(filter, ct));
+        return View(await queries.LoadAsync(filter, rights, ct));
     }
 
     private WarehouseFilter? ListOrigin(WarehouseFilter filter)
@@ -46,38 +56,42 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
         return RedirectToAction(nameof(Document), routes);
     }
 
-    [HttpGet("documents/{n:int}")]
+    [HttpGet("documents/{n:int}"), RequireAnyPermission(PermissionCatalog.Warehouse.View, PermissionCatalog.Suppliers.View)]
     public async Task<IActionResult> Document(int n, [FromQuery] WarehouseFilter filter, CancellationToken ct)
     {
-        var page = await queries.DocumentAsync(n, ct);
+        var rights = await WarehousePermissions.ReadAsync(access, User, ct);
+        var page = await queries.DocumentAsync(n, rights, ct);
         if (page == null) return NotFound();
         if (page.Document.Direction == DocumentDirection.Outgoing &&
             page.Document.DocumentTypeN is DocumentType.Receipt or DocumentType.Credit)
             return RedirectToAction(nameof(Document), "AdminSales", new { n });
-        page.Origin = ListOrigin(filter);
+        if (page.Document.Direction == DocumentDirection.Incoming && page.Document.DocumentTypeN == DocumentType.Credit)
+            return RedirectToAction(nameof(AdminSupplierReturnsController.Details), "AdminSupplierReturns", new { n });
+        if (ListOrigin(filter) is { } origin && rights.CanList(origin.Tab)) page.Origin = origin;
         return View(page);
     }
 
-    [HttpGet("products")]
+    [HttpGet("products"), RequirePermission(PermissionCatalog.Warehouse.View)]
     public async Task<IActionResult> Products(string? q, CancellationToken ct)
-        => Json(await queries.ProductsAsync(q, ct));
+        => Json(await queries.ProductsAsync(q, await access.HasPermissionAsync(User, PermissionCatalog.Prices.Cost, ct), ct));
 
-    [HttpGet("inventory-products")]
+    [HttpGet("inventory-products"), RequirePermission(PermissionCatalog.Warehouse.View, PermissionCatalog.Warehouse.Inventory)]
     public async Task<IActionResult> InventoryProducts(int storeN, CancellationToken ct)
     {
-        var products = await queries.InventoryProductsAsync(storeN, ct);
+        var products = await queries.InventoryProductsAsync(storeN, await access.HasPermissionAsync(User, PermissionCatalog.Prices.Cost, ct), ct);
         return products == null ? NotFound() : Json(products);
     }
 
-    [HttpGet("suppliers")]
+    [HttpGet("suppliers"), RequirePermission(PermissionCatalog.Suppliers.View)]
     public async Task<IActionResult> Suppliers(string? q, CancellationToken ct)
         => Json(await queries.SuppliersAsync(q, ct));
 
-    [HttpGet("order-lines"), RequirePermission(PermissionCatalog.Orders.View)]
+    [HttpGet("order-lines"), RequirePermission(PermissionCatalog.Warehouse.View, PermissionCatalog.Orders.View)]
+    [RequireAnyPermission(PermissionCatalog.Warehouse.Transfer, PermissionCatalog.Warehouse.Production)]
     public async Task<IActionResult> OrderLines(string? q, CancellationToken ct)
         => Json(await queries.OrderLinesAsync(q, ct));
 
-    [HttpPost("post"), ValidateAntiForgeryToken]
+    [HttpPost("post"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Warehouse.View)]
     public async Task<IActionResult> Post([FromForm] WarehouseInput input, [FromQuery] WarehouseFilter filter, CancellationToken ct)
     {
         // One JSON form field keeps large counts independent of MVC's form key and collection limits.
@@ -103,8 +117,10 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
                 if (!Request.Form.ContainsKey($"Lines[{i}].Quantity"))
                     ModelState.AddModelError($"Lines[{i}].Quantity", "Въведете преброеното количество.");
         }
-        if (input.Lines.Any(x => x.OrderItemN.HasValue) &&
-            !await access.HasPermissionAsync(User, PermissionCatalog.Orders.View, ct)) return Forbid();
+        if (!await CanPostAsync(input, ct)) return Forbid();
+        var rights = await WarehousePermissions.ReadAsync(access, User, ct);
+        filter.Normalize(PaymentRules.Today(clock));
+        if (!rights.CanList(filter.Tab)) return Forbid();
         var (n, error) = ModelState.IsValid ? await service.PostAsync(input, User, ct) : (0, InvalidForm);
         if (error == null)
         {
@@ -112,18 +128,18 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
             return SavedDocument(n, filter);
         }
         filter.Operation = input.Operation;
-        var page = await queries.LoadAsync(filter, ct, input);
+        var page = await queries.LoadAsync(filter, rights, ct, input);
         if (page.CompanyN != input.CompanyN)
         {
             ModelState.Clear();
-            page = await queries.LoadAsync(new WarehouseFilter(), ct);
+            page = await queries.LoadAsync(new WarehouseFilter(), rights, ct);
             error = ChangedCompany;
         }
         page.Error = error;
         return View(nameof(Index), page);
     }
 
-    [HttpPost("pay"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Payments.Record)]
+    [HttpPost("pay"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Prices.Purchase, PermissionCatalog.Payments.Record)]
     public async Task<IActionResult> Pay([FromForm] SupplierPaymentInput input, [FromQuery] WarehouseFilter filter, CancellationToken ct)
     {
         var error = ModelState.IsValid ? await service.PayAsync(input, User, ct) : InvalidForm;
@@ -132,15 +148,16 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
             TempData["WarehouseSaved"] = "Плащането към доставчика е записано.";
             return SavedDocument(input.DocumentN, filter);
         }
-        var page = await queries.DocumentAsync(input.DocumentN, ct);
+        var rights = await WarehousePermissions.ReadAsync(access, User, ct);
+        var page = await queries.DocumentAsync(input.DocumentN, rights, ct);
         if (page == null || page.CompanyN != input.CompanyN || !page.IsDelivery) return NotFound();
         page.Error = error;
         page.Payment = input;
-        page.Origin = ListOrigin(filter);
+        if (ListOrigin(filter) is { } origin && rights.CanList(origin.Tab)) page.Origin = origin;
         return View(nameof(Document), page);
     }
 
-    [HttpPost("reference"), ValidateAntiForgeryToken]
+    [HttpPost("reference"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Suppliers.Receive)]
     public async Task<IActionResult> Reference([FromForm] SupplierReferenceInput input, [FromQuery] WarehouseFilter filter, CancellationToken ct)
     {
         var error = ModelState.IsValid ? await service.ReferenceAsync(input, User, ct) : InvalidForm;
@@ -149,12 +166,13 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
             TempData["WarehouseSaved"] = "Номерът на доставчика е записан.";
             return SavedDocument(input.DocumentN, filter);
         }
-        var page = await queries.DocumentAsync(input.DocumentN, ct);
+        var rights = await WarehousePermissions.ReadAsync(access, User, ct);
+        var page = await queries.DocumentAsync(input.DocumentN, rights, ct);
         if (page == null || page.CompanyN != input.CompanyN || !page.IsDelivery) return NotFound();
         page.Error = error;
         ModelState.Remove(nameof(SupplierReferenceInput.Version));
         page.Reference.Number = input.Number;
-        page.Origin = ListOrigin(filter);
+        if (ListOrigin(filter) is { } origin && rights.CanList(origin.Tab)) page.Origin = origin;
         return View(nameof(Document), page);
     }
 }

@@ -19,7 +19,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
 {
     private sealed class Rejected(string message) : Exception(message);
     private sealed record Posting(Partner Company, string ActorId, string ActorName, DateTime Now, DateOnly Today,
-        IdentityDbContext Identity);
+        IdentityDbContext Identity, StaffAccessService Access, ClaimsPrincipal Actor);
     private const string Stale = "Данните са променени. Презаредете и проверете стойностите.";
     private const string SchemaMismatch = "Базата данни не е актуализирана. Операцията не е записана. " +
         "Помолете администратора да провери миграциите на ShopDbContext.";
@@ -28,7 +28,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
 
     public Task<(int DocumentN, string? Error)> PostAsync(WarehouseInput form, ClaimsPrincipal actor, CancellationToken ct) =>
         WriteAsync(form.CompanyN, actor, ct, p => PostStockAsync(p, form, ct),
-            orders: form.Lines.Any(line => line.OrderItemN.HasValue));
+            StockPermissions(form));
 
     public async Task<string?> PayAsync(SupplierPaymentInput form, ClaimsPrincipal actor, CancellationToken ct)
     {
@@ -64,7 +64,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
             });
             Record(p, delivery, "SupplierPayment", new { form.SubmissionId, form.Amount, form.PaidOn, form.MethodN });
             return delivery;
-        }, payment: true);
+        }, PermissionCatalog.Prices.Purchase, PermissionCatalog.Payments.Record);
         return result.Error;
     }
 
@@ -82,7 +82,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
             delivery.Number = number;
             delivery.IsSupplierNumber = true;
             return delivery;
-        });
+        }, PermissionCatalog.Suppliers.Receive);
         return result.Error;
     }
 
@@ -119,15 +119,13 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
     }
 
     private Task<(int DocumentN, string? Error)> WriteAsync(int companyN, ClaimsPrincipal actor, CancellationToken ct,
-        Func<Posting, Task<Document>> action, bool orders = false, bool payment = false, string? salePermission = null,
-        bool requireChangeStatus = false) =>
-        WriteCoreAsync(companyN, actor, ct, action, d => d.N, orders, payment, salePermission, requireChangeStatus);
+        Func<Posting, Task<Document>> action, params string[] required) =>
+        WriteCoreAsync(companyN, actor, ct, action, d => d.N, required);
 
     // Sales, credits and invoices share the same locks and permission checks. Read the
     // generated key only after SaveChanges, while the number and document are still atomic.
     private async Task<(int N, string? Error)> WriteCoreAsync<T>(int companyN, ClaimsPrincipal actor, CancellationToken ct,
-        Func<Posting, Task<T>> action, Func<T, int> key, bool orders, bool payment, string? salePermission,
-        bool requireChangeStatus = false)
+        Func<Posting, Task<T>> action, Func<T, int> key, params string[] required)
     {
         try
         {
@@ -145,14 +143,11 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                 .UseSqlServer(db.Database.GetDbConnection()).Options);
             await identity.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
             var permissions = new StaffAccessService(identity);
-            if (!await permissions.HasPermissionAsync(actor, PermissionCatalog.Settings.Manage, ct) ||
-                !await permissions.HasPermissionAsync(actor, PermissionCatalog.Partners.View, ct) ||
-                !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct) ||
-                orders && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct) ||
-                salePermission != null && !await permissions.HasPermissionAsync(actor, salePermission, ct) ||
-                requireChangeStatus && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Orders.ChangeStatus, ct) ||
-                payment && !await permissions.HasPermissionAsync(actor, PermissionCatalog.Payments.Record, ct))
-                throw new Rejected("Нямате право за тази операция.");
+            // Re-read the actor's current roles under the access-management lock.
+            if (required.Length == 0) throw new Rejected("Липсва право за операцията.");
+            foreach (var permission in required)
+                if (!await permissions.HasPermissionAsync(actor, permission, ct))
+                    throw new Authorization.StaffPermissionRevokedException();
 
             db.ChangeTracker.Clear();
             var actorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -161,7 +156,7 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                 r.CompanyN == companyN && r.Company!.IsActive && r.Company.CompanyPartnerN == companyN)
                 .Select(r => r.Company).SingleOrDefaultAsync(ct)
                 ?? throw new Rejected("Собствената фирма е променена или не е активна. Презаредете страницата.");
-            var document = await action(new Posting(company, actorId, actorName, clock.GetUtcNow().UtcDateTime, PaymentRules.Today(clock), identity));
+            var document = await action(new Posting(company, actorId, actorName, clock.GetUtcNow().UtcDateTime, PaymentRules.Today(clock), identity, permissions, actor));
 
             // The database computes totals from the stored lines. Verify at the same precision
             // as the stock ledger before committing the documents and their numbers.

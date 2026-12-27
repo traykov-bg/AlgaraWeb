@@ -17,7 +17,7 @@ function node(props = {}) {
     };
 }
 
-function form(kind = 'client', checks = 0, dataProblem = '', operatorProblem = '') {
+function form(kind = 'client', checks = 0, dataProblem = '', operatorProblem = '', canReplace = true) {
     const fields = { Kind: node({ value: kind, focus() {} }), Reason: node({ focus() {}, select() {} }), Journal: node() };
     const controls = {}, choices = [], links = [], window = node({ scrollTo() {} });
     for (const key of ['name', 'reason', 'replace', 'kept', 'message', 'title', 'balance']) {
@@ -40,6 +40,11 @@ function form(kind = 'client', checks = 0, dataProblem = '', operatorProblem = '
         controls['[data-customer-query]'] = buyer;
         controls['[data-selected-customer]'] = node({ dataset: { url: '/recipient' }, replaceChildren() {} });
         controls['[data-sale-new]'] = create;
+    }
+    if (!canReplace) {
+        delete controls['[data-cancel-replace]'];
+        delete controls['[data-cancel-name]'];
+        delete controls['[data-customer-query]'];
     }
     const submit = controls['button[type=submit]'] = node();
     const select = selector => controls[selector];
@@ -74,6 +79,17 @@ function form(kind = 'client', checks = 0, dataProblem = '', operatorProblem = '
         }
     };
 }
+
+test('cancel-only editors work without replacement controls before and after preview', () => {
+    const f = form('operator', 1, '', '', false);
+    assert.equal(f.fields.Reason.value, 'Операторска грешка');
+    assert.equal(f.submit.disabled, true);
+    f.set('Journal', 'no');
+    assert.equal(f.submit.disabled, false);
+    f.edit.fire('click');
+    assert.equal(f.select('[data-cancel-title]').textContent, 'Анулиране');
+    assert.equal(f.editor.hidden, false);
+});
 
 test('replacement uses the shared recipient picker and clears the selected ID after typing', () => {
     const ui = form();

@@ -18,15 +18,15 @@
         <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left"></i>Издадени фактури</a>
         @if (!cancelled)
         {
-            <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus">Нова фактура</a>
+            <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Sales.Issue">Нова фактура</a>
         }
         <partial name="_CancellationAction" />
         @if (!cancelled && ViewData["DebitSourceN"] is int debitSource)
         {
             <a class="btn btn-outline-primary" asp-action="DebitNote" asp-route-invoiceN="@debitSource"
-               staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
+               staff-permission="Sales.Correct"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
         }
-        <button type="button" class="btn btn-primary" data-standalone-print><i class="bi bi-printer"></i> Печат / PDF</button>
+        <button staff-permission="Sales.Print" type="button" class="btn btn-primary" data-standalone-print><i class="bi bi-printer"></i> Печат / PDF</button>
     </div>
 </header>
 <partial name="_CancellationLinks" />
@@ -37,7 +37,7 @@
 @if (!cancelled)
 {
 <div class="standalone-status mb-3">
-    <section class="aw-panel">
+    <section class="aw-panel" staff-permission="Payments.View">
         <header class="aw-head">
             <h2>Плащания</h2>
             <span class="aw-tag @(Model.Due == 0 ? "good" : "")">@(Model.Due == 0 ? "Платена" : Model.Paid > 0 ? "Частично платена" : "Неплатена")</span>
@@ -56,7 +56,7 @@
         {
             <div class="aw-head"><small>@payment.PaidOn.ToString("dd.MM.yyyy") · @payment.MethodName</small><b>@payment.Amount.ToString("N2") €</b></div>
         }
-        <a class="btn btn-outline-primary mt-3" asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@Model.Number">Към „Плащания“</a>
+        <a staff-permission="Payments.View" class="btn btn-outline-primary mt-3" asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@Model.Number">Към „Плащания“</a>
     </section>
     <section class="aw-panel">
         <header class="aw-head">
@@ -79,7 +79,7 @@
         {
             <p>Всички @Model.Goods бр. се предават наведнъж с една стокова разписка от избран склад.</p>
             <a class="btn btn-outline-primary" asp-action="Handover" asp-route-n="@Model.N"
-               staff-permission="Orders.Create,Orders.ChangeStatus">Предай стоки</a>
+               staff-permission="Sales.Handover">Предай стоки</a>
         }
     </section>
 </div>

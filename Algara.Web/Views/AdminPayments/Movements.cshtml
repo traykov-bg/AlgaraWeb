@@ -114,7 +114,7 @@ else if (Model.Totals.Count > PaymentMovements.ExportLimit)
                         else
                         {
                             <strong>@(en ? "Invoice" : "Фактура") №@row.InvoiceNumber</strong>
-                            <a asp-action="Standalone" asp-route-search="@row.InvoiceNumber" staff-permission="Settings.Manage,Partners.View"
+                            <a asp-action="Standalone" asp-route-search="@row.InvoiceNumber" staff-permission="Sales.View"
                                class="mn-related">@(en ? "Invoice payments" : "Плащания по фактурата")</a>
                         }
                     </span>

@@ -50,12 +50,12 @@
 }
 @if (Model.Payments.Count > 0)
 {
-    <section class="si-balance">
+    <section class="si-balance" staff-permission="Payments.View">
         <h3>Записани плащания</h3>
         @foreach (var payment in Model.Payments)
         {
             <div class="si-entry">
-                <strong>@payment.Amount.ToString("N2") € · @payment.MethodName</strong>
+                <strong>@(payment.Amount < 0 ? "Получени" : "Платени") @Math.Abs(payment.Amount).ToString("N2") € · @payment.MethodName</strong>
                 <small>@payment.PaidOn.ToString("dd.MM.yyyy") г. · @payment.ActorName</small>
                 @if (payment.Note != null) { <small>@payment.Note</small> }
             </div>

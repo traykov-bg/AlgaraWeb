@@ -28,7 +28,7 @@ public sealed partial class WarehousePostingService
             if (note == null) throw new Rejected(error ?? Stale);
             if (CreditNoteRules.Fingerprint(note) != request.Fingerprint) throw new Rejected(Stale);
             return await AddCreditNoteAsync(note, request.SubmissionId, p, ct);
-        }, i => i.N, orders: true, payment: false, salePermission: PermissionCatalog.Payments.Correct, requireChangeStatus: true);
+        }, i => i.N, PermissionCatalog.Sales.Correct);
 
     // In a paired issue EF resolves the new receipt key in the same SaveChanges.
     private async Task<Invoice> AddCreditNoteAsync(CreditNotePreview note, Guid submissionId,

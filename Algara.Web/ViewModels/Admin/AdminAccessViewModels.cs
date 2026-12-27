@@ -18,6 +18,7 @@ public sealed class AdminAccessFormViewModel
     [BindNever] public string? NewRoleName { get; init; }
     [BindNever] public List<string> AvailableRoles { get; } = [];
     [BindNever] public Dictionary<string, int> MemberCounts { get; } = [];
+    [BindNever] public Dictionary<string, string[]> PreviewGrants { get; } = [];
     [BindNever] public Dictionary<string, int> GrantCounts { get; } = [];
     [BindNever] public Dictionary<string, string[]> VisibleModules { get; } = [];
     public IReadOnlyList<PermissionDefinition> Definitions => PermissionCatalog.All;

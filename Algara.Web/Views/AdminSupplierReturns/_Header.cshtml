@@ -1,0 +1,24 @@
+﻿@model SupplierReturnPage
+<header class="wh-head">
+    <div>
+        <h1 class="admin-title">@ViewData["Title"]</h1>
+        <span class="wh-company">@Model.Company</span>
+    </div>
+    <div class="wh-actions">
+        @if (Model.Delivery.N > 0)
+        {
+            <a class="btn btn-outline-primary" asp-controller="AdminWarehouse" asp-action="Document"
+               asp-route-n="@Model.Delivery.N">Към доставка №@Model.Delivery.Number</a>
+        }
+        <a class="btn btn-outline-primary" asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="deliveries">Доставки</a>
+    </div>
+</header>
+@if (TempData["SupplierReturnSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+@if ((Model.Error ?? TempData["SupplierReturnError"] as string) is string error)
+{
+    <div class="alert alert-danger" role="alert">@error</div>
+}
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>

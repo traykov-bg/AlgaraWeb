@@ -1,0 +1,35 @@
+﻿@model SupplierReturnPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Преглед на връщането";
+    var due = Model.Receipt.DueAtIssue;
+    var left = Model.Unbilled + Model.Receipt.Items.Where(r => r.SupplierReturn!.InvoiceItemN == null).Sum(r => r.Quantity);
+}
+@section Styles { <partial name="_Styles" /> }
+<partial name="_Header" model="Model" />
+<div class="si-columns">
+    <div class="si-stack">
+        <partial name="_Delivery" model="Model" />
+        <partial name="_Receipt" model="Model" />
+    </div>
+    <aside class="wh-panel si-card si-summary">
+        <h2>След връщането</h2>
+        <dl class="si-figures">
+            <div staff-permission="Payments.View"><dt>Преди · @(Model.Due < 0 ? "за получаване" : "за плащане")</dt><dd>@Math.Abs(Model.Due).ToString("N2") €</dd></div>
+            <div staff-permission="Payments.View" class="si-total"><dt>@(due < 0 ? "За получаване" : "За плащане")</dt><dd>@Math.Abs(due).ToString("N2") €</dd></div>
+            <div><dt>За фактуриране</dt><dd>@left бр.</dd></div>
+            <div><dt>За кредитно известие</dt><dd>@Model.ForNote.ToString("N2") €</dd></div>
+        </dl>
+        <p class="wh-note">Задължението намалява при записа. Известието се свързва отделно без ново намаление.</p>
+        <form asp-action="Confirm" method="post" class="si-confirm">
+            <input type="hidden" name="token" value="@Model.Token" />
+            <label class="si-check"><input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                Потвърждавам, че предаваме тези бройки на доставчика.</label>
+            <button type="submit" class="btn btn-primary w-100">Запиши връщането</button>
+        </form>
+        <form asp-action="Edit" method="post">
+            <input type="hidden" name="token" value="@Model.Token" />
+            <button type="submit" class="btn btn-outline-primary w-100">Назад за редакция</button>
+        </form>
+    </aside>
+</div>

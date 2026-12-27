@@ -18,6 +18,13 @@ public static class WarehouseValuation
     // Keep a common denominator until the document total, including mixed input modes.
     public static WarehouseAmounts Calculate(IReadOnlyList<DocumentItem> lines)
     {
+        // A partial return consumes the actual cents left on the source line, including
+        // prior price notes. Recomputing VAT from a rounded unit price can lose a cent.
+        if (lines.Count > 0 && lines.All(l => l.SupplierReturn != null))
+        {
+            var amounts = lines.Select(l => l.SupplierReturn!.NetAmount).ToArray();
+            return new(amounts.Sum(), amounts.Sum() + lines.Sum(l => l.SupplierReturn!.VatAmount), amounts);
+        }
         var values = new decimal[lines.Count];
         var remainders = new decimal[lines.Count];
         decimal netSixths = 0, grossFifths = 0;

@@ -1,0 +1,55 @@
+﻿@model SupplierSettlementPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Плащания и прихващания";
+    var source = Model.Source;
+    var input = Model.Input;
+}
+@section Styles { <partial name="~/Views/AdminSupplierInvoices/_Styles.cshtml" /> }
+<partial name="_Source" />
+@if (TempData["SupplierSettled"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+<div class="si-columns">
+    <section class="wh-panel si-card">
+        <h2>История по документа</h2>
+        @if (Model.Entries.Count == 0) { <p>Няма записани плащания или прихващания.</p> }
+        @foreach (var row in Model.Entries)
+        {
+            <div class="si-entry">
+                <div class="wh-count">
+                    <strong>
+                        @row.Kind
+                        @if (row.RelatedDeliveryN.HasValue || row.RelatedInvoiceN.HasValue)
+                        {
+                            <a asp-action="History" asp-route-deliveryN="@row.RelatedDeliveryN" asp-route-invoiceN="@row.RelatedInvoiceN">
+                                @(row.RelatedInvoiceN.HasValue ? "разходна фактура" : "доставка") №@row.RelatedNumber
+                            </a>
+                        }
+                    </strong>
+                    <strong>@Math.Abs(row.Amount).ToString("N2") €</strong>
+                </div>
+                <small>@row.PaidOn.ToString("dd.MM.yyyy") · @row.Actor @(row.Method == null ? " · Без движение на пари" : " · " + row.Method)</small>
+                @if (row.Note != null) { <p>@row.Note</p> }
+            </div>
+        }
+    </section>
+    <aside class="wh-panel si-card">
+        <h2>Текущо състояние</h2>
+        <dl class="si-figures">
+            <div><dt>По документа</dt><dd>@source.Total.ToString("N2") €</dd></div>
+            <div><dt>Корекции и прихващания</dt><dd>@source.Adjustment.ToString("N2") €</dd></div>
+            <div><dt>Платено нетно</dt><dd>@source.Paid.ToString("N2") €</dd></div>
+            <div class="si-total"><dt>@(source.Balance < 0 ? "За получаване" : source.Balance == 0 ? "Уредено" : "За плащане")</dt><dd>@Math.Abs(source.Balance).ToString("N2") €</dd></div>
+        </dl>
+        @if (source.Balance < 0)
+        {
+            <div class="wh-actions" staff-permission="Suppliers.Settle">
+                <a class="btn btn-outline-primary" asp-action="Create" asp-route-deliveryN="@input.DeliveryN" asp-route-invoiceN="@input.InvoiceN">Получени пари</a>
+                <a class="btn btn-outline-primary" asp-action="Create" asp-route-deliveryN="@input.DeliveryN" asp-route-invoiceN="@input.InvoiceN" asp-route-offset="true">Прихващане</a>
+            </div>
+        }
+        <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="debts" asp-route-state="refund">Всички суми за получаване</a>
+    </aside>
+</div>

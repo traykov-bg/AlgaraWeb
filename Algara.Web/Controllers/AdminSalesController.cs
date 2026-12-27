@@ -13,8 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Algara.Web.Controllers;
 
 [Authorize(Policy = "Staff")]
-[RequirePermission(PermissionCatalog.Settings.Manage, PermissionCatalog.Partners.View,
-    PermissionCatalog.Orders.View, PermissionCatalog.Payments.View)]
+[RequirePermission(PermissionCatalog.Sales.View)]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 [Route("admin/documents")]
 public sealed partial class AdminSalesController(SalesQueries queries, WarehousePostingService service,
@@ -26,21 +25,21 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
 
     [HttpGet("")]
     public async Task<IActionResult> Index([FromQuery] SalesFilter filter, CancellationToken ct) =>
-        View(await queries.RegisterAsync(filter, ct));
+        View(await queries.RegisterAsync(filter, await WarehousePermissions.ReadAsync(access, User, ct), ct));
 
-    [HttpGet("orders"), RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("orders"), RequirePermission(PermissionCatalog.Sales.Handover)]
     public Task<IActionResult> Orders(string? q, int page, int pageSize, CancellationToken ct) =>
         Sources(SaleSourcePurpose.Sale, q, page, pageSize, ct);
 
-    [HttpGet("receipts"), RequirePermission(PermissionCatalog.Payments.Correct)]
+    [HttpGet("receipts"), RequirePermission(PermissionCatalog.Sales.Correct)]
     public Task<IActionResult> Receipts(string? q, int page, int pageSize, CancellationToken ct) =>
         Sources(SaleSourcePurpose.Credit, q, page, pageSize, ct);
 
-    [HttpGet("invoice-receipts")]
+    [HttpGet("invoice-receipts"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public Task<IActionResult> InvoiceReceipts(string? q, int page, int pageSize, CancellationToken ct) =>
         Sources(SaleSourcePurpose.Invoice, q, page, pageSize, ct);
 
-    [HttpGet("advances")]
+    [HttpGet("advances"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> Advances(int? orderN, string? q, int page, int pageSize, CancellationToken ct)
     {
         if (!ModelState.IsValid) return BadRequest();
@@ -48,7 +47,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         return result == null ? RedirectToAction(nameof(Index)) : View(result);
     }
 
-    [HttpGet("advances/{paymentN:long}")]
+    [HttpGet("advances/{paymentN:long}"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> Advance([FromRoute] long paymentN, int? recipientN, string? recipientSearch,
         CancellationToken ct)
     {
@@ -83,7 +82,8 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (external != null) return View(nameof(ExternalCreditNote), external);
         if (note != null)
         {
-            var receipt = note.DocumentN is int id ? await queries.DetailAsync(id, ct) : null;
+            var receipt = note.DocumentN is int id && await access.HasPermissionAsync(User, PermissionCatalog.Sales.Print, ct)
+                ? await queries.DetailAsync(id, ct) : null;
             return View(nameof(CreditNote), new CreditNotePage(note, Receipt: receipt));
         }
         var issued = await queries.IssuedInvoiceAsync(n, ct);
@@ -109,7 +109,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         return View(nameof(Invoice), issued);
     }
 
-    [HttpGet("credit-notes")]
+    [HttpGet("credit-notes"), RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> CreditNotes(int? orderN, string? q, string? state, int page, int pageSize, CancellationToken ct)
     {
         if (!ModelState.IsValid || state is not (null or "waiting" or "all" or "receipts" or "invoices" or "advances"))
@@ -119,7 +119,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     }
 
     [HttpGet("credit-notes/invoices/{invoiceN:int}/prepare")]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> CreditFromInvoice([FromRoute] int invoiceN, CancellationToken ct,
         [FromQuery] int? receiptN = null)
     {
@@ -135,7 +135,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     private ITimeLimitedDataProtector CreditProtector =>
         protection.CreateProtector("Algara.CreditNote.Preview.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("credit-note"), RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [HttpGet("credit-note"), RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> CreditNote(int? documentN, long? refundN, CancellationToken ct)
     {
         if (!ModelState.IsValid || documentN.HasValue == refundN.HasValue) return BadRequest();
@@ -148,7 +148,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     }
 
     [HttpPost("credit-note/issue"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> IssueCreditNote([FromForm] string? token, [FromForm] bool confirmed, CancellationToken ct)
     {
         if (!confirmed || !ModelState.IsValid || string.IsNullOrWhiteSpace(token)) return BadRequest();
@@ -173,7 +173,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     private ITimeLimitedDataProtector InvoiceProtector =>
         protection.CreateProtector("Algara.Invoice.Preview.v2").ToTimeLimitedDataProtector();
 
-    [HttpGet("{n:int}/invoice")]
+    [HttpGet("{n:int}/invoice"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> Invoice(int n, int? recipientN, string? recipientSearch, int? methodN,
         string? advanceCheck, CancellationToken ct)
     {
@@ -191,7 +191,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (draft == null) return NotFound();
         draft.Error = InvoiceIssuance.BlockReason(draft);
         if (draft.Error == null && string.IsNullOrEmpty(draft.RecipientSearch) &&
-            await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct))
+            await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct))
         {
             var request = new InvoiceRequest(Guid.NewGuid(), draft.CompanyN, (draft as InvoicePreview)?.Receipt.N,
                 draft.RecipientN!.Value, draft.MethodN, InvoiceIssuance.Fingerprint(draft),
@@ -202,12 +202,12 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         return View(nameof(Invoice), draft);
     }
 
-    [HttpPost("advances/{paymentN:long}/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("advances/{paymentN:long}/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public Task<IActionResult> IssueAdvance([FromRoute] long paymentN, [FromForm] string? token,
         [FromForm] bool confirmed, CancellationToken ct) =>
         PostInvoiceAsync(null, paymentN, token, confirmed, ct);
 
-    [HttpPost("{n:int}/invoice/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [HttpPost("{n:int}/invoice/issue"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Sales.Issue)]
     public Task<IActionResult> IssueInvoice([FromRoute] int n, [FromForm] string? token,
         [FromForm] bool confirmed, CancellationToken ct) =>
         PostInvoiceAsync(n, null, token, confirmed, ct);
@@ -246,10 +246,12 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     public async Task<IActionResult> Document(int n, CancellationToken ct)
     {
         var page = await queries.DetailAsync(n, ct);
-        if (page == null) return NotFound();
-        if (page.Document.Direction != DocumentDirection.Outgoing ||
-            page.Document.DocumentTypeN is not (DocumentType.Receipt or DocumentType.Credit))
-            return RedirectToAction(nameof(Document), "AdminWarehouse", new { n });
+        if (page == null)
+        {
+            var rights = await WarehousePermissions.ReadAsync(access, User, ct);
+            return await queries.CanOpenStockDocumentAsync(n, rights, ct)
+                ? RedirectToAction(nameof(Document), "AdminWarehouse", new { n }) : NotFound();
+        }
         if (page.Document.DocumentTypeN == DocumentType.Receipt && page.Invoice != null)
         {
             ViewData["Cancellation"] = await queries.CancellationContextAsync(page.Invoice.N, n, ct);
@@ -267,54 +269,61 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
             if (link?.Note is { } note)
             {
                 ViewData["Cancellation"] = await queries.CancellationContextAsync(note.N, null, ct);
-                page.PairedNote = (await queries.IssuedCreditNoteAsync(note.N, ct, forPrint: true)).Internal;
+                if (await access.HasPermissionAsync(User, PermissionCatalog.Sales.Print, ct))
+                    page.PairedNote = (await queries.IssuedCreditNoteAsync(note.N, ct, forPrint: true)).Internal;
             }
         }
         return View(page);
     }
 
-    [HttpGet("prepare")]
+    [HttpGet("prepare"), RequirePermission(PermissionCatalog.Sales.Handover)]
     public async Task<IActionResult> Prepare(int? orderN, int? storeN, CancellationToken ct)
     {
         var input = new SaleInput { OrderN = orderN, StoreN = storeN ?? 0 };
-        if (!await access.HasPermissionAsync(User, WarehousePostingService.SalePermission(input), ct)) return Forbid();
+        if (!orderN.HasValue && !await access.HasPermissionAsync(User, PermissionCatalog.Orders.Create, ct)) return Forbid();
         var page = await queries.FormAsync(input, true, ct);
         if (page == null) return NotFound();
-        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
+        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
+        if (!page.CanIssueInvoice) input.IssueInvoice = false;
         if (!await access.HasPermissionAsync(User, PermissionCatalog.Payments.Record, ct)) input.Payment = "none";
         return View(page);
     }
 
-    [HttpGet("{n:int}/credit"), RequirePermission(PermissionCatalog.Payments.Correct)]
+    [HttpGet("{n:int}/credit"), RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> Credit(int n, CancellationToken ct)
     {
         var page = await queries.FormAsync(new SaleInput { SourceDocumentN = n }, true, ct);
         return page == null ? NotFound() : View(nameof(Prepare), page);
     }
 
-    [HttpGet("products"), RequirePermission(PermissionCatalog.Orders.Create)]
+    [HttpGet("products"), RequirePermission(PermissionCatalog.Sales.Handover, PermissionCatalog.Orders.Create)]
     public async Task<IActionResult> Products(int storeN, string? q, CancellationToken ct) =>
         Json(await queries.ProductsAsync(storeN, q, ct));
 
     [HttpGet("customers")]
     public async Task<IActionResult> Customers(string? q, CancellationToken ct)
     {
-        if (!await access.HasPermissionAsync(User, PermissionCatalog.Orders.Create, ct) &&
-            !await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct)) return Forbid();
+        if (!await access.HasPermissionAsync(User, PermissionCatalog.Sales.Handover, ct) &&
+            !await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct)) return Forbid();
         return Json(await queries.CustomersAsync(q, ct));
+    }
+
+    private async Task<bool> CanPostSaleAsync(SaleInput input, CancellationToken ct)
+    {
+        foreach (var permission in WarehousePostingService.SalePermissions(input))
+            if (!await access.HasPermissionAsync(User, permission, ct)) return false;
+        return true;
     }
 
     [HttpPost("preview"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Preview([FromForm] SaleInput input, CancellationToken ct)
     {
-        if (input.SourceInvoiceN.HasValue && (!input.IssueCreditNote || !input.SourceDocumentN.HasValue) ||
-            input.IssueInvoice && (input.IssueCreditNote || input.SourceDocumentN.HasValue))
+        if (input.SourceDocumentN.HasValue && (input.OrderN.HasValue || input.IssueInvoice) ||
+            input.IssueCreditNote && !input.SourceDocumentN.HasValue ||
+            input.SourceInvoiceN.HasValue && !input.IssueCreditNote)
             return BadRequest();
-        var canIssue = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
-        if (!await access.HasPermissionAsync(User, WarehousePostingService.SalePermission(input), ct) ||
-            (input.IssueCreditNote || input.IssueInvoice) && !canIssue ||
-            WarehousePostingService.RecordsPayment(input) && !await access.HasPermissionAsync(User, PermissionCatalog.Payments.Record, ct))
-            return Forbid();
+        var canIssue = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
+        if (!await CanPostSaleAsync(input, ct)) return Forbid();
         var page = await queries.FormAsync(input, false, ct);
         if (input.SourceInvoiceN.HasValue && page?.CreditSource == null)
             return CreditProblem("Фактурата или остатъкът за кредитиране са променени. Изберете фактурата отново.", 409);
@@ -343,6 +352,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
         { return BadRequest("Прегледът липсва или е изтекъл. Прегледайте разписката отново."); }
         if (preview == null || preview.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
+        if (!await CanPostSaleAsync(preview.Input, ct)) return Forbid();
         if (!ModelState.IsValid || !confirmed && (preview.Input.IssueCreditNote || preview.Input.IssueInvoice) ||
             preview.CheckAdvance && !noExternalAdvance || preview.ZeroInvoice && !confirmZero) return BadRequest();
         var (n, error) = await service.IssueAsync(preview.Input, preview.Fingerprint, User, ct, noExternalAdvance, confirmZero);
@@ -356,7 +366,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         var page = await queries.FormAsync(preview.Input, false, ct);
         if (preview.Input.SourceInvoiceN.HasValue && page?.CreditSource == null) return CreditProblem(error, 409);
         if (page == null) return Conflict(error);
-        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
+        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
         page.Error = error;
         return View(nameof(Prepare), page);
     }

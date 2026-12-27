@@ -14,7 +14,7 @@
 <section class="aw-panel mb-3">
     <header class="aw-head">
         <h2>Поръчка №@order.N</h2>
-        <a class="aw-link" asp-action="Proforma">Смени поръчката</a>
+        <a staff-permission="Sales.Issue" class="aw-link" asp-action="Proforma">Смени поръчката</a>
     </header>
     @if (Model.FixedRecipient)
     {

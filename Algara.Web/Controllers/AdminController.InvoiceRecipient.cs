@@ -11,7 +11,7 @@ public partial class AdminController
 {
     [HttpGet("documents/prepare/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> SaleRecipient()
     {
         if (!await CanAsync("Orders.Create") && !await CanAsync("Orders.ChangeStatus")) return Forbid();
@@ -21,7 +21,7 @@ public partial class AdminController
 
     [HttpPost("documents/prepare/recipient"), ValidateAntiForgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> SaleRecipient([FromForm] PartnerForm form,
         [FromServices] SalesQueries queries, CancellationToken ct)
     {
@@ -32,7 +32,7 @@ public partial class AdminController
 
     [HttpGet("documents/external-sales/{receiptN:int}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> ExternalSaleRecipient([FromRoute] int receiptN, int? methodN,
         [FromServices] SalesQueries queries, CancellationToken ct)
     {
@@ -43,7 +43,7 @@ public partial class AdminController
 
     [HttpPost("documents/external-sales/{receiptN:int}/recipient"), ValidateAntiForgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> ExternalSaleRecipient([FromRoute] int receiptN, int? methodN,
         [FromForm] PartnerForm form, [FromServices] SalesQueries queries, CancellationToken ct)
     {
@@ -61,7 +61,7 @@ public partial class AdminController
 
     [HttpGet("documents/external-advances/{paymentN:long}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> ExternalAdvanceRecipient([FromRoute] long paymentN, int? methodN,
         [FromServices] SalesQueries queries, CancellationToken ct)
     {
@@ -72,7 +72,7 @@ public partial class AdminController
 
     [HttpPost("documents/external-advances/{paymentN:long}/recipient"), ValidateAntiForgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> ExternalAdvanceRecipient([FromRoute] long paymentN, int? methodN,
         [FromForm] PartnerForm form, [FromServices] SalesQueries queries, CancellationToken ct)
     {
@@ -90,7 +90,7 @@ public partial class AdminController
 
     [HttpGet("documents/advances/{paymentN:long}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> AdvanceRecipient([FromRoute] long paymentN, [FromServices] SalesQueries queries,
         CancellationToken ct)
     {
@@ -101,7 +101,7 @@ public partial class AdminController
 
     [HttpPost("documents/advances/{paymentN:long}/recipient"), ValidateAntiForgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> AdvanceRecipient([FromRoute] long paymentN, [FromForm] PartnerForm form,
         [FromServices] SalesQueries queries, CancellationToken ct)
     {
@@ -112,7 +112,7 @@ public partial class AdminController
 
     [HttpGet("documents/{receiptN:int}/recipient")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> InvoiceRecipient([FromRoute] int receiptN, [FromServices] SalesQueries queries,
         CancellationToken ct)
     {
@@ -123,7 +123,7 @@ public partial class AdminController
 
     [HttpPost("documents/{receiptN:int}/recipient"), ValidateAntiForgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [RequirePermission("Settings.Manage", "Partners.View", "Partners.Create", "Orders.View", "Payments.View")]
+    [RequirePermission("Sales.Issue", "Partners.View", "Partners.Create")]
     public async Task<IActionResult> InvoiceRecipient([FromRoute] int receiptN, [FromForm] PartnerForm form,
         [FromServices] SalesQueries queries, CancellationToken ct)
     {

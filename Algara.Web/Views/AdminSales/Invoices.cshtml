@@ -5,7 +5,9 @@
     var cancel = Model.SelectCancellation;
     var choosing = pick || cancel;
     var listAction = pick ? "DebitNote" : cancel ? "CancelInvoice" : "Invoices";
-    var titleText = pick ? "Дебитно известие" : cancel ? "Анулиране и замяна" : "Издадени фактури";
+    var canIssue = await SalesAccess.HasPermissionAsync(User, "Sales.Issue", Context.RequestAborted);
+    var cancelLabel = canIssue ? "Анулиране и замяна" : "Анулиране";
+    var titleText = pick ? "Дебитно известие" : cancel ? cancelLabel : "Издадени фактури";
     ViewData["Title"] = titleText;
     var filters = new Dictionary<string, string>();
     if (!string.IsNullOrEmpty(Model.Search)) filters["q"] = Model.Search;
@@ -39,33 +41,36 @@
     else if (Model.SalesActive)
     {
         <div class="aw-actions">
-            <div class="dropdown" staff-permission="Payments.View">
-                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown"
-                        aria-expanded="false" id="external-operations">
-                    <i class="bi bi-folder2-open" aria-hidden="true"></i> Външни документи
-                </button>
-                <nav class="dropdown-menu dropdown-menu-end" aria-labelledby="external-operations">
-                    <partial name="_ExternalOperationLinks" model="Model.SalesActive" />
-                </nav>
-            </div>
-            <a class="btn btn-outline-primary" asp-action="Advances"><i class="bi bi-plus-lg" aria-hidden="true"></i> Авансова фактура</a>
-            <a class="btn btn-outline-primary" asp-action="Proforma" staff-permission="Orders.ChangeStatus"><i class="bi bi-file-earmark-ruled" aria-hidden="true"></i> Проформа</a>
-            <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Самостоятелна фактура</a>
-            <a class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
-            <a class="btn btn-outline-primary" asp-action="CombinedInvoice"><i class="bi bi-files" aria-hidden="true"></i> Обща фактура</a>
-            <a class="btn btn-outline-primary" asp-action="DebitNote" staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
-            <a class="btn btn-outline-primary" asp-action="CancelInvoice" staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Анулиране и замяна</a>
+            @if (canIssue || await SalesAccess.HasPermissionAsync(User, "Sales.Correct", Context.RequestAborted))
+            {
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown"
+                            aria-expanded="false" id="external-operations">
+                        <i class="bi bi-folder2-open" aria-hidden="true"></i> Външни документи
+                    </button>
+                    <nav class="dropdown-menu dropdown-menu-end" aria-labelledby="external-operations">
+                        <partial name="_ExternalOperationLinks" model="Model.SalesActive" />
+                    </nav>
+                </div>
+            }
+            <a staff-permission="Sales.Issue" class="btn btn-outline-primary" asp-action="Advances"><i class="bi bi-plus-lg" aria-hidden="true"></i> Авансова фактура</a>
+            <a class="btn btn-outline-primary" asp-action="Proforma" staff-permission="Sales.Issue"><i class="bi bi-file-earmark-ruled" aria-hidden="true"></i> Проформа</a>
+            <a class="btn btn-outline-primary" asp-action="Standalone" staff-permission="Sales.Issue"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Самостоятелна фактура</a>
+            <a staff-permission="Sales.Issue" class="btn btn-primary" asp-action="InvoiceReceipts"><i class="bi bi-plus-lg" aria-hidden="true"></i> Фактура по разписка</a>
+            <a staff-permission="Sales.Issue" class="btn btn-outline-primary" asp-action="CombinedInvoice"><i class="bi bi-files" aria-hidden="true"></i> Обща фактура</a>
+            <a class="btn btn-outline-primary" asp-action="DebitNote" staff-permission="Sales.Correct"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие</a>
+            <a class="btn btn-outline-primary" asp-action="CancelInvoice" staff-permission="Sales.Cancel"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> @cancelLabel</a>
         </div>
     }
 </header>
 <nav class="wh-tabs" aria-label="Регистри на документи">
     <a asp-action="Index">Стокови документи</a>
     <a asp-action="Invoices" aria-current="@(choosing ? null : "page")">Издадени фактури</a>
-    @if (pick) { <a asp-action="DebitNote" aria-current="page">Дебитно известие</a> }
-    @if (cancel) { <a asp-action="CancelInvoice" aria-current="page">Анулиране и замяна</a> }
-    <a asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Payments.View">Получени документи</a>
+    @if (pick) { <a staff-permission="Sales.Correct" asp-action="DebitNote" aria-current="page">Дебитно известие</a> }
+    @if (cancel) { <a staff-permission="Sales.Cancel" asp-action="CancelInvoice" aria-current="page">@cancelLabel</a> }
+    <a asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Suppliers.Invoices">Получени документи</a>
     <a asp-action="Proformas">Издадени проформи</a>
-    @if (Model.SalesActive) { <a asp-action="CreditNotes">Кредитни известия</a> }
+    @if (Model.SalesActive) { <a staff-permission="Sales.Correct" asp-action="CreditNotes">Кредитни известия</a> }
     @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>
 @if (pick)
@@ -193,8 +198,8 @@ else
                         }
                         @if (!choosing && !row.Cancelled && Model.SalesActive)
                         {
-                            <small staff-permission="Payments.Correct,Orders.ChangeStatus">
-                                <a asp-action="CancelInvoice" asp-route-n="@row.N">Анулиране и замяна</a>
+                            <small>
+                                <a staff-permission="Sales.Cancel" asp-action="CancelInvoice" asp-route-n="@row.N">@cancelLabel</a>
                             </small>
                         }
                     </td>
@@ -214,7 +219,7 @@ else
                             }
                             @if (debit.OrderN.HasValue)
                             {
-                                <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@debit.OrderN">Поръчка №@debit.OrderN</a></small>
+                                <small><a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@debit.OrderN">Поръчка №@debit.OrderN</a></small>
                             }
                         }
                         @if (row.Credit is { } credit)
@@ -226,16 +231,16 @@ else
                             }
                             else if (credit.RefundN is long refundN)
                             {
-                                <small><a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@credit.OrderN"
+                                <small><a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@credit.OrderN"
                                           asp-fragment="payment-@refundN">Връщане на пари №@refundN</a></small>
                             }
                             <small>Поръчка №@credit.OrderN</small>
                         }
                         @if (row.Advance is { } advance)
                         {
-                            <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@advance.OrderN"
+                            <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@advance.OrderN"
                                asp-fragment="payment-@advance.PaymentN">Плащане №@advance.PaymentN</a>
-                            <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@advance.OrderN">Поръчка №@advance.OrderN</a></small>
+                            <small><a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@advance.OrderN">Поръчка №@advance.OrderN</a></small>
                         }
                         @if (!row.Cancelled && row.Standalone is { } own)
                         {
@@ -246,7 +251,7 @@ else
                             else if (own.Goods) { <span class="aw-tag">За предаване</span> }
                             else { <span>Само услуги</span> }
                             var due = row.Total + own.DebitedAmount - own.Paid;
-                            <small>@(due == 0 ? "Платена" : $"За плащане {due:N2} €")</small>
+                            <small staff-permission="Payments.View">@(due == 0 ? "Платена" : $"За плащане {due:N2} €")</small>
                         }
                         @foreach (var receipt in row.Receipts)
                         {
@@ -259,7 +264,7 @@ else
                                 {
                                     <a asp-action="Document" asp-route-n="@receipt.DocumentN">№@receipt.Number · @receipt.Store</a>
                                 }
-                                <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@receipt.OrderN">Поръчка №@receipt.OrderN</a></small>
+                                <small><a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@receipt.OrderN">Поръчка №@receipt.OrderN</a></small>
                             </div>
                         }
                         @foreach (var link in row.Debits)
@@ -274,7 +279,7 @@ else
                     {
                         <td class="text-end">
                             <a class="btn btn-sm btn-outline-primary" asp-action="CancelInvoice" asp-route-n="@row.N"
-                               staff-permission="Payments.Correct,Orders.ChangeStatus" aria-label="Избери документ №@row.Number">Избери</a>
+                               staff-permission="Sales.Cancel" aria-label="Избери документ №@row.Number">Избери</a>
                         </td>
                     }
                     else if (pick)
@@ -284,13 +289,13 @@ else
                             {
                                 @foreach (var part in row.Receipts)
                                 {
-                                    <a class="btn btn-sm btn-outline-primary my-1" asp-action="DebitNote" asp-route-invoiceN="@row.N"
+                                    <a staff-permission="Sales.Correct" class="btn btn-sm btn-outline-primary my-1" asp-action="DebitNote" asp-route-invoiceN="@row.N"
                                        asp-route-receiptN="@part.DocumentN" aria-label="Разписка №@part.Number · Поръчка №@part.OrderN">Разписка №@part.Number</a>
                                 }
                             }
                             else
                             {
-                                <a class="btn btn-sm btn-primary" asp-action="DebitNote" asp-route-invoiceN="@row.N"
+                                <a staff-permission="Sales.Correct" class="btn btn-sm btn-primary" asp-action="DebitNote" asp-route-invoiceN="@row.N"
                                    aria-label="Избери фактура №@row.Number">Избери</a>
                             }
                         </td>

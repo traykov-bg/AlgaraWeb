@@ -14,7 +14,7 @@
         <span class="wh-company">Стокова разписка №@sale.Receipt.Number · Поръчка №@sale.OrderN</span>
     </div>
     <div class="aw-actions">
-        <a class="aw-link" asp-action="ExternalSales">Избери друга разписка</a>
+        <a staff-permission="Sales.Issue" class="aw-link" asp-action="ExternalSales">Избери друга разписка</a>
         <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
     </div>
 </header>

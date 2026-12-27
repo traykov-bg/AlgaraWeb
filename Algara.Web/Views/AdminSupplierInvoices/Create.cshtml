@@ -34,12 +34,13 @@
 @if (input.SupplierN > 0 && input.Rows.Count > 0)
 {
     <form class="si-columns" asp-action="Preview" method="post" data-si-editor
-          data-mode="@(correction ? input.TypeN == InvoiceType.Credit ? "credit" : "debit" : input.Expense ? "expense" : "goods")">
+          data-mode="@(input.ReturnN.HasValue ? "return" : correction ? input.TypeN == InvoiceType.Credit ? "credit" : "debit" : input.Expense ? "expense" : "goods")">
         <input type="hidden" asp-for="Input.CompanyN" />
         <input type="hidden" asp-for="Input.SubmissionId" />
         <input type="hidden" asp-for="Input.TypeN" />
         <input type="hidden" asp-for="Input.SupplierN" />
         <input type="hidden" asp-for="Input.SourceN" />
+        @if (input.ReturnN.HasValue) { <input type="hidden" asp-for="Input.ReturnN" /> }
         <input type="hidden" asp-for="Input.Expense" />
         <div class="si-stack">
             <section class="wh-panel si-card">

@@ -41,7 +41,7 @@
         <a class="aw-link" asp-action="Invoices">Издадени фактури</a>
         @if (Model.OrderN.HasValue)
         {
-            <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN</a>
+            <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN</a>
         }
     </div>
 </header>
@@ -113,7 +113,7 @@
         else if (external)
         {
             <p>Проверете „Всички корекции“ за вече отразени разписки и известия. Върнатите пари по аванс се записват в „Плащания“.</p>
-            <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@Model.OrderN">Проверете плащанията</a>
+            <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@Model.OrderN">Проверете плащанията</a>
         }
         else if (state == "advances")
         {
@@ -153,14 +153,14 @@ else
                         }
                         else
                         {
-                            <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                            <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
                                asp-fragment="payment-@row.RefundN">Връщане на пари №@row.RefundN</a>
                             <small>@row.Date.ToString("dd.MM.yyyy") г. · По авансово плащане №@row.PaymentN</small>
                         }
                         @if ((!external || row.DocumentN.HasValue) && !string.IsNullOrWhiteSpace(row.Reason)) { <small>@row.Reason</small> }
                     </td>
                     <td data-label="Поръчка и получател">
-                        <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a>
+                        <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a>
                         @if (row.Recipient != null) { <small>@row.Recipient</small> }
                     </td>
                     <td data-label="Състояние">
@@ -198,7 +198,7 @@ else
                         else if (row.Pending)
                         {
                             <a class="btn btn-sm btn-primary" asp-action="@(external ? "ExternalCreditNote" : "CreditNote")" asp-route-documentN="@row.DocumentN"
-                               asp-route-refundN="@row.RefundN" staff-permission="Payments.Correct,Orders.ChangeStatus">@(external ? "Свържи известие" : "Кредитно известие")</a>
+                               asp-route-refundN="@row.RefundN" staff-permission="Sales.Correct">@(external ? "Свържи известие" : "Кредитно известие")</a>
                         }
                         else if (row.Status == CreditNoteLink.Included)
                         {
@@ -210,7 +210,7 @@ else
                         }
                         else
                         {
-                            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
+                            <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@row.OrderN"
                                asp-fragment="payment-@row.RefundN">Преглед</a>
                         }
                     </td>

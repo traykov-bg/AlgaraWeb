@@ -552,7 +552,7 @@ namespace Algara.Web.Controllers
                     .GroupBy(p => p.OrderN).Select(g => new { N = g.Key, Total = g.Sum(p => p.Amount) })
                     .ToDictionaryAsync(p => p.N, p => p.Total, ct);
             var countsByOrder = new Dictionary<int, int>();
-            if (paid != null && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
+            if (await CanAsync("Sales.View"))
                 countsByOrder = await _shopDb.ActiveDocuments.Where(d => d.OrderN.HasValue && ids.Contains(d.OrderN.Value) &&
                         _shopDb.OwnCompanyRegisters.Any(r => r.CompanyN == d.Store.Partner.CompanyPartnerN && r.CompanyN != null))
                     .GroupBy(d => d.OrderN!.Value).Select(g => new { N = g.Key, Count = g.Count() })
@@ -652,7 +652,7 @@ namespace Algara.Web.Controllers
             var canViewPayments = await CanAsync("Payments.View");
             var salesCompany = await WarehouseAvailability.ActiveCompanyAsync(shop, HttpContext.RequestAborted);
             vm.SalesActive = salesCompany.HasValue;
-            if (canViewPayments && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
+            if (await CanAsync("Sales.View"))
             {
                 vm.Documents = await (from document in shop.ActiveDocuments
                     join type in shop.DocumentTypes on document.DocumentTypeN equals type.N

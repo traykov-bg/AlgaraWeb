@@ -93,7 +93,7 @@ public partial class ShopDbContext
     {
         if (ChangeTracker.Entries().Any(e => e.State is EntityState.Modified or EntityState.Deleted &&
             (e.Entity is InvoiceDetail or InvoiceItemDetail or InvoiceItem or InvoiceCancellation or ReceiptReplacement
-                or SupplierInvoiceDetail or SupplierPayment ||
+                or SupplierInvoiceDetail or SupplierPayment or SupplierOffset or SupplierReturnLine ||
              e.Entity is Invoice i && i.InvoiceTypeN == InvoiceType.Debit && i.Direction != DocumentDirection.Incoming)))
             throw new InvalidOperationException("Issued invoice details and lines are immutable.");
 
@@ -172,6 +172,8 @@ public partial class ShopDbContext
     private static bool ValidSupplierInvoice(Invoice invoice)
     {
         if (invoice.Status != "Received" || invoice.Supplier is not { } supplier ||
+            supplier.ReturnDocumentN != null && (invoice.InvoiceTypeN != InvoiceType.Credit ||
+                supplier.ReturnDocumentN <= 0 || invoice.Items.Any(l => l.IsService)) ||
             invoice.InvoiceNumberN != InvoiceNumber.Received || invoice.Details != null ||
             invoice.Standalone != null || invoice.Proforma != null || invoice.Receipts.Count != 0 ||
             invoice.Items.Count == 0 || invoice.Items.Any(l => l.SupplierInvoice != supplier || l.IsCancelled ||

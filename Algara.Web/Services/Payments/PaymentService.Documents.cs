@@ -55,8 +55,7 @@ public sealed partial class PaymentService
         var access = new StaffAccessService(identity);
         return await access.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct)
             && await access.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct)
-            && (!invoice || await access.HasPermissionAsync(actor, PermissionCatalog.Settings.Manage, ct)
-                && await access.HasPermissionAsync(actor, PermissionCatalog.Partners.View, ct));
+            && (!invoice || await access.HasPermissionAsync(actor, PermissionCatalog.Sales.View, ct));
     }
 
     private static OrderPaymentDocument CreateDocument(OrderPayment payment, PreparedPrivateDocument document, string actorId, DateTime now)

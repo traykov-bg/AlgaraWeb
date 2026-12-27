@@ -1,0 +1,19 @@
+﻿@model Algara.Web.ViewModels.Admin.SupplierReturnLink
+<div class="si-line" staff-permission="Suppliers.Invoices">
+    <div>
+        <a asp-controller="AdminSupplierReturns" asp-action="Details" asp-route-n="@Model.ReturnN">Кредитна разписка №@Model.Number</a>
+        <small>По <a asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@Model.InvoiceN">фактура №@Model.InvoiceNumber</a>
+            · @Model.Quantity бр. · @Model.Amount.ToString("N2") €</small>
+        @if (Model.NoteN.HasValue)
+        {
+            <a asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@Model.NoteN">Кредитно известие №@Model.NoteNumber</a>
+        }
+        else if (Model.Amount > 0)
+        {
+            <small>Очаква се кредитно известие</small>
+            <a class="btn btn-outline-primary btn-sm mt-2" asp-controller="AdminSupplierInvoices" asp-action="Create"
+               asp-route-sourceN="@Model.InvoiceN" asp-route-typeN="@InvoiceType.Credit" asp-route-returnN="@Model.ReturnN"
+               staff-permission="Suppliers.Correct">Свържи известие</a>
+        }
+    </div>
+</div>

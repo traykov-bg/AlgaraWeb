@@ -23,7 +23,7 @@
                 <div class="debit-parts">
                     @foreach (var part in Model.Parts)
                     {
-                        <a asp-action="DebitNote" asp-route-invoiceN="@input.SourceInvoiceN" asp-route-receiptN="@part.ReceiptN"
+                        <a staff-permission="Sales.Correct" asp-action="DebitNote" asp-route-invoiceN="@input.SourceInvoiceN" asp-route-receiptN="@part.ReceiptN"
                            aria-current="@(selected?.ReceiptN == part.ReceiptN ? "true" : null)">
                             <strong>Разписка №@part.ReceiptNumber · @part.Original.ToString("N2") €</strong>
                             <small>Поръчка №@part.OrderN · Остатък @part.Due.ToString("N2") €</small>
@@ -37,7 +37,7 @@
                 {
                     <div class="aw-actions">
                         <a class="aw-link" asp-action="Document" asp-route-n="@selected.ReceiptN">Разписка №@selected.ReceiptNumber</a>
-                        <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@selected.OrderN">Поръчка №@selected.OrderN</a>
+                        <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@selected.OrderN">Поръчка №@selected.OrderN</a>
                     </div>
                 }
                 else { <small>Самостоятелна фактура</small> }

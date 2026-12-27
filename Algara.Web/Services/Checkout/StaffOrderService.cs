@@ -124,8 +124,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         var access=new StaffAccessService(identity);
         foreach(var permission in new[]{PermissionCatalog.Orders.View,PermissionCatalog.Orders.Create,PermissionCatalog.Partners.View})
             if(!await access.HasPermissionAsync(actor,permission,ct)) return Fail("Нямате право за служебно създаване на поръчки.");
-        if (proformaN.HasValue && (!await access.HasPermissionAsync(actor, PermissionCatalog.Settings.Manage, ct) ||
-            !await access.HasPermissionAsync(actor, PermissionCatalog.Payments.View, ct)))
+        if (proformaN.HasValue && !await access.HasPermissionAsync(actor, PermissionCatalog.Sales.View, ct))
             return Fail("Нямате право за подготовка на поръчка по проформа.");
         db.ChangeTracker.Clear();
         var existing=await db.Orders.AsNoTracking().SingleOrDefaultAsync(o=>o.SubmissionId==ticket.Id,ct);

@@ -12,7 +12,7 @@
     <h1 class="admin-title">@ViewData["Title"]</h1>
     <div class="aw-actions">
         <a asp-action="CancellationHistory" asp-route-n="@Model.Original.N" class="aw-link"><i class="bi bi-arrow-left" aria-hidden="true"></i>История на анулирането</a>
-        <button type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer" aria-hidden="true"></i> Печат / PDF</button>
+        <button staff-permission="Sales.Print" type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer" aria-hidden="true"></i> Печат / PDF</button>
     </div>
 </header>
 <partial name="_CancellationProtocol" model="Model" />

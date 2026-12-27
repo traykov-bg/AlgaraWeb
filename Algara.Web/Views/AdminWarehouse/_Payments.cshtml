@@ -6,7 +6,7 @@
 }
 @if (!d.IsSupplierNumber)
 {
-    <details class="wh-panel wh-detail" open="@(reference.Number != null)">
+    <details class="wh-panel wh-detail" open="@(reference.Number != null)" staff-permission="Suppliers.Receive">
         <summary>Добави номер от доставчика</summary>
         <form class="wh-fields" method="post" asp-action="Reference" asp-all-route-data="@Model.Origin?.Routes()">
             <input type="hidden" name="DocumentN" value="@d.N" />
@@ -20,22 +20,24 @@
         </form>
     </details>
 }
+@if (!Model.Access.Financial) { return; }
 <dl class="wh-summary">
     @if (Model.Adjustment != 0)
     {
-        <div><dt>От известия</dt><dd>@Model.Adjustment.ToString("+#,##0.00;-#,##0.00;0.00") €</dd></div>
+        <div><dt>Корекции и прихващания</dt><dd>@Model.Adjustment.ToString("+#,##0.00;-#,##0.00;0.00") €</dd></div>
     }
     <div><dt>Задължение</dt><dd>@Model.AdjustedTotal.ToString("N2") €</dd></div>
-    <div><dt>Платено</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
+    <div><dt>Платено нетно</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
     <div><dt>@(Model.Balance < 0 ? "Доставчикът ни дължи" : "Остатък")</dt><dd>@Math.Abs(Model.Balance).ToString("N2") €</dd></div>
 </dl>
+<partial name="_SupplierSettlementLinks" model="new SupplierSettlementLinks(d.N, null, Model.Balance)" />
 @if (Model.Balance > 0)
 {
     <section class="wh-panel wh-operation" id="payment" staff-permission="Payments.Record">
         <h2>Плащане към доставчика</h2>
         @if (Model.Methods.Count == 0)
         {
-            <p>Първо добавете активен начин на плащане в <a asp-controller="AdminPaymentSettings" asp-action="Index">Настройки</a>.</p>
+            <p>Липсва активен начин на плащане. <a asp-controller="AdminPaymentSettings" asp-action="Index" staff-permission="Settings.Manage">Настройки</a></p>
         }
         else
         {
@@ -71,7 +73,7 @@
 {
     <section class="wh-panel">
         <div class="wh-count">
-            <strong>Изходящи плащания</strong>
+            <strong>Плащания с доставчика</strong>
             <a asp-controller="AdminPayments" asp-action="Register" asp-route-documentN="@d.N" staff-permission="Orders.View">Общ регистър</a>
         </div>
         <table class="wh-table">
@@ -81,7 +83,7 @@
             {
                 <tr>
                     <td>@p.PaidOn.ToString("dd.MM.yyyy")</td><td data-label="Начин">@p.MethodName</td>
-                    <td data-label="Сума">@p.Amount.ToString("N2") €</td><td data-label="Служител">@p.ActorName</td>
+                    <td data-label="Сума">@(p.Amount < 0 ? "Получени" : "Платени") @Math.Abs(p.Amount).ToString("N2") €</td><td data-label="Служител">@p.ActorName</td>
                     <td data-label="Бележка">@p.Note</td>
                 </tr>
             }

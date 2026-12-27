@@ -124,6 +124,8 @@ public sealed class AdminAccessController(IdentityDbContext db, AccessManagement
             vm.AvailableRoles.Add(role.Name);
             vm.MemberCounts[role.Name] = role.Members;
             vm.GrantCounts[role.Name] = grants.Count;
+            if (vm.ShowEditor && role.Name != vm.RoleName)
+                vm.PreviewGrants[role.Name] = grants.Select(p => p.Key).ToArray();
             vm.VisibleModules[role.Name] = grants.Where(p => p.Key.EndsWith(".View", StringComparison.Ordinal)
                 || p.Key is PermissionCatalog.Access.ViewHistory or PermissionCatalog.Settings.Manage)
                 .Select(p => p.Module).Distinct().ToArray();

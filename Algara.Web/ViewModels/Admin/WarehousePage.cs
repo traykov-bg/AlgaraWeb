@@ -1,5 +1,7 @@
 ﻿using Algara.Data.Models;
+using Algara.Web.Services.Warehouse;
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Algara.Web.ViewModels.Admin;
 
@@ -74,6 +76,7 @@ public sealed class WarehouseFilter
 
 public sealed class WarehousePage
 {
+    public WarehousePermissions Access { get; init; } = new();
     public WarehouseFilter Filter { get; init; } = new();
     public WarehouseInput Draft { get; set; } = new();
     public string? Error { get; set; }
@@ -120,7 +123,10 @@ public sealed record WarehouseProduct(int ProductN, int? VariantN, string Name, 
 {
     public List<WarehouseBalance> Stores { get; set; } = [];
 }
-public sealed record WarehouseBalance(int StoreN, int ProductN, int? VariantN, int Quantity, int Reserved, decimal Value, string Version);
+public sealed record WarehouseBalance(int StoreN, int ProductN, int? VariantN, int Quantity, int Reserved,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [property: Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+    decimal? Value, string Version);
 public sealed class WarehouseStockRow
 {
     public int ProductN { get; init; }
@@ -135,11 +141,15 @@ public sealed class WarehouseStockRow
     public long SiteAvailability(IReadOnlySet<int> enabledStores) =>
         Stores.Where(s => enabledStores.Contains(s.StoreN)).Sum(s => (long)s.Quantity - s.Reserved);
 }
-public sealed record WarehouseMovementRow(int? DocumentN, DocumentDirection Direction, string Type, string Number, DateOnly PostedOn, string Store,
-    string Name, string Sku, int Quantity, decimal Value, decimal Revaluation, int QuantityAfter, decimal StockValueAfter);
+public sealed record WarehouseMovementRow(int? DocumentN, int TypeN, DocumentDirection Direction, string Type, string Number, DateOnly PostedOn, string Store,
+    string Name, string Sku, int Quantity, decimal? Value, decimal? Revaluation, int QuantityAfter, decimal? StockValueAfter);
 public sealed class WarehouseBill
 {
     public int N { get; init; }
+    public int? SupplierCompanyN { get; init; }
+    public string SettlementKey => (IsExpense ? "I:" : "D:") + N;
+    public string SettlementName => (IsExpense ? "Разходна фактура №" : "Доставка №") + Number;
+    public DateOnly DocumentDate { get; init; }
     public bool IsExpense { get; init; }
     public string Number { get; init; } = "";
     public bool Internal { get; init; }
@@ -149,6 +159,7 @@ public sealed class WarehouseBill
     public DateOnly? DueOn { get; init; }
     public string? FirstItem { get; init; }
     public int Lines { get; init; }
+    public long Quantity { get; init; }
     public decimal Net { get; init; }
     public decimal Total { get; init; }
     public decimal Adjustment { get; init; }
@@ -157,11 +168,12 @@ public sealed class WarehouseBill
     public decimal Balance => AdjustedTotal - Paid;
 }
 public sealed record WarehousePaidRow(int? DocumentN, int? InvoiceN, string Number, string Supplier, DateOnly PaidOn, string Method, decimal Amount);
-public sealed record WarehouseSupplierDocument(int N, int TypeN, string Number, bool Internal, DateOnly Date, decimal Amount);
+public sealed record WarehouseSupplierDocument(int N, int TypeN, string Number, bool Internal, DateOnly Date, decimal Amount, int? ReturnN = null);
 public sealed record WarehouseParty(string SiteName, WarehouseSite? Site);
 public sealed record WarehouseSite(string SiteName);
 public sealed class WarehouseDocumentPage
 {
+    public WarehousePermissions Access { get; init; } = new();
     public WarehouseFilter? Origin { get; set; }
     public int CompanyN { get; init; }
     public string CompanyName { get; init; } = "";
@@ -176,8 +188,10 @@ public sealed class WarehouseDocumentPage
     public List<WarehouseOption> Related { get; set; } = [];
     public List<WarehouseSupplierDocument> SupplierDocuments { get; set; } = [];
     public Dictionary<int, int> InvoicedUnits { get; set; } = [];
-    public int RemainingUnits => Document.Items.Sum(i => i.Units - InvoicedUnits.GetValueOrDefault(i.N));
-    public decimal RemainingAmount => Document.TotalAmount -
+    public Dictionary<int, int> ReturnedUnbilled { get; set; } = [];
+    public decimal ReturnedUnbilledAmount { get; set; }
+    public int RemainingUnits => Document.Items.Sum(i => i.Units - InvoicedUnits.GetValueOrDefault(i.N) - ReturnedUnbilled.GetValueOrDefault(i.N));
+    public decimal RemainingAmount => Document.TotalAmount - ReturnedUnbilledAmount -
         SupplierDocuments.Where(i => i.TypeN == InvoiceType.Sale).Sum(i => i.Amount);
     public decimal Revaluation { get; set; }
     public decimal Adjustment { get; set; }

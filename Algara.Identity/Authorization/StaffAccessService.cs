@@ -42,8 +42,13 @@ public sealed class StaffAccessService(IdentityDbContext db)
         if (roleNumbers.Length == 0) return new(false, false, new(StringComparer.Ordinal));
         var grants = await db.RolePermissions.AsNoTracking().Where(p => roleNumbers.Contains(p.RoleN))
             .Select(p => new { p.PermissionKey, RoleName = p.Role.Name }).ToListAsync(cancellationToken);
-        return new(true, false, grants.Where(p => PermissionCatalog.Find(p.PermissionKey)?.CanBeGrantedTo(p.RoleName) == true)
-            .Select(p => p.PermissionKey).ToHashSet(StringComparer.Ordinal));
+        var permissions = grants.Where(p => PermissionCatalog.Find(p.PermissionKey)?.CanBeGrantedTo(p.RoleName) == true)
+            .Select(p => p.PermissionKey).ToHashSet(StringComparer.Ordinal);
+        // Check the union of the user's roles, even for inconsistent, manually assigned grants.
+        bool HasPrerequisites(string key) => PermissionCatalog.RequiredGrants(key)
+            .All(required => permissions.Contains(required) && HasPrerequisites(required));
+        permissions.RemoveWhere(key => PermissionCatalog.IsDocumentPermission(key) && !HasPrerequisites(key));
+        return new(true, false, permissions);
     }
 
     public static async Task<ApplicationUser?> FindAuthenticatedUserAsync(IdentityDbContext db, ClaimsPrincipal principal, CancellationToken cancellationToken)

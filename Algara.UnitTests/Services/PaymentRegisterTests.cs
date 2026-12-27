@@ -104,7 +104,7 @@ public sealed class PaymentRegisterTests
     }
 
     [Fact]
-    public void CommonRegisterRequiresBothSourcesPermissions()
+    public void CommonRegisterRequiresPaymentAccessWithSourcesScopedSeparately()
     {
         var controller = typeof(AdminPaymentsController);
         var keys = controller.GetCustomAttributes<RequirePermissionAttribute>()
@@ -112,15 +112,14 @@ public sealed class PaymentRegisterTests
             .SelectMany(a => a.Permissions).ToArray();
         Assert.Contains(PermissionCatalog.Payments.View, keys);
         Assert.Contains(PermissionCatalog.Orders.View, keys);
-        Assert.Contains(PermissionCatalog.Settings.Manage, keys);
-        Assert.Contains(PermissionCatalog.Partners.View, keys);
+        Assert.DoesNotContain(PermissionCatalog.Settings.Manage, keys);
     }
 
     [Fact]
     public void SqlServerCombinesBothLedgersBeforeSummingAndPagingWithoutLoadingFiles()
     {
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
-        var rows = PaymentRegisterQuery.Filter(PaymentRegisterQuery.Rows(db, 3),
+        var rows = PaymentRegisterQuery.Filter(PaymentRegisterQuery.Rows(db, 3, true, true),
             new() { From = new DateOnly(2026, 1, 1), Search = "27", MethodN = 2, PartnerN = 9 });
         var sql = PaymentRegisterQuery.Page(rows, 1, 10).ToQueryString();
         Assert.Contains("UNION ALL", sql);
@@ -134,7 +133,7 @@ public sealed class PaymentRegisterTests
         Assert.Contains("UNION ALL", totals);
         Assert.Contains("GROUP BY", totals);
         Assert.Contains("SUM(", totals);
-        var noCompany = PaymentRegisterQuery.Rows(db, null).ToQueryString();
+        var noCompany = PaymentRegisterQuery.Rows(db, null, true, true).ToQueryString();
         Assert.DoesNotContain("[SupplierPayments]", noCompany);
         Assert.Contains("[IsCancelled]", noCompany);
     }

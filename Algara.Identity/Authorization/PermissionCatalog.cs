@@ -36,6 +36,38 @@ public static class PermissionCatalog
             SuspendAccess = "Users.SuspendAccess", ViewSessions = "Users.ViewSessions", RevokeSessions = "Users.RevokeSessions",
             PreviewCustomer = "Users.PreviewCustomer", AssistCustomer = "Users.AssistCustomer", ResetPassword = "Users.ResetPassword";
     }
+    public static class Sales
+    {
+        public const string View = "Sales.View";
+        public const string Print = "Sales.Print";
+        public const string Handover = "Sales.Handover";
+        public const string Issue = "Sales.Issue";
+        public const string Correct = "Sales.Correct";
+        public const string Cancel = "Sales.Cancel";
+        public const string Report = "Sales.Report";
+    }
+    public static class Warehouse
+    {
+        public const string View = "Warehouse.View";
+        public const string Transfer = "Warehouse.Transfer";
+        public const string Inventory = "Warehouse.Inventory";
+        public const string Production = "Warehouse.Production";
+        public const string Revalue = "Warehouse.Revalue";
+    }
+    public static class Prices
+    {
+        public const string Purchase = "Prices.Purchase";
+        public const string Cost = "Prices.Cost";
+    }
+    public static class Suppliers
+    {
+        public const string View = "Suppliers.View";
+        public const string Receive = "Suppliers.Receive";
+        public const string Invoices = "Suppliers.Invoices";
+        public const string Correct = "Suppliers.Correct";
+        public const string Return = "Suppliers.Return";
+        public const string Settle = "Suppliers.Settle";
+    }
     public static class Access { public const string AssignRoles = "Access.AssignRoles", ManagePermissions = "Access.ManagePermissions", ViewHistory = "Access.ViewHistory"; }
     public static class Settings { public const string Manage = "Settings.Manage"; }
 
@@ -72,6 +104,26 @@ public static class PermissionCatalog
         new(Users.ResetPassword,"Потребители","Задаване на нова парола без имейл"),
         new(Access.AssignRoles,"Достъп","Даване и отнемане на роли",true),
         new(Access.ManagePermissions,"Достъп","Матрица на правата",true), new(Access.ViewHistory,"Достъп","Преглед на историята"),
+        new(Sales.View, "Продажби и фактури", "Преглед на продажбите"),
+        new(Sales.Print, "Продажби и фактури", "Печат и PDF на продажби"),
+        new(Sales.Handover, "Продажби и фактури", "Предаване и разписка"),
+        new(Sales.Issue, "Продажби и фактури", "Издаване на фактури и проформи"),
+        new(Sales.Correct, "Продажби и фактури", "Корекции и известия"),
+        new(Sales.Cancel, "Продажби и фактури", "Анулиране на документ"),
+        new(Sales.Report, "Продажби и фактури", "Приключване на месечен отчет"),
+        new(Warehouse.View, "Склад", "Наличности и движения"),
+        new(Warehouse.Transfer, "Склад", "Прехвърляне по текуща стойност"),
+        new(Warehouse.Inventory, "Склад", "Инвентаризация и брак"),
+        new(Warehouse.Production, "Склад", "Приемане от производство"),
+        new(Warehouse.Revalue, "Склад", "Промяна на трансферна цена"),
+        new(Prices.Purchase, "Цени и себестойност", "Покупни цени"),
+        new(Prices.Cost, "Цени и себестойност", "Складова себестойност"),
+        new(Suppliers.View, "Доставчици", "Преглед на доставки и количества"),
+        new(Suppliers.Receive, "Доставчици", "Въвеждане на доставка"),
+        new(Suppliers.Invoices, "Доставчици", "Входящи фактури и оригинали"),
+        new(Suppliers.Correct, "Доставчици", "Входящи известия и корекции"),
+        new(Suppliers.Return, "Доставчици", "Връщане на стока"),
+        new(Suppliers.Settle, "Доставчици", "Възстановяване и прихващане"),
         new(Settings.Manage,"Настройки","Критични настройки",true)
     });
 
@@ -83,6 +135,14 @@ public static class PermissionCatalog
         var view = key.Split('.')[0] + ".View";
         if (key != view && Find(view) != null) yield return view;
         if (key == Products.Create) yield return Products.ChangePrice;
+        if (key == Sales.Handover) yield return Orders.View;
+        if (key is Warehouse.Production or Warehouse.Revalue) yield return Prices.Cost;
+        if (key == Warehouse.Revalue) yield return Warehouse.Transfer;
+        if (key == Prices.Purchase) yield return Suppliers.View;
+        if (key is Prices.Cost or Suppliers.Receive or Suppliers.Return) yield return Warehouse.View;
+        if (key is Suppliers.Receive or Suppliers.Invoices or Suppliers.Return or Suppliers.Settle) yield return Prices.Purchase;
+        if (key == Suppliers.Correct) yield return Suppliers.Invoices;
+        if (key == Suppliers.Settle) yield return Payments.Correct;
         if (key is Scheduling.View or Payments.View) yield return Orders.View;
         if (key == Scheduling.Override) yield return Scheduling.Manage;
         if (key is PartnerGroups.View or Users.ManagePartnerLinks) yield return Partners.View;
@@ -96,8 +156,13 @@ public static class PermissionCatalog
         Users.ManageInvitations or Users.EditProfile or Users.ManageAddresses or Users.Unlock or
         Users.SuspendAccess or Users.ViewSessions or Users.RevokeSessions or Users.PreviewCustomer or Users.AssistCustomer or Users.ResetPassword;
 
-    // Dossier rights require an explicit grant, including for future staff-role defaults.
+    public static bool IsDocumentPermission(string key) =>
+        key.StartsWith("Sales.", StringComparison.Ordinal) || key.StartsWith("Warehouse.", StringComparison.Ordinal) ||
+        key.StartsWith("Prices.", StringComparison.Ordinal) || key.StartsWith("Suppliers.", StringComparison.Ordinal);
+
+    // Document and dossier rights require an explicit grant, including for future staff-role defaults.
     public static IReadOnlyList<string> DefaultGrants(string role) => All
+        .Where(p => role == StaffRoles.Admin || !IsDocumentPermission(p.Key))
         .Where(p => role == StaffRoles.Admin || p.Key is not
             (Users.ViewDossier or Users.AddNotes or Users.ManagePartnerLinks or Users.ViewDossierHistory or Users.SendAccountEmails or Users.ManageInvitations or
              Users.EditProfile or Users.ManageAddresses or Users.Unlock or Users.SuspendAccess or Users.ViewSessions or Users.RevokeSessions or

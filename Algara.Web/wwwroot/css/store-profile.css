@@ -181,6 +181,26 @@
     .prPlain .prOrder { grid-template-columns: minmax(0,1fr) clamp(109px,11vw,155px) minmax(92px,auto) 44px; }
 }
 .prOrderTools, .prPhotos { display: flex; align-items: center; }
+.prDocuments { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 12px; }
+.prOrder:has(+ .prDocuments) { border-bottom: 0; padding-bottom: 0; }
+.prOrder + .prDocuments { border-bottom: 1px solid var(--line); }
+.prDocumentLink {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    padding: 9px 13px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-size: 14px;
+    color: var(--ink);
+}
+.prDocumentLink strong { margin-left: auto; white-space: nowrap; }
+.prDocumentLink:hover { border-color: var(--accent); }
+.prDocumentLink.prCombined { width: 100%; background: var(--cream); border-inline-start: 4px solid #72896f; }
+@media (max-width: 500px) {
+    .prDocumentLink { flex-wrap: wrap; width: 100%; }
+}
 .prOrderTools { gap: clamp(16px,1.8vw,25px); max-width: 100%; }
 .prPhotos { gap: 9px; min-height: 44px; font-size: 14px; color: var(--dim); font-weight: 500; flex: none; }
 .prPhotos span {

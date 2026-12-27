@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="~/css/admin-sales-report.css" asp-append-version="true" />
 }
 <div class="sales-report" data-sales-report data-actor="@Model.ActorKey"
+     data-can-print="@(await SalesAccess.HasPermissionAsync(User, "Sales.Print", Context.RequestAborted) ? "1" : "0")"
      data-error="@(Model.Error != null ? "1" : "0")" data-logo="@Url.Content("~/images/algara-logo.svg")"
      data-document="@Url.Action("Document", new { n = 0 })" data-period="@Url.Action("SalesReport")">
     <header class="aw-heading no-print">

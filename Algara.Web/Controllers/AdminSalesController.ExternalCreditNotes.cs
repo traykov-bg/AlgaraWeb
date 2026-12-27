@@ -17,7 +17,7 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector ExternalCreditProtector =>
         protection.CreateProtector("Algara.ExternalCreditNote.Registration.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("external-credit-notes")]
+    [HttpGet("external-credit-notes"), RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> ExternalCreditNotes(int? orderN, string? q, string? state,
         int page, int pageSize, CancellationToken ct)
     {
@@ -29,7 +29,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpGet("external-credit-note")]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Correct)]
     public async Task<IActionResult> ExternalCreditNote([FromQuery] int? documentN, [FromQuery] long? refundN,
         CancellationToken ct)
     {
@@ -53,7 +53,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("external-credit-note"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Correct)]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> RegisterExternalCreditNote([FromQuery] int? documentN, [FromQuery] long? refundN,
         [FromForm] string? token, [FromForm] string? number, [FromForm] string? invoiceDate,

@@ -1,14 +1,16 @@
 ﻿@model string
 <nav class="wh-tabs" aria-label="Складови справки">
-    @foreach (var (key, label) in new[] {
-        ("stock", "Наличности"), ("moves", "Движения"), ("deliveries", "Доставки"),
-        ("debts", "Задължения"), ("outgoing", "Изходящи плащания")
+    @foreach (var (key, label, permissions) in new[] {
+        ("stock", "Наличности", "Warehouse.View"), ("moves", "Движения", "Warehouse.View"),
+        ("deliveries", "Доставки", "Suppliers.View"),
+        ("debts", "Задължения", "Prices.Purchase,Payments.View"),
+        ("outgoing", "Плащания с доставчици", "Prices.Purchase,Payments.View")
     })
     {
-        <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="@key" staff-permission="Payments.View"
+        <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="@key" staff-permission="@permissions"
            aria-current="@(Model == key ? "page" : null)">@label</a>
     }
-    <a asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Payments.View">Получени документи</a>
-    <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Orders.View"
+    <a asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Suppliers.Invoices">Получени документи</a>
+    <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage"
        aria-current="@(Model == "reconcile" ? "page" : null)">Сверяване и резервации</a>
 </nav>

@@ -23,7 +23,7 @@
     <section data-sale-preview>
         <div class="aw-head mb-3">
             <button type="button" class="btn btn-outline-primary" data-standalone-edit><i class="bi bi-pencil"></i> Към редакция</button>
-            <button type="button" class="btn btn-outline-secondary" data-standalone-print><i class="bi bi-printer"></i> Пробен печат</button>
+            <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-standalone-print><i class="bi bi-printer"></i> Пробен печат</button>
         </div>
         <div data-draft-paper><partial name="_InvoicePaper" model="preview" /></div>
         <form method="post" asp-action="IssueStandalone" class="aw-panel mt-3" data-standalone-confirm>

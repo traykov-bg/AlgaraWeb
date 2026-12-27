@@ -210,7 +210,15 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         return new(selected, options);
     }
 
-    public async Task<SalesRegister> RegisterAsync(SalesFilter filter, CancellationToken ct)
+    // Apply the same scope before filtering, counting, paging and reading details.
+    // Only outgoing receipts and credits belong to Sales.View by itself.
+    public static IQueryable<Document> VisibleDocuments(IQueryable<Document> documents, WarehousePermissions access) =>
+        documents.Where(d => d.DocumentTypeN == DocumentType.Receipt || d.DocumentTypeN == DocumentType.Credit
+            ? d.Direction == DocumentDirection.Outgoing ? access.Sales
+                : d.DocumentTypeN == DocumentType.Receipt ? access.Deliveries : access.Purchase
+            : access.Stock);
+
+    public async Task<SalesRegister> RegisterAsync(SalesFilter filter, WarehousePermissions access, CancellationToken ct)
     {
         filter.PageSize = ReportPager.Normalize(filter.PageSize);
         var page = new SalesRegister { Filter = filter };
@@ -221,8 +229,10 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             .Select(s => new { s.N, s.Partner.SiteName, s.Partner.IsActive }).ToListAsync(ct);
         page.Stores = stores.Select(s => new WarehouseOption(s.N, s.SiteName)).ToList();
         page.OperationStoreN = stores.FirstOrDefault(s => s.N == filter.StoreN && s.IsActive)?.N;
-        page.Types = await db.DocumentTypes.OrderBy(t => t.N).Select(t => new WarehouseOption(t.N, t.Name)).ToListAsync(ct);
-        var query = RegisterDocuments(company.N);
+        page.Types = await db.DocumentTypes.Where(t => access.Stock ||
+                t.N == DocumentType.Receipt || t.N == DocumentType.Credit)
+            .OrderBy(t => t.N).Select(t => new WarehouseOption(t.N, t.Name)).ToListAsync(ct);
+        var query = VisibleDocuments(RegisterDocuments(company.N), access);
         page.Methods = await MethodFilterAsync(filter.Method, query.Select(d => d.PaymentMethod), ct);
         if (filter.Method == DocumentMethodFilter.Unspecified)
             query = query.Where(d => string.IsNullOrEmpty(d.PaymentMethod));
@@ -243,7 +253,10 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             orderby d.DocumentDate descending, d.N descending
             select new { d.N, d.Number, TypeN = type.N, type.Name, d.Direction, d.DocumentDate,
                 Store = d.Store.Partner.SiteName, Partner = d.Partner!.SiteName, d.OrderN,
-                TotalAmount = d.DocumentTypeN == DocumentType.Inventory ? d.Items.Sum(i => i.StockValue) ?? 0m : d.TotalAmount,
+                TotalAmount = d.DocumentTypeN == DocumentType.Receipt || d.DocumentTypeN == DocumentType.Credit
+                    ? d.Direction == DocumentDirection.Outgoing || access.Purchase ? d.TotalAmount : (decimal?)null
+                    : !access.Cost ? null : d.DocumentTypeN == DocumentType.Inventory
+                        ? d.Items.Sum(i => i.StockValue) ?? 0m : d.TotalAmount,
                 d.IssuerSnapshot, d.PartnerSnapshot, d.PaymentMethod, IsReplacement = d.OriginalCreatedAtUtc.HasValue })
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToListAsync(ct);
         page.Rows = records.Select(d =>
@@ -384,14 +397,17 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             Paid = paid, Due = balance, Credited = credited, Debited = debited
         };
 
+    // Legacy document links may point to stock entries. Never load their prices or items for a redirect.
+    internal async Task<bool> CanOpenStockDocumentAsync(int n, WarehousePermissions access, CancellationToken ct) =>
+        (access.Stock || access.Deliveries || access.Purchase) && await CompanyAsync(ct) is { } company &&
+        await VisibleDocuments(RegisterDocuments(company.N), access with { Sales = false }).AnyAsync(d => d.N == n, ct);
+
     public async Task<SalesDocumentPage?> DetailAsync(int n, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company) return null;
-        var doc = await RegisterDocuments(company.N).Include(d => d.Items.OrderBy(i => i.N)).Include(d => d.History)
+        var doc = await Documents(company.N).Include(d => d.Items.OrderBy(i => i.N)).Include(d => d.History)
             .Include(d => d.SourceDocument).AsSplitQuery().SingleOrDefaultAsync(d => d.N == n, ct);
         if (doc == null) return null;
-        if (doc.Direction != DocumentDirection.Outgoing || doc.DocumentTypeN is not (DocumentType.Receipt or DocumentType.Credit))
-            return new SalesDocumentPage { Document = doc };
         if (doc.StandaloneInvoiceN is int standaloneN)
         {
             var billed = await StandaloneSales(company.N).Where(i => i.N == standaloneN)

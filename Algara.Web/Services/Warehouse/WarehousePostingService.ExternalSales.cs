@@ -55,7 +55,7 @@ public sealed partial class WarehousePostingService
             var invoice = ExternalSaleRules.Create(sale, input, request.SubmissionId, original, p.ActorId, p.ActorName, p.Now);
             db.Invoices.Add(invoice);
             return invoice;
-        }, invoice => invoice.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+        }, invoice => invoice.N, PermissionCatalog.Sales.Issue);
         return (result.N, result.Error, invalid);
     }
 }

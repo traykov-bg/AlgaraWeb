@@ -16,7 +16,7 @@
 }
 else if (ViewData["CombinedRecipientN"] is int company)
 {
-    <a asp-action="CombinedInvoice" asp-route-recipientN="@company" class="btn btn-primary">Изберете отново разписките</a>
+    <a staff-permission="Sales.Issue" asp-action="CombinedInvoice" asp-route-recipientN="@company" class="btn btn-primary">Изберете отново разписките</a>
 }
 else if (credit)
 {
@@ -30,12 +30,12 @@ else if (ViewData["ReceiptN"] is int receiptN)
     }
     else
     {
-        <a asp-action="InvoiceReceipts" class="btn btn-primary">Изберете друга разписка</a>
+        <a staff-permission="Sales.Issue" asp-action="InvoiceReceipts" class="btn btn-primary">Изберете друга разписка</a>
     }
 }
 else
 {
-    <a asp-action="Advances" class="btn btn-primary">Към авансовите плащания</a>
+    <a staff-permission="Sales.Issue" asp-action="Advances" class="btn btn-primary">Към авансовите плащания</a>
 }
 @if (!undoHandover)
 {

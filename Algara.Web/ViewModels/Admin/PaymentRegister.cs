@@ -37,7 +37,8 @@ public enum PaymentRegisterKind
     Correction = (int)PaymentEntryKind.Correction,
     Refund = (int)PaymentEntryKind.Refund,
     Allocation = (int)PaymentEntryKind.Allocation,
-    Supplier = 4
+    Supplier = 4,
+    SupplierRefund = 5
 }
 
 public sealed class PaymentRegisterRow
@@ -68,14 +69,16 @@ public sealed record PaymentRegisterSubtotal(PaymentRegisterKind Kind, int Count
 public sealed class PaymentRegisterTotals(IReadOnlyList<PaymentRegisterSubtotal> groups)
 {
     public int Count => groups.Sum(g => g.Count);
-    public decimal Customer => groups.Where(g => g.Kind is not (PaymentRegisterKind.Allocation or PaymentRegisterKind.Supplier)).Sum(g => g.Amount);
-    public decimal Supplier => groups.Where(g => g.Kind == PaymentRegisterKind.Supplier).Sum(g => g.Amount);
+    public decimal Customer => groups.Where(g => g.Kind is not (PaymentRegisterKind.Allocation or PaymentRegisterKind.Supplier or PaymentRegisterKind.SupplierRefund)).Sum(g => g.Amount);
+    public decimal Supplier => groups.Where(g => g.Kind is PaymentRegisterKind.Supplier or PaymentRegisterKind.SupplierRefund).Sum(g => g.Amount);
     public decimal Net => Customer + Supplier;
     public int Transfers => groups.Where(g => g.Kind == PaymentRegisterKind.Allocation).Sum(g => g.Count);
 }
 
 public sealed class PaymentRegister
 {
+    public bool CanViewSuppliers { get; init; }
+    public bool CanViewSales { get; init; }
     public required PaymentRegisterFilter Filter { get; init; }
     public required IReadOnlyList<PaymentMethod> Methods { get; init; }
     public required ReportPager Pager { get; init; }

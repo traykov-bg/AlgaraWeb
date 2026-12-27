@@ -16,7 +16,7 @@
 <header class="aw-heading">
     <h1 class="admin-title">@ViewData["Title"]</h1>
     <div class="aw-actions">
-        <a asp-action="CreditNotes" asp-route-state="@(issued ? "all" : null)" class="aw-link">Кредитни известия</a>
+        <a staff-permission="Sales.Correct" asp-action="CreditNotes" asp-route-state="@(issued ? "all" : null)" class="aw-link">Кредитни известия</a>
         @if (issued)
         {
             <a asp-action="Invoices" asp-all-route-data="@origin" class="aw-link">Издадени фактури</a>
@@ -30,14 +30,14 @@
         <partial name="_CancellationAction" />
         @if (!cancelled)
         {
-            <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN" class="aw-link">Плащания</a>
+            <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@note.OrderN" class="aw-link">Плащания</a>
         }
-        <button type="button" class="btn @(issued ? "btn-primary" : "btn-outline-primary")" data-print-sale>
+        <button staff-permission="Sales.Print" type="button" class="btn @(issued ? "btn-primary" : "btn-outline-primary")" data-print-sale>
             <i class="bi bi-printer" aria-hidden="true"></i>@(issued ? "Печат / PDF" : "Пробен печат")
         </button>
         @if (!cancelled && Model.Receipt != null)
         {
-            <button type="button" class="btn btn-outline-primary" data-print-both>Печат на двата документа</button>
+            <button staff-permission="Sales.Print" type="button" class="btn btn-outline-primary" data-print-both>Печат на двата документа</button>
         }
     </div>
 </header>

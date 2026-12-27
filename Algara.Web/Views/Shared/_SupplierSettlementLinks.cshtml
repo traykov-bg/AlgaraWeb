@@ -1,0 +1,12 @@
+﻿@model Algara.Web.ViewModels.Admin.SupplierSettlementLinks
+<div class="wh-actions my-2">
+    @if (Model.Balance < 0)
+    {
+        <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSupplierSettlements" asp-action="Create"
+           asp-route-deliveryN="@Model.DeliveryN" asp-route-invoiceN="@Model.InvoiceN" staff-permission="Suppliers.Settle">Получени пари</a>
+        <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSupplierSettlements" asp-action="Create" asp-route-offset="true"
+           asp-route-deliveryN="@Model.DeliveryN" asp-route-invoiceN="@Model.InvoiceN" staff-permission="Suppliers.Settle">Прихващане</a>
+    }
+    <a asp-controller="AdminSupplierSettlements" asp-action="History" staff-permission="Payments.View,Prices.Purchase"
+       asp-route-deliveryN="@Model.DeliveryN" asp-route-invoiceN="@Model.InvoiceN">История на плащанията и прихващанията</a>
+</div>

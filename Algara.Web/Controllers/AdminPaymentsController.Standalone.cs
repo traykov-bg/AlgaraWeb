@@ -17,7 +17,7 @@ public sealed partial class AdminPaymentsController
     private static ITimeLimitedDataProtector StandaloneProtector(IDataProtectionProvider provider) =>
         provider.CreateProtector("Algara.StandalonePayments.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("invoices"), RequirePermission(PermissionCatalog.Settings.Manage, PermissionCatalog.Partners.View)]
+    [HttpGet("invoices"), RequirePermission(PermissionCatalog.Sales.View)]
     public async Task<IActionResult> Standalone([FromServices] StaffAccessService access,
         [FromServices] IDataProtectionProvider protection, string? search, CancellationToken ct,
         int page = 1, int pageSize = ReportPager.DefaultSize)
@@ -37,7 +37,7 @@ public sealed partial class AdminPaymentsController
     }
 
     [HttpPost("invoices/{n:int}"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Settings.Manage, PermissionCatalog.Partners.View, PermissionCatalog.Payments.Record)]
+    [RequirePermission(PermissionCatalog.Sales.View, PermissionCatalog.Payments.Record)]
     public async Task<IActionResult> RecordStandalone([FromRoute] int n, [FromServices] IDataProtectionProvider protection,
         [FromForm] string? ticket, [FromForm] string? amount, [FromForm] int methodN, [FromForm] string? paidOn,
         [FromForm] string? location, [FromForm] string? note, CancellationToken ct)

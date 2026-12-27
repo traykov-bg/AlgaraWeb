@@ -11,7 +11,7 @@
                     @if (link.ReceiptN.HasValue)
                     {
                         <small class="d-block"><a asp-action="Document" asp-route-n="@link.ReceiptN">Разписка №@link.ReceiptNumber</a>
-                            · <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@link.OrderN">Поръчка №@link.OrderN</a></small>
+                            · <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@link.OrderN">Поръчка №@link.OrderN</a></small>
                     }
                 </div>
                 <strong class="sale-remainder">+@link.Total.ToString("N2") €</strong>

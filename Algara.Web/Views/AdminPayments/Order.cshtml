@@ -16,8 +16,7 @@
     var today = PaymentRules.Today(Clock);
     var canRecordPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Record");
     var canCorrectPayment = await StaffAccess.HasPermissionAsync(User, "Payments.Correct");
-    var canViewDocuments = await StaffAccess.HasPermissionAsync(User, "Settings.Manage") &&
-        await StaffAccess.HasPermissionAsync(User, "Partners.View");
+    var canViewDocuments = await StaffAccess.HasPermissionAsync(User, "Sales.View");
     var advances = canViewDocuments ? await Sales.PaymentAdvanceLinksAsync(
         order.Payments.Where(p => p.Kind == PaymentEntryKind.Receipt).Select(p => p.N), Context.RequestAborted) : null;
     var creditLinks = canViewDocuments ? await Sales.RefundCreditLinksAsync(
@@ -244,9 +243,9 @@
                     {
                         <small>@L("За известие", "Awaiting credit note")</small>
                         <a class="mn-link" asp-controller="AdminSales" asp-action="CreditNote" asp-route-refundN="@p.N"
-                           staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Кредитно известие", "Credit note")</a>
+                           staff-permission="Sales.Correct">@L("Кредитно известие", "Credit note")</a>
                         <a class="mn-link" asp-controller="AdminSales" asp-action="ExternalCreditNote" asp-route-refundN="@p.N"
-                           staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Свържи външно известие", "Link external credit note")</a>
+                           staff-permission="Sales.Correct">@L("Свържи външно известие", "Link external credit note")</a>
                     }
                     else { <small>@L("Аванс за проверка", "Review advance")</small> }
                 }
@@ -260,13 +259,13 @@
                     }
                     else if (advance.CanIssue)
                     {
-                        <a class="mn-link" asp-controller="AdminSales" asp-action="Advance" asp-route-paymentN="@p.N">
+                        <a class="mn-link" asp-controller="AdminSales" asp-action="Advance" staff-permission="Sales.Issue" asp-route-paymentN="@p.N">
                             @L("Преглед на авансова фактура", "Preview advance invoice")
                         </a>
                     }
                     @if (advance.CanRegisterExternal)
                     {
-                        <a class="mn-link" asp-controller="AdminSales" asp-action="ExternalAdvance" asp-route-paymentN="@p.N">
+                        <a class="mn-link" asp-controller="AdminSales" asp-action="ExternalAdvance" staff-permission="Sales.Issue" asp-route-paymentN="@p.N">
                             @L("Външна авансова фактура", "External advance invoice")
                         </a>
                     }

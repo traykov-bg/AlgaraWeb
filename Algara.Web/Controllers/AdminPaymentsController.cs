@@ -94,9 +94,7 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   var ct = HttpContext.RequestAborted;
   var access = HttpContext.RequestServices.GetRequiredService<StaffAccessService>();
   if (!await access.HasPermissionAsync(User, PermissionCatalog.Payments.Correct, ct) ||
-      !await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct) ||
-      !await access.HasPermissionAsync(User, PermissionCatalog.Settings.Manage, ct) ||
-      !await access.HasPermissionAsync(User, PermissionCatalog.Partners.View, ct)) return Forbid();
+      !await access.HasPermissionAsync(User, PermissionCatalog.Sales.Correct, ct)) return Forbid();
 
   var invoiceN = await db.InvoiceAdvances.Where(a => a.OrderN == n && a.PaymentN == paymentN)
       .Select(a => (int?)a.InvoiceN).SingleOrDefaultAsync(ct);

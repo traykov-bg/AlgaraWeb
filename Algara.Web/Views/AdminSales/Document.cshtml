@@ -22,7 +22,7 @@
         <a asp-action="Index" asp-all-route-data="@origin" class="aw-link"><i class="bi bi-arrow-left"></i>Документи</a>
         @if (d.OrderN.HasValue)
         {
-            <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@d.OrderN" class="btn btn-outline-secondary">Поръчка №@d.OrderN</a>
+            <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@d.OrderN" class="btn btn-outline-secondary">Поръчка №@d.OrderN</a>
         }
         @if (!cancelled) { <partial name="_CancellationAction" /> }
         @if (!cancelled && Model.SingleReport is { } singleReport)
@@ -43,38 +43,38 @@
             @if (!cancelled && !credit)
             {
                 <a asp-action="DebitNote" asp-route-invoiceN="@invoice.N" asp-route-receiptN="@(d.StandaloneInvoiceN.HasValue ? null : (int?)d.N)"
-                   class="btn btn-outline-primary" staff-permission="Payments.Correct,Orders.ChangeStatus">
+                   class="btn btn-outline-primary" staff-permission="Sales.Correct">
                     <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>Дебитно известие
                 </a>
             }
         }
         else if (!cancelled && Model.CanPreviewInvoice)
         {
-            <a asp-action="Invoice" asp-route-n="@d.N" class="btn btn-outline-primary">
+            <a staff-permission="Sales.Issue" asp-action="Invoice" asp-route-n="@d.N" class="btn btn-outline-primary">
                 <i class="bi bi-receipt" aria-hidden="true"></i>Преглед на фактура
             </a>
         }
         @if (!cancelled && Model.CanCombine)
         {
-            <a asp-action="CombinedInvoice" asp-route-receiptN="@d.N" class="btn btn-outline-primary">
+            <a staff-permission="Sales.Issue" asp-action="CombinedInvoice" asp-route-receiptN="@d.N" class="btn btn-outline-primary">
                 <i class="bi bi-files" aria-hidden="true"></i>Обща фактура
             </a>
         }
         @if (!cancelled && Model.CanRegisterExternalSale && Model.Invoice == null)
         {
-            <a asp-action="ExternalSale" asp-route-n="@d.N" class="btn btn-outline-primary">
+            <a staff-permission="Sales.Issue" asp-action="ExternalSale" asp-route-n="@d.N" class="btn btn-outline-primary">
                 <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>Външна фактура по разписка
             </a>
         }
         @if (!cancelled && !credit && d.OrderN.HasValue && Model.Invoice == null && Model.SingleReport == null && Model.ReportMonth == null)
         {
-            <a asp-action="CancelHandover" asp-route-n="@d.N" class="btn btn-outline-danger" staff-permission="Payments.Correct,Orders.ChangeStatus">
+            <a asp-action="CancelHandover" asp-route-n="@d.N" class="btn btn-outline-danger" staff-permission="Sales.Cancel">
                 <i class="bi bi-x-circle" aria-hidden="true"></i>Анулирай разписката
             </a>
         }
         @if (!cancelled && !credit && Model.CanCredit)
         {
-            <a asp-action="Credit" asp-route-n="@d.N" class="btn btn-outline-primary" staff-permission="Payments.Correct">
+            <a asp-action="Credit" asp-route-n="@d.N" class="btn btn-outline-primary" staff-permission="Sales.Correct">
                 <i class="bi bi-arrow-return-left"></i>Кредитна разписка
             </a>
         }
@@ -87,19 +87,19 @@
         else if (!cancelled && creditLink is { Pending: true })
         {
             <a asp-action="CreditNote" asp-route-documentN="@d.N" class="btn btn-outline-primary"
-               staff-permission="Payments.Correct,Orders.ChangeStatus">
+               staff-permission="Sales.Correct">
                 <i class="bi bi-file-earmark-minus" aria-hidden="true"></i>Кредитно известие
             </a>
             <a class="aw-link" asp-action="ExternalCreditNote" asp-route-documentN="@d.N"
-               staff-permission="Payments.Correct,Orders.ChangeStatus">Свържи външно известие</a>
+               staff-permission="Sales.Correct">Свържи външно известие</a>
         }
         @if (!salePair)
         {
-            <button type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer"></i>Печат / PDF</button>
+            <button staff-permission="Sales.Print" type="button" class="btn btn-primary" data-print-sale><i class="bi bi-printer"></i>Печат / PDF</button>
         }
         @if (!cancelled && Model.PairedNote != null)
         {
-            <button type="button" class="btn btn-outline-primary" data-print-both>Печат на двата документа</button>
+            <button staff-permission="Sales.Print" type="button" class="btn btn-outline-primary" data-print-both>Печат на двата документа</button>
         }
     </div>
 </header>
@@ -121,26 +121,26 @@
 @if (!cancelled)
 {
 <section class="aw-panel mb-3">
-    <header class="aw-head">
+    <header class="aw-head" staff-permission="Payments.View">
         <h2>@(d.StandaloneInvoiceN.HasValue ? "Плащания по фактурата" : "Плащания към момента")</h2>
         <div class="aw-actions">
             @if (d.StandaloneInvoiceN.HasValue)
             {
-                <a asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@Model.Invoice?.Name" class="aw-link">Към плащанията по фактурата</a>
+                <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Standalone" asp-route-search="@Model.Invoice?.Name" class="aw-link">Към плащанията по фактурата</a>
             }
             else
             {
-                <a asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@d.OrderN" class="aw-link">Регистър на плащанията</a>
+                <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Register" asp-route-orderN="@d.OrderN" class="aw-link">Регистър на плащанията</a>
             }
             @if (d.OrderN.HasValue)
             {
-                <a asp-controller="AdminPayments" asp-action="Order" asp-route-n="@d.OrderN" class="btn btn-sm btn-outline-primary">
+                <a staff-permission="Payments.View" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@d.OrderN" class="btn btn-sm btn-outline-primary">
                     <i class="bi bi-credit-card"></i>Плащания по поръчката
                 </a>
             }
         </div>
     </header>
-    <div class="aw-actions sale-balance">
+    <div class="aw-actions sale-balance" staff-permission="Payments.View">
         @if (Model.Credited > 0) { <span>Кредитирано <b>@Model.Credited.ToString("N2") €</b></span> }
         @if (Model.Debited > 0) { <span>Дебитни известия <b>+@Model.Debited.ToString("N2") €</b></span> }
         <span>Платено <b>@Model.Paid.ToString("N2") €</b></span>

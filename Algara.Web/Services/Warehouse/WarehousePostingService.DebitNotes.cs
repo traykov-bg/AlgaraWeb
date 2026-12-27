@@ -58,5 +58,5 @@ public sealed partial class WarehousePostingService
             var invoice = DebitNoteRules.Create(note, input.SubmissionId, number, p.ActorId, p.ActorName, p.Now, fingerprint);
             db.Invoices.Add(invoice);
             return invoice;
-        }, i => i.N, orders: true, payment: false, salePermission: PermissionCatalog.Payments.Correct, requireChangeStatus: true);
+        }, i => i.N, PermissionCatalog.Sales.Correct);
 }

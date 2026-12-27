@@ -58,6 +58,10 @@
                     }
                 </ol>
             }
+            @if (Model.Documents.Count > 0)
+            {
+                <partial name="_ProfileDocumentLinks" model="Model.Documents" />
+            }
             <div class="prOrderGrid">
                 <section>
                     <h2>@T["Items"] (@goods.Sum(i => i.Quantity))</h2>

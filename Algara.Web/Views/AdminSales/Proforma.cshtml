@@ -28,7 +28,7 @@
         <div class="aw-head mb-3">
             <div class="aw-actions">
                 <button type="button" class="btn btn-outline-primary" data-standalone-edit><i class="bi bi-pencil"></i> Към редакция</button>
-                <button type="button" class="btn btn-outline-secondary" data-standalone-print><i class="bi bi-printer"></i> Пробен печат</button>
+                <button staff-permission="Sales.Print" type="button" class="btn btn-outline-secondary" data-standalone-print><i class="bi bi-printer"></i> Пробен печат</button>
             </div>
             @if (Model.LastNumber.HasValue)
             {
@@ -55,8 +55,8 @@
 <div data-proforma-source hidden="@(preview != null)">
     <div class="aw-head proforma-tabs">
         <nav class="wh-tabs mb-0" aria-label="Източник на проформата">
-            <a asp-action="Proforma" aria-current="@(!standalone ? "page" : null)">По поръчка</a>
-            <a asp-action="Proforma" asp-route-standalone="true" aria-current="@(standalone ? "page" : null)">Самостоятелна</a>
+            <a staff-permission="Sales.Issue" asp-action="Proforma" aria-current="@(!standalone ? "page" : null)">По поръчка</a>
+            <a staff-permission="Sales.Issue" asp-action="Proforma" asp-route-standalone="true" aria-current="@(standalone ? "page" : null)">Самостоятелна</a>
         </nav>
         <small class="text-muted">@Model.IssuerName · Поредица „Проформи“
             @if (Model.LastNumber.HasValue) { <text> · Последен №@Model.LastNumber.Value.ToString("D10")</text> }

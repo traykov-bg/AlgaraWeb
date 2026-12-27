@@ -1,0 +1,94 @@
+﻿@model SupplierReturnPage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Връщане към доставчик";
+    string Cents(decimal value) => (value * 100m).ToString("0", CultureInfo.InvariantCulture);
+    var input = Model.Input;
+}
+@section Styles { <partial name="_Styles" /> }
+<partial name="_Header" model="Model" />
+@if (input.DeliveryN == 0)
+{
+    <form method="get" asp-action="Create" class="wh-panel si-card">
+        <h2>Избор на доставка</h2>
+        <p>Връщането се прави от склада, в който е получена стоката.</p>
+        <label for="deliveryN">Доставка, доставчик и склад</label>
+        <select name="deliveryN" id="deliveryN" class="form-select" required>
+            <option value="">Изберете доставка</option>
+            @foreach (var choice in Model.Choices) { <option value="@choice.N">@choice.Name</option> }
+        </select>
+        <button type="submit" class="btn btn-primary mt-3">Зареди редовете</button>
+    </form>
+}
+else if (Model.Options.Count == 0 || Model.Options.Count > 1024 ||
+    !Model.Options.Select(o => (o.DeliveryItemN, o.InvoiceItemN)).SequenceEqual(input.Rows.Where(r => r != null).Select(r => (r.DeliveryItemN, r.InvoiceItemN))))
+{
+    <a class="btn btn-outline-primary" asp-action="Create" asp-route-deliveryN="@input.DeliveryN">Презареди доставката</a>
+}
+else
+{
+    <form method="post" asp-action="Preview" class="si-columns" data-sr-form data-unbilled="@Model.Unbilled">
+        <input type="hidden" asp-for="Input.CompanyN" />
+        <input type="hidden" asp-for="Input.DeliveryN" />
+        <input type="hidden" asp-for="Input.SubmissionId" />
+        <div class="si-stack">
+            <partial name="_Delivery" model="Model" />
+            <section class="wh-panel si-card">
+                <div class="wh-title">
+                    <h2>Стока за връщане</h2>
+                    <a asp-action="Create">Смени доставката</a>
+                </div>
+                <p class="wh-hint">Посочете бройките по всеки ред. Въведете 0 за пропускане. За преместена стока първо я върнете в този склад.</p>
+                @for (int i = 0; i < Model.Options.Count; i++)
+                {
+                    var opt = Model.Options[i];
+                    var src = opt.Source;
+                    if (i == 0 || Model.Options[i - 1].DeliveryItemN != opt.DeliveryItemN)
+                    {
+                        <h3 class="si-group">@src.Name</h3>
+                        <p class="wh-hint">В склада @opt.Available бр. · Запазени @opt.Reserved бр. · Свободни след резервациите @opt.Limit бр.</p>
+                    }
+                    <div class="sr-row" data-sr-row data-qty="@src.Remaining" data-stock="@opt.StockN" data-limit="@opt.Limit"
+                         data-gross="@Cents(src.Net + src.Vat)" data-billed="@(opt.InvoiceItemN.HasValue ? 1 : 0)">
+                        <input asp-for="Input.Rows[i].DeliveryItemN" type="hidden" />
+                        <input asp-for="Input.Rows[i].InvoiceItemN" type="hidden" />
+                        <div>
+                            <strong>@(opt.InvoiceNumber == null ? "Без фактура" : $"Фактура №{opt.InvoiceNumber}")</strong>
+                            <small>Невърнати @src.Remaining бр. · @(((src.Net + src.Vat) / src.Remaining).ToString("N2")) € / бр. с ДДС</small>
+                        </div>
+                        <div>
+                            <label asp-for="Input.Rows[i].Quantity">Връщаме, бр.</label>
+                            <input type="number" asp-for="Input.Rows[i].Quantity" class="form-control" data-sr-input required
+                                   min="0" max="@Math.Min(src.Remaining, opt.Limit)" step="1" inputmode="numeric" />
+                        </div>
+                        <strong data-sr-amount class="si-money"></strong>
+                    </div>
+                }
+            </section>
+            <section class="wh-panel si-card">
+                <label asp-for="Input.Reason">Основание за връщането</label>
+                <textarea class="form-control mb-3" asp-for="Input.Reason" rows="2" required maxlength="2000"></textarea>
+                <label asp-for="Input.Number">Номер на кредитната разписка от доставчика</label>
+                <input class="form-control" asp-for="Input.Number" maxlength="64" autocomplete="off" placeholder="Ако е наличен" />
+                <small>При празно поле се присвоява служебен входящ номер на склада.</small>
+            </section>
+        </div>
+        <aside class="wh-panel si-card si-summary">
+            <h2>След връщането</h2>
+            <div data-sr-summary hidden aria-live="polite">
+                <dl class="si-figures">
+                    <div staff-permission="Payments.View"><dt>Преди · @(Model.Due < 0 ? "за получаване" : "за плащане")</dt><dd>@Math.Abs(Model.Due).ToString("N2") €</dd></div>
+                    <div><dt>Върнати бройки</dt><dd data-sr-count></dd></div>
+                    <div><dt>Намаление с ДДС</dt><dd data-sr-total></dd></div>
+                    <div staff-permission="Payments.View" class="si-total"><dt data-sr-label></dt><dd data-sr-balance data-due="@Cents(Model.Due)"></dd></div>
+                    <div><dt>Остават за фактуриране</dt><dd data-sr-left></dd></div>
+                    <div><dt>За кредитно известие</dt><dd data-sr-note></dd></div>
+                </dl>
+                <p class="wh-note" data-sr-message></p>
+            </div>
+            <p class="wh-hint">Плащанията и резервациите се запазват. Върнатите пари и прихващанията се записват отделно.</p>
+            <button type="submit" class="btn btn-primary w-100">Преглед преди запис</button>
+        </aside>
+    </form>
+}
+@section Scripts { <script src="~/js/admin-supplier-returns.js" asp-append-version="true"></script> }

@@ -17,7 +17,7 @@ public sealed partial class AdminSalesController
         protection.CreateProtector("Algara.CancelHandover.v1").ToTimeLimitedDataProtector();
 
     [HttpGet("{n:int}/cancel-handover")]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Cancel)]
     public async Task<IActionResult> CancelHandover([FromRoute] int n, CancellationToken ct)
     {
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not string actor) return Forbid();
@@ -34,7 +34,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("{n:int}/cancel-handover"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Payments.Correct, PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Cancel)]
     public async Task<IActionResult> ConfirmCancelHandover([FromRoute] int n, [FromForm] string? ticket,
         [FromForm] string? reason, [FromForm] bool confirmed, CancellationToken ct)
     {

@@ -1,0 +1,26 @@
+﻿@model SupplierSettlementPage
+@{
+    var target = Model.Target;
+    var amount = Model.Input.Amount;
+    var claim = -Model.Source.Balance;
+    var valid = amount > 0 && amount <= Model.Limit;
+}
+<h2>След операцията</h2>
+<dl class="si-figures">
+    <div><dt>За получаване сега</dt><dd>@claim.ToString("N2") €</dd></div>
+    <div><dt>@(Model.Input.Offset ? "Прихващаме" : "Получени пари")</dt><dd id="ss-value">@(valid ? amount.ToString("N2") + " €" : "—")</dd></div>
+    <div class="si-total"><dt>Остават за получаване</dt><dd id="ss-claim">@(valid ? (claim - amount).ToString("N2") + " €" : "—")</dd></div>
+</dl>
+@if (Model.Input.Offset)
+{
+    <h3 id="ss-name">@target?.SettlementName</h3>
+    <dl class="si-figures">
+        <div><dt>Дължими сега</dt><dd id="ss-due">@(target?.Balance.ToString("N2")) €</dd></div>
+        <div class="si-total"><dt>Остават за плащане</dt><dd id="ss-left">@(valid && target != null ? (target.Balance - amount).ToString("N2") + " €" : "—")</dd></div>
+    </dl>
+    <p class="wh-note">Вземането и задължението намаляват с еднаква сума. Няма движение на пари.</p>
+}
+else
+{
+    <p class="wh-note">Постъплението е отделен запис. Първоначалното плащане се запазва.</p>
+}

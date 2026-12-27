@@ -2,22 +2,30 @@
 @using Algara.Web.Localization
 @using Algara.Web.ViewModels.Admin
 @inject Algara.Web.Services.Warehouse.SalesQueries Sales
+@inject Algara.Identity.Authorization.StaffAccessService Access
 @inject Microsoft.Extensions.Localization.IStringLocalizer<PaymentMovementText> Text
 @{
     Layout = "_AdminLayout";
     bool en = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
     string L(string bg, string english) => en ? english : bg;
     ViewData["Title"] = L("Общ регистър на плащанията", "Payment register");
-    string KindName(PaymentRegisterKind kind) => kind == PaymentRegisterKind.Supplier
-        ? L("Към доставчик", "Supplier payment") : Text[PaymentMovementText.KindKey((PaymentEntryKind)kind)].Value;
-    var kinds = Enum.GetValues<PaymentRegisterKind>().Select(k => new SelectListItem(KindName(k), k.ToString(), k == Model.Filter.Kind));
+    string KindName(PaymentRegisterKind kind) => kind switch
+    {
+        PaymentRegisterKind.Supplier => L("Към доставчик", "Supplier payment"),
+        PaymentRegisterKind.SupplierRefund => L("От доставчик", "Supplier refund"),
+        _ => Text[PaymentMovementText.KindKey((PaymentEntryKind)kind)].Value
+    };
+    var invoices = await Access.HasPermissionAsync(User, "Suppliers.Invoices");
+    var kinds = Enum.GetValues<PaymentRegisterKind>()
+        .Where(k => Model.CanViewSuppliers || k is not (PaymentRegisterKind.Supplier or PaymentRegisterKind.SupplierRefund))
+        .Select(k => new SelectListItem(KindName(k), k.ToString(), k == Model.Filter.Kind));
     var methods = Model.Methods.Select(m => new SelectListItem(
         PaymentMovementText.MethodName(m) + (m.IsActive ? "" : $" ({Text["Inactive"]})"), m.N.ToString(), m.N == Model.Filter.MethodN));
     var tabs = new PaymentTabs(false, null, Model.Pager);
-    var advances = await Sales.PaymentAdvanceLinksAsync(
-        Model.Rows.Where(r => r.OrderN.HasValue && r.Kind == PaymentRegisterKind.Receipt).Select(r => r.N), Context.RequestAborted);
-    var creditLinks = await Sales.RefundCreditLinksAsync(
-        Model.Rows.Where(r => r.Kind == PaymentRegisterKind.Refund).Select(r => r.N), Context.RequestAborted);
+    var advances = Model.CanViewSales ? await Sales.PaymentAdvanceLinksAsync(
+        Model.Rows.Where(r => r.OrderN.HasValue && r.Kind == PaymentRegisterKind.Receipt).Select(r => r.N), Context.RequestAborted) : null;
+    var creditLinks = Model.CanViewSales ? await Sales.RefundCreditLinksAsync(
+        Model.Rows.Where(r => r.Kind == PaymentRegisterKind.Refund).Select(r => r.N), Context.RequestAborted) : null;
 }
 <partial name="_WorkDialog" />
 <script src="~/js/admin-money.js" asp-append-version="true" defer></script>
@@ -68,6 +76,10 @@
         </div>
     </form>
     <div data-money-results aria-live="polite">
+        @if (!Model.CanViewSales || !Model.CanViewSuppliers)
+        {
+            <p class="mn-note">@L("Сумите включват само достъпните източници.", "Totals include only the sources you can access.")</p>
+        }
         <div asp-validation-summary="All" class="text-danger"></div>
         @if (Model.Company == null)
         {
@@ -82,7 +94,7 @@
             <dl class="mn-stats">
                 <div><dt>@L("Нетно движение", "Net movement")</dt><dd>@Model.Totals.Net.ToString("N2") €</dd></div>
                 <div><dt>@L("Клиенти, нетно", "Net customer payments")</dt><dd>@Model.Totals.Customer.ToString("N2") €</dd></div>
-                <div><dt>@L("Към доставчици", "Supplier payments")</dt><dd>@Model.Totals.Supplier.ToString("N2") €</dd></div>
+                <div staff-permission="Prices.Purchase"><dt>@L("Доставчици, нетно", "Net supplier payments")</dt><dd>@Model.Totals.Supplier.ToString("N2") €</dd></div>
                 <div><dt>@Text["TotalAllocation"]</dt><dd>@Model.Totals.Transfers @L("записа", "entries")</dd></div>
             </dl>
             <section class="mn-report mn-table mn-moves">
@@ -100,7 +112,7 @@
                 </div>
                 @foreach (var row in Model.Rows)
                 {
-                    var supplier = row.Kind == PaymentRegisterKind.Supplier;
+                    var supplier = row.Kind is PaymentRegisterKind.Supplier or PaymentRegisterKind.SupplierRefund;
                     var allocation = row.Kind == PaymentRegisterKind.Allocation;
                     <div class="mn-line">
                         <span>@row.PaidOn.ToString("dd.MM.yyyy")<small>@Text["Entry"] № @row.N</small></span>
@@ -108,7 +120,7 @@
                             @if (row.OrderN is int orderN)
                             {
                                 <a class="mn-primary" data-admin-open="drawer" asp-action="Order" asp-route-n="@orderN">@L("Поръчка", "Order") № @orderN</a>
-                                @if (row.Kind == PaymentRegisterKind.Refund && creditLinks.TryGetValue(row.N, out var credit))
+                                @if (row.Kind == PaymentRegisterKind.Refund && creditLinks != null && creditLinks.TryGetValue(row.N, out var credit))
                                 {
                                     @if (credit.Note is { } note)
                                     {
@@ -120,13 +132,13 @@
                                     {
                                         <small>@L("За известие", "Awaiting credit note")</small>
                                         <a class="mn-related" asp-controller="AdminSales" asp-action="CreditNote" asp-route-refundN="@row.N"
-                                           staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Кредитно известие", "Credit note")</a>
+                                           staff-permission="Sales.Correct">@L("Кредитно известие", "Credit note")</a>
                                         <a class="mn-related" asp-controller="AdminSales" asp-action="ExternalCreditNote" asp-route-refundN="@row.N"
-                                           staff-permission="Payments.Correct,Orders.ChangeStatus">@L("Свържи външно известие", "Link external credit note")</a>
+                                           staff-permission="Sales.Correct">@L("Свържи външно известие", "Link external credit note")</a>
                                     }
                                     else { <small>@L("Аванс за проверка", "Review advance")</small> }
                                 }
-                                @if (row.Kind == PaymentRegisterKind.Receipt && advances.TryGetValue(row.N, out var advance))
+                                @if (row.Kind == PaymentRegisterKind.Receipt && advances != null && advances.TryGetValue(row.N, out var advance))
                                 {
                                     @if (advance.Invoice is { } invoice)
                                     {
@@ -142,7 +154,7 @@
                                     }
                                     @if (advance.CanRegisterExternal)
                                     {
-                                        <a class="mn-related" asp-controller="AdminSales" asp-action="ExternalAdvance" asp-route-paymentN="@row.N">
+                                        <a class="mn-related" asp-controller="AdminSales" asp-action="ExternalAdvance" staff-permission="Sales.Issue" asp-route-paymentN="@row.N">
                                             @L("Външна авансова фактура", "External advance invoice")
                                         </a>
                                     }
@@ -150,7 +162,11 @@
                             }
                             @if (supplier && row.InvoiceN is int expenseN)
                             {
-                                <a class="mn-primary" asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@expenseN">@L("Фактура за разход", "Expense invoice") №@row.InvoiceNumber</a>
+                                @if (invoices)
+                                {
+                                    <a class="mn-primary" asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@expenseN">@L("Фактура за разход", "Expense invoice") №@row.InvoiceNumber</a>
+                                }
+                                else { <strong>@L("Фактура за разход", "Expense invoice") №@row.InvoiceNumber</strong> }
                             }
                             else if (row.InvoiceN is int invoiceN)
                             {

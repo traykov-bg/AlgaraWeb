@@ -43,7 +43,7 @@ public sealed partial class WarehousePostingService
                 number, p.ActorId, p.ActorName, p.Now);
             db.SalesReports.Add(report);
             return report;
-        }, report => report.InvoiceN, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+        }, report => report.InvoiceN, PermissionCatalog.Sales.Report);
 
     private async Task<string> AllocateReportNumberAsync(int companyN, CancellationToken ct)
     {

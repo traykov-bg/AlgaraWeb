@@ -10,6 +10,7 @@
     const form = confirmation?.querySelector('form');
     const submit = form?.querySelector('[type=submit]');
     const closed = Boolean(data.number);
+    const canPrint = root.dataset.canPrint === '1';
     const pageSize = 10;
     const typeLabel = {
         sale: 'Стокова разписка', credit: 'Кредитна разписка', return: 'Кредитна разписка',
@@ -162,7 +163,8 @@
 
     function tabs() {
         const entries = [['docs', 'Документи', report.rows.length], ['days', 'Дневна разбивка'], ['items', 'По артикули'],
-            ['outside', 'Извън отчета', report.outside.length], ['print', 'Преглед и печат']];
+            ['outside', 'Извън отчета', report.outside.length]];
+        if (canPrint) entries.push(['print', 'Преглед и печат']);
         return `<nav class="tabs" aria-label="Разбивки">${entries.map(([key, text, count]) =>
             `<button type="button" data-go="tab:${key}" ${state.tab === key ? 'aria-current="page"' : ''}>
                 ${key === 'print' ? icon('printer') : ''}${text}${count == null ? '' : badge(count)}</button>`).join('')}</nav>`;
@@ -552,6 +554,7 @@
     }
 
     function tab(name, filter = '') {
+        if (name === 'print' && !canPrint) return;
         if (confirmation?.open) confirmation.close();
         clearFilters();
         Object.assign(state, { tab: name, filter, paper: 'main' });
@@ -580,7 +583,7 @@
             case 'back': trail.pop(); showDetail(...trail.pop()); break;
             case 'dismiss': control.closest('dialog').close(); break;
             case 'paper': state.paper = key; render(); break;
-            case 'print': window.print(); break;
+            case 'print': if (canPrint) window.print(); break;
             case 'close': closeReview(); break;
         }
     });

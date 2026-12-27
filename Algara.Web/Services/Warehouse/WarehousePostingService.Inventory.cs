@@ -1,4 +1,5 @@
 ﻿using Algara.Data.Models;
+using Algara.Identity.Authorization;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,7 +33,7 @@ public sealed partial class WarehousePostingService
     }
 
     // An empty version is valid only for a new position, never for a previously counted one.
-    public static string? ValidateInventoryPosition(int storeN, WarehouseLineInput line, StoreStock? stock, long allocated)
+    public static string? ValidateInventoryPosition(int storeN, WarehouseLineInput line, StoreStock? stock, long allocated, bool canPrice = true)
     {
         if (stock == null)
         {
@@ -47,7 +48,8 @@ public sealed partial class WarehousePostingService
                 return $"Преброеното количество е под запазените {stock.ReservedQuantity} бр. Проверете резервациите.";
         }
         if (line.Quantity > 0 && (stock == null || stock.Quantity == 0) && !line.UnitPrice.HasValue)
-            return "Въведете единична себестойност за новата наличност.";
+            return canPrice ? "Въведете единична себестойност за новата наличност."
+                : "Нова наличност може да се заведе от служител с право за складова себестойност.";
         return null;
     }
 
@@ -78,12 +80,13 @@ public sealed partial class WarehousePostingService
         }
 
         var changes = new List<InventoryLine>();
+        var canPrice = await p.Access.HasPermissionAsync(p.Actor, PermissionCatalog.Prices.Cost, ct);
         for (var i = 0; i < form.Lines.Count; i++)
         {
             var line = form.Lines[i];
             var position = positions.GetValueOrDefault((line.ProductN, line.VariantN));
             var stock = position?.Stock;
-            if (ValidateInventoryPosition(store.N, line, stock, position?.Allocated ?? 0L) is string error)
+            if (ValidateInventoryPosition(store.N, line, stock, position?.Allocated ?? 0L, canPrice) is string error)
                 throw new Rejected($"Ред {i + 1}. {error}");
 
             var name = products.TryGetValue(line.ProductN, out var product) ? ItemName(product, line.VariantN) : null;

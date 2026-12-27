@@ -31,5 +31,5 @@ public sealed partial class WarehousePostingService
             if (draft.InvoiceDate != p.Today || InvoiceIssuance.Fingerprint(draft) != fingerprint)
                 throw new Rejected(Stale);
             return await AddInvoiceAsync(draft, input.SubmissionId, p, ct);
-        }, i => i.N, orders: true, payment: false, salePermission: PermissionCatalog.Orders.ChangeStatus);
+        }, i => i.N, PermissionCatalog.Sales.Issue);
 }

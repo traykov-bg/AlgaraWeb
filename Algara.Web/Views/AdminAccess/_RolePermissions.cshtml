@@ -25,6 +25,7 @@ else
     <p data-role-help hidden>Необходимите права се включват автоматично. При отнемане на право се изключват и зависимите от него действия.</p>
     <noscript><p>За всяко действие избери и правата за преглед на съответния раздел. При запис ще бъдат проверени зависимостите между правата.</p></noscript>
 }
+<partial name="_DocumentAccessPreview" model="Model" />
 <div class="access-permissions">
     @foreach (var module in permissions.GroupBy(p => p.Module))
     {
@@ -41,6 +42,14 @@ else
                            data-requires="@string.Join(" ", PermissionCatalog.RequiredGrants(permission.Key))"
                            data-default="@(defaults.Contains(permission.Key) ? "yes" : null)" />
                     <span>@permission.Name
+                        @if (permission.Key == PermissionCatalog.Prices.Purchase)
+                        {
+                            <small>Цени, отстъпки и суми по доставки и входящи документи.</small>
+                        }
+                        @if (permission.Key == PermissionCatalog.Prices.Cost)
+                        {
+                            <small>Средна цена, складова стойност и преоценки.</small>
+                        }
                         @if (!Model.IsReadOnly && permission.AdminOnly)
                         {
                             <small>Само администратор</small>

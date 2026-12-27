@@ -4,13 +4,13 @@
     ViewData["Title"] = "Преглед преди запис";
     ViewData["Preview"] = true;
     var invoice = Model.Invoice;
-    var permission = invoice.InvoiceTypeN == InvoiceType.Sale ? "Payments.Record" : "Payments.Correct";
+    var permission = invoice.InvoiceTypeN == InvoiceType.Sale ? "Suppliers.Invoices" : "Suppliers.Correct";
 }
 @section Styles { <partial name="_Styles" /> }
 <header class="wh-head">
     <div>
         <h1 class="admin-title">Преглед преди запис</h1>
-        <span class="wh-company">Сверете данните и задълженията с получения документ.</span>
+        <span class="wh-company">Сверете данните с получения документ.</span>
     </div>
     <form asp-action="Edit" method="post">
         <input type="hidden" name="token" value="@Model.Token" />
@@ -43,7 +43,7 @@
             <small id="si-upload">PDF, JPG, PNG или WebP до 5 MB.</small>
             <label class="si-check">
                 <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
-                Сверих документа с оригинала и прегледах задълженията.
+                Сверих данните с оригинала.
             </label>
             <button type="submit" class="btn btn-primary w-100">Заведи документа</button>
         </form>

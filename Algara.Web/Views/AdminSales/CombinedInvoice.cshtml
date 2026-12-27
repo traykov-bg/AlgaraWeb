@@ -87,7 +87,7 @@
                         <div class="ci-check">
                             <strong>Проверете капарото по №@receipt.Number</strong>
                             @foreach (var p in draft.UnbilledPayments) { <span>Плащане №@p.N · @Euro(p.Amount)</span> }
-                            <a class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@receipt.OrderN">Регистрирай външна авансова фактура</a>
+                            <a staff-permission="Sales.Issue" class="aw-link" asp-action="ExternalAdvances" asp-route-orderN="@receipt.OrderN">Регистрирай външна авансова фактура</a>
                             <label><input type="checkbox" class="form-check-input" name="checkedReceiptNs" value="@id" disabled />
                                 Проверих, че няма друга издадена авансова фактура.</label>
                         </div>

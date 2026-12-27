@@ -41,6 +41,10 @@
 <data name="Collected" xml:space="preserve"><value>Получена</value></data>
 <data name="Cancelled" xml:space="preserve"><value>Отказана</value></data>
 <data name="Back" xml:space="preserve"><value>Към поръчките</value></data>
+<data name="Receipt" xml:space="preserve"><value>Стокова разписка №{0}</value></data>
+<data name="Invoice" xml:space="preserve"><value>Фактура №{0}</value></data>
+<data name="CombinedInvoice" xml:space="preserve"><value>Обща фактура №{0}</value></data>
+<data name="PrintDocument" xml:space="preserve"><value>Печат / PDF</value></data>
 <data name="Updated" xml:space="preserve"><value>Обновена на</value></data>
 <data name="Progress" xml:space="preserve"><value>Статус на поръчката</value></data>
 <data name="Items" xml:space="preserve"><value>Артикули</value></data>

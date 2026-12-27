@@ -11,7 +11,7 @@ namespace Algara.Web.Services.Warehouse;
 public sealed partial class WarehousePostingService
 {
     internal static string SupplierPermission(int typeN) => typeN == InvoiceType.Sale
-        ? PermissionCatalog.Payments.Record : PermissionCatalog.Payments.Correct;
+        ? PermissionCatalog.Suppliers.Invoices : PermissionCatalog.Suppliers.Correct;
 
     private static void ReceivedHistory(Posting posting, Invoice invoice, string action, object data) =>
         invoice.History.Add(new InvoiceHistory
@@ -64,7 +64,7 @@ public sealed partial class WarehousePostingService
             ReceivedHistory(p, invoice, "SupplierRegistered", new Registration(number, invoice.IsSupplierNumber, fingerprint));
             db.Invoices.Add(invoice);
             return invoice;
-        }, invoice => invoice.N, orders: false, payment: false, salePermission: SupplierPermission(input.TypeN));
+        }, invoice => invoice.N, SupplierPermission(input.TypeN));
 
     private sealed record Registration(string Number, bool IsSupplierNumber, string Fingerprint);
 
@@ -85,7 +85,7 @@ public sealed partial class WarehousePostingService
             invoice.IsSupplierNumber = true;
             invoice.UpdateById = p.ActorId;
             return invoice;
-        }, i => i.N, orders: false, payment: false, salePermission: SupplierPermission(typeN));
+        }, i => i.N, SupplierPermission(typeN));
 
     public Task<(int N, string? Error)> PayExpenseAsync(int companyN, int n, Guid submissionId,
         decimal amount, DateOnly paidOn, int methodN, string? note, ClaimsPrincipal actor, CancellationToken ct) =>
@@ -119,5 +119,5 @@ public sealed partial class WarehousePostingService
             });
             ReceivedHistory(p, invoice, "SupplierPayment", new { SubmissionId = submissionId, Amount = amount, PaidOn = paidOn, MethodN = methodN });
             return invoice;
-        }, i => i.N, orders: false, payment: true, salePermission: null);
+        }, i => i.N, PermissionCatalog.Suppliers.Invoices, PermissionCatalog.Payments.Record);
 }

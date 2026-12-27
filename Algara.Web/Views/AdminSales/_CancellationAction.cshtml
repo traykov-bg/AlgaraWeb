@@ -1,5 +1,7 @@
 ﻿@if (ViewData["Cancellation"] is CancellationContext { CanCancel: true, Cancelled: false } cancellation)
 {
     <a class="btn btn-outline-secondary" asp-action="CancelInvoice" asp-route-n="@cancellation.InvoiceN"
-       staff-permission="Payments.Correct,Orders.ChangeStatus"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Анулиране и замяна</a>
+       staff-permission="Sales.Cancel"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+        @(await SalesAccess.HasPermissionAsync(User, "Sales.Issue", Context.RequestAborted) ? "Анулиране и замяна" : "Анулиране")
+    </a>
 }

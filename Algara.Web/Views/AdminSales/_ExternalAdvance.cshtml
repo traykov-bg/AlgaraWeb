@@ -31,7 +31,7 @@
         <div class="external-file attached">
             <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
             <div><strong>@original.FileName</strong><small>Оригинал на фактурата</small></div>
-            <a class="btn btn-outline-primary btn-sm" asp-action="ExternalAdvanceFile" asp-route-n="@original.InvoiceN"
+            <a staff-permission="Sales.Print" class="btn btn-outline-primary btn-sm" asp-action="ExternalAdvanceFile" asp-route-n="@original.InvoiceN"
                target="_blank" rel="noopener noreferrer">Преглед на оригинала <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
         </div>
         <small class="d-block text-muted mt-2">Регистрирана в Алгара на @registered.ToString("dd.MM.yyyy") г. · @Model.IssuedBy</small>
@@ -46,22 +46,22 @@
             }
             else if (original.ReceiptN.HasValue)
             {
-                <a class="btn btn-outline-primary" asp-action="ExternalSale" asp-route-n="@original.ReceiptN"
+                <a staff-permission="Sales.Issue" class="btn btn-outline-primary" asp-action="ExternalSale" asp-route-n="@original.ReceiptN"
                    asp-route-recipientN="@Model.RecipientN" asp-route-methodN="@saleMethodN">Външна фактура по разписка</a>
-                <a class="btn btn-primary" asp-action="Invoice" asp-route-n="@original.ReceiptN"
+                <a staff-permission="Sales.Issue" class="btn btn-primary" asp-action="Invoice" asp-route-n="@original.ReceiptN"
                    asp-route-recipientN="@Model.RecipientN" asp-route-methodN="@saleMethodN">Фактура по разписка</a>
             }
             else
             {
-                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Към поръчката и предаването</a>
+                <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Към поръчката и предаването</a>
             }
         </div>
     </section>
     <aside class="aw-panel">
         <header class="aw-head"><h2>Свързани записи</h2></header>
-        <a class="aw-link d-block" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@Model.OrderN"
+        <a staff-permission="Payments.View" class="aw-link d-block" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@Model.OrderN"
            asp-fragment="payment-@Model.Payment.N">Плащане №@Model.Payment.N →</a>
-        <a class="aw-link d-block" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN →</a>
+        <a staff-permission="Orders.View" class="aw-link d-block" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@Model.OrderN">Поръчка №@Model.OrderN →</a>
         @if (original.ReceiptN.HasValue)
         {
             <a class="aw-link d-block" asp-action="Document" asp-route-n="@original.ReceiptN">Стокова разписка №@original.ReceiptNumber →</a>

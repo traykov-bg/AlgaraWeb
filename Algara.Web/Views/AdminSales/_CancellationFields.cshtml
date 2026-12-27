@@ -9,6 +9,8 @@
     if (canChooseOperator) kinds.Add("operator");
     if (Model.Duplicates.Count > 0) kinds.Add("duplicate");
     if (!note) kinds.Add("amount");
+    if (!await SalesAccess.HasPermissionAsync(User, "Sales.Issue", Context.RequestAborted))
+        kinds.RemoveAll(kind => kind is "client" or "data" or "text" or "amount");
     var dataProblem = Model.CurrentParty == null ? "Проверете дали фирмата е активна и има попълнени данни."
         : Model.CurrentParty == Model.Original.Party ? "Данните в каталога съвпадат с оригинала. Проверете контрагента."
         : null;
@@ -32,7 +34,7 @@
             <partial name="_InvoiceRecipientPicker" model="(selected?.Name, input.RecipientN, selected)" view-data="picker" />
         </fieldset>
     }
-    @if (!note)
+    @if (kinds.Contains("data"))
     {
         <div class="cancel-fact" data-cancel-kind="data" data-cancel-problem="@dataProblem" hidden="@(input.Kind != "data")">
             <small>Актуални данни от „Контрагенти“</small>
@@ -44,17 +46,17 @@
             {
                 <p class="aw-warn">Прегледът е недостъпен. @dataProblem</p>
                 <p>След промяна на данните в „Контрагенти“ отворете документа отново.</p>
-                <a class="aw-link" asp-action="CancelInvoice" asp-route-n="@Model.Original.N">Зареди отново</a>
+                <a staff-permission="Sales.Cancel" class="aw-link" asp-action="CancelInvoice" asp-route-n="@Model.Original.N">Зареди отново</a>
             }
         </div>
         <div class="wh-note" data-cancel-kind="amount" hidden="@(input.Kind != "amount")">
             <p>При последваща промяна на стойността фактурата остава в сила. Прегледът за анулиране е недостъпен.</p>
             <p>При намаление използвайте кредитно известие. При увеличение изберете дебитно известие.</p>
             <div class="aw-actions">
-                <a class="aw-link" asp-action="CreditNotes">Кредитни известия</a>
+                <a staff-permission="Sales.Correct" class="aw-link" asp-action="CreditNotes">Кредитни известия</a>
                 @if (Model.Original.TypeN == InvoiceType.Sale)
                 {
-                    <a class="aw-link" asp-action="DebitNote" asp-route-invoiceN="@Model.Original.N">Дебитно известие</a>
+                    <a staff-permission="Sales.Correct" class="aw-link" asp-action="DebitNote" asp-route-invoiceN="@Model.Original.N">Дебитно известие</a>
                 }
             </div>
         </div>

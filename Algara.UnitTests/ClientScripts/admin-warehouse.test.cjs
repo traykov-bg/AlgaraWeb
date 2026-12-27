@@ -103,7 +103,7 @@ test('supplier picker ignores superseded responses and requires a fresh selectio
 });
 
 function operationFixture(operation, initial = [], options = {}) {
-    const form = field({ dataset: { operation }, inputs: {} });
+    const form = field({ dataset: { operation, cost: options.noCost ? 'false' : 'true' }, inputs: {} });
     const nodes = form.inputs;
     for (const key of ['#wh-store', '#wh-find', '#wh-note', '[type=submit]', '[data-wh-preview]', '[data-wh-empty]',
         '#wh-date', '#wh-due', '[data-net]', '[data-vat]', '[data-gross]']) nodes[key] = field();
@@ -112,6 +112,7 @@ function operationFixture(operation, initial = [], options = {}) {
         { storeN: 12, quantity: 3, reserved: 1, value: 1380, version: 'v1' },
         { storeN: 7, quantity: 2, reserved: 0, value: 800, version: 'v2' }
     ] };
+    if (options.noCost) for (const balance of product.stores) delete balance.value;
     nodes['[data-wh-initial]'] = field({ textContent: JSON.stringify({ lines: initial, products: [product] }) });
     if (operation === 'delivery') nodes['#wh-basis'] = field({ value: 'false' });
     if (operation === 'transfer')
@@ -134,6 +135,10 @@ function operationFixture(operation, initial = [], options = {}) {
         for (const key of ['name','sku','available','price-label','total','price','replace','remove'])
             row.inputs['[data-' + key + ']'] = field();
         const keys = ['ProductN', 'VariantN', 'Quantity', 'Version', 'UnitPrice', 'UnitPriceIncludesVat'];
+        if (options.fixedPrice) {
+            delete row.inputs['[data-price]'];
+            keys.splice(4);
+        }
         if (operation === 'delivery') keys.push('Discount');
         row.keys = Object.fromEntries(keys.map(key => [key,field({ dataset: { key }, focus(){}, select(){} })]));
         for (const key of keys) row.inputs['[data-key="' + key + '"]'] = row.keys[key];
@@ -217,6 +222,25 @@ test('moving an item shows destination weighted price and requires reason only o
     assert.ok(!nodes['#wh-note'].required);
 });
 
+test('quantity-only transfer keeps versions and shows no cost or price field', () => {
+    const { rows, nodes } = operationFixture('transfer', [{ productN: 415, variantN: 2, quantity: 1 }],
+        { fixedPrice: true, noCost: true });
+    assert.equal(rows[0].keys.Version.value, 'v1');
+    assert.equal(rows[0].keys.UnitPrice, undefined);
+    assert.doesNotMatch(rows[0].inputs['[data-available]'].textContent, /Средно|€/);
+    assert.equal(rows[0].inputs['[data-total]'].textContent, '1 бр.');
+    assert.match(nodes['[data-wh-preview]'].textContent, /3 бр\./);
+    assert.doesNotMatch(nodes['[data-wh-preview]'].textContent, /€/);
+});
+
+test('read-only cost shows a transfer preview without a revaluation field', () => {
+    const { rows, nodes } = operationFixture('transfer', [{ productN: 415, variantN: 2, quantity: 1 }],
+        { fixedPrice: true });
+    assert.equal(rows[0].keys.UnitPrice, undefined);
+    assert.match(nodes['[data-wh-preview]'].textContent, /420,00/);
+    assert.ok(!nodes['#wh-note'].required);
+});
+
 const inventoryProduct = (n, quantity = 3, version = 'v1', storeN = 12) => ({
     productN: n, variantN: n === 415 ? 2 : null, sku: 'sku-' + n, name: 'Стол ' + n,
     stores: [{ storeN, quantity, reserved: 0, value: quantity * 40, version }]
@@ -297,6 +321,21 @@ function submitInventory({ form, nodes }) {
     form.submit({ preventDefault() { blocked = true; } });
     return blocked ? null : JSON.parse(nodes['[name="InventoryLines"]'].value);
 }
+
+test('inventory without costs accepts adjustments except new stock needing a price', async () => {
+    const data = [inventoryProduct(15, 0), inventoryProduct(16)];
+    for (const product of data) delete product.stores[0].value;
+    const screen = operationFixture('inventory', [], { fixedPrice: true, noCost: true, load: () => ok(data) });
+    const { nodes, rows } = screen;
+    await nodes['[data-wh-load-stock]'].click();
+    count(rows[1], 5);
+    assert.equal(submitInventory(screen)[1].unitPrice, null);
+    assert.equal(rows[1].inputs['[data-total]'].textContent, '+2 бр.');
+    assert.doesNotMatch(rows[1].inputs['[data-available]'].textContent, /Средно|€/);
+    count(rows[0], 4);
+    assert.equal(submitInventory(screen), null);
+    assert.match(rows[0].inputs['[data-available]'].afterElement.textContent, /право за складова себестойност/);
+});
 
 test('inventory loads physical quantities including zero and inactive items and submits all pages once', async () => {
     const data = Array.from({ length: 205 }, (_, i) => inventoryProduct(i + 1));

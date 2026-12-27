@@ -1,0 +1,17 @@
+﻿.sr-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 118px minmax(80px, auto);
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--admin-line);
+}
+.sr-row small { display: block; }
+.sr-row input { text-align: right; }
+.sr-row input[aria-invalid=true] { border-color: var(--bs-danger); }
+.sr-row .si-money { text-align: right; }
+@media (max-width: 640px) {
+    .sr-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .sr-row > div:first-of-type { grid-column: 1 / -1; }
+    .sr-row .si-money { white-space: normal; align-self: end; padding-bottom: 8px; }
+}

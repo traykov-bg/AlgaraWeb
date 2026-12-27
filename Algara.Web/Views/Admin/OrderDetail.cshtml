@@ -132,7 +132,7 @@
                     <p class="mb-0">@AdminOrderRead.Status(order.Status) · Само преглед</p>
                 }
             </section>
-            <section class="aw-panel" staff-permission="Settings.Manage,Partners.View,Orders.View,Payments.View">
+            <section class="aw-panel" staff-permission="Sales.View">
                 <header class="aw-head">
                     <h2>Документи по поръчката</h2>
                     <a asp-controller="AdminSales" asp-action="Index" asp-route-orderN="@order.N" class="aw-link">Регистър</a>
@@ -160,7 +160,7 @@
                     @if (order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
                     {
                         <div><a class="aw-link" asp-controller="AdminSales" asp-action="Proforma" asp-route-orderN="@order.N"
-                                staff-permission="Orders.ChangeStatus">
+                                staff-permission="Sales.Issue">
                             <i class="bi bi-file-earmark-plus" aria-hidden="true"></i>Нова проформа
                         </a></div>
                     }
@@ -188,12 +188,12 @@
                             ? "Преди предаване съберете всички изделия в един склад. Разписката изписва бройките при издаване."
                             : "Изберете склад за номерацията на разписката. Услугите не променят наличностите.")</p>
                         <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSales" asp-action="Prepare"
-                           asp-route-orderN="@order.N" staff-permission="Orders.ChangeStatus">Преглед и издаване</a>
+                           asp-route-orderN="@order.N" staff-permission="Sales.Handover">Преглед и издаване</a>
                     }
                     else
                     {
                         <p class="mb-1">Издаването започва след сверяване на складовите наличности.</p>
-                        <a class="aw-link" asp-controller="AdminWarehouseReconciliation" asp-action="Index">Сверяване и резервации</a>
+                        <a class="aw-link" asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage">Сверяване и резервации</a>
                     }
                 }
                 else if (Model.Documents.Count == 0)

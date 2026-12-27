@@ -3,7 +3,7 @@
     Layout = "_AdminLayout";
     var invoice = Model.Invoice;
     var correction = invoice.InvoiceTypeN != InvoiceType.Sale;
-    var permission = correction ? "Payments.Correct" : "Payments.Record";
+    var permission = correction ? "Suppliers.Correct" : "Suppliers.Invoices";
     ViewData["Title"] = $"Получен документ №{invoice.Number}";
 }
 @section Styles { <partial name="_Styles" /> }
@@ -38,8 +38,12 @@
         {
             <section class="wh-panel si-card">
                 <h2>Свързани документи</h2>
+                @foreach (var link in Model.Returns)
+                {
+                    <partial name="_SupplierReturnLink" model="link" />
+                }
                 @if (Model.Notes.Count == 0) { <p class="wh-hint">Все още няма известия по тази фактура.</p> }
-                @foreach (var note in Model.Notes)
+                @foreach (var note in Model.Notes.Where(n => !Model.Returns.Any(r => r.NoteN == n.N)))
                 {
                     <div class="si-line">
                         <div>
@@ -52,9 +56,9 @@
                         <strong class="si-money">@note.Total.ToString("N2") €</strong>
                     </div>
                 }
-                <div class="wh-actions" staff-permission="Payments.Correct">
+                <div class="wh-actions" staff-permission="Suppliers.Correct">
                     <a class="btn btn-outline-primary" asp-action="Create" asp-route-sourceN="@invoice.N" asp-route-typeN="@InvoiceType.Credit">
-                        <i class="bi bi-file-earmark-minus" aria-hidden="true"></i> Кредитно известие
+                        <i class="bi bi-file-earmark-minus" aria-hidden="true"></i> Кредитно известие за цена
                     </a>
                     <a class="btn btn-outline-primary" asp-action="Create" asp-route-sourceN="@invoice.N" asp-route-typeN="@InvoiceType.Debit">
                         <i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие

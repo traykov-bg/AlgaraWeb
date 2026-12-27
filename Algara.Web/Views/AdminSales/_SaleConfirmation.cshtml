@@ -20,7 +20,7 @@
                     }
                     else
                     {
-                        <a asp-action="ExternalAdvance" asp-route-paymentN="@payment.N" asp-route-recipientN="@invoice.RecipientN"
+                        <a staff-permission="Sales.Issue" asp-action="ExternalAdvance" asp-route-paymentN="@payment.N" asp-route-recipientN="@invoice.RecipientN"
                            asp-route-methodN="@invoice.MethodN" target="_blank" rel="noopener" class="aw-link">Свържи външна авансова фактура</a>
                     }
                 </div>

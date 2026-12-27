@@ -1,12 +1,14 @@
 ﻿using Algara.Identity.Authorization;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.Options;
 
 namespace Algara.Web.Authorization;
 
 public sealed record StaffRequirement : IAuthorizationRequirement;
-public sealed record PermissionRequirement(string[] Permissions) : IAuthorizationRequirement;
+public sealed record PermissionRequirement(string[] Permissions, bool Any = false) : IAuthorizationRequirement;
 
 public sealed class StaffPolicyProvider(IOptions<AuthorizationOptions> options) : DefaultAuthorizationPolicyProvider(options)
 {
@@ -15,10 +17,12 @@ public sealed class StaffPolicyProvider(IOptions<AuthorizationOptions> options) 
         if (policyName == RequirePermissionAttribute.StaffPolicy)
             return Task.FromResult<AuthorizationPolicy?>(new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser().AddRequirements(new StaffRequirement()).Build());
-        if (policyName.StartsWith(RequirePermissionAttribute.Prefix, StringComparison.Ordinal))
+        var any = policyName.StartsWith(RequireAnyPermissionAttribute.AnyPrefix, StringComparison.Ordinal);
+        var prefix = any ? RequireAnyPermissionAttribute.AnyPrefix : RequirePermissionAttribute.Prefix;
+        if (policyName.StartsWith(prefix, StringComparison.Ordinal))
             return Task.FromResult<AuthorizationPolicy?>(new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .AddRequirements(new PermissionRequirement(policyName[RequirePermissionAttribute.Prefix.Length..].Split(',')))
+                .AddRequirements(new PermissionRequirement(policyName[prefix.Length..].Split(','), any))
                 .Build());
         return base.GetPolicyAsync(policyName);
     }
@@ -36,16 +40,30 @@ public sealed class StaffAuthorizationHandler(StaffAccessService access, IHttpCo
                 context.Succeed(requirement);
             if (requirement is PermissionRequirement permission && permission.Permissions.Length > 0)
             {
-                var allowed = true;
+                var allowed = !permission.Any;
                 foreach (var key in permission.Permissions)
-                    if (!await access.HasPermissionAsync(context.User, key, cancellationToken))
-                    {
-                        allowed = false;
-                        break;
-                    }
+                {
+                    var granted = await access.HasPermissionAsync(context.User, key, cancellationToken);
+                    if (permission.Any && granted) { allowed = true; break; }
+                    if (!permission.Any && !granted) { allowed = false; break; }
+                }
                 if (allowed) context.Succeed(requirement);
             }
         }
+    }
+}
+
+// A permission can change after the action starts but before its transaction
+// takes the access lock. Never redisplay the form with the old request snapshot.
+internal sealed class StaffPermissionRevokedException : Exception;
+
+internal sealed class StaffPermissionRevokedFilter : IExceptionFilter
+{
+    public void OnException(ExceptionContext context)
+    {
+        if (context.Exception is not StaffPermissionRevokedException) return;
+        context.Result = new ForbidResult();
+        context.ExceptionHandled = true;
     }
 }
 

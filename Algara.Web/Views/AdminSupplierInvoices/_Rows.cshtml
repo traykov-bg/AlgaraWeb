@@ -47,7 +47,12 @@
 else
 {
     <section class="wh-panel si-card">
-        @if (correction)
+        @if (input.ReturnN.HasValue)
+        {
+            <h2>Върната стока · кредитна разписка №@Model.ReturnNumber</h2>
+            <p class="wh-note">Сумите вече са приспаднати при връщането. Известието се свързва без ново намаление.</p>
+        }
+        else if (correction)
         {
             <h2>@(credit ? "Намаление" : "Увеличение") по фактурирани редове</h2>
             <p class="wh-hint">Въведете положителна сума без ДДС само за засегнатите редове. Знакът се определя от известието.</p>
@@ -79,7 +84,15 @@ else
                         <small>
                             @(item.DeliveryN.HasValue ? $"Доставка №{item.Number}" : "Услуга или разход") · @item.Rate.ToString("0") % ДДС
                         </small>
-                        <small>Първоначално @item.PreviousNet.ToString("N2") € · След известията @item.Net.ToString("N2") € без ДДС</small>
+                        @if (input.ReturnN.HasValue)
+                        {
+                            <small>Върнати @item.Returned бр. · @((item.Net + item.Vat).ToString("N2")) € с ДДС</small>
+                        }
+                        else
+                        {
+                            <small>Първоначално @item.PreviousNet.ToString("N2") € · Остатък @item.Net.ToString("N2") € без ДДС</small>
+                            @if (item.Returned > 0) { <small>Върнати @item.Returned бр. · остават @item.Remaining бр.</small> }
+                        }
                     }
                     else
                     {
@@ -87,7 +100,8 @@ else
                         {
                             <small>@((item.PreviousNet / item.Quantity).ToString("N2")) € / бр. без ДДС · @item.Rate.ToString("0") % ДДС</small>
                         }
-                        <small>Доставени @item.Quantity · Вече фактурирани @(item.Quantity - item.Remaining) · Остават @item.Remaining</small>
+                        <small>Доставени @item.Quantity · Вече фактурирани @(item.Quantity - item.Remaining - item.Returned) · Остават @item.Remaining</small>
+                        @if (item.Returned > 0) { <small>Върнати без фактура @item.Returned бр.</small> }
                     }
                 </div>
                 <div>
@@ -96,6 +110,7 @@ else
                     {
                         <label asp-for="Input.Rows[i].Net">@(credit ? "Намаление" : "Увеличение"), €</label>
                         <input asp-for="Input.Rows[i].Net" type="text" inputmode="decimal" class="form-control" maxlength="16"
+                               readonly="@(input.ReturnN.HasValue || item.Remaining == 0)"
                                aria-label="@(credit ? "Намаление" : "Увеличение") за @item.Name без ДДС" data-si-value />
                     }
                     else
@@ -108,7 +123,7 @@ else
                 </div>
             </div>
         }
-        <p class="wh-note">@(correction
+        <p class="wh-note">@(input.ReturnN.HasValue ? "Сверете цялата сума с документа от доставчика." : correction
             ? "Известието коригира задължението. Връщането на стока и преводът на пари се обработват отделно."
             : "При разлика в цената заведете отделно кредитно или дебитно известие.")</p>
     </section>

@@ -18,7 +18,7 @@
     <a asp-action="Index">Стокови документи</a>
     <a asp-action="Invoices">Издадени фактури</a>
     <a asp-action="Proformas">Издадени проформи</a>
-    <a asp-action="CreditNotes">Кредитни известия</a>
+    <a staff-permission="Sales.Correct" asp-action="CreditNotes">Кредитни известия</a>
     <a asp-action="SalesReports" aria-current="page">Отчети за продажбите</a>
 </nav>
 @if (Model.Count == 0)

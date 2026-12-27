@@ -1,0 +1,43 @@
+﻿@model Algara.Web.ViewModels.ProfileDocumentPage
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@{
+    Layout = null;
+    var title = Model.Invoice is { } sale
+        ? T[sale.Combined ? "CombinedInvoice" : "Invoice", sale.Number!]
+        : T["Receipt", Model.Receipt!.Document.Number];
+}
+<!doctype html>
+<html lang="bg">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>@title · Алгара</title>
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-document.css" asp-append-version="true" />
+</head>
+<body>
+    <nav lang="@System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName">
+        <a asp-controller="Account" asp-action="Profile" asp-route-orderScope="@(Model.Invoice?.Combined == true ? "sites" : null)">
+            <span aria-hidden="true">←</span> @T["Back"]
+        </a>
+        <a asp-controller="Account" asp-action="@(Model.Invoice != null ? "Invoice" : "Receipt")"
+           asp-route-n="@Model.N" asp-route-print="true" class="prPrint">@T["PrintDocument"]</a>
+    </nav>
+    <main>
+        @if (Model.Invoice != null)
+        {
+            <partial name="~/Views/AdminSales/_InvoicePaper.cshtml" model="Model.Invoice" />
+        }
+        else
+        {
+            <partial name="~/Views/AdminSales/_Receipt.cshtml" model="Model.Receipt" />
+        }
+    </main>
+    @if (Model.Print)
+    {
+        <script src="~/js/store-document-print.js" asp-append-version="true"></script>
+    }
+</body>
+</html>

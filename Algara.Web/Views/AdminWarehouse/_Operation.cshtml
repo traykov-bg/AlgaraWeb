@@ -18,14 +18,19 @@
     };
     var date = Model.Today.ToString("yyyy-MM-dd");
     var needPrice = !single && !inventory;
+    var editPrice = needPrice || inventory && Model.Access.Cost || transfer && Model.Access.Revalue;
+    var showAmount = delivery || Model.Access.Cost;
+    object initialLines = editPrice ? input.Lines : input.Lines.Select(l =>
+        new { l.ProductN, l.VariantN, l.OrderItemN, l.Quantity, l.Version });
 }
 @if (transfer && Model.Stores.Count < 2)
 {
     <p class="wh-note">За прехвърляне са нужни поне два склада на фирмата.</p>
-    <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers">Към служебните регистри</a>
+    <a asp-controller="AdminServiceProducts" asp-action="Index" asp-fragment="document-registers" staff-permission="Settings.Manage">Към служебните регистри</a>
     return;
 }
-<form asp-action="Post" asp-all-route-data="@Model.Filter.Routes()" method="post" class="wh-panel wh-operation" data-operation="@operation" data-wh-post>
+<form asp-action="Post" asp-all-route-data="@Model.Filter.Routes()" method="post" class="wh-panel wh-operation"
+      data-operation="@operation" data-cost="@(Model.Access.Cost ? "true" : "false")" data-wh-post>
     <input type="hidden" name="SubmissionId" value="@input.SubmissionId" />
     <input type="hidden" name="CompanyN" value="@Model.CompanyN" />
     <input type="hidden" name="Operation" value="@operation" />
@@ -128,7 +133,7 @@
         <p data-wh-empty class="wh-hint">Потърсете артикул и изберете конкретния вариант от списъка.</p>
         <p data-wh-preview class="wh-note" role="status" hidden></p>
         <template data-wh-template>
-            <div class="wh-product">
+            <div class="wh-product @(!editPrice ? "wh-fixed-price" : null)">
                 <input type="hidden" data-key="ProductN" />
                 <input type="hidden" data-key="VariantN" />
                 <input type="hidden" data-key="Version" />
@@ -142,7 +147,7 @@
                     @(inventory ? "Преброени" : "Брой")
                     <input data-key="Quantity" class="form-control" type="number" step="1" min="@(inventory ? 0 : 1)" max="@(inventory ? 1000000 : 9999)" required />
                 </label>
-                @if (operation != "scrap")
+                @if (editPrice)
                 {
                     <label>
                         <span data-price-label>@(delivery ? "Ед. цена" : "Себест. за бр.")</span> (€)
@@ -158,7 +163,7 @@
                         <input class="form-control" data-key="Discount" inputmode="decimal" type="text" required maxlength="6" autocomplete="off" />
                     </label>
                 }
-                <div class="wh-amount"><small>@(delivery ? "Сума с ДДС" : "Стойност")</small><strong data-total></strong></div>
+                <div class="wh-amount"><small>@(delivery ? "Сума с ДДС" : showAmount ? "Стойност" : inventory ? "Разлика" : "Изход")</small><strong data-total></strong></div>
                 <button type="button" class="wh-remove" data-remove aria-label="Премахни ред"><i class="bi bi-trash3"></i></button>
                 @if (operation is "production" or "transfer")
                 {
@@ -175,18 +180,18 @@
     @if (delivery)
     {
         <dl class="wh-summary" aria-live="polite">
-            <div><dt>Стойност за склада</dt><dd data-net>0,00 €</dd></div>
+            <div><dt>Без ДДС</dt><dd data-net>0,00 €</dd></div>
             <div><dt>ДДС 20%</dt><dd data-vat>0,00 €</dd></div>
             <div><dt>Задължение</dt><dd data-gross>0,00 €</dd></div>
         </dl>
     }
     <div class="wh-end">
-        <label for="wh-note">@(reason ? "Основание" : transfer ? "Основание при преоценка" : "Бележка (по избор)")</label>
+        <label for="wh-note">@(reason ? "Основание" : transfer && editPrice ? "Основание при преоценка" : "Бележка (по избор)")</label>
         <textarea name="Note" class="form-control" id="wh-note" rows="2" maxlength="2000" required="@reason">@input.Note</textarea>
     </div>
     <footer class="wh-actions">
         <a asp-controller="@Model.Filter.ListController" asp-action="Index" asp-all-route-data="@Model.Filter.Routes(true)">Отказ</a>
         <button type="submit" class="btn btn-primary" disabled>@button</button>
     </footer>
-    <script type="application/json" data-wh-initial>@Json.Serialize(new { lines = input.Lines, products = Model.Products })</script>
+    <script type="application/json" data-wh-initial>@Json.Serialize(new { lines = initialLines, products = Model.Products })</script>
 </form>

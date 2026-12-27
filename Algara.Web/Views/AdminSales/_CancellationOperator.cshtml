@@ -7,9 +7,9 @@
     @if (Model.Invoice.OrderN is int orderN && Model.Invoice.PaymentN is long paymentN)
     {
         <div class="aw-actions mt-2">
-            <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@orderN"
+            <a staff-permission="Orders.View" class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@orderN"
                target="_blank" rel="noopener">Поръчка №@orderN</a>
-            <a class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@orderN"
+            <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@orderN"
                asp-fragment="payment-@paymentN" target="_blank" rel="noopener">Плащане №@paymentN</a>
         </div>
     }

@@ -19,7 +19,7 @@
                     <button class="btn btn-primary">@(en ? "Continue" : "Продължи")</button>
                 </form>
                 <small>@(en ? "Select an order. The amount is its outstanding balance." : "Изберете поръчка. До името е посочен остатъкът по нея.")</small>
-                <a asp-action="Standalone" staff-permission="Settings.Manage,Partners.View,Payments.Record">@(en ? "Pay a standalone invoice" : "Плащане по самостоятелна фактура")</a>
+                <a asp-action="Standalone" staff-permission="Sales.View,Payments.Record">@(en ? "Pay a standalone invoice" : "Плащане по самостоятелна фактура")</a>
                 <div data-money-matches role="status"></div>
             </div>
         </details>
@@ -48,7 +48,7 @@
         }
         else
         {
-            <a asp-action="Standalone" staff-permission="Settings.Manage,Partners.View">@(en ? "By invoice" : "По фактури")</a>
+            <a asp-action="Standalone" staff-permission="Sales.View">@(en ? "By invoice" : "По фактури")</a>
         }
         @if (register)
         {
@@ -56,7 +56,7 @@
         }
         else
         {
-            <a asp-action="Register" staff-permission="Settings.Manage,Partners.View">@(en ? "Payment register" : "Общ регистър")</a>
+            <a asp-action="Register">@(en ? "Payment register" : "Общ регистър")</a>
         }
     </div>
     @if (balances)

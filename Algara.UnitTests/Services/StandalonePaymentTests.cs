@@ -128,9 +128,9 @@ public sealed class StandalonePaymentTests
         Assert.Contains("[StandalonePayments]", sql);
         Assert.Contains("OFFSET", sql);
         Assert.Contains("SUM(", all.GroupBy(p => p.Kind).Select(g => g.Sum(p => p.Amount)).ToQueryString());
-        var register = PaymentRegisterQuery.Rows(db, 3);
+        var register = PaymentRegisterQuery.Rows(db, 3, true, true);
         Assert.Contains("[StandalonePayments]", PaymentRegisterQuery.Subtotals(register).ToQueryString());
-        Assert.DoesNotContain("[StandalonePayments]", PaymentRegisterQuery.Rows(db, null).ToQueryString());
+        Assert.DoesNotContain("[StandalonePayments]", PaymentRegisterQuery.Rows(db, null, true, true).ToQueryString());
     }
 
     [Theory]
@@ -144,8 +144,8 @@ public sealed class StandalonePaymentTests
             .Concat(method.GetCustomAttributes<RequirePermissionAttribute>()).SelectMany(a => a.Permissions).ToArray();
         Assert.Contains(PermissionCatalog.Payments.View, permissions);
         Assert.Contains(PermissionCatalog.Orders.View, permissions);
-        Assert.Contains(PermissionCatalog.Settings.Manage, permissions);
-        Assert.Contains(PermissionCatalog.Partners.View, permissions);
+        Assert.Contains(PermissionCatalog.Sales.View, permissions);
+        Assert.DoesNotContain(PermissionCatalog.Settings.Manage, permissions);
         Assert.Equal(recording, permissions.Contains(PermissionCatalog.Payments.Record));
         if (recording) Assert.NotNull(method.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
     }

@@ -6,6 +6,7 @@
 })
 {
     <a class="dropdown-item" asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()"
+       staff-permission="@Algara.Web.Services.Warehouse.WarehousePermissions.Operation(value)"
        asp-route-operation="@value" aria-current="@(Model.Operation == value ? "true" : null)">
         <i class="bi bi-@icon" aria-hidden="true"></i>@label
     </a>

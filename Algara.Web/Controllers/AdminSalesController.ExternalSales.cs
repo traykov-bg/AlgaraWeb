@@ -18,7 +18,7 @@ public sealed partial class AdminSalesController
     private ITimeLimitedDataProtector ExternalSaleProtector =>
         protection.CreateProtector("Algara.ExternalSale.Registration.v1").ToTimeLimitedDataProtector();
 
-    [HttpGet("external-sales")]
+    [HttpGet("external-sales"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> ExternalSales(string? q, int page, int pageSize, CancellationToken ct)
     {
         if (!ModelState.IsValid) return BadRequest();
@@ -27,7 +27,7 @@ public sealed partial class AdminSalesController
         return sources == null ? RedirectToAction(nameof(Index)) : View("Sources", sources);
     }
 
-    [HttpGet("external-sales/{n:int}")]
+    [HttpGet("external-sales/{n:int}"), RequirePermission(PermissionCatalog.Sales.Issue)]
     public async Task<IActionResult> ExternalSale([FromRoute] int n, int? recipientN, string? recipientSearch,
         int? methodN, CancellationToken ct)
     {
@@ -41,7 +41,7 @@ public sealed partial class AdminSalesController
         var draft = page.Draft;
         draft.Error = ExternalSaleRules.BlockReason(page);
         if (draft.Error == null && string.IsNullOrEmpty(draft.RecipientSearch) &&
-            await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct))
+            await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct))
         {
             var ticket = new ExternalSaleTicket(User.FindFirstValue(ClaimTypes.NameIdentifier)!,
                 ExternalSaleRules.Request(page, Guid.NewGuid()));
@@ -54,7 +54,7 @@ public sealed partial class AdminSalesController
     }
 
     [HttpPost("external-sales/{n:int}"), ValidateAntiForgeryToken]
-    [RequirePermission(PermissionCatalog.Orders.ChangeStatus)]
+    [RequirePermission(PermissionCatalog.Sales.Issue)]
     [RequestSizeLimit(6 * 1024 * 1024)]
     public async Task<IActionResult> RegisterExternalSale([FromRoute] int n, [FromForm] string? token,
         [FromForm] string? number, [FromForm] string? invoiceDate, [FromForm] string? amount,

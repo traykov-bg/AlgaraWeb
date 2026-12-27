@@ -72,7 +72,8 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
         if (await CompanyAsync(ct) is not { } company || !initial && input.CompanyN != company.N ||
             input.TypeN is not (InvoiceType.Sale or InvoiceType.Credit or InvoiceType.Debit) ||
             input.SourceN.HasValue != (input.TypeN != InvoiceType.Sale) ||
-            input.SourceN.HasValue && input.Expense || input.Rows.Any(r => r == null)) return null;
+            input.SourceN.HasValue && input.Expense || input.Rows.Any(r => r == null) ||
+            input.ReturnN.HasValue && (input.TypeN != InvoiceType.Credit || input.ReturnN <= 0)) return null;
         var page = new SupplierInvoicePage { Company = company.SiteName, Input = input, Today = PaymentRules.Today(clock) };
         if (initial)
         {
@@ -128,8 +129,32 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
         var originals = new Dictionary<int, InvoiceItem>();
         if (input.SourceN is int originalN)
         {
-            originals = await NoteSourcesAsync(page, originalN, ct);
-            if (initial) input.Rows = page.Sources.Select(s => new SupplierInvoiceRowInput { N = s.N }).ToList();
+            if (input.ReturnN is int returnN)
+            {
+                if (page.Original!.Expense || await Received(company.N).AnyAsync(i =>
+                    i.Supplier!.SourceInvoiceN == originalN && i.Supplier.ReturnDocumentN == returnN, ct)) return null;
+                var receipt = await db.ActiveDocuments.AsNoTracking().Where(d => d.N == returnN &&
+                    d.DocumentTypeN == DocumentType.Credit && d.Direction == DocumentDirection.Incoming &&
+                    d.Store.Partner.CompanyPartnerN == company.N && d.Partner!.CompanyPartnerN == input.SupplierN)
+                    .Select(d => new { d.Number, d.DocumentDate }).SingleOrDefaultAsync(ct);
+                if (receipt == null) return null;
+                page.ReturnNumber = receipt.Number;
+                originals = await NoteSourcesAsync(page, originalN, ct, returnN);
+                if (page.Sources.Count == 0) return null;
+                if (initial)
+                {
+                    input.Reason = $"Върната стока по кредитна разписка №{receipt.Number}";
+                    input.Gross = page.Sources.Sum(s => s.Net + s.Vat);
+                    input.Rows = page.Sources.Select(s => new SupplierInvoiceRowInput { N = s.N, Net = s.Net }).ToList();
+                }
+                else if (input.Date < receipt.DocumentDate)
+                    page.Error = "Датата на известието е преди връщането на стоката.";
+            }
+            else
+            {
+                originals = await NoteSourcesAsync(page, originalN, ct);
+                if (initial) input.Rows = page.Sources.Select(s => new SupplierInvoiceRowInput { N = s.N }).ToList();
+            }
         }
         else if (input.Expense)
         {
@@ -155,17 +180,12 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
         return page;
     }
 
-    private IQueryable<InvoiceItem> Billed(int companyN) => db.InvoiceItems.AsNoTracking()
-        .Where(i => i.Invoice.Direction == DocumentDirection.Incoming && i.Invoice.CompanyN == companyN &&
-            i.Invoice.InvoiceTypeN == InvoiceType.Sale && i.Invoice.Status == "Received" && !i.IsCancelled &&
-            i.DocumentItemN.HasValue);
-
     private async Task<Dictionary<int, DocumentItem>> GoodsAsync(SupplierInvoicePage page, IQueryable<Document> deliveries,
         int[] selected, bool initial, CancellationToken ct)
     {
         var input = page.Input;
-        var billed = Billed(input.CompanyN);
-        var posted = billed.GroupBy(i => i.DocumentItemN).Select(g => new { N = g.Key, Quantity = g.Sum(i => i.Quantity) });
+        var posted = SupplierLineBalances.Used(db, input.CompanyN)
+            .GroupBy(i => i.ItemN).Select(g => new { N = g.Key, Quantity = g.Sum(i => i.Quantity) });
         var quantities = from row in db.DocumentItems
                          join used in posted on row.N equals used.N into matches
                          from usage in matches.DefaultIfEmpty()
@@ -192,10 +212,7 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
             .Include(d => d.Store).ThenInclude(s => s.Partner).Include(d => d.Items.OrderBy(r => r.N)).ToListAsync(ct);
         var rows = documents.SelectMany(d => d.Items).ToDictionary(r => r.N);
         var keys = rows.Keys.ToArray();
-        var existing = await billed.Where(i => keys.Contains(i.DocumentItemN!.Value))
-            .GroupBy(i => i.DocumentItemN!.Value)
-            .Select(g => new { N = g.Key, Qty = g.Sum(i => i.Quantity), Net = g.Sum(i => i.NetAmount), Gross = g.Sum(i => i.TotalAmount) })
-            .ToDictionaryAsync(i => i.N, ct);
+        var existing = await SupplierLineBalances.UsedAsync(db, input.CompanyN, keys, ct);
         foreach (var doc in documents)
         {
             var gross = SupplierInvoiceRules.GrossByItem(doc);
@@ -206,14 +223,10 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
             }
             foreach (var line in doc.Items)
             {
-                var old = existing.GetValueOrDefault(line.N);
-                var remaining = line.Quantity - (old?.Qty ?? 0);
-                if (remaining == 0 && initial) continue;
-                var net = line.StockValue!.Value - (old?.Net ?? 0m);
-                var vat = gross[line.N] - (old?.Gross ?? 0m) - net;
-                if (remaining < 0 || net < 0 || vat < 0) page.Error = SupplierInvoiceRules.Stale;
-                page.Sources.Add(new(line.N, line.Name, doc.N, doc.Number, doc.Store.Partner.SiteName,
-                    line.Quantity, remaining, net, vat, line.VatRate, line.StockValue.Value, gross[line.N] - line.StockValue.Value));
+                var source = SupplierLineBalances.Unbilled(doc, line, gross[line.N], existing.GetValueOrDefault(line.N));
+                if (source.Remaining == 0 && initial) continue;
+                if (!SupplierLineBalances.Valid(source)) page.Error = SupplierInvoiceRules.Stale;
+                page.Sources.Add(source);
             }
         }
         if (!initial)
@@ -224,28 +237,21 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
         return rows;
     }
 
-    private async Task<Dictionary<int, InvoiceItem>> NoteSourcesAsync(SupplierInvoicePage page, int n, CancellationToken ct)
+    private async Task<Dictionary<int, InvoiceItem>> NoteSourcesAsync(SupplierInvoicePage page, int n,
+        CancellationToken ct, int? returnN = null)
     {
         var items = await db.InvoiceItems.AsNoTracking().Where(i => i.InvoiceN == n).OrderBy(i => i.N).ToListAsync(ct);
-        var corrections = await db.InvoiceItems.AsNoTracking().Where(i => i.Invoice.Supplier!.SourceInvoiceN == n &&
-                i.Invoice.CompanyN == page.Input.CompanyN && i.Invoice.Direction == DocumentDirection.Incoming &&
-                i.Invoice.Status == "Received")
-            .GroupBy(i => i.SourceInvoiceItemN!.Value)
-            .Select(g => new { N = g.Key, Net = g.Sum(i => i.NetAmount), Vat = g.Sum(i => i.VatAmount) })
-            .ToDictionaryAsync(i => i.N, ct);
+        var amounts = await SupplierLineBalances.BilledAsync(db, page.Input.CompanyN, items, returnN, ct);
         var ids = items.Where(i => i.DocumentItemN.HasValue).Select(i => i.DocumentItemN!.Value).ToArray();
         var links = await db.DocumentItems.Where(r => ids.Contains(r.N))
             .Select(r => new { r.N, r.DocumentN, r.Document.Number, Store = r.Document.Store.Partner.SiteName })
             .ToDictionaryAsync(r => r.N, ct);
         foreach (var item in items)
         {
-            var change = corrections.GetValueOrDefault(item.N);
+            if (!amounts.TryGetValue(item.N, out var source)) continue;
             var delivery = links.GetValueOrDefault(item.DocumentItemN ?? 0);
-            var net = item.NetAmount + (change?.Net ?? 0);
-            var vat = item.VatAmount + (change?.Vat ?? 0);
-            if (net < 0 || vat < 0) page.Error = SupplierInvoiceRules.Stale;
-            page.Sources.Add(new(item.N, item.Name, delivery?.DocumentN, delivery?.Number, delivery?.Store,
-                item.Quantity, item.Quantity, net, vat, item.VatRate, item.NetAmount, item.VatAmount));
+            if (!SupplierLineBalances.Valid(source)) page.Error = SupplierInvoiceRules.Stale;
+            page.Sources.Add(source with { DeliveryN = delivery?.DocumentN, Number = delivery?.Number, Store = delivery?.Store });
         }
         return items.ToDictionary(i => i.N);
     }
@@ -276,8 +282,8 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
         if (deliveries.Count != keys.Length) { page.Error = SupplierInvoiceRules.Stale; return; }
         var charged = await SupplierBalances.DeliveryAdjustments(db).Where(a => keys.Contains(a.DocumentN))
             .ToDictionaryAsync(a => a.DocumentN, a => a.Amount, ct);
-        var units = await (from line in Billed(invoice.CompanyN)
-            join item in db.DocumentItems on line.DocumentItemN equals item.N
+        var units = await (from line in SupplierLineBalances.Used(db, invoice.CompanyN)
+            join item in db.DocumentItems on line.ItemN equals item.N
             where keys.Contains(item.DocumentN)
             group line by item.DocumentN into g
             select new { N = g.Key, Units = g.Sum(i => i.Quantity) }).ToDictionaryAsync(g => g.N, g => g.Units, ct);
@@ -286,7 +292,8 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
             var qty = d.Quantity - units.GetValueOrDefault(d.N);
             if (preview && !isNote) qty -= affected[d.N].Sum(i => i.Quantity);
             page.Balances.Add(new(d.N, $"Доставка №{d.Number} · {d.Store}", d.TotalAmount,
-                charged.GetValueOrDefault(d.N), d.Paid, preview && isNote ? affected[d.N].Sum(i => i.TotalAmount) : 0, qty));
+                charged.GetValueOrDefault(d.N), d.Paid, preview && isNote && invoice.Supplier.ReturnDocumentN == null
+                    ? affected[d.N].Sum(i => i.TotalAmount) : 0, qty));
         }
     }
 
@@ -301,7 +308,7 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
             .Select(s => new SupplierInvoiceDetail
             {
                 InvoiceN = s.InvoiceN, IsExpense = s.IsExpense, SourceInvoiceN = s.SourceInvoiceN,
-                Reason = s.Reason, FileName = s.FileName
+                Reason = s.Reason, FileName = s.FileName, ReturnDocumentN = s.ReturnDocumentN
             }).SingleAsync(ct);
         var model = new SupplierInvoicePage
         {
@@ -314,7 +321,10 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
             var link = await Links(received.Where(i => i.N == original)).SingleOrDefaultAsync(ct);
             if (link == null) return null;
             model.Original = Named(link);
-            await NoteSourcesAsync(model, original, ct);
+            if (invoice.Supplier.ReturnDocumentN is int returnN)
+                model.ReturnNumber = await db.ActiveDocuments.Where(d => d.N == returnN &&
+                    d.Store.Partner.CompanyPartnerN == company.N).Select(d => d.Number).SingleOrDefaultAsync(ct);
+            await NoteSourcesAsync(model, original, ct, invoice.Supplier.ReturnDocumentN);
         }
         else
         {
@@ -329,6 +339,7 @@ public sealed class SupplierInvoiceQueries(ShopDbContext db, TimeProvider clock)
             else
             {
                 var ids = invoice.Items.Select(i => i.DocumentItemN!.Value).ToArray();
+                model.Returns = await SupplierReturnQueries.LinksAsync(db, company.N, null, n, ct);
                 model.Sources = await db.DocumentItems.Where(r => ids.Contains(r.N)).OrderBy(r => r.N)
                     .Select(r => new SupplierInvoiceSource(r.N, r.Name, r.DocumentN, r.Document.Number,
                         r.Document.Store.Partner.SiteName, r.Quantity, 0, 0, 0, r.VatRate, 0, 0)).ToListAsync(ct);

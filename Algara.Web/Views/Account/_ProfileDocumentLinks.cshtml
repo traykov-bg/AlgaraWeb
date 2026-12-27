@@ -1,0 +1,17 @@
+﻿@model IReadOnlyList<Algara.Web.ViewModels.ProfileDocumentLink>
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+<div class="prDocuments">
+    @foreach (var document in Model)
+    {
+        var title = T[document.Combined ? "CombinedInvoice" : document.Invoice ? "Invoice" : "Receipt", document.Number];
+        <a asp-controller="Account" asp-action="@(document.Invoice ? "Invoice" : "Receipt")" asp-route-n="@document.N"
+           class="prDocumentLink @(document.Combined ? "prCombined" : null)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /></svg>
+            <span>@title</span>
+            @if (document.Invoice)
+            {
+                <strong>@document.Total.ToString("N2") €</strong>
+            }
+        </a>
+    }
+</div>

@@ -101,12 +101,23 @@ public sealed class WarehouseMappingTests
         var method = controller.GetMethod(action)!;
         var permissions = controller.GetCustomAttributes<RequirePermissionAttribute>()
             .Concat(method.GetCustomAttributes<RequirePermissionAttribute>()).SelectMany(a => a.Permissions).ToArray();
-        Assert.Contains(PermissionCatalog.Settings.Manage, permissions);
-        Assert.Contains(PermissionCatalog.Partners.View, permissions);
-        Assert.Contains(controller == typeof(AdminWarehouseController)
-            ? PermissionCatalog.Payments.View : PermissionCatalog.Orders.View, permissions);
-        if (action == nameof(AdminWarehouseController.Pay))
+        if (controller == typeof(AdminWarehouseReconciliationController))
+        {
+            Assert.Contains(PermissionCatalog.Settings.Manage, permissions);
+            Assert.Contains(PermissionCatalog.Partners.View, permissions);
+            Assert.Contains(PermissionCatalog.Orders.View, permissions);
+        }
+        else if (controller == typeof(AdminSalesController))
+            Assert.Contains(PermissionCatalog.Sales.View, permissions);
+        else if (action == nameof(AdminWarehouseController.Pay))
+        {
+            Assert.Contains(PermissionCatalog.Prices.Purchase, permissions);
             Assert.Contains(PermissionCatalog.Payments.Record, permissions);
+        }
+        else if (action == nameof(AdminWarehouseController.Reference))
+            Assert.Contains(PermissionCatalog.Suppliers.Receive, permissions);
+        else
+            Assert.Contains(PermissionCatalog.Warehouse.View, permissions);
         Assert.NotNull(method.GetCustomAttribute<HttpPostAttribute>());
         Assert.NotNull(method.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
     }

@@ -1,0 +1,39 @@
+﻿/* Customer-facing copy of an issued document, without the staff dashboard. */
+:root {
+    --admin-ink: #302d28;
+    --admin-muted: #645e56;
+    --admin-line: #e4ded5;
+    --admin-soft: #f8f5ef;
+    --admin-accent: #9c4326;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    padding: 0 clamp(12px, 3vw, 42px) 32px;
+    color: var(--admin-ink);
+    background: #faf9f6;
+    font: 15px/1.48 "Segoe UI", Arial, sans-serif;
+    overflow-wrap: anywhere;
+}
+nav, main { max-width: 1030px; margin: auto; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 16px 0; }
+nav a { color: var(--admin-accent); text-decoration: none; font-weight: 600; padding-block: 10px; }
+nav a:hover { text-decoration: underline; }
+nav a:focus-visible { outline: 3px solid #227b89; outline-offset: 3px; }
+.prPrint { background: var(--admin-accent); color: white; border-radius: 9px; padding: 10px 15px; }
+.sale-paper { background: white; border: 1px solid var(--admin-line); border-radius: 16px; }
+h2 { margin: 0; }
+.sale-paper :is(header, footer, .sale-parties, .sale-summary)>* { min-width: 0; }
+.aw-labels>div { display: flex; gap: 10px; justify-content: space-between; padding-block: 5px; }
+.aw-labels dd { margin: 0; text-align: right; white-space: nowrap; }
+@media screen and (max-width: 600px) {
+    nav { font-size: 14px; }
+    .sale-paper { padding: 14px; }
+    .sale-paper .wh-table tr { padding-inline: 0; }
+    .sale-paper .wh-table td { min-width: 0; }
+}
+@media print {
+    body, main { padding: 0; margin: 0; max-width: none; color: black; background: white; }
+    nav { display: none; }
+    .sale-paper { border: 0; }
+}

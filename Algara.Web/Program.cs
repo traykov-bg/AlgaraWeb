@@ -35,7 +35,12 @@ try
     builder.Host.UseNLog();
 
     // Add services to the container.
-    builder.Services.AddControllersWithViews(options => { options.Conventions.Add(new StaffPermissionConvention()); options.ModelBinderProviders.Insert(0,new Algara.Web.Services.Inquiries.InquiryMoneyBinderProvider()); });
+    builder.Services.AddControllersWithViews(options =>
+    {
+        options.Conventions.Add(new StaffPermissionConvention());
+        options.Filters.Add(new StaffPermissionRevokedFilter());
+        options.ModelBinderProviders.Insert(0, new Algara.Web.Services.Inquiries.InquiryMoneyBinderProvider());
+    });
     builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
     builder.Services.Configure<RequestLocalizationOptions>(CatalogLocalization.Configure);
 
@@ -121,6 +126,8 @@ try
     builder.Services.AddScoped<DocumentNumberAllocator>();
     builder.Services.AddScoped<Algara.Web.Services.Warehouse.WarehouseQueries>();
     builder.Services.AddScoped<Algara.Web.Services.Warehouse.SupplierInvoiceQueries>();
+    builder.Services.AddScoped<Algara.Web.Services.Warehouse.SupplierReturnQueries>();
+    builder.Services.AddScoped<Algara.Web.Services.Warehouse.SupplierSettlementQueries>();
     builder.Services.AddScoped<Algara.Web.Services.Warehouse.SalesQueries>();
     builder.Services.AddScoped<Algara.Web.Services.Warehouse.WarehousePostingService>();
     builder.Services.AddScoped<Algara.Web.Services.Inquiries.InquiryFiles>();
