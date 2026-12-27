@@ -34,11 +34,11 @@
 }
 .sale-operations .dropdown-item:not(.disabled,:active) i, .sale-operations .sale-activation { color:var(--admin-accent); }
 .sale-operations .dropdown-item:focus-visible { outline:2px solid var(--admin-accent); outline-offset:-2px; }
-.sale-external { border-top:1px solid var(--admin-line); margin-top:4px; padding-top:4px; }
-.sale-external summary { list-style:none; cursor:pointer; font-weight:600; }
-.sale-external summary::-webkit-details-marker { display:none; }
-.sale-external[open] summary .bi-chevron-down { transform:rotate(180deg); }
-.sale-external[open] a { padding-inline-start:24px; }
+.sale-operations details { border-top:1px solid var(--admin-line); margin-top:4px; padding-top:4px; }
+.sale-operations summary { list-style:none; cursor:pointer; font-weight:600; }
+.sale-operations summary::-webkit-details-marker { display:none; }
+.sale-operations details[open] summary .bi-chevron-down { transform:rotate(180deg); }
+.sale-operations details[open] a { padding-inline-start:24px; }
 @media (max-width:570px) {
     .sale-operations .dropdown-menu {
         width:min(21rem,calc(100vw - 42px));

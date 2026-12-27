@@ -6,17 +6,31 @@
     {
         ("Стокова разписка по поръчка", "file-earmark-text", PermissionCatalog.Orders.ChangeStatus, Url.Action("Orders")),
         ("Директна продажба", "shop", PermissionCatalog.Orders.Create, Url.Action("Prepare", new { storeN = Model.OperationStoreN })),
+        ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Payments.Correct, Url.Action("Receipts"))
+    };
+    var invoices = new[]
+    {
         ("Авансова фактура", "file-earmark-text", PermissionCatalog.Payments.View, Url.Action("Advances")),
         ("Проформа", "file-earmark-ruled", PermissionCatalog.Orders.ChangeStatus, Url.Action("Proforma")),
         ("Самостоятелна фактура", "file-earmark-plus", PermissionCatalog.Orders.ChangeStatus, Url.Action("Standalone")),
         ("Фактура по разписка", "receipt", PermissionCatalog.Payments.View, Url.Action("InvoiceReceipts")),
         ("Обща фактура", "files", PermissionCatalog.Payments.View, Url.Action("CombinedInvoice")),
-        ("Кредитна разписка", "arrow-return-left", PermissionCatalog.Payments.Correct, Url.Action("Receipts")),
         ("Кредитно известие", "file-earmark-minus", PermissionCatalog.Payments.View, Url.Action("CreditNotes")),
         ("Дебитно известие", "file-earmark-plus", "Payments.Correct,Orders.ChangeStatus", Url.Action("DebitNote")),
         ("Анулиране и замяна", "arrow-left-right", "Payments.Correct,Orders.ChangeStatus", Url.Action("CancelInvoice")),
         ("Отчет продажби", "calendar3", PermissionCatalog.Payments.View, Url.Action("SalesReport"))
     };
+
+    async Task RenderLinksAsync((string Label, string Icon, string Permission, string? Url)[] links)
+    {
+        foreach (var (label, icon, permission, url) in links)
+        {
+            <a class="dropdown-item @(!Model.SalesActive ? "disabled" : null)" staff-permission="@permission"
+               href="@(Model.SalesActive ? url : null)" aria-disabled="@(!Model.SalesActive ? "true" : null)">
+                <i class="bi bi-@icon" aria-hidden="true"></i>@label
+            </a>
+        }
+    }
 }
 <div class="dropdown sale-operations">
     <button class="btn btn-primary dropdown-toggle" type="button" id="document-operations"
@@ -26,14 +40,15 @@
     <nav id="document-operations-list" class="dropdown-menu dropdown-menu-end" aria-labelledby="document-operations">
         <section>
             <h2 class="dropdown-header">Продажби</h2>
-            @foreach (var (label, icon, permission, url) in sales)
-            {
-                <a class="dropdown-item @(!Model.SalesActive ? "disabled" : null)" staff-permission="@permission"
-                   href="@(Model.SalesActive ? url : null)" aria-disabled="@(!Model.SalesActive ? "true" : null)">
-                    <i class="bi bi-@icon" aria-hidden="true"></i>@label
-                </a>
-            }
-            <details class="sale-external" staff-permission="Payments.View">
+            @{ await RenderLinksAsync(sales); }
+            <details name="document-operation-group" staff-permission="Payments.View">
+                <summary class="dropdown-item">
+                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Фактурни документи
+                    <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
+                </summary>
+                @{ await RenderLinksAsync(invoices); }
+            </details>
+            <details name="document-operation-group" staff-permission="Payments.View">
                 <summary class="dropdown-item">
                     <i class="bi bi-folder2-open" aria-hidden="true"></i>Външни документи
                     <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
