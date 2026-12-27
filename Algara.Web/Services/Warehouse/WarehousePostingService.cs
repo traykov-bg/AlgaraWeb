@@ -50,7 +50,9 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
             }
 
             var paid = await db.SupplierPayments.Where(x => x.DocumentN == delivery.N).SumAsync(x => x.Amount, ct);
-            if (form.Amount > delivery.TotalAmount - paid)
+            var adjustment = await SupplierBalances.DeliveryAdjustments(db).Where(a => a.DocumentN == delivery.N)
+                .Select(a => a.Amount).SingleOrDefaultAsync(ct);
+            if (form.Amount > delivery.TotalAmount + adjustment - paid)
                 throw new Rejected("Сумата надвишава остатъка по доставката.");
             var method = await db.PaymentMethods.SingleOrDefaultAsync(x => x.N == form.MethodN && x.IsActive, ct)
                 ?? throw new Rejected("Изберете активен начин на плащане.");

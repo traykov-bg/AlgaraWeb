@@ -32,7 +32,7 @@ public static class PaymentRegisterQuery
         // SupplierPayments stores a positive amount paid to the supplier.
         // Sign it once here. Keep each source's original key, including collisions.
         var supplier = db.SupplierPayments.AsNoTracking()
-            .Where(p => p.Document.DocumentTypeN == DocumentType.Receipt && p.Document.Direction == DocumentDirection.Incoming &&
+            .Where(p => p.DocumentN != null && p.Document.DocumentTypeN == DocumentType.Receipt && p.Document.Direction == DocumentDirection.Incoming &&
                 p.Document.Store.Partner.CompanyPartnerN == companyN)
             .Select(p => new PaymentRegisterRow
             {
@@ -42,6 +42,20 @@ public static class PaymentRegisterQuery
                 Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
                 Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
             });
+        var expenses =
+            from p in db.SupplierPayments.AsNoTracking()
+            join i in db.Invoices on p.InvoiceN equals i.N
+            join partner in db.Partners on i.PartnerN equals partner.N
+            where i.CompanyN == companyN && i.Direction == DocumentDirection.Incoming && i.Status == "Received" &&
+                i.InvoiceTypeN == InvoiceType.Sale && i.Supplier != null && i.Supplier.IsExpense
+            select new PaymentRegisterRow
+            {
+                N = p.N, InvoiceN = i.N, InvoiceNumber = i.Number, OrderN = null, DocumentN = null, Number = null,
+                Store = null, Party = partner.SiteName, PartnerN = i.PartnerN,
+                PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Supplier,
+                Amount = -p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = null,
+                Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
+            };
         // One invoice payment is one customer movement. The optional handover is
         // just a link, even when the receipt covers only the goods on a mixed bill.
         var standalone =
@@ -62,7 +76,7 @@ public static class PaymentRegisterQuery
                 Amount = p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = p.Location,
                 Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false
             };
-        return customer.Concat(supplier).Concat(standalone);
+        return customer.Concat(supplier).Concat(expenses).Concat(standalone);
     }
 
     public static IQueryable<PaymentRegisterRow> Filter(IQueryable<PaymentRegisterRow> rows, PaymentRegisterFilter filter)

@@ -147,7 +147,8 @@ public sealed class StockMovement
 public sealed class SupplierPayment
 {
     public long N { get; set; }
-    public int DocumentN { get; set; }
+    public int? DocumentN { get; set; }
+    public int? InvoiceN { get; set; }
     public int MethodN { get; set; }
     public Guid SubmissionId { get; set; }
     public decimal Amount { get; set; }
@@ -158,4 +159,5 @@ public sealed class SupplierPayment
     public string MethodName { get; set; } = "";
     public string? Note { get; set; }
     public Document Document { get; set; } = null!;
+    public Invoice Invoice { get; set; } = null!;
 }

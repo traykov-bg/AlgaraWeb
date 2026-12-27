@@ -1,0 +1,60 @@
+﻿@model SupplierInvoicePage
+@{
+    var preview = ViewData["Preview"] is true;
+    var note = Model.Invoice.InvoiceTypeN != InvoiceType.Sale;
+}
+<h2>@(preview ? "След завеждане" : "Текущи задължения")</h2>
+@foreach (var row in Model.Balances)
+{
+    var previous = row.Due - row.Change;
+    <section class="si-balance">
+        <h3>
+            @if (row.DeliveryN.HasValue)
+            {
+                <a asp-controller="AdminWarehouse" asp-action="Document" asp-route-n="@row.DeliveryN">@row.Name</a>
+            }
+            else { @row.Name }
+        </h3>
+        <dl class="si-figures">
+            <div><dt>@(row.DeliveryN.HasValue ? "Цяла доставка с ДДС" : "По фактурата")</dt><dd>@row.Amount.ToString("N2") €</dd></div>
+            @if (row.Adjustment != 0)
+            {
+                <div><dt>Корекции с известия</dt><dd>@row.Adjustment.ToString("N2") €</dd></div>
+            }
+            <div><dt>Платено</dt><dd>@row.Paid.ToString("N2") €</dd></div>
+            @if (preview && note && row.Change != 0)
+            {
+                <div><dt>@(previous < 0 ? "Преди · за получаване" : "Преди · за плащане")</dt><dd>@Math.Abs(previous).ToString("N2") €</dd></div>
+                <div><dt>Това известие</dt><dd>@row.Change.ToString("N2") €</dd></div>
+            }
+            <div class="si-total"><dt>@(row.Due < 0 ? "За получаване" : "За плащане")</dt><dd>@Math.Abs(row.Due).ToString("N2") €</dd></div>
+        </dl>
+        @if (row.Remaining is int left)
+        {
+            <small>@(left > 0 ? $"Остават за фактуриране {left} бр." : "Фактурирана изцяло")</small>
+        }
+        @if (row.Due < 0)
+        {
+            <p class="wh-note">Сумата е надплатена. Възстановяването на пари е отделна операция.</p>
+        }
+        else if (!preview && row.Due > 0)
+        {
+            @if (row.DeliveryN.HasValue)
+            {
+                <a staff-permission="Payments.Record" class="btn btn-outline-primary btn-sm mt-2" asp-controller="AdminWarehouse"
+                   asp-action="Document" asp-route-n="@row.DeliveryN" asp-fragment="payment">Плащане по доставка</a>
+            }
+            else if (Model.Original != null)
+            {
+                <a staff-permission="Payments.Record" class="btn btn-outline-primary btn-sm mt-2" asp-action="Details"
+                   asp-route-n="@Model.Original.N" asp-fragment="payment">Плащане по фактура</a>
+            }
+        }
+    </section>
+}
+@if (preview)
+{
+    <p class="wh-note">@(note ? "Коригира се само задължението." : Model.Invoice.Supplier?.IsExpense == true
+        ? "За тази фактура ще се открие отделно задължение." : "Задълженията и плащанията остават по доставките.")
+        Количествата и себестойността в склада се запазват.</p>
+}

@@ -34,7 +34,7 @@
             <partial name="_AdminIcon" model="@("calendar")" /><span>График</span>
         </a>
         <a class="admin-item" asp-controller="AdminSales" asp-action="Index" staff-permission="Settings.Manage,Partners.View,Orders.View,Payments.View"
-           aria-current="@Current(controller == "AdminSales")" title="Документи" data-query="q">
+           aria-current="@Current(controller is "AdminSales" or "AdminSupplierInvoices")" title="Документи" data-query="q">
             <partial name="_AdminIcon" model="@("documents")" /><span>Документи</span>
         </a>
         <a class="admin-item" asp-controller="AdminPayments" asp-action="Index" staff-permission="Payments.View,Orders.View"

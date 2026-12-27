@@ -1,0 +1,64 @@
+﻿@model SupplierInvoicePage
+@{
+    var invoice = Model.Invoice;
+    var due = Model.Balances.FirstOrDefault()?.Due ?? 0;
+    string? Field(string key) => ViewData.ModelState[key]?.AttemptedValue;
+}
+@if (due > 0)
+{
+    <section class="si-balance" staff-permission="Payments.Record">
+        <h3>Плащане по фактурата</h3>
+        @if (Model.Methods.Count == 0)
+        {
+            <p class="wh-note">Добавете активен начин на плащане в <a asp-controller="AdminPaymentSettings" asp-action="Index">Настройки</a>.</p>
+        }
+        else
+        {
+            <form method="post" asp-action="Pay" id="payment" class="si-stack">
+                <input type="hidden" name="n" value="@invoice.N" />
+                <input type="hidden" name="companyN" value="@invoice.CompanyN" />
+                <input type="hidden" name="submissionId" value="@Guid.NewGuid()" />
+                <div>
+                    <label for="si-paid-on">Дата на плащане</label>
+                    <input id="si-paid-on" class="form-control" type="date" name="paidOn" required
+                           min="@invoice.InvoiceDate.ToString("yyyy-MM-dd")" max="@Model.Today.ToString("yyyy-MM-dd")"
+                           value="@(Field("paidOn") ?? Model.Today.ToString("yyyy-MM-dd"))" />
+                </div>
+                <div>
+                    <label for="si-amount">Сума, €</label>
+                    <input id="si-amount" class="form-control" inputmode="decimal" maxlength="16" name="amount"
+                           value="@(Field("amount") ?? due.ToString("0.00"))" required />
+                </div>
+                <div>
+                    <label for="si-method">Начин на плащане</label>
+                    <select id="si-method" class="form-select" name="methodN" required>
+                        <option value="">Изберете</option>
+                        @foreach (var method in Model.Methods)
+                        {
+                            <option value="@method.N" selected="@(Field("methodN") == method.N.ToString())">@method.Name</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label for="si-note">Бележка (по избор)</label>
+                    <input id="si-note" class="form-control" name="note" value="@Field("note")" maxlength="2000" />
+                </div>
+                <button class="btn btn-primary" type="submit">Запиши плащането</button>
+            </form>
+        }
+    </section>
+}
+@if (Model.Payments.Count > 0)
+{
+    <section class="si-balance">
+        <h3>Записани плащания</h3>
+        @foreach (var payment in Model.Payments)
+        {
+            <div class="si-entry">
+                <strong>@payment.Amount.ToString("N2") € · @payment.MethodName</strong>
+                <small>@payment.PaidOn.ToString("dd.MM.yyyy") г. · @payment.ActorName</small>
+                @if (payment.Note != null) { <small>@payment.Note</small> }
+            </div>
+        }
+    </section>
+}

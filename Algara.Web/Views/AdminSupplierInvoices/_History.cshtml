@@ -1,0 +1,38 @@
+﻿@using System.Text.Json
+@model SupplierInvoicePage
+@{
+    var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
+    string Description(InvoiceHistory row)
+    {
+        if (row.Action == "SupplierPayment") return "Плащане към доставчика";
+        if (row.Details != null)
+        {
+            try
+            {
+                using var details = JsonDocument.Parse(row.Details);
+                var data = details.RootElement;
+                if (data.TryGetProperty("Number", out var number))
+                {
+                    if (row.Action == "SupplierNumber" && data.TryGetProperty("Previous", out var previous))
+                        return $"Служебен №{previous} → оригинален №{number}";
+                    if (row.Action == "SupplierRegistered" && data.TryGetProperty("IsSupplierNumber", out var supplied))
+                        return supplied.ValueKind == JsonValueKind.True
+                            ? $"Заведен документ с оригинален №{number}" : $"Заведен документ със служебен №{number}";
+                }
+            }
+            catch (JsonException) { }
+        }
+        return row.Action == "SupplierNumber" ? "Добавен номер от доставчик" : "Заведен документ";
+    }
+}
+<details class="wh-panel si-card si-picker">
+    <summary>История и номерация</summary>
+    @foreach (var row in Model.Invoice.History)
+    {
+        <div class="si-entry">
+            <strong>@Description(row)</strong>
+            <small>@TimeZoneInfo.ConvertTimeFromUtc(row.CreatedAtUtc, zone).ToString("dd.MM.yyyy HH:mm") · @row.ActorName</small>
+        </div>
+    }
+    <small>Серия 4 · Последен служебен №@Model.LastNumber</small>
+</details>

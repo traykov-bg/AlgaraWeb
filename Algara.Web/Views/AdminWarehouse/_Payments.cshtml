@@ -21,9 +21,13 @@
     </details>
 }
 <dl class="wh-summary">
-    <div><dt>Задължение</dt><dd>@d.TotalAmount.ToString("N2") €</dd></div>
+    @if (Model.Adjustment != 0)
+    {
+        <div><dt>От известия</dt><dd>@Model.Adjustment.ToString("+#,##0.00;-#,##0.00;0.00") €</dd></div>
+    }
+    <div><dt>Задължение</dt><dd>@Model.AdjustedTotal.ToString("N2") €</dd></div>
     <div><dt>Платено</dt><dd>@Model.Paid.ToString("N2") €</dd></div>
-    <div><dt>Остатък</dt><dd>@Model.Balance.ToString("N2") €</dd></div>
+    <div><dt>@(Model.Balance < 0 ? "Доставчикът ни дължи" : "Остатък")</dt><dd>@Math.Abs(Model.Balance).ToString("N2") €</dd></div>
 </dl>
 @if (Model.Balance > 0)
 {

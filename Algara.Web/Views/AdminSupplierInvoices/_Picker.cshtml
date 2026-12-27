@@ -1,0 +1,57 @@
+﻿@model SupplierInvoicePage
+@{
+    var input = Model.Input;
+    var loaded = input.SupplierN > 0 && input.Rows.Count > 0;
+}
+<details class="wh-panel si-card si-picker" open="@(!loaded)">
+    <summary>@(loaded ? "Промяна на доставчика и избора" : "Изберете доставчик и съдържание")</summary>
+    <form asp-action="Create" method="get" class="si-filter">
+        <div>
+            <label for="si-supplier">Доставчик</label>
+            <select class="form-select" name="supplierN" id="si-supplier" required>
+                <option value="">Изберете доставчик</option>
+                @foreach (var choice in Model.Suppliers)
+                {
+                    <option value="@choice.N" selected="@(choice.N == input.SupplierN)">@choice.Name</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label for="si-content">Съдържание</label>
+            <select class="form-select" name="expense" id="si-content">
+                <option value="false" selected="@(!input.Expense)">Стоки по доставки</option>
+                <option value="true" selected="@input.Expense">Услуги и разходи</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-outline-primary">Продължи</button>
+    </form>
+    @if (input.SupplierN > 0 && !input.Expense)
+    {
+        @if (Model.Deliveries.Count == 0)
+        {
+            <p class="wh-note">Няма оставащи бройки за фактуриране от този доставчик.</p>
+        }
+        else
+        {
+            <form asp-action="Create" method="get" class="si-deliveries">
+                <input type="hidden" name="supplierN" value="@input.SupplierN" />
+                <fieldset>
+                    <legend>Доставки от @Model.Supplier</legend>
+                    @foreach (var d in Model.Deliveries)
+                    {
+                        <label class="si-choice">
+                            <input type="checkbox" class="form-check-input" name="selected" value="@d.N" checked="@Model.Selected.Contains(d.N)" />
+                            <span>
+                                <strong>Доставка №@d.Number · @d.Store</strong>
+                                <small>@d.Date.ToString("dd.MM.yyyy") г. · @d.Total.ToString("N2") € с ДДС</small>
+                            </span>
+                            <span>Остават @d.Remaining бр.</span>
+                        </label>
+                    }
+                </fieldset>
+                <button class="btn btn-primary" type="submit">Зареди избраните доставки</button>
+            </form>
+        }
+    }
+    @if (loaded) { <small>При нов избор въведените данни ще се изчистят.</small> }
+</details>

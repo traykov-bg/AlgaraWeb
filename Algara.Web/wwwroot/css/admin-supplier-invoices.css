@@ -1,0 +1,98 @@
+﻿.si-columns, .si-stack, .si-fields, .si-info, .si-filter, .si-register-row {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+.si-columns {
+    grid-template-columns: minmax(0, 1.8fr) minmax(305px, 1fr);
+    align-items: start;
+}
+.si-stack { grid-template-columns: minmax(0, 1fr); }
+.si-card {
+    padding: clamp(16px, 2.2vw, 24px);
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.si-columns .si-card { margin: 0; }
+.si-card h3, .si-card legend, .si-card summary {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+}
+.si-card legend { float: none; }
+.si-card summary { cursor: pointer; }
+.si-card > :last-child { margin-bottom: 0; }
+.si-group, .si-balance, .si-entry, .si-confirm, .si-register-row, .si-expense, .si-line {
+    border-top: 1px solid var(--admin-line);
+    padding-block: 14px;
+}
+.si-card .si-group { color: var(--admin-accent); padding-bottom: 0; }
+.si-group + .si-line { border-top: 0; }
+.si-figures, .si-register-row, .si-money { font-variant-numeric: tabular-nums; }
+.si-line, .si-figures > div, .si-choice, .si-check {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+.si-line, .si-figures > div { justify-content: space-between; }
+.si-line > :first-child, .si-info div, .si-fields div, .si-register-row > * { min-width: 0; }
+.si-line > div:last-child { flex: 0 0 135px; }
+.si-line .form-control { text-align: right; }
+.si-money { text-align: right; }
+.si-fields, .si-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.si-wide { grid-column: 1 / -1; }
+.si-filter, .wh-filters.si-filter {
+    grid-template-columns: minmax(0, 1.5fr) minmax(200px, 1fr) auto;
+    align-items: end;
+    margin-block: 18px;
+}
+.si-filter .wh-actions { grid-column: auto; }
+.si-deliveries { border-top: 1px solid var(--admin-line); padding-top: 16px; }
+.si-deliveries .si-choice {
+    cursor: pointer;
+    margin: 0;
+    padding: 14px 0;
+}
+.si-choice + .si-choice { border-top: 1px solid var(--admin-line); }
+.si-choice span:last-child { margin-left: auto; color: var(--admin-muted); text-align: right; }
+.si-choice .form-check-input, .si-check .form-check-input { flex: none; margin-top: 0; }
+.si-picker[open] > summary { margin-bottom: 14px; }
+.si-register-row { grid-template-columns: 2fr 1.3fr 1fr auto; align-items: center; }
+.si-register-row:last-of-type { padding-bottom: 0; }
+.si-figures { display: grid; gap: 8px; margin: 14px 0 0; }
+.si-figures dt, .si-info dt { font-weight: 400; color: var(--admin-muted); font-size: 14px; }
+.si-figures dd, .si-info dd { margin: 0; font-weight: 500; }
+.si-figures dd { text-align: right; }
+.si-total { border-top: 1px solid var(--admin-line); padding-top: 10px; }
+.si-total :is(dt,dd) { font-weight: 600; color: inherit; font-size: 17px; }
+.si-pill {
+    padding: 4px 10px;
+    border-radius: 20px;
+    color: #695039;
+    background: #f9f1e7;
+    font-size: 13px;
+}
+.si-summary .wh-note.si-match { background: #edf7f0; border-color: #c9e6d3; color: #245c3e; }
+.si-card .si-check { margin-block: 18px; align-items: baseline; }
+.si-card #payment { margin-top: 14px; scroll-margin-top: 100px; }
+.si-card .form-control.input-validation-error { border-color: var(--bs-danger); }
+@media (min-width: 1100px) and (min-height: 740px) {
+    .si-summary { position: sticky; top: 88px; }
+}
+@media (max-width: 990px) {
+    .si-columns { grid-template-columns: minmax(0, 1fr); }
+    .si-register-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .si-register-row > :nth-child(2) { grid-row: 2; }
+    .si-register-row .si-money { grid-row: 1; grid-column: 2; }
+}
+@media (max-width: 760px) {
+    .si-filter, .wh-filters.si-filter { grid-template-columns: minmax(0, 1fr); }
+    .si-fields, .si-info { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .si-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; }
+    .si-choice span:last-child { grid-column: 2; margin-left: 0; text-align: left; }
+    .si-line { flex-wrap: wrap; }
+    .si-line > div:last-child { flex: 1 1 100%; }
+    .si-line .form-control { text-align: left; }
+    .si-card .wh-actions > .btn { white-space: normal; }
+    .si-register-row { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr); }
+}

@@ -140,6 +140,7 @@ public sealed record WarehouseMovementRow(int? DocumentN, DocumentDirection Dire
 public sealed class WarehouseBill
 {
     public int N { get; init; }
+    public bool IsExpense { get; init; }
     public string Number { get; init; } = "";
     public bool Internal { get; init; }
     public string Supplier { get; init; } = "";
@@ -150,10 +151,13 @@ public sealed class WarehouseBill
     public int Lines { get; init; }
     public decimal Net { get; init; }
     public decimal Total { get; init; }
+    public decimal Adjustment { get; init; }
     public decimal Paid { get; init; }
-    public decimal Balance => Total - Paid;
+    public decimal AdjustedTotal => Total + Adjustment;
+    public decimal Balance => AdjustedTotal - Paid;
 }
-public sealed record WarehousePaidRow(int DocumentN, string Number, string Supplier, DateOnly PaidOn, string Method, decimal Amount);
+public sealed record WarehousePaidRow(int? DocumentN, int? InvoiceN, string Number, string Supplier, DateOnly PaidOn, string Method, decimal Amount);
+public sealed record WarehouseSupplierDocument(int N, int TypeN, string Number, bool Internal, DateOnly Date, decimal Amount);
 public sealed record WarehouseParty(string SiteName, WarehouseSite? Site);
 public sealed record WarehouseSite(string SiteName);
 public sealed class WarehouseDocumentPage
@@ -170,9 +174,16 @@ public sealed class WarehouseDocumentPage
     public string? Error { get; set; }
     public List<WarehouseOption> Methods { get; set; } = [];
     public List<WarehouseOption> Related { get; set; } = [];
+    public List<WarehouseSupplierDocument> SupplierDocuments { get; set; } = [];
+    public Dictionary<int, int> InvoicedUnits { get; set; } = [];
+    public int RemainingUnits => Document.Items.Sum(i => i.Units - InvoicedUnits.GetValueOrDefault(i.N));
+    public decimal RemainingAmount => Document.TotalAmount -
+        SupplierDocuments.Where(i => i.TypeN == InvoiceType.Sale).Sum(i => i.Amount);
     public decimal Revaluation { get; set; }
+    public decimal Adjustment { get; set; }
+    public decimal AdjustedTotal => Document.TotalAmount + Adjustment;
     public decimal Paid => Document.SupplierPayments.Sum(p => p.Amount);
-    public decimal Balance => Document.TotalAmount - Paid;
+    public decimal Balance => AdjustedTotal - Paid;
     public SupplierPaymentInput Payment { get; set; } = new();
     public SupplierReferenceInput Reference { get; set; } = new();
     public WarehouseInput? ReturnTransfer { get; set; }

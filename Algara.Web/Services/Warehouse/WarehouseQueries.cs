@@ -331,46 +331,104 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         return rows;
     }
 
-    private async Task BillsAsync(WarehousePage page, CancellationToken ct)
+    private IQueryable<Invoice> Expenses(WarehousePage page)
+    {
+        var f = page.Filter;
+        var rows = db.Invoices.AsNoTracking().Where(i => i.CompanyN == page.CompanyN &&
+            i.Direction == DocumentDirection.Incoming && i.Status == "Received" &&
+            i.InvoiceTypeN == InvoiceType.Sale && i.Supplier != null && i.Supplier.IsExpense);
+        if (f.PartnerN.HasValue) rows = rows.Where(i => i.PartnerN == f.PartnerN);
+        if (f.Q is { } q)
+        {
+            if (q.StartsWith('№'))
+            {
+                var number = q[1..].Trim();
+                rows = rows.Where(i => i.Number == number);
+            }
+            else rows = rows.Where(i => i.Number.Contains(q) || i.Items.Any(l => l.Name.Contains(q)) ||
+                db.Partners.Any(p => p.N == i.PartnerN && (p.SiteName.Contains(q) || p.Code.Contains(q))));
+        }
+        return rows;
+    }
+
+    // Goods are owed once, on the delivery, regardless of partial or combined invoices.
+    // Only standalone expenses add an invoice balance, and they belong to no warehouse.
+    public IQueryable<WarehouseBill> SupplierBills(WarehousePage page)
     {
         var f = page.Filter;
         var byDue = f.Tab == "debts";
         var docs = Deliveries(page);
-        if (f.From.HasValue) docs = byDue ? docs.Where(d => d.DueOn >= f.From) : docs.Where(d => d.PostedOn >= f.From);
-        if (f.To.HasValue) docs = byDue ? docs.Where(d => d.DueOn <= f.To) : docs.Where(d => d.PostedOn <= f.To);
-        var payments = db.SupplierPayments.GroupBy(p => p.DocumentN)
+        var payments = db.SupplierPayments.Where(p => p.DocumentN != null).GroupBy(p => p.DocumentN!.Value)
             .Select(g => new { N = g.Key, Amount = g.Sum(p => (decimal?)p.Amount) });
         var rows = from d in docs
                    join sums in payments on d.N equals sums.N into totals
                    from paid in totals.DefaultIfEmpty()
+                   join notes in SupplierBalances.DeliveryAdjustments(db) on d.N equals notes.DocumentN into changes
+                   from adjustment in changes.DefaultIfEmpty()
                    select new WarehouseBill
                    {
-                       N = d.N, Number = d.Number, Internal = !d.IsSupplierNumber, Supplier = d.Partner!.SiteName,
+                       N = d.N, IsExpense = false, Number = d.Number, Internal = !d.IsSupplierNumber, Supplier = d.Partner!.SiteName,
                        Store = d.Store.Partner.SiteName, PostedOn = d.PostedOn, DueOn = d.DueOn, Net = d.NetAmount,
-                       Total = d.TotalAmount, Paid = paid.Amount ?? 0m, Lines = d.Items.Count,
+                       Total = d.TotalAmount, Adjustment = (decimal?)adjustment.Amount ?? 0m,
+                       Paid = paid.Amount ?? 0m, Lines = d.Items.Count,
                        FirstItem = d.Items.OrderBy(i => i.N).Select(i => i.Name).FirstOrDefault()
                    };
-        rows = f.State switch
+        if (byDue && !f.StoreN.HasValue)
         {
-            "open" => rows.Where(r => r.Paid < r.Total),
-            "paid" => rows.Where(r => r.Paid >= r.Total),
-            "none" => rows.Where(r => r.Paid == 0 && r.Total > 0),
-            "partial" => rows.Where(r => r.Paid > 0 && r.Paid < r.Total),
-            "late" => rows.Where(r => r.Paid < r.Total && r.DueOn < page.Today),
+            var expensePayments = db.SupplierPayments.Where(p => p.InvoiceN != null).GroupBy(p => p.InvoiceN!.Value)
+                .Select(g => new { N = g.Key, Amount = g.Sum(p => (decimal?)p.Amount) });
+            var expenses = from i in Expenses(page)
+                           join supplier in db.Partners on i.PartnerN equals supplier.N
+                           join sums in expensePayments on i.N equals sums.N into totals
+                           from paid in totals.DefaultIfEmpty()
+                           join notes in SupplierBalances.ExpenseAdjustments(db) on i.N equals notes.InvoiceN into changes
+                           from adjustment in changes.DefaultIfEmpty()
+                           select new WarehouseBill
+                           {
+                               N = i.N, IsExpense = true, Number = i.Number, Internal = !i.IsSupplierNumber, Supplier = supplier.SiteName,
+                               Store = "", PostedOn = i.InvoiceDate, DueOn = i.DueOn, Net = i.NetAmount,
+                               Total = i.TotalAmount, Adjustment = (decimal?)adjustment.Amount ?? 0m,
+                               Paid = paid.Amount ?? 0m, Lines = i.Items.Count,
+                               FirstItem = i.Items.OrderBy(l => l.N).Select(l => l.Name).FirstOrDefault()
+                           };
+            rows = rows.Concat(expenses);
+        }
+        if (f.From.HasValue) rows = byDue ? rows.Where(r => r.DueOn >= f.From) : rows.Where(r => r.PostedOn >= f.From);
+        if (f.To.HasValue) rows = byDue ? rows.Where(r => r.DueOn <= f.To) : rows.Where(r => r.PostedOn <= f.To);
+        return f.State switch
+        {
+            "open" => rows.Where(r => r.Paid != r.Total + r.Adjustment),
+            "due" => rows.Where(r => r.Paid < r.Total + r.Adjustment),
+            "refund" => rows.Where(r => r.Paid > r.Total + r.Adjustment),
+            "paid" => rows.Where(r => r.Paid == r.Total + r.Adjustment),
+            "none" => rows.Where(r => r.Paid == 0 && r.Total + r.Adjustment > 0),
+            "partial" => rows.Where(r => r.Paid > 0 && r.Paid < r.Total + r.Adjustment),
+            "late" => rows.Where(r => r.Paid < r.Total + r.Adjustment && r.DueOn < page.Today),
             _ => rows
         };
+    }
+
+    private async Task BillsAsync(WarehousePage page, CancellationToken ct)
+    {
+        var f = page.Filter;
+        var byDue = f.Tab == "debts";
+        var rows = SupplierBills(page);
         var summary = await rows.GroupBy(r => 1).Select(g => new
         {
             Count = g.Count(), Net = g.Sum(r => r.Net), Total = g.Sum(r => r.Total),
-            Paid = g.Sum(r => r.Paid), Late = g.Sum(r => r.DueOn < page.Today ? r.Total - r.Paid : 0m)
+            Paid = g.Sum(r => r.Paid),
+            Due = g.Sum(r => r.Paid < r.Total + r.Adjustment ? r.Total + r.Adjustment - r.Paid : 0m),
+            Refund = g.Sum(r => r.Paid > r.Total + r.Adjustment ? r.Paid - r.Total - r.Adjustment : 0m),
+            Late = g.Sum(r => r.DueOn < page.Today && r.Paid < r.Total + r.Adjustment ? r.Total + r.Adjustment - r.Paid : 0m)
         }).SingleOrDefaultAsync(ct);
         page.SetCount(summary?.Count ?? 0);
         if (summary == null) return;
         if (byDue)
         {
             page.Summary.Add(("Платено", $"{summary.Paid:N2} €"));
-            page.Summary.Add(("За плащане", $"{summary.Total - summary.Paid:N2} €"));
+            page.Summary.Add(("За плащане", $"{summary.Due:N2} €"));
             page.Summary.Add(("От тях просрочени", $"{summary.Late:N2} €"));
+            if (summary.Refund > 0) page.Summary.Add(("За получаване от доставчици", $"{summary.Refund:N2} €"));
         }
         else
         {
@@ -378,7 +436,7 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
             page.Summary.Add(("ДДС", $"{summary.Total - summary.Net:N2} €"));
             page.Summary.Add(("Общо с ДДС", $"{summary.Total:N2} €"));
         }
-        var ordered = byDue ? rows.OrderBy(r => r.DueOn).ThenByDescending(r => r.N)
+        var ordered = byDue ? rows.OrderBy(r => r.DueOn).ThenByDescending(r => r.N).ThenBy(r => r.IsExpense)
             : rows.OrderByDescending(r => r.PostedOn).ThenByDescending(r => r.N);
         page.Bills = await ordered.Skip(page.Skip).Take(f.PageSize).ToListAsync(ct);
     }
@@ -388,7 +446,9 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         var f = page.Filter;
         page.Methods = await db.PaymentMethods.OrderBy(m => m.Name).Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
         var docs = Deliveries(page);
-        var rows = db.SupplierPayments.Where(p => docs.Any(d => d.N == p.DocumentN));
+        var expenses = Expenses(page);
+        var rows = db.SupplierPayments.Where(p => docs.Any(d => d.N == p.DocumentN) ||
+            !f.StoreN.HasValue && expenses.Any(i => i.N == p.InvoiceN));
         if (f.MethodN.HasValue) rows = rows.Where(p => p.MethodN == f.MethodN);
         if (f.From.HasValue) rows = rows.Where(p => p.PaidOn >= f.From);
         if (f.To.HasValue) rows = rows.Where(p => p.PaidOn <= f.To);
@@ -397,7 +457,11 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         if (summary == null) return;
         page.Summary.Add(("Общо платено", $"{summary.Amount:N2} €"));
         page.Payments = await rows.OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.N).Skip(page.Skip).Take(f.PageSize)
-            .Select(p => new WarehousePaidRow(p.DocumentN, p.Document.Number, p.Document.Partner!.SiteName, p.PaidOn, p.MethodName, p.Amount))
+            .Select(p => new WarehousePaidRow(p.DocumentN, p.InvoiceN,
+                p.DocumentN.HasValue ? p.Document.Number : p.Invoice.Number,
+                p.DocumentN.HasValue ? p.Document.Partner!.SiteName :
+                    db.Partners.Where(s => s.N == p.Invoice.PartnerN).Select(s => s.SiteName).First(),
+                p.PaidOn, p.MethodName, p.Amount))
             .ToListAsync(ct);
     }
 
@@ -406,6 +470,33 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         if (string.IsNullOrWhiteSpace(json)) return null;
         try { return JsonSerializer.Deserialize<WarehouseParty>(json); }
         catch (JsonException) { return null; }
+    }
+
+    private async Task DeliveryInvoicesAsync(WarehouseDocumentPage page, CancellationToken ct)
+    {
+        var delivery = page.Document;
+        var itemIds = delivery.Items.Select(i => i.N).ToArray();
+        var lines = await db.InvoiceItems.Where(i => i.Invoice.CompanyN == page.CompanyN &&
+                i.Invoice.Direction == DocumentDirection.Incoming && i.Invoice.Status == "Received" &&
+                (i.Invoice.InvoiceTypeN == InvoiceType.Sale && i.DocumentItemN.HasValue &&
+                    itemIds.Contains(i.DocumentItemN.Value) ||
+                 (i.Invoice.InvoiceTypeN == InvoiceType.Credit || i.Invoice.InvoiceTypeN == InvoiceType.Debit) &&
+                    i.SourceInvoiceItem!.DocumentItemN.HasValue && itemIds.Contains(i.SourceInvoiceItem.DocumentItemN.Value)))
+            .Select(i => new
+            {
+                i.InvoiceN, i.Invoice.InvoiceTypeN, i.Invoice.Number, i.Invoice.IsSupplierNumber, i.Invoice.InvoiceDate,
+                i.DocumentItemN, i.Quantity, i.TotalAmount
+            }).ToListAsync(ct);
+
+        // A combined invoice or note may cover other deliveries. Show only this delivery's share.
+        page.InvoicedUnits = lines.Where(i => i.InvoiceTypeN == InvoiceType.Sale)
+            .GroupBy(i => i.DocumentItemN!.Value).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+        page.SupplierDocuments = lines.GroupBy(i => new { i.InvoiceN, i.InvoiceTypeN, i.Number, i.IsSupplierNumber, i.InvoiceDate })
+            .OrderBy(g => g.Key.InvoiceDate).ThenBy(g => g.Key.InvoiceN)
+            .Select(g => new WarehouseSupplierDocument(g.Key.InvoiceN, g.Key.InvoiceTypeN, g.Key.Number, !g.Key.IsSupplierNumber,
+                g.Key.InvoiceDate, g.Sum(i => i.TotalAmount))).ToList();
+        page.Adjustment = await SupplierBalances.DeliveryAdjustments(db).Where(a => a.DocumentN == delivery.N)
+            .Select(a => a.Amount).SingleOrDefaultAsync(ct);
     }
 
     public async Task<WarehouseDocumentPage?> DocumentAsync(int n, CancellationToken ct)
@@ -436,7 +527,8 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         };
         if (page.IsDelivery)
         {
-            page.Payment.Amount = page.Balance;
+            await DeliveryInvoicesAsync(page, ct);
+            page.Payment.Amount = Math.Max(0m, page.Balance);
             page.Methods = await db.PaymentMethods.Where(m => m.IsActive).OrderBy(m => m.Name)
                 .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
         }

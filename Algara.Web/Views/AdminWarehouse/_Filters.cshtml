@@ -3,7 +3,8 @@
     var f = Model.Filter;
     var states = f.Tab == "stock"
         ? new[] { ("all","Всички"), ("free","Свободни"), ("held","С резервации"), ("zero","Без свободни") }
-        : new[] { ("all","Всички"), ("open","С остатък"), ("late","Просрочени"), ("none","Неплатени"), ("partial","Частично платени"), ("paid","Платени") };
+        : new[] { ("all","Всички"), ("open","С остатък"), ("due","За плащане"), ("refund","За получаване"),
+            ("late","Просрочени"), ("none","Неплатени"), ("partial","Частично платени"), ("paid","Платени") };
     var dates = f.Tab switch { "debts" => "Падеж", "outgoing" => "Плащане", "deliveries" => "Приемане", _ => "Движения" };
 }
 <form id="wh-filters" class="wh-filters" asp-action="Index" method="get">

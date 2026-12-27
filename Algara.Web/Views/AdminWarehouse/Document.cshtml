@@ -77,13 +77,20 @@
             var line = d.Items[i];
             <tr>
                 <td>@line.Name</td>
-                <td data-label="@quantityLabel">@(inventory ? line.Quantity.ToString("+0;-0;0") : line.Units.ToString()) @line.Unit</td>
+                <td data-label="@quantityLabel">
+                    @(inventory ? line.Quantity.ToString("+0;-0;0") : line.Units.ToString()) @line.Unit
+                    @if (delivery)
+                    {
+                        var invoiced = Model.InvoicedUnits.GetValueOrDefault(line.N);
+                        <small>Фактурирани @invoiced · Остават @(line.Units - invoiced)</small>
+                    }
+                </td>
                 <td data-label="Ед. цена">
                     @line.UnitPrice.ToString("#,##0.00####") €
                     @if (delivery) { <small>@(line.UnitPriceIncludesVat ? "с ДДС" : "без ДДС")</small> }
                 </td>
                 @if (delivery) { <td data-label="Отстъпка">@line.Discount.ToString("0.##")%</td> }
-                <td data-label="@valueLabel"><strong>@(inventory ? Signed(line.StockValue!.Value) : Euro(amounts.NetByLine[i]))</strong></td>
+                <td data-label="@valueLabel"><strong>@(inventory ? Signed(line.StockValue!.Value) : Euro(delivery ? line.StockValue!.Value : amounts.NetByLine[i]))</strong></td>
             </tr>
         }
         </tbody>
@@ -141,6 +148,51 @@
 }
 @if (delivery)
 {
+    <section class="wh-panel">
+        <div class="wh-count">
+            <strong>Документи от доставчика</strong>
+            @if (Model.RemainingUnits > 0)
+            {
+                <a class="btn btn-outline-primary" asp-controller="AdminSupplierInvoices" asp-action="Create"
+                   asp-route-deliveryN="@d.N" staff-permission="Payments.Record">Входяща фактура</a>
+            }
+        </div>
+        @if (Model.SupplierDocuments.Count > 0)
+        {
+            <table class="wh-table">
+                <thead><tr><th>Документ</th><th>Дата</th><th>Сума за тази доставка с ДДС</th></tr></thead>
+                <tbody>
+                @foreach (var linked in Model.SupplierDocuments)
+                {
+                    var type = linked.TypeN switch
+                    {
+                        InvoiceType.Credit => "Кредитно известие",
+                        InvoiceType.Debit => "Дебитно известие",
+                        _ => "Входяща фактура"
+                    };
+                    <tr>
+                        <td>
+                            <a asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@linked.N">@type №@linked.Number</a>
+                            @if (linked.Internal) { <small>Служебен №</small> }
+                        </td>
+                        <td data-label="Дата">@linked.Date.ToString("dd.MM.yyyy")</td>
+                        <td data-label="За тази доставка с ДДС">@(linked.TypeN == InvoiceType.Sale ? Euro(linked.Amount) : Signed(linked.Amount))</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+        <div class="wh-balance">
+            @if (Model.RemainingUnits > 0)
+            {
+                <strong>За фактуриране @Model.RemainingUnits бр. · @Euro(Model.RemainingAmount) с ДДС</strong>
+            }
+            else
+            {
+                <strong>Доставката е фактурирана изцяло.</strong>
+            }
+        </div>
+    </section>
     <partial name="_Payments" model="Model" />
 }
 <details class="wh-panel wh-detail">

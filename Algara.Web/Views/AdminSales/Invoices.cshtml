@@ -63,6 +63,7 @@
     <a asp-action="Invoices" aria-current="@(choosing ? null : "page")">Издадени фактури</a>
     @if (pick) { <a asp-action="DebitNote" aria-current="page">Дебитно известие</a> }
     @if (cancel) { <a asp-action="CancelInvoice" aria-current="page">Анулиране и замяна</a> }
+    <a asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Payments.View">Получени документи</a>
     <a asp-action="Proformas">Издадени проформи</a>
     @if (Model.SalesActive) { <a asp-action="CreditNotes">Кредитни известия</a> }
     @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }

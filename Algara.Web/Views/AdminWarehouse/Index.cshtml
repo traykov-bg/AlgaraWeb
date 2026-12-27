@@ -29,7 +29,7 @@
 }
 else if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-@if (!active)
+@if (!active && (Model.CompanyN == 0 || f.Operation != null || f.Tab is not ("debts" or "outgoing")))
 {
     <div class="wh-empty wh-panel">
         <h2>@(Model.CompanyN == 0 ? "Изберете собствена фирма" : "Създайте склад към избраната фирма")</h2>
@@ -39,7 +39,14 @@ else if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Mode
 }
 else
 {
-    <p class="wh-note"><i class="bi bi-info-circle"></i> Складовите операции се записват. До приключване на сверяването наличностите в онлайн магазина остават отделни.</p>
+    @if (f.Operation == null && f.Tab is "debts" or "outgoing")
+    {
+        <p class="wh-note"><i class="bi bi-info-circle"></i> При „Всички“ складове се включват и фактурите за разходи без доставка.</p>
+    }
+    else
+    {
+        <p class="wh-note"><i class="bi bi-info-circle"></i> Складовите операции се записват. До приключване на сверяването наличностите в онлайн магазина остават отделни.</p>
+    }
     @if (f.Operation != null)
     {
         <partial name="_Operation" model="Model" />

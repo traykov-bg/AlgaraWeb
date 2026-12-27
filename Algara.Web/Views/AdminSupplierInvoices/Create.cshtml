@@ -1,0 +1,107 @@
+﻿@model SupplierInvoicePage
+@{
+    Layout = "_AdminLayout";
+    var input = Model.Input;
+    var correction = input.TypeN is InvoiceType.Credit or InvoiceType.Debit;
+    var title = input.TypeN switch
+    {
+        InvoiceType.Credit => "Кредитно известие от доставчик",
+        InvoiceType.Debit => "Дебитно известие от доставчик",
+        _ => "Входяща фактура"
+    };
+    ViewData["Title"] = title;
+}
+@section Styles { <partial name="_Styles" /> }
+<header class="wh-head">
+    <div>
+        <h1 class="admin-title">@title</h1>
+        <span class="wh-company">Получател · @Model.Company</span>
+    </div>
+    @if (Model.Original is { } source)
+    {
+        <a class="btn btn-outline-primary" asp-action="Details" asp-route-n="@source.N">Към фактурата</a>
+    }
+    else
+    {
+        <a class="btn btn-outline-primary" asp-action="Index">Към получените документи</a>
+    }
+</header>
+<partial name="_Messages" model="Model" />
+@if (!correction)
+{
+    <partial name="_Picker" model="Model" />
+}
+@if (input.SupplierN > 0 && input.Rows.Count > 0)
+{
+    <form class="si-columns" asp-action="Preview" method="post" data-si-editor
+          data-mode="@(correction ? input.TypeN == InvoiceType.Credit ? "credit" : "debit" : input.Expense ? "expense" : "goods")">
+        <input type="hidden" asp-for="Input.CompanyN" />
+        <input type="hidden" asp-for="Input.SubmissionId" />
+        <input type="hidden" asp-for="Input.TypeN" />
+        <input type="hidden" asp-for="Input.SupplierN" />
+        <input type="hidden" asp-for="Input.SourceN" />
+        <input type="hidden" asp-for="Input.Expense" />
+        <div class="si-stack">
+            <section class="wh-panel si-card">
+                <div class="wh-title">
+                    <h2>Данни от оригинала</h2>
+                    <strong>@Model.Supplier</strong>
+                </div>
+                @if (Model.Original is { } original)
+                {
+                    <p class="wh-note">
+                        Към фактура @(original.IsSupplierNumber ? "№" : "· служебен №")@original.Number
+                        от @original.Date.ToString("dd.MM.yyyy") г. · @original.Total.ToString("N2") €
+                    </p>
+                }
+                <div class="si-fields">
+                    <div>
+                        <label asp-for="Input.Number">Номер от доставчика</label>
+                        <input asp-for="Input.Number" class="form-control" maxlength="64" autocomplete="off" placeholder="Без оригинален номер" />
+                        <small>При празно поле се присвоява служебен номер.</small>
+                    </div>
+                    <div>
+                        <label asp-for="Input.Date">Дата на документа</label>
+                        <input asp-for="Input.Date" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control"
+                               max="@Model.Today.ToString("yyyy-MM-dd")" required />
+                    </div>
+                    @if (correction)
+                    {
+                        <div class="si-wide">
+                            <label asp-for="Input.Reason">Основание от известието</label>
+                            <textarea asp-for="Input.Reason" class="form-control" rows="2" maxlength="1000" required></textarea>
+                        </div>
+                    }
+                    else if (input.Expense)
+                    {
+                        <div>
+                            <label asp-for="Input.DueOn">Падеж</label>
+                            <input asp-for="Input.DueOn" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control" required />
+                        </div>
+                    }
+                </div>
+            </section>
+            <partial name="_Rows" model="Model" />
+        </div>
+        <aside class="wh-panel si-card si-summary">
+            <div class="wh-title"><h2>Сверка с оригинала</h2><span class="si-pill">Проект</span></div>
+            <label asp-for="Input.Gross">Сума с ДДС по оригинала, €</label>
+            <input asp-for="Input.Gross" type="text" inputmode="decimal" class="form-control" autocomplete="off"
+                   maxlength="16" required aria-describedby="si-match" />
+            @if (input.TypeN == InvoiceType.Credit) { <small>Въведете сумата без знак минус.</small> }
+            <div data-si-totals hidden>
+                <dl class="si-figures">
+                    <div><dt>Данъчна основа</dt><dd data-si-net></dd></div>
+                    <div><dt>ДДС</dt><dd data-si-vat></dd></div>
+                    <div class="si-total"><dt>Общо с ДДС</dt><dd data-si-gross></dd></div>
+                </dl>
+                <p id="si-match" class="wh-note" role="status" data-si-match></p>
+            </div>
+            <p class="wh-hint">Оригиналът може да се приложи при потвърждение.</p>
+            <button type="submit" class="btn btn-primary w-100" data-si-review>Преглед преди запис</button>
+        </aside>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/admin-supplier-invoices.js" asp-append-version="true"></script>
+}

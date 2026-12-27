@@ -120,6 +120,7 @@ try
     builder.Services.AddScoped<Algara.Web.Services.DocumentRegisterService>();
     builder.Services.AddScoped<DocumentNumberAllocator>();
     builder.Services.AddScoped<Algara.Web.Services.Warehouse.WarehouseQueries>();
+    builder.Services.AddScoped<Algara.Web.Services.Warehouse.SupplierInvoiceQueries>();
     builder.Services.AddScoped<Algara.Web.Services.Warehouse.SalesQueries>();
     builder.Services.AddScoped<Algara.Web.Services.Warehouse.WarehousePostingService>();
     builder.Services.AddScoped<Algara.Web.Services.Inquiries.InquiryFiles>();

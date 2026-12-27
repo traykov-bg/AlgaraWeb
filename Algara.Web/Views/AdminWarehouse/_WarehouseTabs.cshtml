@@ -8,6 +8,7 @@
         <a asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="@key" staff-permission="Payments.View"
            aria-current="@(Model == key ? "page" : null)">@label</a>
     }
+    <a asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Payments.View">Получени документи</a>
     <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Orders.View"
        aria-current="@(Model == "reconcile" ? "page" : null)">Сверяване и резервации</a>
 </nav>

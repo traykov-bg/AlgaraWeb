@@ -148,7 +148,11 @@
                                     }
                                 }
                             }
-                            @if (row.InvoiceN is int invoiceN)
+                            @if (supplier && row.InvoiceN is int expenseN)
+                            {
+                                <a class="mn-primary" asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@expenseN">@L("Фактура за разход", "Expense invoice") №@row.InvoiceNumber</a>
+                            }
+                            else if (row.InvoiceN is int invoiceN)
                             {
                                 <a class="mn-primary" asp-controller="AdminSales" asp-action="IssuedInvoice" asp-route-n="@invoiceN">@L("Фактура", "Invoice") №@row.InvoiceNumber</a>
                                 <a class="mn-related" asp-action="Standalone" asp-route-search="@row.InvoiceNumber">@L("По фактурата", "Invoice payments")</a>

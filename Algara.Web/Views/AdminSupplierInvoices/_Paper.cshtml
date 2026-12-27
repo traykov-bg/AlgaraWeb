@@ -1,0 +1,67 @@
+﻿@model SupplierInvoicePage
+@{
+    var invoice = Model.Invoice;
+    var typeName = invoice.InvoiceTypeN switch
+    {
+        InvoiceType.Credit => "Кредитно известие",
+        InvoiceType.Debit => "Дебитно известие",
+        _ => "Фактура"
+    };
+    var sources = Model.Sources.ToDictionary(s => s.N);
+}
+<section class="wh-panel si-card">
+    <div class="wh-title">
+        <h2>@typeName @(invoice.IsSupplierNumber ? "№" : "· служебен №")@invoice.Number</h2>
+        @if (ViewData["Preview"] is true) { <span class="si-pill">Проект</span> }
+    </div>
+    <dl class="si-info">
+        <div><dt>Доставчик</dt><dd>@Model.Supplier</dd></div>
+        <div><dt>Получател</dt><dd>@Model.Company</dd></div>
+        <div><dt>Дата на документа</dt><dd>@invoice.InvoiceDate.ToString("dd.MM.yyyy") г.</dd></div>
+        @if (invoice.DueOn is DateOnly due)
+        {
+            <div><dt>Падеж</dt><dd>@due.ToString("dd.MM.yyyy") г.</dd></div>
+        }
+        @if (Model.Original is { } original)
+        {
+            <div>
+                <dt>Към фактура</dt>
+                <dd><a asp-action="Details" asp-route-n="@original.N">@(original.IsSupplierNumber ? "№" : "Служебен №")@original.Number от @original.Date.ToString("dd.MM.yyyy") г.</a></dd>
+            </div>
+        }
+        @if (invoice.Supplier?.Reason is string reason)
+        {
+            <div class="si-wide"><dt>Основание</dt><dd>@reason</dd></div>
+        }
+        @if (invoice.N > 0 && invoice.Supplier?.FileName is string file)
+        {
+            <div class="si-wide">
+                <dt>Оригинал от доставчика</dt>
+                <dd><a asp-action="Original" asp-route-n="@invoice.N" target="_blank" rel="noopener"><i class="bi bi-paperclip" aria-hidden="true"></i> @file</a></dd>
+            </div>
+        }
+    </dl>
+    @foreach (var line in invoice.Items.OrderBy(i => i.N))
+    {
+        var source = sources.GetValueOrDefault(line.DocumentItemN ?? line.SourceInvoiceItemN ?? 0);
+        <div class="si-line">
+            <div>
+                <strong>@line.Name</strong>
+                @if (source?.DeliveryN != null) { <small>Доставка №@source.Number · @source.Store</small> }
+                <small>
+                    @if (invoice.InvoiceTypeN != InvoiceType.Sale) { <text>Корекция</text> }
+                    else if (invoice.Supplier?.IsExpense == true) { <text>Услуга или разход</text> }
+                    else { <text>@line.Quantity @line.Unit</text> }
+                    · @line.VatRate.ToString("0") % ДДС
+                </small>
+                <small>@line.NetAmount.ToString("N2") € без ДДС · @line.VatAmount.ToString("N2") € ДДС</small>
+            </div>
+            <strong class="si-money">@line.TotalAmount.ToString("N2") €</strong>
+        </div>
+    }
+    <dl class="si-figures">
+        <div><dt>Данъчна основа</dt><dd>@invoice.NetAmount.ToString("N2") €</dd></div>
+        <div><dt>ДДС</dt><dd>@invoice.VatAmount.ToString("N2") €</dd></div>
+        <div class="si-total"><dt>Общо с ДДС</dt><dd>@invoice.TotalAmount.ToString("N2") €</dd></div>
+    </dl>
+</section>

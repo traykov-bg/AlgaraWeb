@@ -1,0 +1,54 @@
+﻿@model SupplierInvoicePage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Преглед преди запис";
+    ViewData["Preview"] = true;
+    var invoice = Model.Invoice;
+    var permission = invoice.InvoiceTypeN == InvoiceType.Sale ? "Payments.Record" : "Payments.Correct";
+}
+@section Styles { <partial name="_Styles" /> }
+<header class="wh-head">
+    <div>
+        <h1 class="admin-title">Преглед преди запис</h1>
+        <span class="wh-company">Сверете данните и задълженията с получения документ.</span>
+    </div>
+    <form asp-action="Edit" method="post">
+        <input type="hidden" name="token" value="@Model.Token" />
+        <button type="submit" class="btn btn-outline-primary">Редактирай</button>
+    </form>
+</header>
+<partial name="_Messages" model="Model" />
+<div class="si-columns">
+    <div class="si-stack">
+        <partial name="_Paper" model="Model" />
+        <section class="wh-panel si-card">
+            <h2>Номерация</h2>
+            @if (invoice.IsSupplierNumber)
+            {
+                <p>Ще се запази номерът от доставчика №@invoice.Number. Служебният брояч остава без промяна.</p>
+            }
+            else
+            {
+                <p>При запис ще се присвои служебен №@invoice.Number. Оригиналният номер може да се добави по-късно.</p>
+            }
+            <small>Серия 4 · @Model.Company · Последен служебен №@Model.LastNumber</small>
+        </section>
+    </div>
+    <aside class="wh-panel si-card">
+        <partial name="_Balances" model="Model" />
+        <form asp-action="Save" method="post" enctype="multipart/form-data" staff-permission="@permission" class="si-confirm" data-si-confirm>
+            <input type="hidden" name="token" value="@Model.Token" />
+            <label for="si-original">Оригинал от доставчика (по избор)</label>
+            <input type="file" id="si-original" name="original" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.webp" aria-describedby="si-upload" />
+            <small id="si-upload">PDF, JPG, PNG или WebP до 5 MB.</small>
+            <label class="si-check">
+                <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                Сверих документа с оригинала и прегледах задълженията.
+            </label>
+            <button type="submit" class="btn btn-primary w-100">Заведи документа</button>
+        </form>
+    </aside>
+</div>
+@section Scripts {
+    <script src="~/js/admin-supplier-invoices.js" asp-append-version="true"></script>
+}

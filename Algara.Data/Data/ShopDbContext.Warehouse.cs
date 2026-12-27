@@ -156,7 +156,16 @@ public partial class ShopDbContext
         model.Entity<SupplierPayment>(b =>
         {
             b.HasKey(p => p.N);
-            b.HasOne(p => p.Document).WithMany(d => d.SupplierPayments).HasForeignKey(p => p.DocumentN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(p => p.Document).WithMany(d => d.SupplierPayments).HasForeignKey(p => p.DocumentN)
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(p => p.Invoice).WithMany().HasForeignKey(p => p.InvoiceN)
+                .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            // The invoice must be an expense. A goods invoice or a correction cannot
+            // receive a second payment alongside the one made against the delivery.
+            b.Property<bool?>("InvoiceIsExpense").HasComputedColumnSql(
+                "CASE WHEN [InvoiceN] IS NOT NULL THEN CONVERT(bit, 1) END", stored: true);
+            b.HasOne<SupplierInvoiceDetail>().WithMany().HasForeignKey(nameof(SupplierPayment.InvoiceN), "InvoiceIsExpense")
+                .HasPrincipalKey(d => new { d.InvoiceN, d.IsExpense }).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<PaymentMethod>().WithMany().HasForeignKey(p => p.MethodN).OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(p => p.SubmissionId).IsUnique();
             b.HasIndex(p => new { p.PaidOn, p.N });
@@ -165,7 +174,12 @@ public partial class ShopDbContext
             b.Property(p => p.ActorName).HasMaxLength(256);
             b.Property(p => p.MethodName).HasMaxLength(256);
             b.Property(p => p.Note).HasMaxLength(2000);
-            b.ToTable("SupplierPayments", t => t.HasCheckConstraint("CK_SupplierPayments_Amount", "[Amount] > 0"));
+            b.ToTable("SupplierPayments", t =>
+            {
+                t.HasCheckConstraint("CK_SupplierPayments_Amount", "[Amount] > 0");
+                t.HasCheckConstraint("CK_SupplierPayments_Source",
+                    "([DocumentN] IS NULL AND [InvoiceN] IS NOT NULL) OR ([DocumentN] IS NOT NULL AND [InvoiceN] IS NULL)");
+            });
         });
     }
 }

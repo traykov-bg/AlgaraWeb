@@ -1,0 +1,77 @@
+﻿@model SupplierInvoicePage
+@{
+    Layout = "_AdminLayout";
+    var invoice = Model.Invoice;
+    var correction = invoice.InvoiceTypeN != InvoiceType.Sale;
+    var permission = correction ? "Payments.Correct" : "Payments.Record";
+    ViewData["Title"] = $"Получен документ №{invoice.Number}";
+}
+@section Styles { <partial name="_Styles" /> }
+<header class="wh-head">
+    <div><h1 class="admin-title">Получен документ</h1><span class="wh-company">@Model.Supplier</span></div>
+    <a class="btn btn-outline-primary" asp-action="Index">Към регистъра</a>
+</header>
+<partial name="_Messages" model="Model" />
+<div class="si-columns">
+    <div class="si-stack">
+        <partial name="_Paper" model="Model" />
+        @if (!invoice.IsSupplierNumber)
+        {
+            <section class="wh-panel si-card" staff-permission="@permission">
+                <h2>Получен оригинален номер</h2>
+                <p class="wh-hint">Служебен №@invoice.Number ще остане в историята. Броячът се запазва.</p>
+                <form method="post" asp-action="Reference" class="si-fields align-items-end">
+                    <input type="hidden" name="n" value="@invoice.N" />
+                    <input type="hidden" name="companyN" value="@invoice.CompanyN" />
+                    <input type="hidden" name="typeN" value="@invoice.InvoiceTypeN" />
+                    <input type="hidden" name="previous" value="@invoice.Number" />
+                    <div>
+                        <label for="si-number">Номер от доставчика</label>
+                        <input class="form-control" id="si-number" name="number" maxlength="64" required
+                               value="@(ViewData.ModelState["number"]?.AttemptedValue)" />
+                    </div>
+                    <button class="btn btn-primary" type="submit">Запази оригиналния номер</button>
+                </form>
+            </section>
+        }
+        @if (!correction)
+        {
+            <section class="wh-panel si-card">
+                <h2>Свързани документи</h2>
+                @if (Model.Notes.Count == 0) { <p class="wh-hint">Все още няма известия по тази фактура.</p> }
+                @foreach (var note in Model.Notes)
+                {
+                    <div class="si-line">
+                        <div>
+                            <a asp-action="Details" asp-route-n="@note.N">
+                                @(note.TypeN == InvoiceType.Credit ? "Кредитно известие" : "Дебитно известие")
+                                @(note.IsSupplierNumber ? "№" : "· служебен №")@note.Number
+                            </a>
+                            <small>@note.Date.ToString("dd.MM.yyyy") г.</small>
+                        </div>
+                        <strong class="si-money">@note.Total.ToString("N2") €</strong>
+                    </div>
+                }
+                <div class="wh-actions" staff-permission="Payments.Correct">
+                    <a class="btn btn-outline-primary" asp-action="Create" asp-route-sourceN="@invoice.N" asp-route-typeN="@InvoiceType.Credit">
+                        <i class="bi bi-file-earmark-minus" aria-hidden="true"></i> Кредитно известие
+                    </a>
+                    <a class="btn btn-outline-primary" asp-action="Create" asp-route-sourceN="@invoice.N" asp-route-typeN="@InvoiceType.Debit">
+                        <i class="bi bi-file-earmark-plus" aria-hidden="true"></i> Дебитно известие
+                    </a>
+                </div>
+            </section>
+        }
+        <partial name="_History" model="Model" />
+    </div>
+    <aside class="wh-panel si-card">
+        <partial name="_Balances" model="Model" />
+        @if (invoice.Supplier?.IsExpense == true)
+        {
+            <partial name="_Payment" model="Model" />
+        }
+    </aside>
+</div>
+@section Scripts {
+    <script src="~/js/admin-supplier-invoices.js" asp-append-version="true"></script>
+}

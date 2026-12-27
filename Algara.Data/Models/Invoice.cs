@@ -31,6 +31,7 @@ public sealed class Invoice
     public List<InvoiceHistory> History { get; set; } = [];
     public List<InvoiceReceipt> Receipts { get; set; } = [];
     public InvoiceDetail? Details { get; set; }
+    public SupplierInvoiceDetail? Supplier { get; set; }
     public Proforma? Proforma { get; set; }
     public StandaloneInvoice? Standalone { get; set; }
 }
@@ -93,6 +94,8 @@ public sealed class InvoiceItem
     public Proforma? Proforma { get; set; }
     public int? StandaloneInvoiceN { get; set; }
     public StandaloneInvoice? StandaloneInvoice { get; set; }
+    public int? SupplierInvoiceN { get; set; }
+    public SupplierInvoiceDetail? SupplierInvoice { get; set; }
     // Preserve the actual catalog or agreed price before discount for later stock issue.
     public decimal? GrossUnitPrice { get; set; }
     public int? VariantN { get; set; }

@@ -1,0 +1,115 @@
+﻿@model SupplierInvoicePage
+@{
+    var input = Model.Input;
+    var correction = input.TypeN is InvoiceType.Credit or InvoiceType.Debit;
+    var credit = input.TypeN == InvoiceType.Credit;
+    var rows = Model.Sources.ToDictionary(x => x.N);
+    string Cents(decimal value) => (value * 100m).ToString("0", CultureInfo.InvariantCulture);
+}
+@if (input.Expense && !correction)
+{
+    <section class="wh-panel si-card">
+        <h2>Услуги и разходи</h2>
+        <p class="wh-hint">Задължението и плащанията ще се водят отделно по тази фактура.</p>
+        <div data-si-expenses>
+            @for (var i = 0; i < input.Rows.Count; i++)
+            {
+                <div class="si-expense" data-si-row>
+                    <div class="wh-title">
+                        <h3 data-si-ordinal>Ред @(i + 1)</h3>
+                        <button class="btn btn-link" type="button" data-si-remove hidden>Премахни</button>
+                    </div>
+                    <div class="si-fields">
+                        <div class="si-wide">
+                            <label asp-for="Input.Rows[i].Name">Описание</label>
+                            <input asp-for="Input.Rows[i].Name" class="form-control" maxlength="400" required placeholder="Например транспорт" />
+                        </div>
+                        <div>
+                            <label asp-for="Input.Rows[i].Net">Сума без ДДС, €</label>
+                            <input asp-for="Input.Rows[i].Net" type="text" inputmode="decimal" class="form-control" maxlength="16" required data-si-value />
+                        </div>
+                        <div>
+                            <label asp-for="Input.Rows[i].Rate">ДДС</label>
+                            <select asp-for="Input.Rows[i].Rate" class="form-select" data-si-rate>
+                                <option value="20">20 %</option>
+                                <option value="0">0 %</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+        <button class="btn btn-outline-primary" type="button" data-si-add hidden>
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Добави ред
+        </button>
+    </section>
+}
+else
+{
+    <section class="wh-panel si-card">
+        @if (correction)
+        {
+            <h2>@(credit ? "Намаление" : "Увеличение") по фактурирани редове</h2>
+            <p class="wh-hint">Въведете положителна сума без ДДС само за засегнатите редове. Знакът се определя от известието.</p>
+        }
+        else
+        {
+            <h2>Стоки по доставки</h2>
+            <p class="wh-hint">Попълнени са всички оставащи бройки. За пропускане на ред въведете 0. Цените са от доставката.</p>
+        }
+        @for (var i = 0; i < input.Rows.Count; i++)
+        {
+            var key = input.Rows[i].N;
+            if (!rows.TryGetValue(key, out var item))
+            {
+                <p class="wh-note">Редът вече не е наличен. Проверете избраните документи.</p>
+                <input type="hidden" asp-for="Input.Rows[i].N" />
+                continue;
+            }
+            if (!correction && (i == 0 || rows.GetValueOrDefault(input.Rows[i - 1].N)?.DeliveryN != item.DeliveryN))
+            {
+                <h3 class="si-group">Доставка №@item.Number · @item.Store</h3>
+            }
+            <div class="si-line" data-si-row data-net="@Cents(item.Net)" data-vat="@Cents(item.Vat)"
+                 data-rate="@item.Rate.ToString("0", CultureInfo.InvariantCulture)" data-remaining="@item.Remaining">
+                <div>
+                    <strong>@item.Name</strong>
+                    @if (correction)
+                    {
+                        <small>
+                            @(item.DeliveryN.HasValue ? $"Доставка №{item.Number}" : "Услуга или разход") · @item.Rate.ToString("0") % ДДС
+                        </small>
+                        <small>Първоначално @item.PreviousNet.ToString("N2") € · След известията @item.Net.ToString("N2") € без ДДС</small>
+                    }
+                    else
+                    {
+                        @if (item.Quantity > 0)
+                        {
+                            <small>@((item.PreviousNet / item.Quantity).ToString("N2")) € / бр. без ДДС · @item.Rate.ToString("0") % ДДС</small>
+                        }
+                        <small>Доставени @item.Quantity · Вече фактурирани @(item.Quantity - item.Remaining) · Остават @item.Remaining</small>
+                    }
+                </div>
+                <div>
+                    <input type="hidden" asp-for="Input.Rows[i].N" />
+                    @if (correction)
+                    {
+                        <label asp-for="Input.Rows[i].Net">@(credit ? "Намаление" : "Увеличение"), €</label>
+                        <input asp-for="Input.Rows[i].Net" type="text" inputmode="decimal" class="form-control" maxlength="16"
+                               aria-label="@(credit ? "Намаление" : "Увеличение") за @item.Name без ДДС" data-si-value />
+                    }
+                    else
+                    {
+                        <label asp-for="Input.Rows[i].Quantity">Сега, бр.</label>
+                        <input asp-for="Input.Rows[i].Quantity" type="number" step="1" min="0" max="@item.Remaining"
+                               inputmode="numeric" class="form-control" aria-label="Бройки за @item.Name по доставка №@item.Number"
+                               required data-si-value />
+                    }
+                </div>
+            </div>
+        }
+        <p class="wh-note">@(correction
+            ? "Известието коригира задължението. Връщането на стока и преводът на пари се обработват отделно."
+            : "При разлика в цената заведете отделно кредитно или дебитно известие.")</p>
+    </section>
+}

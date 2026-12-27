@@ -92,9 +92,23 @@ public partial class ShopDbContext
     private void ProtectInvoiceItems()
     {
         if (ChangeTracker.Entries().Any(e => e.State is EntityState.Modified or EntityState.Deleted &&
-            (e.Entity is InvoiceDetail or InvoiceItemDetail or InvoiceItem or InvoiceCancellation or ReceiptReplacement ||
-             e.Entity is Invoice i && i.InvoiceTypeN == InvoiceType.Debit)))
+            (e.Entity is InvoiceDetail or InvoiceItemDetail or InvoiceItem or InvoiceCancellation or ReceiptReplacement
+                or SupplierInvoiceDetail or SupplierPayment ||
+             e.Entity is Invoice i && i.InvoiceTypeN == InvoiceType.Debit && i.Direction != DocumentDirection.Incoming)))
             throw new InvalidOperationException("Issued invoice details and lines are immutable.");
+
+        foreach (var e in ChangeTracker.Entries<Invoice>().Where(e => e.State is EntityState.Modified or EntityState.Deleted))
+        {
+            var before = e.Property(i => i.Direction).OriginalValue;
+            if (before != DocumentDirection.Incoming && e.Entity.Direction != DocumentDirection.Incoming) continue;
+            // A missing supplier number may be filled once, even if its text equals our internal number.
+            if (e.State != EntityState.Modified || before != DocumentDirection.Incoming || e.Entity.Status != "Received" ||
+                e.Property(i => i.IsSupplierNumber).OriginalValue || !e.Entity.IsSupplierNumber ||
+                string.IsNullOrWhiteSpace(e.Entity.Number) || e.Properties.Any(p => p.IsModified &&
+                    p.Metadata.Name is not (nameof(Invoice.Number) or nameof(Invoice.IsSupplierNumber)
+                        or nameof(Invoice.UpdateById) or nameof(Invoice.UpdatedAtUtc))))
+                throw new InvalidOperationException("Received supplier documents are immutable except for the original number.");
+        }
 
         var changes = new Dictionary<(int? Order, int? Standalone), decimal>();
         foreach (var e in ChangeTracker.Entries<Order>().Where(e => e.State == EntityState.Modified))
@@ -113,9 +127,14 @@ public partial class ShopDbContext
             .Select(e => e.Entity).ToHashSet();
         if (ChangeTracker.Entries<InvoiceItem>().Any(e => e.State == EntityState.Added && !issued.Contains(e.Entity.Invoice)) ||
             ChangeTracker.Entries<InvoiceDetail>().Any(e => e.State == EntityState.Added && !issued.Contains(e.Entity.Invoice)) ||
+            ChangeTracker.Entries<SupplierInvoiceDetail>().Any(e => e.State == EntityState.Added &&
+                (!issued.Contains(e.Entity.Invoice) || e.Entity.Invoice.Direction != DocumentDirection.Incoming)) ||
             ChangeTracker.Entries<InvoiceItemDetail>().Any(e => e.State == EntityState.Added &&
                 (e.Entity.InvoiceItem == null || !issued.Contains(e.Entity.InvoiceItem.Invoice))))
             throw new InvalidOperationException("Cannot append lines to an issued invoice.");
+
+        if (changes.Count != 0 && !issued.Any(i => i.Direction == DocumentDirection.Outgoing && i.InvoiceTypeN == InvoiceType.Debit))
+            throw new InvalidOperationException("Changing the amount due requires a debit note.");
 
         foreach (var invoice in issued.Where(i => i.InvoiceTypeN != InvoiceType.SalesReport))
         {
@@ -131,7 +150,8 @@ public partial class ShopDbContext
             };
             if (!valid || lines.Sum(l => l.NetAmount) != invoice.NetAmount ||
                 lines.Sum(l => l.VatAmount) != invoice.VatAmount || lines.Sum(l => l.TotalAmount) != invoice.TotalAmount ||
-                lines.Any(l => !ValidLineDetails(l)))
+                invoice.Direction != DocumentDirection.Incoming &&
+                    lines.Any(l => l.SupplierInvoiceN != null || l.SupplierInvoice != null || !ValidLineDetails(l)))
                 throw new InvalidOperationException("Invoice lines do not match document type or amounts.");
 
             if (invoice.InvoiceTypeN != InvoiceType.Debit || invoice.Direction != DocumentDirection.Outgoing) continue;
@@ -151,19 +171,25 @@ public partial class ShopDbContext
     // Supplier documents reconcile against their own signed lines. They cannot bill a customer.
     private static bool ValidSupplierInvoice(Invoice invoice)
     {
-        if (invoice.InvoiceNumberN != InvoiceNumber.Received || invoice.Details != null ||
+        if (invoice.Status != "Received" || invoice.Supplier is not { } supplier ||
+            invoice.InvoiceNumberN != InvoiceNumber.Received || invoice.Details != null ||
             invoice.Standalone != null || invoice.Proforma != null || invoice.Receipts.Count != 0 ||
-            invoice.Items.Count == 0 || invoice.Items.Any(l => l.ReceiptDocumentN != null ||
-                l.StandaloneInvoiceN != null || l.ProformaN != null || l.NetAmount + l.VatAmount != l.TotalAmount))
+            invoice.Items.Count == 0 || invoice.Items.Any(l => l.SupplierInvoice != supplier || l.IsCancelled ||
+                l.ReceiptDocumentN != null || l.Details != null || l.StandaloneInvoiceN != null || l.ProformaN != null ||
+                l.GrossUnitPrice != null || l.NetAmount + l.VatAmount != l.TotalAmount ||
+                (l.IsService ? l.ProductN != null || l.VariantN != null || l.Quantity != 1 : l.ProductN == null)))
             return false;
-        return invoice.InvoiceTypeN switch
-        {
-            InvoiceType.Sale => invoice.Items.All(l => l.LineType == InvoiceLineType.Sale && l.TotalAmount >= 0),
-            InvoiceType.Credit => invoice.Items.All(l => l.LineType == InvoiceLineType.Credit && l.TotalAmount < 0),
-            InvoiceType.Debit => invoice.Items.All(l => l.LineType is InvoiceLineType.Debit or InvoiceLineType.AdditionalService &&
-                l.TotalAmount > 0),
-            _ => false
-        };
+        if (invoice.InvoiceTypeN == InvoiceType.Sale)
+            return supplier.SourceInvoiceN == null && supplier.Reason == null &&
+                (!supplier.IsExpense || invoice.DueOn >= invoice.InvoiceDate) &&
+                invoice.Items.All(l => l.LineType == InvoiceLineType.Sale && l.TotalAmount >= 0 && l.Quantity > 0 &&
+                    l.SourceInvoiceItemN == null && l.IsService == supplier.IsExpense &&
+                    (supplier.IsExpense ? l.DocumentItemN == null : l.DocumentItemN > 0));
+
+        return !supplier.IsExpense && supplier.SourceInvoiceN > 0 && !string.IsNullOrWhiteSpace(supplier.Reason) &&
+            invoice.Items.All(l => l.Quantity == 1 && l.DocumentItemN == null && l.SourceInvoiceItemN > 0 &&
+                (invoice.InvoiceTypeN == InvoiceType.Credit && l.LineType == InvoiceLineType.Credit && l.TotalAmount < 0 ||
+                 invoice.InvoiceTypeN == InvoiceType.Debit && l.LineType == InvoiceLineType.Debit && l.TotalAmount > 0));
     }
 
     private static bool ValidLineDetails(InvoiceItem item) => item.LineType switch

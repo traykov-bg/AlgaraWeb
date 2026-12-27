@@ -68,6 +68,9 @@
                asp-route-operation="delivery" asp-route-storeN="@warehouse.StoreN">
                 <i class="bi bi-truck" aria-hidden="true"></i>Нова доставка
             </a>
+            <a class="dropdown-item" asp-controller="AdminSupplierInvoices" asp-action="Index" staff-permission="Payments.View">
+                <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>Документи от доставчици
+            </a>
             <partial name="_WarehouseOperationLinks" model="warehouse" />
         </section>
         <section>

@@ -1,0 +1,16 @@
+﻿@model SupplierInvoicePage
+@if (TempData["SupplierSaved"] is string message)
+{
+    <partial name="_AdminSaveNotice" model="message" />
+}
+@if (Model.Error != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @Model.Error
+        @if (Model.DuplicateN.HasValue)
+        {
+            <a class="alert-link" asp-action="Details" asp-route-n="@Model.DuplicateN">Виж документа</a>
+        }
+    </div>
+}
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>

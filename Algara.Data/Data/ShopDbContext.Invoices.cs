@@ -15,6 +15,7 @@ public partial class ShopDbContext
     public DbSet<ExternalSaleFile> ExternalSaleFiles { get; set; }
     public DbSet<InvoiceItem> InvoiceItems { get; set; }
     public DbSet<InvoiceHistory> InvoiceHistory { get; set; }
+    public DbSet<SupplierInvoiceDetail> SupplierInvoiceDetails => Set<SupplierInvoiceDetail>();
     public DbSet<SalesReport> SalesReports { get; set; }
     public DbSet<SalesReportSource> SalesReportSources { get; set; }
 
@@ -31,7 +32,7 @@ public partial class ShopDbContext
             b.HasIndex(i => i.PayType);
             b.HasOne<InvoiceNumber>().WithMany().HasForeignKey(i => new { i.CompanyN, i.InvoiceNumberN })
                 .OnDelete(DeleteBehavior.Restrict);
-            b.Property(i => i.IsSupplierNumber).HasDefaultValue(false);
+            b.Property(i => i.IsSupplierNumber).HasDefaultValue(false).IsConcurrencyToken();
             b.HasIndex(i => new { i.CompanyN, i.InvoiceNumberN, i.Number }).IsUnique()
                 .HasFilter("[IsSupplierNumber] = 0");
             b.HasIndex(i => new { i.CompanyN, i.PartnerN, i.InvoiceTypeN, i.Number }).IsUnique()
@@ -73,6 +74,27 @@ public partial class ShopDbContext
 
         ConfigureInvoiceDetails(model);
         ConfigureCancellations(model);
+
+        model.Entity<SupplierInvoiceDetail>(b =>
+        {
+            b.HasKey(d => d.InvoiceN);
+            b.HasOne(d => d.Invoice).WithOne(i => i.Supplier)
+                .HasForeignKey<SupplierInvoiceDetail>(d => d.InvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(d => d.SourceInvoice).WithMany().HasForeignKey(d => d.SourceInvoiceN)
+                .OnDelete(DeleteBehavior.Restrict);
+            b.Property(d => d.Reason).HasMaxLength(1000);
+            b.Property(d => d.FileName).HasMaxLength(160);
+            b.ToTable("SupplierInvoiceDetails", t =>
+            {
+                t.HasCheckConstraint("CK_SupplierInvoiceDetails_Source",
+                    "([SourceInvoiceN] IS NULL AND [Reason] IS NULL) OR " +
+                    "([SourceInvoiceN] IS NOT NULL AND [SourceInvoiceN] <> [InvoiceN] AND [IsExpense] = 0 " +
+                    "AND [Reason] IS NOT NULL AND LEN(LTRIM([Reason])) > 0)");
+                t.HasCheckConstraint("CK_SupplierInvoiceDetails_File",
+                    "([Contents] IS NULL AND [FileName] IS NULL) OR " +
+                    "([Contents] IS NOT NULL AND [FileName] IS NOT NULL AND " + original + ")");
+            });
+        });
 
         model.Entity<Proforma>(b =>
         {
@@ -229,11 +251,14 @@ public partial class ShopDbContext
             b.HasOne(i => i.Proforma).WithMany().HasForeignKey(i => i.ProformaN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(i => i.StandaloneInvoice).WithMany()
                 .HasForeignKey(i => i.StandaloneInvoiceN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(i => i.SupplierInvoice).WithMany()
+                .HasForeignKey(i => i.SupplierInvoiceN).OnDelete(DeleteBehavior.Restrict);
             b.HasOne(i => i.SourceInvoiceItem).WithMany().HasForeignKey(i => i.SourceInvoiceItemN)
                 .OnDelete(DeleteBehavior.Restrict);
             b.HasIndex(i => i.SourceInvoiceItemN, "UX_InvoiceItems_DeductedAdvance")
                 .IsUnique().HasFilter("[LineType] = 3 AND [IsCancelled] = 0");
-            b.HasIndex(i => i.InvoiceN, "UX_InvoiceItems_SingleLine").IsUnique().HasFilter("[LineType] IN (2, 4)");
+            b.HasIndex(i => i.InvoiceN, "UX_InvoiceItems_SingleLine").IsUnique()
+                .HasFilter("[LineType] IN (2, 4) AND [SupplierInvoiceN] IS NULL");
             b.HasIndex(i => new { i.InvoiceN, i.SourceInvoiceItemN }).IsUnique()
                 .HasFilter("[SourceInvoiceItemN] IS NOT NULL");
             b.HasIndex(i => new { i.InvoiceN, i.DocumentItemN }).IsUnique().HasFilter("[DocumentItemN] IS NOT NULL");
@@ -254,6 +279,7 @@ public partial class ShopDbContext
                     "([LineType] IN (1,2,5,6) AND [NetAmount] >= 0 AND [VatAmount] >= 0 AND [UnitPrice] >= 0)) AND " +
                     "([LineType] IN (1,3) OR [TotalAmount] <> 0)");
                 t.HasCheckConstraint("CK_InvoiceItems_Source",
+                    "([SupplierInvoiceN] IS NULL AND (" +
                     "([LineType] = 1 AND [SourceInvoiceItemN] IS NULL AND ((" +
                     "[ProformaN] IS NULL AND [StandaloneInvoiceN] IS NULL AND [GrossUnitPrice] IS NULL " +
                     "AND [DocumentItemN] IS NOT NULL AND [ProductN] IS NOT NULL) OR " +
@@ -264,10 +290,20 @@ public partial class ShopDbContext
                     "([DocumentItemN] IS NULL AND [GrossUnitPrice] IS NULL AND [ProformaN] IS NULL AND [StandaloneInvoiceN] IS NULL " +
                     "AND ([ReceiptDocumentN] IS NULL OR [LineType] = 3) AND (" +
                     "([LineType] IN (2,6) AND [SourceInvoiceItemN] IS NULL AND [IsService] = 1 AND [Quantity] = 1) OR " +
-                    "([LineType] IN (3,4,5) AND [SourceInvoiceItemN] IS NOT NULL AND [SourceInvoiceItemN] <> [N])))");
+                    "([LineType] IN (3,4,5) AND [SourceInvoiceItemN] IS NOT NULL AND [SourceInvoiceItemN] <> [N]))))) OR " +
+                    "([SupplierInvoiceN] IS NOT NULL AND [SupplierInvoiceN] = [InvoiceN] " +
+                    "AND [ReceiptDocumentN] IS NULL AND [StandaloneInvoiceN] IS NULL AND [ProformaN] IS NULL " +
+                    "AND [GrossUnitPrice] IS NULL AND [IsCancelled] = 0 AND " +
+                    "(([IsService] = 1 AND [ProductN] IS NULL AND [VariantN] IS NULL AND [Quantity] = 1) OR " +
+                    "([IsService] = 0 AND [ProductN] IS NOT NULL)) AND (" +
+                    "([LineType] = 1 AND [SourceInvoiceItemN] IS NULL AND (([IsService] = 1 AND [DocumentItemN] IS NULL) OR " +
+                    "([IsService] = 0 AND [DocumentItemN] IS NOT NULL))) OR " +
+                    "([LineType] IN (4,5) AND [Quantity] = 1 AND [DocumentItemN] IS NULL AND " +
+                    "[SourceInvoiceItemN] IS NOT NULL AND [SourceInvoiceItemN] <> [N])))");
                 t.HasCheckConstraint("CK_InvoiceItems_Values",
                     "([Quantity] > 0 OR ([LineType] = 4 AND [Quantity] = 0)) AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20) " +
-                    "AND ([LineType] = 1 OR ([Discount] = 0 AND [VatRate] = 20 AND LEN(LTRIM([Name])) > 0 AND LEN(LTRIM([Unit])) > 0)) " +
+                    "AND ([LineType] = 1 OR ([Discount] = 0 AND ([VatRate] = 20 OR [SupplierInvoiceN] IS NOT NULL) " +
+                    "AND LEN(LTRIM([Name])) > 0 AND LEN(LTRIM([Unit])) > 0)) " +
                     "AND ([LineType] <> 3 OR ([Quantity] = 1 AND [IsService] = 1))");
             });
         });

@@ -106,23 +106,41 @@ else if (tab is "deliveries" or "debts")
         <tbody>
         @foreach (var bill in Model.Bills)
         {
-            var paid = bill.Balance <= 0;
-            var late = !paid && bill.DueOn < Model.Today;
-            var status = paid ? "Платено" : late ? "Просрочено" : bill.Paid > 0 ? "Частично платено" : "Неплатено";
+            var paid = bill.Balance == 0;
+            var refund = bill.Balance < 0;
+            var late = bill.Balance > 0 && bill.DueOn < Model.Today;
+            var status = refund ? "За получаване" : paid ? "Платено" : late ? "Просрочено" : bill.Paid > 0 ? "Частично платено" : "Неплатено";
             <tr>
                 <td>
-                    <a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@bill.N">Доставка №@bill.Number</a>
+                    @if (bill.IsExpense)
+                    {
+                        <a asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@bill.N">Фактура за разход №@bill.Number</a>
+                    }
+                    else
+                    {
+                        <a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@bill.N">Доставка №@bill.Number</a>
+                    }
                     <small>@bill.PostedOn.ToString("dd.MM.yyyy") @(bill.Internal ? " · служебен №" : "")</small>
                 </td>
                 <td data-label="Доставчик">@bill.Supplier</td>
                 @if (due)
                 {
                     <td data-label="Падеж">@bill.DueOn?.ToString("dd.MM.yyyy")<small><span class="wh-state @(paid ? "good" : late ? "warn" : "")">@status</span></small></td>
-                    <td data-label="Общо">@Euro(bill.Total)</td>
+                    <td data-label="Общо">
+                        @Euro(bill.AdjustedTotal)
+                        @if (bill.Adjustment != 0) { <small>От известия @Signed(bill.Adjustment)</small> }
+                    </td>
                     <td data-label="Платено">@Euro(bill.Paid)</td>
-                    <td data-label="Остатък"><strong>@Euro(bill.Balance)</strong></td>
+                    <td data-label="Остатък">
+                        <strong>@Euro(Math.Abs(bill.Balance))</strong>
+                        @if (refund) { <small>Доставчикът ни дължи</small> }
+                    </td>
                     <td>
-                        @if (!paid)
+                        @if (bill.Balance > 0 && bill.IsExpense)
+                        {
+                            <a class="btn btn-outline-primary" asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@bill.N" asp-fragment="payment" staff-permission="Payments.Record">Плащане</a>
+                        }
+                        else if (bill.Balance > 0)
                         {
                             <a class="btn btn-outline-primary" asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@bill.N" asp-fragment="payment" staff-permission="Payments.Record">Плащане</a>
                         }
@@ -134,7 +152,10 @@ else if (tab is "deliveries" or "debts")
                     <td data-label="Артикули">@bill.FirstItem @if (bill.Lines > 1) { <small>Още @(bill.Lines - 1)</small> }</td>
                     <td data-label="Без ДДС">@Euro(bill.Net)</td>
                     <td data-label="Общо с ДДС">@Euro(bill.Total)</td>
-                    <td data-label="Плащане"><span class="wh-state @(paid ? "good" : late ? "warn" : "")">@status</span></td>
+                    <td data-label="Плащане">
+                        <span class="wh-state @(paid ? "good" : late ? "warn" : "")">@status</span>
+                        @if (bill.Balance != 0) { <small>@Euro(Math.Abs(bill.Balance))</small> }
+                    </td>
                 }
             </tr>
         }
@@ -149,7 +170,16 @@ else
         @foreach (var row in Model.Payments)
         {
             <tr>
-                <td><a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@row.DocumentN">Доставка №@row.Number</a></td>
+                <td>
+                    @if (row.InvoiceN is int expenseN)
+                    {
+                        <a asp-controller="AdminSupplierInvoices" asp-action="Details" asp-route-n="@expenseN">Фактура за разход №@row.Number</a>
+                    }
+                    else
+                    {
+                        <a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@row.DocumentN">Доставка №@row.Number</a>
+                    }
+                </td>
                 <td data-label="Доставчик">@row.Supplier</td>
                 <td data-label="Дата на плащане">@row.PaidOn.ToString("dd.MM.yyyy")</td>
                 <td data-label="Начин">@row.Method</td>
