@@ -16,10 +16,13 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
     private IQueryable<Store> Stores(int companyN) =>
         db.Stores.Where(s => s.Partner.CompanyPartnerN == companyN && s.Partner.IsActive);
 
-    // Cancellation preserves the original for the register and the reprint only.
-    private IQueryable<Document> Documents(int companyN, bool includeCancelled = false) =>
-        (includeCancelled ? db.Documents : db.ActiveDocuments).AsNoTracking()
-            .Where(d => d.Store.Partner.CompanyPartnerN == companyN);
+    // Cancelled numbers stay in the database for invoice history, outside the stock register.
+    private IQueryable<Document> RegisterDocuments(int companyN) =>
+        db.ActiveDocuments.AsNoTracking().Where(d => d.Store.Partner.CompanyPartnerN == companyN);
+
+    private IQueryable<Document> Documents(int companyN) =>
+        RegisterDocuments(companyN).Where(d => d.Direction == DocumentDirection.Outgoing &&
+            (d.DocumentTypeN == DocumentType.Receipt || d.DocumentTypeN == DocumentType.Credit));
 
     internal IQueryable<Partner> Customers(int companyN)
     {
@@ -93,7 +96,8 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
     private Task<Dictionary<int, decimal>> IncreasesAsync(int[] receipts, CancellationToken ct) =>
         db.InvoiceDebitLines.Where(l => l.LineType == InvoiceLineType.Debit && l.Invoice.Details!.DocumentN.HasValue &&
                 receipts.Contains(l.Invoice.Details.DocumentN.Value) && l.Invoice.Status == "Issued" &&
-                l.Invoice.InvoiceTypeN == InvoiceType.Debit && l.SourceInvoiceItemN != null &&
+                l.Invoice.InvoiceTypeN == InvoiceType.Debit && l.Invoice.Direction == DocumentDirection.Outgoing &&
+                l.SourceInvoiceItemN != null &&
                 l.SourceInvoiceItem!.InvoiceN == l.Invoice.Details.SourceInvoiceN &&
                 l.SourceInvoiceItem.LineType == InvoiceLineType.Sale && l.SourceInvoiceItem.DocumentItemN != null)
             .GroupBy(l => l.SourceInvoiceItem!.DocumentItemN!.Value)
@@ -103,7 +107,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
     internal async Task<List<CreditOption>> OptionsAsync(Document sale, CancellationToken ct)
     {
         var credits = await db.DocumentItems.AsNoTracking().Where(i => i.Document.SourceDocumentN == sale.N &&
-            i.Document.DocumentTypeN == DocumentType.Credit).ToListAsync(ct);
+            i.Document.DocumentTypeN == DocumentType.Credit && i.Document.Direction == DocumentDirection.Outgoing).ToListAsync(ct);
         return SaleRules.Remaining(sale.Items, credits, await IncreasesAsync([sale.N], ct));
     }
 
@@ -136,7 +140,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (input.SourceDocumentN is int sourceN)
         {
             var sale = await Documents(company.N).Include(d => d.Items).SingleOrDefaultAsync(d =>
-                d.N == sourceN && d.DocumentTypeN == DocumentType.Sale && d.OrderN != null, ct);
+                d.N == sourceN && d.DocumentTypeN == DocumentType.Receipt && d.OrderN != null, ct);
             if (sale == null) return null;
             input.StoreN = sale.StoreN;
             page.SourceNumber = sale.Number;
@@ -218,7 +222,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         page.Stores = stores.Select(s => new WarehouseOption(s.N, s.SiteName)).ToList();
         page.OperationStoreN = stores.FirstOrDefault(s => s.N == filter.StoreN && s.IsActive)?.N;
         page.Types = await db.DocumentTypes.OrderBy(t => t.N).Select(t => new WarehouseOption(t.N, t.Name)).ToListAsync(ct);
-        var query = Documents(company.N, includeCancelled: true);
+        var query = RegisterDocuments(company.N);
         page.Methods = await MethodFilterAsync(filter.Method, query.Select(d => d.PaymentMethod), ct);
         if (filter.Method == DocumentMethodFilter.Unspecified)
             query = query.Where(d => string.IsNullOrEmpty(d.PaymentMethod));
@@ -226,6 +230,8 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             query = query.Where(d => d.PaymentMethod == filter.Method);
         if (filter.StoreN.HasValue) query = query.Where(d => d.StoreN == filter.StoreN);
         if (filter.TypeN.HasValue) query = query.Where(d => d.DocumentTypeN == filter.TypeN);
+        if (filter.Direction is DocumentDirection.Incoming or DocumentDirection.Outgoing)
+            query = query.Where(d => d.Direction == filter.Direction);
         if (filter.OrderN.HasValue) query = query.Where(d => d.OrderN == filter.OrderN);
         if (filter.From.HasValue) query = query.Where(d => d.DocumentDate >= filter.From);
         if (filter.To.HasValue) query = query.Where(d => d.DocumentDate <= filter.To);
@@ -236,15 +242,17 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             join type in db.DocumentTypes on d.DocumentTypeN equals type.N
             orderby d.DocumentDate descending, d.N descending
             select new { d.N, d.Number, TypeN = type.N, type.Name, d.Direction, d.DocumentDate,
-                Store = d.Store.Partner.SiteName, Partner = d.Partner!.SiteName, d.OrderN, d.TotalAmount,
-                d.IssuerSnapshot, d.PartnerSnapshot, d.PaymentMethod, d.IsCancelled, IsReplacement = d.OriginalCreatedAtUtc.HasValue })
+                Store = d.Store.Partner.SiteName, Partner = d.Partner!.SiteName, d.OrderN,
+                TotalAmount = d.DocumentTypeN == DocumentType.Inventory ? d.Items.Sum(i => i.StockValue) ?? 0m : d.TotalAmount,
+                d.IssuerSnapshot, d.PartnerSnapshot, d.PaymentMethod, IsReplacement = d.OriginalCreatedAtUtc.HasValue })
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToListAsync(ct);
         page.Rows = records.Select(d =>
         {
-            var sale = d.TypeN is DocumentType.Sale or DocumentType.Credit;
-            return new SalesRow(d.N, d.Number, d.TypeN, d.Name, d.Direction, d.DocumentDate,
+            var sale = d.Direction == DocumentDirection.Outgoing && d.TypeN is DocumentType.Receipt or DocumentType.Credit;
+            var typeName = DocumentType.DisplayName(d.TypeN, d.Direction, d.Name);
+            return new SalesRow(d.N, d.Number, d.TypeN, typeName, d.Direction, d.DocumentDate,
                 sale ? Party(d.IssuerSnapshot, true) : d.Store, sale ? Party(d.PartnerSnapshot, true) : d.Partner,
-                d.OrderN, d.TotalAmount, d.PaymentMethod) { IsCancelled = d.IsCancelled, IsReplacement = d.IsReplacement };
+                d.OrderN, d.TotalAmount, d.PaymentMethod) { IsReplacement = d.IsReplacement };
         }).ToList();
         return page;
     }
@@ -267,23 +275,34 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
 
     public static IQueryable<Order> OrdersForReceipt(IQueryable<Order> orders, IQueryable<Document> documents) =>
         orders.Where(o => o.Status == OrderStatus.Confirmed &&
-            !documents.Any(d => !d.IsCancelled && d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale));
+            !documents.Any(d => !d.IsCancelled && d.OrderN == o.N && d.DocumentTypeN == DocumentType.Receipt &&
+                d.Direction == DocumentDirection.Outgoing));
+
+    // A direct sale keeps its original channel. Only undoing the handover makes its
+    // payments eligible as deposits, including after the goods are handed over again.
+    internal static IQueryable<int> ReopenedHandoverOrders(IQueryable<Document> documents, int companyN) =>
+        documents.Where(d => d.IsCancelled && d.OrderN.HasValue && d.DocumentTypeN == DocumentType.Receipt &&
+            d.Direction == DocumentDirection.Outgoing && d.Store.Partner.CompanyPartnerN == companyN &&
+            d.History.Any(h => h.Action == "HandoverCancelled")).Select(d => d.OrderN!.Value);
 
     public static IQueryable<Document> ReceiptsForCredit(IQueryable<Document> documents, IQueryable<Order> orders,
         IQueryable<DocumentItem> items, IQueryable<InvoiceItem>? debits = null)
     {
         // A price-only credit may consume all value while physical goods can still be returned.
-        var returns = items.Where(i => !i.ValueOnly && i.Document.DocumentTypeN == DocumentType.Credit);
+        var returns = items.Where(i => !i.ValueOnly && i.Document.DocumentTypeN == DocumentType.Credit &&
+            i.Document.Direction == DocumentDirection.Outgoing);
         var issued = orders.Where(o => o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped);
         // Added services have no receipt line and cannot be returned as goods.
         var balances = debits == null
             ? issued.Select(o => new { o.N, HasValue = o.TotalAmount + o.DebitedAmount > o.CreditedAmount })
             : issued.Select(o => new { o.N, HasValue = o.TotalAmount + o.DebitedAmount - o.CreditedAmount >
                 debits.Where(l => l.Invoice.Details!.OrderN == o.N && l.Invoice.Status == "Issued" &&
+                    l.Invoice.Direction == DocumentDirection.Outgoing &&
                     l.LineType == InvoiceLineType.AdditionalService).Sum(l => l.TotalAmount) });
-        return documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Sale && d.Store.Partner.IsActive &&
+        return documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Receipt &&
+            d.Direction == DocumentDirection.Outgoing && d.Store.Partner.IsActive &&
             balances.Any(o => o.N == d.OrderN && (o.HasValue ||
-                d.Items.Any(i => !i.IsService && i.Quantity >
+                d.Items.Any(i => !i.IsService && Math.Abs(i.Quantity) >
                     returns.Where(c => c.SourceDocumentItemN == i.N).Sum(c => c.Quantity)))));
     }
 
@@ -368,14 +387,14 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
     public async Task<SalesDocumentPage?> DetailAsync(int n, CancellationToken ct)
     {
         if (await CompanyAsync(ct) is not { } company) return null;
-        var doc = await Documents(company.N, includeCancelled: true).Include(d => d.Items.OrderBy(i => i.N)).Include(d => d.History)
+        var doc = await RegisterDocuments(company.N).Include(d => d.Items.OrderBy(i => i.N)).Include(d => d.History)
             .Include(d => d.SourceDocument).AsSplitQuery().SingleOrDefaultAsync(d => d.N == n, ct);
         if (doc == null) return null;
-        if (doc.DocumentTypeN is not (DocumentType.Sale or DocumentType.Credit))
+        if (doc.Direction != DocumentDirection.Outgoing || doc.DocumentTypeN is not (DocumentType.Receipt or DocumentType.Credit))
             return new SalesDocumentPage { Document = doc };
         if (doc.StandaloneInvoiceN is int standaloneN)
         {
-            var billed = await StandaloneSales(company.N, includeCancelled: doc.IsCancelled).Where(i => i.N == standaloneN)
+            var billed = await StandaloneSales(company.N).Where(i => i.N == standaloneN)
                 .Select(i => new { i.Number, i.TotalAmount, i.Standalone!.DebitedAmount,
                     Paid = db.StandalonePayments.Where(p =>
                         (p.StandaloneInvoice.LedgerN ?? p.InvoiceN) == (i.Standalone!.LedgerN ?? i.N)).Sum(p => p.Amount) })
@@ -392,10 +411,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             .SingleAsync(ct);
         var page = Describe(doc, current.Paid, current.TotalAmount + current.DebitedAmount - current.CreditedAmount - current.Paid,
             current.CreditedAmount, doc.SourceDocument?.Number, current.DebitedAmount);
-        page.Invoice = doc.IsCancelled
-            ? await db.ReceiptReplacements.Where(r => r.DocumentN == n && r.Cancellation.Invoice.CompanyN == company.N)
-                .Select(r => new WarehouseOption(r.InvoiceN, r.Cancellation.Invoice.Number)).SingleOrDefaultAsync(ct)
-            : await InvoiceLinkAsync(doc.SourceDocumentN ?? n, company.N, ct);
+        page.Invoice = await InvoiceLinkAsync(doc.SourceDocumentN ?? n, company.N, ct);
         var report = await db.SalesReportSources.Where(s => s.DocumentN == n && s.Report.CompanyN == company.N)
             .Select(s => new { s.Report.Period, s.Report.Invoice.Number,
                 Single = s.Report.IsSingle ? s.Report.Snapshot : null }).SingleOrDefaultAsync(ct);
@@ -406,13 +422,14 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             page.ReportMonth = SalesReportRules.Month(report.Period);
             page.ReportNumber = report.Number;
         }
-        if (!doc.IsCancelled && doc.DocumentTypeN == DocumentType.Sale && page.Invoice != null &&
+        if (doc.DocumentTypeN == DocumentType.Receipt && page.Invoice != null &&
             await db.ActiveInvoices.AnyAsync(i => i.N == page.Invoice.N && i.InvoiceTypeN == InvoiceType.Sale &&
+                i.Direction == DocumentDirection.Outgoing &&
                 !db.ExternalSaleFiles.Any(f => f.InvoiceN == i.N) && (i.SubmissionId == doc.SubmissionId ||
                     i.Receipts.Count == 1 && db.ReceiptReplacements.Any(r =>
                         r.ReplacementN == doc.N && r.Cancellation.ReplacementN == i.N)), ct))
             page.PairedInvoice = await IssuedInvoiceAsync(page.Invoice.N, ct) as InvoicePreview;
-        if (!doc.IsCancelled && doc.DocumentTypeN == DocumentType.Sale && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N)
+        if (doc.DocumentTypeN == DocumentType.Receipt && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N)
         {
             page.CanCredit = (await OptionsAsync(doc, ct)).Count != 0;
             page.CanRegisterExternalSale = page.Invoice == null &&
@@ -422,7 +439,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             page.CanCombine = page.CanPreviewInvoice && await CompanySales(company.N).AnyAsync(d => d.N == n, ct);
         }
         page.Related = await Documents(company.N).Where(d => d.N == doc.SourceDocumentN || d.SourceDocumentN == n)
-            .OrderBy(d => d.N).Select(d => new WarehouseOption(d.N, (d.DocumentTypeN == DocumentType.Sale
+            .OrderBy(d => d.N).Select(d => new WarehouseOption(d.N, (d.DocumentTypeN == DocumentType.Receipt
                 ? "Стокова разписка №" : "Кредитна разписка №") + d.Number)).ToListAsync(ct);
         return page;
     }

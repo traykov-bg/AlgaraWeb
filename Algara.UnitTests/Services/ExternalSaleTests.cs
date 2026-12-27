@@ -116,7 +116,7 @@ public sealed class ExternalSaleTests
         Assert.Equal(0, page.CurrentTotal);
         Assert.Equal(1200, Accept(page, Input(1200)).Totals.Total);
         var order = new Order { N = 584, Status = OrderStatus.Delivered, TotalAmount = 1200, CreditedAmount = 1200 };
-        var receipt = new Document { N = 23, OrderN = order.N, DocumentTypeN = DocumentType.Sale, Direction = DocumentDirection.Outgoing };
+        var receipt = new Document { N = 23, OrderN = order.N, DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing };
         var documents = new[] { receipt }.AsQueryable();
         var orders = new[] { order }.AsQueryable();
         var invoices = new List<InvoiceReceipt>();

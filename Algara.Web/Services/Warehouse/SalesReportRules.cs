@@ -29,7 +29,7 @@ public static class SalesReportRules
             var net = sign * Cents(amounts.NetByLine[index]);
             var gross = sign * Cents(i.SaleLineTotal);
             return new SalesReportLine(i.N, i.ProductN, i.VariantN, i.Sku ?? "", i.Name, i.Specification ?? "",
-                i.Unit, i.ValueOnly ? 0 : sign * i.Quantity, i.IsService, (int)i.VatRate, net, gross - net, gross,
+                i.Unit, i.ValueOnly ? 0 : sign * i.Units, i.IsService, (int)i.VatRate, net, gross - net, gross,
                 i.UnitPrice, i.Discount, i.SourceDocumentItemN);
         }).ToArray();
     }
@@ -104,7 +104,8 @@ public static class SalesReportRules
         Guid submissionId, string number, string actorId, string actorName, DateTime utc)
     {
         if (document.N <= 0 || document.OrderN is not > 0 || document.PartnerN is not > 0 ||
-            document.DocumentTypeN != DocumentType.Sale || string.IsNullOrWhiteSpace(document.Number) ||
+            document.DocumentTypeN != DocumentType.Receipt || document.Direction != DocumentDirection.Outgoing ||
+            string.IsNullOrWhiteSpace(document.Number) ||
             document.DocumentDate != data.Through || data.CompanyN != company.N || data.Number != null ||
             data.Documents is not [{ Type: "sale", Kind: "retail", Reason: null } preview, ..] ||
             data.Documents.Skip(1).Any(d => d.Type != "deduct" || d.Reason != null ||

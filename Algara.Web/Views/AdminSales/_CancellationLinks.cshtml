@@ -19,7 +19,7 @@
                 }
                 @if (context.OriginalReceipt is { } receipt)
                 {
-                    <a class="aw-link" asp-action="Document" asp-route-n="@receipt.N">Вместо разписка №@receipt.Name</a>
+                    <span>Вместо разписка №@receipt.Name</span>
                 }
                 @if (context.ReplacementReceipt is { } next)
                 {

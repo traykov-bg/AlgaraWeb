@@ -21,10 +21,13 @@ public sealed partial class SalesQueries
     private IQueryable<Order> ProformaOrders(int companyN)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        return db.Orders.AsNoTracking().Where(o => o.CreationChannel != "DirectSale" && o.CreditedAmount == 0 &&
+        var reopened = ReopenedHandoverOrders(db.Documents, companyN);
+        return db.Orders.AsNoTracking().Where(o => o.CreditedAmount == 0 &&
+            (o.CreationChannel != "DirectSale" || o.Status == OrderStatus.Confirmed && reopened.Contains(o.N)) &&
             (o.Status == OrderStatus.Confirmed ||
              o.Status == OrderStatus.Pending && (o.ExpiresAtUtc == null || o.ExpiresAtUtc > now)) &&
-            !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale) &&
+            !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Receipt &&
+                d.Direction == DocumentDirection.Outgoing) &&
             !db.InvoiceAdvances.Any(a => a.OrderN == o.N && a.Invoice.CompanyN != companyN) &&
             !db.Proformas.Any(p => (p.OrderN == o.N || p.ConvertedOrderN == o.N) && p.Invoice.CompanyN != companyN));
     }

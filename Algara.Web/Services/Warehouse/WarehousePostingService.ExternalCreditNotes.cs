@@ -23,7 +23,7 @@ public sealed partial class WarehousePostingService
                 .SingleOrDefaultAsync(i => i.SubmissionId == request.SubmissionId, ct);
             if (previous != null)
             {
-                if (previous.InvoiceTypeN != InvoiceType.Credit ||
+                if (previous.Direction != DocumentDirection.Outgoing || previous.InvoiceTypeN != InvoiceType.Credit ||
                     !ExternalCreditNoteRules.Matches(previous, request, input, original, p.ActorId))
                     throw new Rejected(Reused);
                 return previous;

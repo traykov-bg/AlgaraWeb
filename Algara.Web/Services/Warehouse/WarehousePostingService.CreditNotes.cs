@@ -19,7 +19,7 @@ public sealed partial class WarehousePostingService
             if (prior != null)
             {
                 if (prior.ActorId != p.ActorId || prior.CompanyN != p.Company.N ||
-                    prior.InvoiceTypeN != InvoiceType.Credit || prior.Details == null ||
+                    prior.Direction != DocumentDirection.Outgoing || prior.InvoiceTypeN != InvoiceType.Credit || prior.Details == null ||
                     prior.Details.DocumentN != request.DocumentN || prior.Details.PaymentN != request.RefundN)
                     throw new Rejected(Reused);
                 return prior;
@@ -36,7 +36,7 @@ public sealed partial class WarehousePostingService
     {
         if (note.CompanyN != p.Company.N || note.InvoiceDate != p.Today) throw new Rejected(Stale);
         string number;
-        try { number = await numbers.AllocateInvoiceAsync(p.Company.N, InvoiceType.Credit, ct: ct); }
+        try { number = await numbers.AllocateInvoiceAsync(p.Company.N, InvoiceType.Credit, DocumentDirection.Outgoing, ct: ct); }
         catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на фактурите."); }
         var invoice = CreditNoteRules.Create(note, submissionId, number, p.ActorId, p.ActorName, p.Now, paired);
         db.Invoices.Add(invoice);

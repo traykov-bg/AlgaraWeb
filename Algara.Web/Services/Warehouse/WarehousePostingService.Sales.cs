@@ -65,7 +65,7 @@ public sealed partial class WarehousePostingService
                 .SingleOrDefaultAsync(d => d.SubmissionId == input.SubmissionId, ct);
             if (existing != null)
             {
-                if (existing.CreatedById != p.ActorId || existing.StoreN != input.StoreN ||
+                if (existing.IsCancelled || existing.Direction != DocumentDirection.Outgoing || existing.CreatedById != p.ActorId || existing.StoreN != input.StoreN ||
                     !existing.History.Any(h => h.Action == "Issued" &&
                         JsonSerializer.Deserialize<PostedDetails>(h.Details!)?.Request == fingerprint))
                     throw new Rejected(Reused);
@@ -151,12 +151,12 @@ public sealed partial class WarehousePostingService
         var today = PaymentRules.Today(clock);
         var doc = new Document
         {
-            DocumentTypeN = input.SourceDocumentN == null ? DocumentType.Sale : DocumentType.Credit,
+            DocumentTypeN = input.SourceDocumentN == null ? DocumentType.Receipt : DocumentType.Credit,
             StoreN = input.StoreN, Direction = DocumentDirection.Outgoing, PricesIncludeVat = true, Note = input.Note?.Trim(),
             CreatedAtUtc = now, DocumentDate = today, PostedOn = today, SubmissionId = input.SubmissionId,
             IssuerSnapshot = Snapshot(company, site), SourceDocumentN = input.SourceDocumentN, OrderN = input.OrderN
         };
-        if (doc.DocumentTypeN == DocumentType.Sale)
+        if (doc.DocumentTypeN == DocumentType.Receipt)
         {
             var expected = await db.PaymentMethods.Where(m => m.N == input.PayType && m.IsActive)
                 .Select(m => new { m.N, m.Name }).SingleOrDefaultAsync(ct)
@@ -175,7 +175,8 @@ public sealed partial class WarehousePostingService
         doc.NetAmount = amounts.Net;
         doc.VatAmount = amounts.Vat;
         if (doc.Items.Count == 0 || draft.Source == null && doc.TotalAmount != order.TotalAmount ||
-            doc.Items.Any(i => i.Quantity <= 0 || i.Name.Length > 800))
+            doc.Items.Any(i => i.Name.Length > 800 ||
+                (draft.Source == null && !i.IsService ? i.Quantity >= 0 : i.Quantity <= 0)))
             throw new Rejected("Стойността или редовете не съвпадат с поръчката. Проверете и услугите.");
         if (order.N > 0) doc.PaidAtIssue = await db.OrderPayments.Where(p => p.OrderN == order.N).SumAsync(p => p.Amount, ct);
         doc.DepositAtIssue = SaleRules.DepositPaid(order, doc.PaidAtIssue);
@@ -210,7 +211,8 @@ public sealed partial class WarehousePostingService
         var order = await db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == input.OrderN, ct);
         if (order == null || order.Status != OrderStatus.Confirmed || Convert.ToBase64String(order.RowVersion) != input.Version ||
             input.Status is not (OrderStatus.Delivered or OrderStatus.Shipped) ||
-            await db.ActiveDocuments.AnyAsync(d => d.OrderN == order.N && d.DocumentTypeN == DocumentType.Sale, ct))
+            await db.ActiveDocuments.AnyAsync(d => d.OrderN == order.N &&
+                d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing, ct))
             throw new Rejected("Проверете поръчката. Нужна е потвърдена поръчка без вече издадена разписка.");
         if (OrderLifecycleService.WaitingForManufacture(order))
             throw new Rejected("Първо отбележете готовността на индивидуалните изделия.");
@@ -253,7 +255,7 @@ public sealed partial class WarehousePostingService
     private static DocumentItem ReceiptItem(OrderItem row) => new()
     {
         OrderItemN = row.N == 0 ? null : row.N, ProductN = row.ProductN, VariantN = row.VariantN,
-        IsService = row.IsService, Quantity = row.Quantity, Unit = "бр.", UnitPrice = row.UnitPrice,
+        IsService = row.IsService, Quantity = row.IsService ? row.Quantity : -row.Quantity, Unit = "бр.", UnitPrice = row.UnitPrice,
         Sku = row.Sku, Specification = row.ExecutionComment, UnitPriceIncludesVat = true, VatRate = 20,
         Name = string.Join(" · ", new[] { row.ProductName ?? $"Артикул №{row.ProductN}", row.VariantName }
             .Where(s => !string.IsNullOrWhiteSpace(s)))
@@ -269,7 +271,7 @@ public sealed partial class WarehousePostingService
         var holds = doc.OrderN == null ? [] : await db.StoreReservations.Include(r => r.StoreStock)
             .Where(r => r.OrderItem.OrderN == doc.OrderN).ToListAsync(ct);
         if (holds.Any(r => r.StoreStock.StoreN != doc.StoreN || !goods.Any(i => i.OrderItemN == r.OrderItemN &&
-            i.ProductN == r.StoreStock.ProductN && i.VariantN == r.StoreStock.VariantN && i.Quantity >= r.Quantity)))
+            i.ProductN == r.StoreStock.ProductN && i.VariantN == r.StoreStock.VariantN && i.Units >= r.Quantity)))
             throw new Rejected("Първо прехвърлете всички запазени бройки в склада на предаване.");
         var included = await db.Stores.AnyAsync(s => s.N == doc.StoreN && s.IncludeInAvailability, ct);
         var free = included ? await WarehouseAvailability.FreeAsync(db, companyN, ids, now, ct) : null;
@@ -282,7 +284,7 @@ public sealed partial class WarehousePostingService
             if (!positions.TryGetValue(group.Key, out var stock) ||
                 !SaleRules.CanSell(stock.Quantity, stock.ReservedQuantity,
                     holds.Where(r => r.StoreStockN == stock.N).Sum(r => r.Quantity),
-                    free?.GetValueOrDefault(group.Key) ?? int.MaxValue, group.Sum(i => (long)i.Quantity)))
+                    free?.GetValueOrDefault(group.Key) ?? int.MaxValue, group.Sum(i => (long)i.Units)))
                 throw new Rejected($"Няма достатъчна наличност в избрания склад за „{group.First().Name}“. Проверете резервациите.");
         }
     }
@@ -295,9 +297,9 @@ public sealed partial class WarehousePostingService
         foreach (var item in doc.Items.Where(i => !i.IsService))
         {
             var stock = positions[(doc.StoreN, item.ProductN, item.VariantN)];
-            if (stock.Quantity - stock.ReservedQuantity < item.Quantity) throw new Rejected(Stale);
-            var basis = WarehouseValuation.Withdraw(stock, item.Quantity, null);
-            Move(stock, item, -item.Quantity, -basis.CarryingValue);
+            if (item.Quantity >= 0 || stock.Quantity - stock.ReservedQuantity < item.Units) throw new Rejected(Stale);
+            var basis = WarehouseValuation.Withdraw(stock, item.Units, null);
+            Move(doc.StoreN, stock, item, -basis.CarryingValue);
         }
     }
 }

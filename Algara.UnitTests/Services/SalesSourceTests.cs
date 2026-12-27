@@ -27,7 +27,7 @@ public sealed class SalesSourceTests
     {
         var orders = Enum.GetValues<OrderStatus>().Select(s => new Order { N = (int)s + 1, Status = s })
             .Append(new Order { N = 99, Status = OrderStatus.Confirmed }).AsQueryable();
-        var documents = new[] { new Document { OrderN = 99, DocumentTypeN = DocumentType.Sale } };
+        var documents = new[] { new Document { OrderN = 99, DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing } };
         var order = Assert.Single(SalesQueries.OrdersForReceipt(orders, documents.AsQueryable()));
         Assert.Equal(OrderStatus.Confirmed, order.Status);
         Assert.NotEqual(99, order.N);
@@ -47,11 +47,12 @@ public sealed class SalesSourceTests
         var order = new Order { N = 7, Status = status, TotalAmount = 100, CreditedAmount = credited };
         var sale = new Document
         {
-            N = 10, DocumentTypeN = DocumentType.Sale, OrderN = order.N,
+            N = 10, DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing, OrderN = order.N,
             Store = new Store { Partner = new Partner { IsActive = active } },
-            Items = [new DocumentItem { N = 22, Quantity = 2, IsService = service }]
+            Items = [new DocumentItem { N = 22, Quantity = service ? 2 : -2, IsService = service }]
         };
-        var credit = new Document { N = 11, OrderN = order.N, DocumentTypeN = DocumentType.Credit, Store = sale.Store };
+        var credit = new Document { N = 11, OrderN = order.N, DocumentTypeN = DocumentType.Credit,
+            Direction = DocumentDirection.Outgoing, Store = sale.Store };
         var items = new[]
         {
             new DocumentItem { Document = credit, SourceDocumentItemN = 22, Quantity = 1, ValueOnly = true },
@@ -65,6 +66,42 @@ public sealed class SalesSourceTests
     }
 
     [Fact]
+    public void SupplierDocumentsCannotBlockAnOrderOrBecomeSalesSources()
+    {
+        var order = new Order { N = 5, Status = OrderStatus.Confirmed, TotalAmount = 100 };
+        var orders = new[] { order }.AsQueryable();
+        var delivery = new Document
+        {
+            N = 20, OrderN = order.N, DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Incoming,
+            Store = new Store { Partner = new Partner { IsActive = true } }
+        };
+        var documents = new[] { delivery }.AsQueryable();
+        Assert.Same(order, Assert.Single(SalesQueries.OrdersForReceipt(orders, documents)));
+        order.Status = OrderStatus.Delivered;
+        var links = Array.Empty<InvoiceReceipt>().AsQueryable();
+        Assert.Empty(SalesQueries.ReceiptsForInvoice(documents, orders, links));
+        Assert.Empty(SalesQueries.ReceiptsForInvoice(documents, orders, links, externalSale: true));
+        Assert.Empty(SalesQueries.ReceiptsForCredit(documents, orders, Array.Empty<DocumentItem>().AsQueryable()));
+    }
+
+    [Fact]
+    public void IncomingCreditDoesNotConsumeCustomerReturnableUnits()
+    {
+        var sale = new Document
+        {
+            N = 25, OrderN = 7, DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing,
+            Store = new Store { Partner = new Partner { IsActive = true } },
+            Items = [new DocumentItem { N = 40, Quantity = -1 }]
+        };
+        var order = new Order { N = 7, Status = OrderStatus.Delivered, TotalAmount = 100, CreditedAmount = 100 };
+        var credit = new Document { DocumentTypeN = DocumentType.Credit, Direction = DocumentDirection.Incoming };
+        var returned = new DocumentItem { Document = credit, SourceDocumentItemN = 40, Quantity = -1 };
+        var choices = SalesQueries.ReceiptsForCredit(new[] { sale }.AsQueryable(),
+            new[] { order }.AsQueryable(), new[] { returned }.AsQueryable());
+        Assert.Same(sale, Assert.Single(choices));
+    }
+
+    [Fact]
     public void BothSourceFiltersRunInSqlBeforePaging()
     {
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
@@ -72,5 +109,7 @@ public sealed class SalesSourceTests
         var receipts = SalesQueries.ReceiptsForCredit(db.Documents, db.Orders, db.DocumentItems).OrderBy(d => d.N).Take(10);
         Assert.Contains("NOT EXISTS", orders.ToQueryString());
         Assert.Contains("[SourceDocumentItemN]", receipts.ToQueryString());
+        Assert.Contains("[Direction]", orders.ToQueryString());
+        Assert.Contains("ABS(", receipts.ToQueryString());
     }
 }

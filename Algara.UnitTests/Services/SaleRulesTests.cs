@@ -8,10 +8,25 @@ public sealed class SaleRulesTests
 {
     private static DocumentItem Original(int n = 7) => new()
     {
-        Document = new Document { DocumentTypeN = DocumentType.Sale },
-        N = n, ProductN = 101, VariantN = 8, Quantity = 3, Sku = "R-1", UnitPrice = 190.05m,
+        Document = new Document { DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing },
+        N = n, ProductN = 101, VariantN = 8, Quantity = -3, Sku = "R-1", UnitPrice = 190.05m,
         Discount = 10, VatRate = 20, UnitPriceIncludesVat = true, OrderItemN = 42
     };
+
+    [Theory]
+    [InlineData(false, -3)]
+    [InlineData(true, 3)]
+    public void InvoiceUsesCommercialUnitsForBothOutgoingGoodsAndServices(bool service, int signedQuantity)
+    {
+        var line = new DocumentItem
+        {
+            ProductN = 10, Quantity = signedQuantity, IsService = service, UnitPrice = 120m, VatRate = 20m
+        };
+        Assert.Equal(3, line.Units);
+        Assert.Equal(360m, line.SaleLineTotal);
+        var invoice = Assert.Single(InvoiceDraftTotals.Calculate([line], []).Lines);
+        Assert.Equal((3, 360m), (invoice.Quantity, invoice.Total));
+    }
 
     [Fact]
     public void SaleRoundsDiscountToAgreedUnitPriceButSupplierKeepsDocumentRounding()
@@ -23,7 +38,8 @@ public sealed class SaleRulesTests
         Assert.Equal(513.15m, amount.Total);
         Assert.Equal(427.63m, amount.Net);
         Assert.Equal(85.52m, amount.Vat);
-        item.Document.DocumentTypeN = DocumentType.Delivery;
+        item.Document.Direction = DocumentDirection.Incoming;
+        item.Quantity = item.Units;
         Assert.Equal(513.14m, WarehouseValuation.Calculate([item]).Total);
     }
 
@@ -33,10 +49,10 @@ public sealed class SaleRulesTests
         var item = Original();
         item.Discount = 0;
         item.UnitPrice = 100m;
-        item.Quantity = 7;
+        item.Quantity = -7;
         var line = SaleRules.CreditLine(item, new CreditOption(item.N, item.Name, 7, 699.99m, false),
             new SaleInput { Quantity = 7 })!;
-        line.Document = new Document { DocumentTypeN = DocumentType.Credit };
+        line.Document = new Document { DocumentTypeN = DocumentType.Credit, Direction = DocumentDirection.Outgoing };
         var amount = WarehouseValuation.Calculate([line]);
         Assert.Equal(699.99m, amount.Total);
         Assert.Equal(583.33m, amount.Net);
@@ -90,11 +106,13 @@ public sealed class SaleRulesTests
     {
         var line = Original();
         line.IsService = true;
+        line.Quantity = line.Units;
         var option = SaleRules.Remaining([line], []).Single();
         Assert.Null(SaleRules.CreditLine(line, option, new SaleInput { Quantity = 1 }));
         var reduction = SaleRules.CreditLine(line, option, new SaleInput { ValueOnly = true, CreditAmount = option.Amount })!;
         Assert.Empty(SaleRules.Remaining([line], [reduction]));
         line.IsService = false;
+        line.Quantity = -line.Units;
         option = Assert.Single(SaleRules.Remaining([line], [reduction]));
         var back = SaleRules.CreditLine(line, option, new SaleInput { Quantity = 3 })!;
         Assert.Equal(0m, back.SaleLineTotal);

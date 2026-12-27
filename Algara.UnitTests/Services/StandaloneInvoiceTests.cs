@@ -118,7 +118,7 @@ public sealed class StandaloneInvoiceTests
         Assert.Equal(35, receipt.StoreN);
         Assert.Equal(later, receipt.DocumentDate);
         Assert.Equal(later, receipt.PostedOn);
-        Assert.Equal(DocumentType.Sale, receipt.DocumentTypeN);
+        Assert.Equal(DocumentType.Receipt, receipt.DocumentTypeN);
         Assert.Equal(DocumentDirection.Outgoing, receipt.Direction);
         Assert.Equal(draft.RecipientN, receipt.PartnerN);
         Assert.Equal(draft.RecipientSnapshot, receipt.PartnerSnapshot);
@@ -127,7 +127,8 @@ public sealed class StandaloneInvoiceTests
         Assert.Equal((285m, 57m, 342m), (receipt.NetAmount, receipt.VatAmount, receipt.TotalAmount));
         var item = Assert.Single(receipt.Items);
         Assert.Equal(101, item.SourceInvoiceItemN);
-        Assert.Equal(2, item.Quantity);
+        Assert.Equal(-2, item.Quantity);
+        Assert.Equal(2, item.Units);
         Assert.False(item.IsService);
         Assert.Equal(190m, item.UnitPrice);
         Assert.Equal(10m, item.Discount);

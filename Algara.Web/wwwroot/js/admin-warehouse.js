@@ -268,7 +268,7 @@
                 'Липса · ' + t.outbound + ' реда (−' + t.removed + ' бр.)'
             ];
             if (t.invalid) parts.push('За проверка · ' + t.invalid);
-            if (t.inbound && t.outbound) parts.push('С един запис ще се създадат два свързани документа.');
+            if (t.inbound && t.outbound) parts.push('Разликите ще се запишат в един документ.');
             else if (!any && !t.invalid) parts.push('Няма разлики за записване.');
             preview.textContent = parts.join('   •   ');
             preview.hidden = top.controls.hidden = !rows.size;

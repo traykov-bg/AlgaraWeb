@@ -84,7 +84,7 @@ public static class StandaloneInvoiceRules
     {
         var receipt = new Document
         {
-            StandaloneInvoiceN = invoice.N, StoreN = storeN, DocumentTypeN = DocumentType.Sale,
+            StandaloneInvoiceN = invoice.N, StoreN = storeN, DocumentTypeN = DocumentType.Receipt,
             PartnerN = invoice.RecipientN, PartnerSnapshot = invoice.RecipientSnapshot, IssuerSnapshot = issuerSnapshot,
             DocumentDate = day, PostedOn = day, Direction = DocumentDirection.Outgoing,
             PricesIncludeVat = true, PayType = invoice.MethodN, PaymentMethod = invoice.PaymentMethod
@@ -101,7 +101,7 @@ public static class StandaloneInvoiceRules
                 Specification = source.Specification, Unit = source.Unit,
                 UnitPrice = increase == 0 ? source.UnitPrice : (line.Total + increase) / line.Quantity,
                 Discount = increase == 0 ? line.Discount : 0m,
-                Quantity = line.Quantity, UnitPriceIncludesVat = true, VatRate = source.VatRate
+                Quantity = -line.Quantity, UnitPriceIncludesVat = true, VatRate = source.VatRate
             });
         }
         var totals = WarehouseValuation.Calculate(receipt.Items);

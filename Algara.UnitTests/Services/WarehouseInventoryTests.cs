@@ -18,6 +18,44 @@ public sealed class WarehouseInventoryTests
     };
 
     [Fact]
+    public void MixedCountHasOneOutgoingDocumentAndSignedDifferences()
+    {
+        var document = new Document
+        {
+            DocumentTypeN = DocumentType.Inventory, Direction = DocumentDirection.Outgoing,
+            Items =
+            [
+                new() { ProductN = 9, Quantity = 2, UnitPrice = 30m, StockValue = 60m },
+                new() { ProductN = 8, Quantity = -1, UnitPrice = 75m, StockValue = -75m }
+            ]
+        };
+        var amounts = WarehouseValuation.Calculate(document.Items);
+        Assert.Equal(135m, amounts.Total);
+        Assert.Equal(new[] { 60m, 75m }, amounts.NetByLine);
+        Assert.Equal(1, document.Items.Sum(i => i.Quantity));
+        Assert.Equal(-15m, document.Items.Sum(i => i.StockValue));
+        Assert.False(new WarehouseDocumentPage { Document = document }.IsDelivery);
+    }
+
+    [Theory]
+    [InlineData(DocumentDirection.Incoming, true)]
+    [InlineData(DocumentDirection.Outgoing, false)]
+    public void OnlyIncomingReceiptsShowSupplierActions(DocumentDirection direction, bool delivery)
+    {
+        var document = new Document { DocumentTypeN = DocumentType.Receipt, Direction = direction };
+        var page = new WarehouseDocumentPage { Document = document };
+        Assert.Equal(delivery, page.IsDelivery);
+        document.DocumentTypeN = DocumentType.Credit;
+        Assert.False(page.IsDelivery);
+        var filter = new WarehouseFilter { Tab = "moves", Direction = direction };
+        filter.Normalize(new(2026, 12, 27));
+        Assert.Equal(((int)direction).ToString(), filter.Routes(true)["direction"]);
+        filter.Tab = "stock";
+        filter.Normalize(new(2026, 12, 27));
+        Assert.DoesNotContain("direction", filter.Routes().Keys);
+    }
+
+    [Fact]
     public void CountAcceptsMoreThanOneSqlBatchAndDistinguishesVariants()
     {
         var lines = Enumerable.Range(1, 1200).Select(n => new WarehouseLineInput { ProductN = n, Quantity = n }).ToList();

@@ -1,4 +1,4 @@
-const test = require('node:test');
+﻿const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -312,7 +312,7 @@ test('inventory loads physical quantities including zero and inactive items and 
     assert.equal(submitInventory(screen), null);
     count(rows[0], 5);
     count(rows[1], 0);
-    assert.match(nodes['[data-wh-preview]'].textContent, /205.*Излишък · 1.*Липса · 1.*два свързани документа/);
+    assert.match(nodes['[data-wh-preview]'].textContent, /205.*Излишък · 1.*Липса · 1.*в един документ/);
     nodes.bottomControls.children[2].click();
     assert.equal(nodes.controls.children[0].textContent, '51–100 от 205');
     count(rows[3], 12);

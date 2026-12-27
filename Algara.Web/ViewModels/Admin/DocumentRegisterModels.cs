@@ -56,4 +56,4 @@ public sealed record DocumentCompanyRow(int N, string Name, string? Eik, string 
 public sealed record DocumentStoreRow(int N, string Name, string Code, string? City, string? Address, long? InNumber, long? OutNumber,
     StoreType StoreType, bool IncludeInAvailability);
 public sealed record InvoiceNumberRow(int Series, long LastNumber);
-public sealed record RegisterTypeRow(int N, string Name, bool IsIncoming, int? Series = null);
+public sealed record RegisterTypeRow(int N, string Name);

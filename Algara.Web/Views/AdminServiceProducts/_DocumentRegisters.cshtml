@@ -5,6 +5,7 @@
         entry.Key.StartsWith(form + ".", StringComparison.OrdinalIgnoreCase) && entry.Value?.Errors.Count > 0);
     string Number(int series, long value) => value.ToString(series == InvoiceNumber.Issued && value > 0 ? "D10" : "D");
     var storeTypes = Enum.GetValues<StoreType>();
+    var directions = Enum.GetValues<DocumentDirection>();
     var unstarted = Model.InvoiceNumbers.Where(number => number.LastNumber == 0).ToList();
     var company = Model.Company;
 }
@@ -225,7 +226,7 @@
                     {
                         var limit = number.Series == InvoiceNumber.Issued ? InvoiceNumber.MaxIssuedNumber : long.MaxValue;
                         <tr>
-                            <th scope="row">@T[$"Series{number.Series}"]</th>
+                            <th scope="row">@number.Series · @T[$"Series{number.Series}"]</th>
                             <td data-label="@T["LastNumber"]">@Number(number.Series, number.LastNumber)</td>
                             <td data-label="@T["NextNumber"]">@(number.LastNumber < limit ? Number(number.Series, number.LastNumber + 1) : T["Exhausted"].Value)</td>
                         </tr>
@@ -284,16 +285,23 @@
                         {
                             var translation = T[$"{group}Type{type.N}"];
                             <li>
-                                <div>
-                                    @(translation.ResourceNotFound ? type.Name : translation.Value)
-                                    @if (type.Series is int series)
+                                <div>@(translation.ResourceNotFound ? type.Name : translation.Value)</div>
+                                <span class="d-flex flex-column">
+                                    @foreach (var direction in directions)
                                     {
-                                        <small>@T[$"Series{series}"]</small>
+                                        var series = group == "Invoice" ? InvoiceNumber.SeriesFor(type.N, direction) : null;
+                                        if (group == "Invoice" ? !series.HasValue : !DocumentType.SupportsDirection(type.N, direction))
+                                            continue;
+                                        var incoming = direction == DocumentDirection.Incoming;
+                                        <span class="register-direction @(incoming ? "incoming" : "")">
+                                            <i aria-hidden="true" class="bi @(incoming ? "bi-arrow-down-left" : "bi-arrow-up-right")"></i>
+                                            @T[incoming ? "Incoming" : "Outgoing"]
+                                            @if (series.HasValue)
+                                            {
+                                                <text> · @T["Series"] @series</text>
+                                            }
+                                        </span>
                                     }
-                                </div>
-                                <span class="register-direction @(type.IsIncoming ? "incoming" : "")">
-                                    <i aria-hidden="true" class="bi @(type.IsIncoming ? "bi-arrow-down-left" : "bi-arrow-up-right")"></i>
-                                    @T[type.IsIncoming ? "Incoming" : "Outgoing"]
                                 </span>
                             </li>
                         }

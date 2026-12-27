@@ -47,10 +47,7 @@ public sealed partial class WarehousePostingService
 
     private async Task<string> AllocateReportNumberAsync(int companyN, CancellationToken ct)
     {
-        if (!await db.InvoiceTypes.AnyAsync(t => t.N == InvoiceType.SalesReport &&
-                t.Direction == DocumentDirection.Outgoing && t.InvoiceNumberN == InvoiceNumber.SalesReport, ct))
-            throw new Rejected("Проверете поредицата за отчети за продажбите.");
-        try { return await numbers.AllocateInvoiceAsync(companyN, InvoiceType.SalesReport, ct: ct); }
+        try { return await numbers.AllocateInvoiceAsync(companyN, InvoiceType.SalesReport, DocumentDirection.Outgoing, ct: ct); }
         catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на отчетите за продажбите."); }
     }
 }

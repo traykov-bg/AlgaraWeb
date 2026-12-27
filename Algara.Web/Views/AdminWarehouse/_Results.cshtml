@@ -70,7 +70,16 @@ else if (tab == "moves")
         @foreach (var row in Model.Movements)
         {
             <tr>
-                <td><a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@row.DocumentN">@row.Type №@row.Number</a><small>@row.PostedOn.ToString("dd.MM.yyyy")</small></td>
+                <td>
+                    @if (row.DocumentN.HasValue)
+                    {
+                        <a asp-action="Document" asp-all-route-data="@Model.Filter.Routes()" asp-route-n="@row.DocumentN">@row.Type №@row.Number</a>
+                    }
+                    else
+                    {
+                        <span>@row.Type №@row.Number</span>
+                    }
+                    <small>@(row.Direction == DocumentDirection.Incoming ? "Входящ" : "Изходящ") · @row.PostedOn.ToString("dd.MM.yyyy")</small></td>
                 <td data-label="Склад">@row.Store</td>
                 <td data-label="Артикул">@row.Name<small>@row.Sku</small></td>
                 <td data-label="Промяна"><span class="wh-state @(row.Quantity > 0 ? "good" : "")">@row.Quantity.ToString("+0;-0;0") бр.</span></td>

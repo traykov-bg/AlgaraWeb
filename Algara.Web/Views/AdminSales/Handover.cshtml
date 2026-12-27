@@ -47,7 +47,7 @@
             @foreach (var group in receipt.Document.Items.GroupBy(i => (i.ProductN, i.VariantN)))
             {
                 var available = Model.Available.GetValueOrDefault(group.Key);
-                var quantity = group.Sum(i => i.Quantity);
+                var quantity = group.Sum(i => i.Units);
                 <div><dt>@group.First().Name</dt><dd class="@(available < quantity ? "text-danger" : "")">Нужни @quantity бр. · Свободни @available бр.</dd></div>
             }
         </dl>

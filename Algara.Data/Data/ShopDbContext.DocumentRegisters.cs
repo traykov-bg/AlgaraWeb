@@ -1,6 +1,5 @@
 ﻿using Algara.Data.Models;
 using Microsoft.EntityFrameworkCore;
-using static Algara.Data.Models.DocumentDirection;
 
 namespace Algara.Data.Data;
 
@@ -48,19 +47,14 @@ public partial class ShopDbContext
             b.HasKey(t => t.N);
             b.Property(t => t.N).ValueGeneratedNever();
             b.Property(t => t.Name).HasMaxLength(100);
-            b.ToTable("DocumentTypes", t => t.HasCheckConstraint("CK_DocumentTypes_Direction", "[Direction] IN (1, 2)"));
             b.HasData(
-                new DocumentType { N = 1, Name = "Стокова разписка", Direction = Outgoing },
-                new DocumentType { N = 2, Name = "Кредитна разписка", Direction = Outgoing },
-                new DocumentType { N = DocumentType.Delivery, Name = "Доставка", Direction = Incoming },
-                new DocumentType { N = 4, Name = "Връщане към доставчик", Direction = Outgoing },
-                new DocumentType { N = DocumentType.TransferOut, Name = "Прехвърляне от склад", Direction = Outgoing },
-                new DocumentType { N = DocumentType.TransferIn, Name = "Прехвърляне в склад", Direction = Incoming },
-                new DocumentType { N = 7, Name = "Вход от производство", Direction = Incoming },
-                new DocumentType { N = 8, Name = "Брак", Direction = Outgoing },
-                new DocumentType { N = 9, Name = "Инвентаризация – излишък", Direction = Incoming },
-                new DocumentType { N = 10, Name = "Инвентаризация – липса", Direction = Outgoing },
-                new DocumentType { N = 11, Name = "Начални наличности", Direction = Incoming });
+                new DocumentType { N = DocumentType.Receipt, Name = "Стокова разписка" },
+                new DocumentType { N = DocumentType.Credit, Name = "Кредитна разписка" },
+                new DocumentType { N = DocumentType.Transfer, Name = "Прехвърляне" },
+                new DocumentType { N = DocumentType.Production, Name = "Вход от производство" },
+                new DocumentType { N = DocumentType.Scrap, Name = "Брак" },
+                new DocumentType { N = DocumentType.Inventory, Name = "Инвентаризация" },
+                new DocumentType { N = DocumentType.Opening, Name = "Начални наличности" });
         });
         model.Entity<InvoiceNumber>(b =>
         {
@@ -89,21 +83,13 @@ public partial class ShopDbContext
             b.HasKey(t => t.N);
             b.Property(t => t.N).ValueGeneratedNever();
             b.Property(t => t.Name).HasMaxLength(100);
-            b.ToTable("InvoiceTypes", t =>
-            {
-                t.HasCheckConstraint("CK_InvoiceTypes_Direction", "[Direction] IN (1, 2)");
-                t.HasCheckConstraint("CK_InvoiceTypes_Series", "[InvoiceNumberN] > 0");
-            });
             b.HasData(
-                new InvoiceType { N = InvoiceType.Sale, Name = "Фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
-                new InvoiceType { N = InvoiceType.Credit, Name = "Кредитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
-                new InvoiceType { N = 3, Name = "Дебитно известие", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
-                new InvoiceType { N = InvoiceType.Advance, Name = "Авансова фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Issued },
-                new InvoiceType { N = 5, Name = "Проформа фактура", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.Proforma },
-                new InvoiceType { N = 6, Name = "Отчет за продажбите", Direction = Outgoing, InvoiceNumberN = InvoiceNumber.SalesReport },
-                new InvoiceType { N = 7, Name = "Входяща фактура", Direction = Incoming, InvoiceNumberN = InvoiceNumber.Received },
-                new InvoiceType { N = 8, Name = "Входящо кредитно известие", Direction = Incoming, InvoiceNumberN = InvoiceNumber.Received },
-                new InvoiceType { N = 9, Name = "Входящо дебитно известие", Direction = Incoming, InvoiceNumberN = InvoiceNumber.Received });
+                new InvoiceType { N = InvoiceType.Sale, Name = "Фактура" },
+                new InvoiceType { N = InvoiceType.Credit, Name = "Кредитно известие" },
+                new InvoiceType { N = InvoiceType.Debit, Name = "Дебитно известие" },
+                new InvoiceType { N = InvoiceType.Advance, Name = "Авансова фактура" },
+                new InvoiceType { N = InvoiceType.Proforma, Name = "Проформа фактура" },
+                new InvoiceType { N = InvoiceType.SalesReport, Name = "Отчет за продажбите" });
         });
     }
 }

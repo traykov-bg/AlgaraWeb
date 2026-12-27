@@ -18,7 +18,7 @@ public sealed partial class WarehousePostingService
                 .SingleOrDefaultAsync(i => i.SubmissionId == input.SubmissionId, ct);
             if (prior != null)
             {
-                if (prior.CompanyN != p.Company.N || prior.ActorId != p.ActorId ||
+                if (prior.CompanyN != p.Company.N || prior.ActorId != p.ActorId || prior.Direction != DocumentDirection.Outgoing ||
                     prior.InvoiceTypeN != InvoiceType.Debit || prior.InvoiceNumberN != InvoiceNumber.Issued ||
                     !prior.History.Any(h => h.Action == "DebitNoteIssued" && h.Details != null &&
                         JsonSerializer.Deserialize<IssueAudit>(h.Details)?.Fingerprint == fingerprint))
@@ -31,11 +31,8 @@ public sealed partial class WarehousePostingService
                 throw new Rejected(form?.Error ?? form?.Blocked ?? Stale);
             if (note.InvoiceDate != p.Today || DebitNoteRules.Fingerprint(form) != fingerprint)
                 throw new Rejected(Stale);
-            if (!await db.InvoiceTypes.AnyAsync(t => t.N == InvoiceType.Debit &&
-                t.InvoiceNumberN == InvoiceNumber.Issued && t.Direction == DocumentDirection.Outgoing, ct))
-                throw new Rejected("Проверете вида и номерацията на дебитните известия.");
             string number;
-            try { number = await numbers.AllocateInvoiceAsync(p.Company.N, InvoiceType.Debit, ct: ct); }
+            try { number = await numbers.AllocateInvoiceAsync(p.Company.N, InvoiceType.Debit, DocumentDirection.Outgoing, ct: ct); }
             catch (InvalidOperationException) { throw new Rejected("Проверете фирмената номерация на фактурите."); }
 
             if (note.OrderN is int orderN)

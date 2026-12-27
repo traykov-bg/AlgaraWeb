@@ -26,15 +26,33 @@ public enum DocumentDirection { Incoming = 1, Outgoing = 2 }
 
 public sealed class DocumentType
 {
-    public const int Sale = 1;
+    public const int Receipt = 1;
     public const int Credit = 2;
-    public const int Delivery = 3;
-    public const int TransferOut = 5;
-    public const int TransferIn = 6;
+    public const int Transfer = 5;
+    public const int Production = 7;
+    public const int Scrap = 8;
+    public const int Inventory = 9;
+    public const int Opening = 11;
 
     public int N { get; set; }
     public string Name { get; set; } = string.Empty;
-    public DocumentDirection Direction { get; set; }
+
+    // New stocktakes use the outgoing counter even if all differences are positive.
+    public static bool SupportsDirection(int typeN, DocumentDirection direction) => direction switch
+    {
+        DocumentDirection.Incoming => typeN is Receipt or Credit or Transfer or Production or Opening,
+        DocumentDirection.Outgoing => typeN is Receipt or Credit or Transfer or Scrap or Inventory,
+        _ => false
+    };
+
+    public static string DisplayName(int typeN, DocumentDirection direction, string name) => (typeN, direction) switch
+    {
+        (Receipt, DocumentDirection.Incoming) => "Доставка",
+        (Credit, DocumentDirection.Incoming) => "Връщане към доставчик",
+        (Transfer, DocumentDirection.Outgoing) => "Прехвърляне от склад",
+        (Transfer, DocumentDirection.Incoming) => "Прехвърляне в склад",
+        _ => name
+    };
 }
 
 public sealed class DocumentNumber
@@ -55,8 +73,6 @@ public sealed class InvoiceType
 
     public int N { get; set; }
     public string Name { get; set; } = string.Empty;
-    public DocumentDirection Direction { get; set; }
-    public int InvoiceNumberN { get; set; }
 }
 
 public sealed class InvoiceNumber
@@ -68,6 +84,15 @@ public sealed class InvoiceNumber
     public const int Received = 4;
     public const long MaxIssuedNumber = 9_999_999_999L;
     public static IReadOnlyList<int> Series { get; } = [Issued, Proforma, SalesReport, Received];
+
+    public static int? SeriesFor(int typeN, DocumentDirection direction) => (typeN, direction) switch
+    {
+        (InvoiceType.Sale or InvoiceType.Credit or InvoiceType.Debit, DocumentDirection.Incoming) => Received,
+        (InvoiceType.Sale or InvoiceType.Credit or InvoiceType.Debit or InvoiceType.Advance, DocumentDirection.Outgoing) => Issued,
+        (InvoiceType.Proforma, DocumentDirection.Outgoing) => Proforma,
+        (InvoiceType.SalesReport, DocumentDirection.Outgoing) => SalesReport,
+        _ => null
+    };
 
     public int CompanyN { get; set; }
     public int N { get; set; }

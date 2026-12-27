@@ -247,7 +247,10 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     {
         var page = await queries.DetailAsync(n, ct);
         if (page == null) return NotFound();
-        if (page.Document.DocumentTypeN == DocumentType.Sale && page.Invoice != null)
+        if (page.Document.Direction != DocumentDirection.Outgoing ||
+            page.Document.DocumentTypeN is not (DocumentType.Receipt or DocumentType.Credit))
+            return RedirectToAction(nameof(Document), "AdminWarehouse", new { n });
+        if (page.Document.DocumentTypeN == DocumentType.Receipt && page.Invoice != null)
         {
             ViewData["Cancellation"] = await queries.CancellationContextAsync(page.Invoice.N, n, ct);
             if (!page.Document.IsCancelled)
@@ -267,8 +270,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
                 page.PairedNote = (await queries.IssuedCreditNoteAsync(note.N, ct, forPrint: true)).Internal;
             }
         }
-        return page.Document.DocumentTypeN is DocumentType.Sale or DocumentType.Credit
-            ? View(page) : RedirectToAction(nameof(Document), "AdminWarehouse", new { n });
+        return View(page);
     }
 
     [HttpGet("prepare")]

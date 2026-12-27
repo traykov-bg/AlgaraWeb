@@ -132,6 +132,7 @@ public sealed partial class SalesQueries
         var source = form.Source;
         var n = source.N;
         var children = await db.ActiveInvoices.Where(i => i.CompanyN == source.CompanyN &&
+            i.Direction == DocumentDirection.Outgoing &&
             (i.Details != null && i.Details.SourceInvoiceN == n ||
              i.Items.Any(l => l.SourceInvoiceItem != null && l.SourceInvoiceItem.InvoiceN == n)))
             .OrderBy(i => i.N).Select(i => new { i.N, i.InvoiceDate, i.Number, i.InvoiceTypeN }).ToListAsync(ct);
@@ -180,7 +181,7 @@ public sealed partial class SalesQueries
         var ids = source.Standalone?.Receipt is { } own ? new[] { own.N } :
             source.Receipts.Select(r => r.DocumentN).ToArray();
         if (ids.Length == 0) return;
-        var docs = await Documents(source.CompanyN).Where(d => ids.Contains(d.N) && d.DocumentTypeN == DocumentType.Sale)
+        var docs = await Documents(source.CompanyN).Where(d => ids.Contains(d.N) && d.DocumentTypeN == DocumentType.Receipt)
             .Include(d => d.Items).Include(d => d.Partner).OrderBy(d => d.StoreN).ThenBy(d => d.N).ToListAsync(ct);
         form.Sources.AddRange(docs);
         if (docs.Count != ids.Length || await Reported(source.CompanyN).AnyAsync(d => ids.Contains(d.N), ct))
@@ -201,7 +202,7 @@ public sealed partial class SalesQueries
                 form.Input.Kind == "client" && form.Recipient != null && buyer != form.BillingN))
             {
                 if (await db.ActiveDocuments.AnyAsync(d => d.SourceDocumentN == doc.N &&
-                    d.DocumentTypeN == DocumentType.Credit, ct))
+                    d.DocumentTypeN == DocumentType.Credit && d.Direction == DocumentDirection.Outgoing, ct))
                     form.Error ??= $"Към разписка №{doc.Number} има кредитна разписка. Необходима е проверка.";
                 if (!counters.TryGetValue(doc.StoreN, out var last))
                     last = await db.DocumentNumbers.Where(c => c.StoreN == doc.StoreN)

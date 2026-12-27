@@ -105,6 +105,7 @@ public sealed class SalesFilter
     public string? Method { get; set; }
     public int? StoreN { get; set; }
     public int? TypeN { get; set; }
+    public DocumentDirection? Direction { get; set; }
     public int? OrderN { get; set; }
     public DateOnly? From { get; set; }
     public DateOnly? To { get; set; }
@@ -115,7 +116,6 @@ public sealed class SalesFilter
 public sealed record SalesRow(int N, string Number, int TypeN, string Type, DocumentDirection Direction,
     DateOnly Date, string Store, string? Partner, int? OrderN, decimal Total, string? PaymentMethod)
 {
-    public bool IsCancelled { get; init; }
     public bool IsReplacement { get; init; }
 }
 

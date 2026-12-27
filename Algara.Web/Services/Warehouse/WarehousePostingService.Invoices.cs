@@ -21,9 +21,11 @@ public sealed partial class WarehousePostingService
             if (prior != null)
             {
                 if (prior.ActorId != p.ActorId || prior.CompanyN != p.Company.N ||
+                    prior.Direction != DocumentDirection.Outgoing || prior.InvoiceNumberN != InvoiceNumber.Issued ||
+                    prior.InvoiceTypeN != (request.PaymentN.HasValue ? InvoiceType.Advance : InvoiceType.Sale) ||
                     (request.Combined != null ? prior.PartnerN != request.RecipientN ||
                         !request.Combined.ReceiptNs.ToHashSet().SetEquals(prior.Receipts.Select(r => r.DocumentN)) :
-                     request.PaymentN.HasValue ? prior.InvoiceTypeN != InvoiceType.Advance || prior.Details?.PaymentN != request.PaymentN :
+                     request.PaymentN.HasValue ? prior.Details?.PaymentN != request.PaymentN :
                         prior.Receipts.Count != 1 || prior.Receipts[0].DocumentN != request.ReceiptN))
                     throw new Rejected(Reused);
                 return prior;
@@ -62,13 +64,8 @@ public sealed partial class WarehousePostingService
     {
         var type = draft is ProformaPreview ? InvoiceType.Proforma :
             draft is AdvancePreview ? InvoiceType.Advance : InvoiceType.Sale;
-        var series = draft is ProformaPreview ? InvoiceNumber.Proforma : InvoiceNumber.Issued;
-        if (!await db.InvoiceTypes.AnyAsync(t => t.N == type && t.Direction == DocumentDirection.Outgoing &&
-                t.InvoiceNumberN == series, ct))
-            throw new Rejected(draft is ProformaPreview
-                ? "Проверете поредицата за проформи." : "Проверете поредицата за издадените фактури.");
         string number;
-        try { number = await numbers.AllocateInvoiceAsync(p.Company.N, type, ct: ct); }
+        try { number = await numbers.AllocateInvoiceAsync(p.Company.N, type, DocumentDirection.Outgoing, ct: ct); }
         catch (InvalidOperationException)
         {
             throw new Rejected(draft is ProformaPreview

@@ -6,7 +6,7 @@ namespace Algara.UnitTests.Services;
 public sealed class InvoiceDraftTotalsTests
 {
     private static DocumentItem Sale(int n, decimal price, int quantity = 1, decimal discount = 0, decimal vat = 20) =>
-        new() { N = n, ProductN = 9, UnitPrice = price, Quantity = quantity, Discount = discount,
+        new() { N = n, ProductN = 9, UnitPrice = price, Quantity = -quantity, Discount = discount,
             VatRate = vat, UnitPriceIncludesVat = true };
 
     private static DocumentItem Credit(int n, decimal unit, bool valueOnly = false, int quantity = 1) =>
@@ -20,7 +20,7 @@ public sealed class InvoiceDraftTotalsTests
         var result = InvoiceDraftTotals.Calculate([original], [Credit(3, 171.05m)]);
         var line = Assert.Single(result.Lines);
         Assert.Same(original, line.Item);
-        Assert.Equal(3, original.Quantity);
+        Assert.Equal(-3, original.Quantity);
         Assert.Equal(2, line.Quantity);
         Assert.False(line.Adjusted);
         Assert.Equal(10m, line.Discount);
@@ -73,6 +73,7 @@ public sealed class InvoiceDraftTotalsTests
     {
         var service = Sale(2, 0);
         service.IsService = true;
+        service.Quantity = 1;
         var result = InvoiceDraftTotals.Calculate([Sale(1, 80m, discount: 100), service, Sale(3, 60m, 2), Sale(4, 30m)],
             [Credit(3, 60m, quantity: 2)]);
         Assert.Equal(new[] { 1, 2, 4 }, result.Lines.Select(l => l.Item.N));
@@ -86,6 +87,7 @@ public sealed class InvoiceDraftTotalsTests
     {
         var service = Sale(2, 60m);
         service.IsService = true;
+        service.Quantity = 1;
         var result = InvoiceDraftTotals.Calculate([Sale(1, 80m), service, Sale(3, 40m)],
             [Credit(1, 80m), Credit(2, 60m, true), Credit(3, 40m, true)]);
         Assert.Equal((0m, 0m, 0m), (result.Net, result.Vat, result.Total));

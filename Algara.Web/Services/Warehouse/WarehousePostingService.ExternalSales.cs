@@ -26,6 +26,7 @@ public sealed partial class WarehousePostingService
             {
                 var history = previous.History.SingleOrDefault(h => h.Action == "ExternalSaleRegistered");
                 if (previous.ActorId != p.ActorId || previous.CompanyN != p.Company.N ||
+                    previous.Direction != DocumentDirection.Outgoing || previous.InvoiceTypeN != InvoiceType.Sale ||
                     previous.Receipts.SingleOrDefault(r => r.DocumentN == request.ReceiptN)?.ExternalFile is not { } saved ||
                     Path.GetExtension(saved.FileName) != original.Extension ||
                     !saved.Contents.AsSpan().SequenceEqual(original.Contents) || history?.Details == null)

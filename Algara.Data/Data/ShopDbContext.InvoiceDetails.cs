@@ -9,12 +9,15 @@ public partial class ShopDbContext
     public DbSet<InvoiceItemDetail> InvoiceItemDetails => Set<InvoiceItemDetail>();
 
     public IQueryable<InvoiceDetail> InvoiceAdvances => InvoiceDetails.Where(d => !d.IsCancelled && d.InvoiceTypeN == InvoiceType.Advance);
-    public IQueryable<InvoiceDetail> InvoiceCreditNotes => InvoiceDetails.Where(d => !d.IsCancelled && d.InvoiceTypeN == InvoiceType.Credit);
-    public IQueryable<InvoiceDetail> InvoiceDebitNotes => InvoiceDetails.Where(d => !d.IsCancelled && d.InvoiceTypeN == InvoiceType.Debit);
+    public IQueryable<InvoiceDetail> InvoiceCreditNotes => InvoiceDetails.Where(d => !d.IsCancelled &&
+        d.InvoiceTypeN == InvoiceType.Credit && d.Invoice.Direction == DocumentDirection.Outgoing);
+    public IQueryable<InvoiceDetail> InvoiceDebitNotes => InvoiceDetails.Where(d => !d.IsCancelled &&
+        d.InvoiceTypeN == InvoiceType.Debit && d.Invoice.Direction == DocumentDirection.Outgoing);
     public IQueryable<InvoiceItem> InvoiceAdvanceDeductions =>
         InvoiceItems.Where(l => !l.IsCancelled && l.LineType == InvoiceLineType.AdvanceDeduction);
     public IQueryable<InvoiceItem> InvoiceDebitLines =>
-        InvoiceItems.Where(l => !l.IsCancelled && (l.LineType == InvoiceLineType.Debit || l.LineType == InvoiceLineType.AdditionalService));
+        InvoiceItems.Where(l => !l.IsCancelled && l.Invoice.Direction == DocumentDirection.Outgoing &&
+            (l.LineType == InvoiceLineType.Debit || l.LineType == InvoiceLineType.AdditionalService));
 
     private static void ConfigureInvoiceDetails(ModelBuilder model)
     {
@@ -117,7 +120,7 @@ public partial class ShopDbContext
         foreach (var invoice in issued.Where(i => i.InvoiceTypeN != InvoiceType.SalesReport))
         {
             var lines = invoice.Items;
-            var valid = invoice.InvoiceTypeN switch
+            var valid = invoice.Direction == DocumentDirection.Incoming ? ValidSupplierInvoice(invoice) : invoice.InvoiceTypeN switch
             {
                 InvoiceType.Sale => invoice.Details == null && lines.All(l => l.LineType is InvoiceLineType.Sale or InvoiceLineType.AdvanceDeduction),
                 InvoiceType.Proforma => invoice.Details == null && lines.All(l => l.LineType == InvoiceLineType.Sale),
@@ -131,7 +134,7 @@ public partial class ShopDbContext
                 lines.Any(l => !ValidLineDetails(l)))
                 throw new InvalidOperationException("Invoice lines do not match document type or amounts.");
 
-            if (invoice.InvoiceTypeN != InvoiceType.Debit) continue;
+            if (invoice.InvoiceTypeN != InvoiceType.Debit || invoice.Direction != DocumentDirection.Outgoing) continue;
             // Reissuing only the grounds does not increase the customer's debt a second time.
             if (Database.CurrentTransaction != null && ChangeTracker.Entries<InvoiceCancellation>().Any(c =>
                 c.State == EntityState.Added && c.Entity.Kind == "text" && c.Entity.InvoiceN > 0 &&
@@ -143,6 +146,24 @@ public partial class ShopDbContext
         }
         if (changes.Count != 0)
             throw new InvalidOperationException("Changing the amount due requires a debit note.");
+    }
+
+    // Supplier documents reconcile against their own signed lines. They cannot bill a customer.
+    private static bool ValidSupplierInvoice(Invoice invoice)
+    {
+        if (invoice.InvoiceNumberN != InvoiceNumber.Received || invoice.Details != null ||
+            invoice.Standalone != null || invoice.Proforma != null || invoice.Receipts.Count != 0 ||
+            invoice.Items.Count == 0 || invoice.Items.Any(l => l.ReceiptDocumentN != null ||
+                l.StandaloneInvoiceN != null || l.ProformaN != null || l.NetAmount + l.VatAmount != l.TotalAmount))
+            return false;
+        return invoice.InvoiceTypeN switch
+        {
+            InvoiceType.Sale => invoice.Items.All(l => l.LineType == InvoiceLineType.Sale && l.TotalAmount >= 0),
+            InvoiceType.Credit => invoice.Items.All(l => l.LineType == InvoiceLineType.Credit && l.TotalAmount < 0),
+            InvoiceType.Debit => invoice.Items.All(l => l.LineType is InvoiceLineType.Debit or InvoiceLineType.AdditionalService &&
+                l.TotalAmount > 0),
+            _ => false
+        };
     }
 
     private static bool ValidLineDetails(InvoiceItem item) => item.LineType switch

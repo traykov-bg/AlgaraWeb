@@ -8,6 +8,7 @@ using Algara.Web.Services.Payments;
 using Algara.Web.Services;
 using Algara.Web.Services.Scheduling;
 using Algara.Web.Services.Shipping;
+using Algara.Web.Services.Warehouse;
 using Algara.Web.ViewModels.Admin;
 using Algara.Web.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -649,7 +650,8 @@ namespace Algara.Web.Controllers
             var canChange = await CanAsync("Orders.ChangeStatus") && vm.AllStatuses.Any(s => s != order.Status);
             vm.CanChange = canChange;
             var canViewPayments = await CanAsync("Payments.View");
-            vm.SalesActive = await WarehouseAvailability.ActiveCompanyAsync(shop, HttpContext.RequestAborted) != null;
+            var salesCompany = await WarehouseAvailability.ActiveCompanyAsync(shop, HttpContext.RequestAborted);
+            vm.SalesActive = salesCompany.HasValue;
             if (canViewPayments && await CanAsync("Settings.Manage") && await CanAsync("Partners.View"))
             {
                 vm.Documents = await (from document in shop.ActiveDocuments
@@ -657,7 +659,7 @@ namespace Algara.Web.Controllers
                     where document.OrderN == n && shop.OwnCompanyRegisters.Any(r => r.CompanyN != null &&
                         r.CompanyN == document.Store.Partner.CompanyPartnerN)
                     orderby document.CreatedAtUtc, document.N
-                    select new WarehouseOption(document.N, type.Name + " №" + document.Number + " · " +
+                    select new WarehouseOption(document.N, DocumentType.DisplayName(type.N, document.Direction, type.Name) + " №" + document.Number + " · " +
                         document.Store.Partner.SiteName)).ToListAsync(HttpContext.RequestAborted);
                 vm.SingleReport = await shop.SalesReportSources.Where(s => s.OrderN == n && s.DocumentN != null &&
                         s.Kind == "Sale" && s.Report.IsSingle && shop.OwnCompanyRegisters.Any(c => c.CompanyN == s.Report.CompanyN))
@@ -677,11 +679,14 @@ namespace Algara.Web.Controllers
                         i.InvoiceTypeN == InvoiceType.Debit ? "Дебитно известие" :
                         i.InvoiceTypeN == InvoiceType.Credit ? "Кредитно известие" : i.Combined ? "Обща фактура" : "Фактура") +
                     " №" + i.Number)).ToList();
-                ViewData["ShowAdvances"] = vm.SalesActive && vm.SingleReport == null && order.CreationChannel != "DirectSale" &&
+                ViewData["ShowAdvances"] = salesCompany is int companyN && vm.SingleReport == null &&
+                    (order.CreationChannel != "DirectSale" ||
+                        await SalesQueries.ReopenedHandoverOrders(shop.Documents, companyN).ContainsAsync(n, HttpContext.RequestAborted)) &&
                     (invoices.Any(i => i.InvoiceTypeN == InvoiceType.Advance) ||
                      await shop.OrderPayments.AnyAsync(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
                          p.Amount > 0 && p.CombinedInvoiceN == null && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Confirmed ||
-                         shop.ActiveDocuments.Any(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale &&
+                         shop.ActiveDocuments.Any(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Receipt &&
+                             d.Direction == DocumentDirection.Outgoing &&
                              shop.OwnCompanyRegisters.Any(c => c.CompanyN == d.Store.Partner.CompanyPartnerN) &&
                              p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) &&
                              p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId))), HttpContext.RequestAborted));

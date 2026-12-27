@@ -11,9 +11,11 @@ public sealed partial class SalesQueries
     {
         if (await WarehouseCutover.ActiveCompanyAsync(db, ct) != invoice.CompanyN) return [];
         var ids = invoice.Parts.Select(p => p.Receipt.N).ToArray();
-        var sales = await Documents(invoice.CompanyN).Where(d => ids.Contains(d.N)).Include(d => d.Items).ToListAsync(ct);
+        var sales = await Documents(invoice.CompanyN).Where(d => ids.Contains(d.N) && d.DocumentTypeN == DocumentType.Receipt)
+            .Include(d => d.Items).ToListAsync(ct);
         var credits = (await db.DocumentItems.AsNoTracking().Where(i => i.Document.SourceDocumentN.HasValue &&
-            ids.Contains(i.Document.SourceDocumentN.Value) && i.Document.DocumentTypeN == DocumentType.Credit)
+            ids.Contains(i.Document.SourceDocumentN.Value) && i.Document.DocumentTypeN == DocumentType.Credit &&
+            i.Document.Direction == DocumentDirection.Outgoing)
             .Select(i => new { Source = i.Document.SourceDocumentN!.Value, Item = i }).ToListAsync(ct))
             .ToLookup(i => i.Source, i => i.Item);
         var increases = await IncreasesAsync(ids, ct);
@@ -25,8 +27,8 @@ public sealed partial class SalesQueries
     private IQueryable<Document> CompanySales(int companyN)
     {
         var customers = Customers(companyN).Where(p => p.CompanyPartnerN != null);
-        return Documents(companyN).Where(d => d.DocumentTypeN == DocumentType.Sale &&
-            d.Direction == DocumentDirection.Outgoing && d.OrderN.HasValue &&
+        return Documents(companyN).Where(d => d.DocumentTypeN == DocumentType.Receipt &&
+            d.OrderN.HasValue &&
             customers.Any(p => p.N == d.PartnerN) &&
             db.Orders.Any(o => o.N == d.OrderN && (o.PartnerN == null ||
                 db.Partners.Any(p => p.N == o.PartnerN && p.CompanyPartnerN == null) ||

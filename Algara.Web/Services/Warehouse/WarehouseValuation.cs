@@ -25,12 +25,15 @@ public static class WarehouseValuation
         {
             var line = lines[i];
             if (line.VatRate is not (0m or 20m) || line.Discount is < 0 or > 100 ||
-                line.UnitPrice < 0 || line.Quantity <= 0)
+                line.UnitPrice < 0 || line.Quantity is 0 or int.MinValue)
                 throw new ArgumentOutOfRangeException(nameof(lines));
 
-            var discounted = line.Document?.DocumentTypeN is DocumentType.Sale or DocumentType.Credit
+            // Stock direction does not negate a document's amount. Supplier prices keep their
+            // full precision, whereas the selling price is agreed per unit to the cent.
+            var discounted = line.Document is { Direction: DocumentDirection.Outgoing,
+                    DocumentTypeN: DocumentType.Receipt or DocumentType.Credit }
                 ? line.SaleLineTotal
-                : line.UnitPrice * line.Quantity * (100m - line.Discount) / 100m;
+                : line.UnitPrice * line.Units * (100m - line.Discount) / 100m;
             var net = discounted * (line.UnitPriceIncludesVat && line.VatRate == 20m ? 5 : 6);
             netSixths += net;
             grossFifths += discounted * (!line.UnitPriceIncludesVat && line.VatRate == 20m ? 6 : 5);

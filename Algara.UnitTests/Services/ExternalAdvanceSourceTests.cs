@@ -23,7 +23,7 @@ public sealed class ExternalAdvanceSourceTests
 
     private static Document Receipt(int n = 325, int company = Company) => new()
     {
-        N = n, OrderN = 584, SubmissionId = Guid.NewGuid(), DocumentTypeN = DocumentType.Sale,
+        N = n, OrderN = 584, SubmissionId = Guid.NewGuid(), DocumentTypeN = DocumentType.Receipt,
         Direction = DocumentDirection.Outgoing, Store = new Store { Partner = new Partner { CompanyPartnerN = company } },
         DocumentDate = DateOnly.FromDateTime(Handover), CreatedAtUtc = Handover
     };
@@ -66,6 +66,38 @@ public sealed class ExternalAdvanceSourceTests
             Payment(8, OrderStatus.Cancelled), Payment(9, OrderStatus.Shipped), Payment(10, OrderStatus.Delivered)]);
         Assert.Equal(new long[] { 1, 2 }, rows.Select(p => p.N));
         Assert.Empty(Candidates([pending, confirmed], [Receipt()]));
+        var delivery = Receipt();
+        delivery.Direction = DocumentDirection.Incoming;
+        Assert.Same(confirmed, Assert.Single(Candidates([confirmed], [delivery])));
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Confirmed)]
+    [InlineData(OrderStatus.Delivered)]
+    public void ReopenedDirectSaleHasAnAdvanceBeforeAndAfterNewHandover(OrderStatus status)
+    {
+        var payment = Payment(status: status);
+        payment.Order.CreationChannel = "DirectSale";
+        var old = Receipt();
+        old.SubmissionId = payment.SubmissionId;
+        old.IsCancelled = true;
+        old.History.Add(new() { Action = "HandoverCancelled" });
+        var next = Receipt(326);
+        Document[] documents = status == OrderStatus.Confirmed ? [old] : [old, next];
+        Assert.Same(payment, Assert.Single(Candidates([payment], documents)));
+        Assert.Equal("DirectSale", payment.Order.CreationChannel);
+
+        old.History.Single().Action = "ReceiptCancelled";
+        Assert.Empty(Candidates([payment], documents));
+        old.History.Single().Action = "HandoverCancelled";
+        old.Store.Partner.CompanyPartnerN = 99;
+        Assert.Empty(Candidates([payment], documents));
+        old.Store.Partner.CompanyPartnerN = Company;
+        old.Direction = DocumentDirection.Incoming;
+        Assert.Empty(Candidates([payment], documents));
+        old.Direction = DocumentDirection.Outgoing;
+        old.OrderN = payment.OrderN + 1;
+        Assert.Empty(Candidates([payment], documents));
     }
 
     [Theory]
@@ -163,6 +195,8 @@ public sealed class ExternalAdvanceSourceTests
         var sql = ledger.ToQueryString();
         Assert.Contains("[InvoiceDetails]", sql);
         Assert.Contains("[ExternalAdvanceFiles]", sql);
+        Assert.Contains("[DocumentHistory]", sql);
+        Assert.Contains("HandoverCancelled", sql);
     }
 
     [Fact]

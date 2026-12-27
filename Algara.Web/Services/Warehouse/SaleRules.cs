@@ -12,7 +12,7 @@ public static class SaleRules
         var used = credits.ToLookup(i => i.SourceDocumentItemN);
         return original.OrderBy(i => i.N).Select(item =>
         {
-            var quantity = item.Quantity - used[item.N].Where(i => !i.ValueOnly).Sum(i => i.Quantity);
+            var quantity = item.Units - used[item.N].Where(i => !i.ValueOnly).Sum(i => i.Quantity);
             var amount = item.SaleLineTotal + (increases?.GetValueOrDefault(item.N) ?? 0m) - used[item.N].Sum(i => i.SaleLineTotal);
             return new CreditOption(item.N, item.Name, quantity, amount, item.IsService);
         }).Where(x => x.Quantity > 0 && (x.Amount > 0 || !x.IsService)).ToList();

@@ -14,12 +14,13 @@ public sealed class InvoiceIssuanceTests
     {
         static DocumentItem Line(int id, string name, decimal amount) => new()
         {
-            N = id, ProductN = id + 50, Name = name, UnitPrice = amount, Quantity = 1,
+            N = id, ProductN = id + 50, Name = name, UnitPrice = amount, Quantity = -1,
             Unit = "бр.", VatRate = 20, UnitPriceIncludesVat = true, Sku = "A-" + id
         };
         var credit = Line(4, "Маса", reduction);
         credit.SourceDocumentItemN = 2;
         credit.ValueOnly = true;
+        credit.Quantity = 1;
         return new InvoicePreview
         {
             CompanyN = 4, Issuer = new("Доставчик", "EIK", "111222333", issuerVat, "Варна", "ул. Изгрев 1"),
@@ -40,6 +41,7 @@ public sealed class InvoiceIssuanceTests
         var invoice = InvoiceIssuance.Create(draft, requestId, "0000000101", "staff", "Ива", DateTime.UnixEpoch);
         Assert.Equal((924.58m, 184.91m, 1109.49m), (invoice.NetAmount, invoice.VatAmount, invoice.TotalAmount));
         Assert.Equal(590m, invoice.Items.Single(l => l.DocumentItemN == 2).TotalAmount);
+        Assert.All(invoice.Items, item => Assert.Equal(1, item.Quantity));
         Assert.Equal(9, invoice.PartnerN);
         Assert.Equal(InvoiceNumber.Issued, invoice.InvoiceNumberN);
         Assert.Equal(InvoiceType.Sale, invoice.InvoiceTypeN);
@@ -58,7 +60,7 @@ public sealed class InvoiceIssuanceTests
         {
             ProductN = service ? 22 : 14, Name = service ? "Доставка" : "Маса",
             IsService = service, UnitPrice = service ? 0 : 190.05m, Discount = service ? 0 : 10,
-            UnitPriceIncludesVat = true, VatRate = 20, Quantity = 1
+            UnitPriceIncludesVat = true, VatRate = 20, Quantity = service ? 1 : -1
         };
         var rows = new[] { NewLine(), NewLine(), NewLine(true) };
         var draft = Draft(days: 0) with
@@ -162,7 +164,7 @@ public sealed class InvoiceIssuanceTests
     [Fact]
     public void CancellingOnlyTheInvoiceFreesTheReceiptUntilItIsBilledAgain()
     {
-        var receipt = new Document { N = 321, OrderN = 11, DocumentTypeN = DocumentType.Sale,
+        var receipt = new Document { N = 321, OrderN = 11, DocumentTypeN = DocumentType.Receipt,
             Direction = DocumentDirection.Outgoing };
         var documents = new[] { receipt }.AsQueryable();
         var orders = new[] { new Order { N = 11, Status = OrderStatus.Delivered, TotalAmount = 120m } }.AsQueryable();
@@ -179,7 +181,7 @@ public sealed class InvoiceIssuanceTests
     public void SourceSelectionExcludesAnAlreadyInvoicedReceiptEvenWhenPaidInFull()
     {
         var receipts = new[] { 8, 9, 10 }.Select(n => new Document { N = n, OrderN = n,
-            DocumentTypeN = DocumentType.Sale, PaidAtIssue = 100 }).AsQueryable();
+            DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing, PaidAtIssue = 100 }).AsQueryable();
         var orders = receipts.Select(r => new Order { N = r.N, Status = OrderStatus.Delivered,
             TotalAmount = 100, CreditedAmount = r.N == 10 ? 100 : 0 });
         var linked = new[] { new InvoiceReceipt { DocumentN = 8, InvoiceN = 14 } }.AsQueryable();

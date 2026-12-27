@@ -18,7 +18,8 @@ public sealed partial class SalesQueries
         if (await CompanyAsync(ct) is not { } company) return default;
         var saved = await IssuedBy(company.N, InvoiceType.Credit, includeCancelled: true)
             .Include(i => i.Details).Include(i => i.Items)
-            .Where(i => i.N == n && i.Details != null && i.Details.SourceInvoice!.CompanyN == company.N)
+            .Where(i => i.N == n && i.Details != null && i.Details.SourceInvoice!.CompanyN == company.N &&
+                i.Details.SourceInvoice.Direction == DocumentDirection.Outgoing)
             .Select(i => new { Invoice = i, FileName = i.Details!.CreditFile!.FileName })
             .SingleOrDefaultAsync(ct);
         if (saved == null) return default;
@@ -53,7 +54,8 @@ public sealed partial class SalesQueries
 
         var source = await IssuedBy(company.N, InvoiceType.Sale).Include(i => i.Receipts).Include(i => i.Items)
             .AsSplitQuery().SingleOrDefaultAsync(i => i.Receipts.Any(r => r.DocumentN == credit.SourceDocumentN &&
-                r.OrderN == orderN && r.Document.StoreN == credit.StoreN), ct);
+                r.OrderN == orderN && r.Document.StoreN == credit.StoreN && r.Document.Direction == DocumentDirection.Outgoing &&
+                r.Document.DocumentTypeN == DocumentType.Receipt), ct);
         if (source == null) return (null, "По стоковата разписка няма издадена фактура.");
         var receipt = source.Receipts.Single(r => r.DocumentN == credit.SourceDocumentN);
         if (documentN.HasValue && JsonSerializer.Deserialize<string[]>(receipt.CreditNumbers)!.Contains(credit.Number))
@@ -113,10 +115,10 @@ public sealed partial class SalesQueries
             .SelectMany(c => c.Invoice.Items, (c, l) => new
             {
                 l.SourceInvoiceItemN, l.Quantity, l.LineType, l.NetAmount, l.VatAmount, l.TotalAmount,
-                c.Invoice.Status, c.Invoice.CompanyN, c.Invoice.InvoiceTypeN
+                c.Invoice.Status, c.Invoice.CompanyN, c.Invoice.InvoiceTypeN, c.Invoice.Direction
             }).ToListAsync(ct);
         if (prior.Any(c => c.InvoiceTypeN != InvoiceType.Credit || c.LineType != InvoiceLineType.Credit ||
-            c.CompanyN != source.CompanyN || c.Status != "Issued"))
+            c.CompanyN != source.CompanyN || c.Direction != DocumentDirection.Outgoing || c.Status != "Issued"))
             return (null, InvalidOrigin);
         if (item != null && quantity > item.Quantity - prior.Where(c => c.SourceInvoiceItemN == item.N).Sum(c => c.Quantity))
             return (null, InvalidOrigin);

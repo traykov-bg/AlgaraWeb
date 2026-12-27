@@ -30,7 +30,8 @@ public sealed partial class SalesQueries
             SELECT d.N AS [Value] FROM Documents d
             JOIN InvoiceReceipts r ON r.DocumentN = d.SourceDocumentN AND r.OrderN = d.OrderN
             JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN}
-            WHERE d.DocumentTypeN = {DocumentType.Credit} AND d.IsCancelled = 0
+                AND i.Direction = {(int)DocumentDirection.Outgoing} AND i.InvoiceTypeN = {InvoiceType.Sale}
+            WHERE d.DocumentTypeN = {DocumentType.Credit} AND d.IsCancelled = 0 AND d.Direction = {(int)DocumentDirection.Outgoing}
               AND r.IsCancelled = 0 AND i.Status = N'Issued'
               AND NOT EXISTS (SELECT 1 FROM OPENJSON(r.CreditNumbers) j WHERE j.[value] = d.Number)
             """);
@@ -43,7 +44,8 @@ public sealed partial class SalesQueries
                join o in db.Orders on r.OrderN equals o.N
                join part in CreditReceiptTotals(companyN) on r.DocumentN equals part.DocumentN
                where r.Document.Store.Partner.CompanyPartnerN == companyN &&
-                     r.Document.OrderN == r.OrderN && r.Document.DocumentTypeN == DocumentType.Sale
+                     r.Document.OrderN == r.OrderN && r.Document.DocumentTypeN == DocumentType.Receipt &&
+                     r.Document.Direction == DocumentDirection.Outgoing
                select new CreditCandidate
                {
                    InvoiceN = r.InvoiceN, OrderN = r.OrderN, ReceiptN = r.DocumentN,
@@ -107,7 +109,8 @@ public sealed partial class SalesQueries
                 (i.TotalAmount > 0 || !advances && i.TotalAmount == 0 && debits.Any(d => d.SourceInvoiceN == i.N)) &&
                 i.PayType > 0 && !string.IsNullOrWhiteSpace(i.PaymentMethod) &&
                 !db.InvoiceCreditNotes.Any(c => c.SourceInvoiceN == i.N &&
-                    (c.Invoice.CompanyN != company.N || c.Invoice.InvoiceTypeN != InvoiceType.Credit ||
+                    (c.Invoice.CompanyN != company.N || c.Invoice.Direction != DocumentDirection.Outgoing ||
+                     c.Invoice.InvoiceTypeN != InvoiceType.Credit ||
                      c.Invoice.Status != "Issued")));
         if (invoiceN.HasValue) invoices = invoices.Where(i => i.N == invoiceN);
         var sources = advances ? CreditAdvances(company.N, today) : CreditSales(company.N);

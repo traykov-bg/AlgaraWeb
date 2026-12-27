@@ -14,6 +14,7 @@ public static class CancellationRules
     public static bool SameSale(Invoice a, Invoice b) =>
         a.N != b.N && a.Standalone != null && b.Standalone != null &&
         a.Status == "Issued" && b.Status == "Issued" && a.CompanyN == b.CompanyN &&
+        a.Direction == DocumentDirection.Outgoing && b.Direction == DocumentDirection.Outgoing &&
         a.InvoiceTypeN == InvoiceType.Sale && b.InvoiceTypeN == InvoiceType.Sale &&
         a.PartnerN == b.PartnerN && a.Standalone.RecipientN == b.Standalone.RecipientN &&
         a.TotalAmount == b.TotalAmount && a.NetAmount == b.NetAmount && a.VatAmount == b.VatAmount &&

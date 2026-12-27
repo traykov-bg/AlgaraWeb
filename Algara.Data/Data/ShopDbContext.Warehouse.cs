@@ -30,6 +30,8 @@ public partial class ShopDbContext
             b.Property(s => s.RowVersion).IsRowVersion();
             b.ToTable("StoreStocks", t =>
             {
+                t.HasTrigger("TR_StoreStocks_Position");
+                t.UseSqlOutputClause(false);
                 t.HasCheckConstraint("CK_StoreStocks_Reservation", "[ReservedQuantity] >= 0 AND [Quantity] >= [ReservedQuantity]");
                 t.HasCheckConstraint("CK_StoreStocks_Value", "[StockValue] >= 0 AND ([Quantity] > 0 OR [StockValue] = 0)");
             });
@@ -70,12 +72,12 @@ public partial class ShopDbContext
             b.Property(d => d.DueAtIssue).HasPrecision(19, 2);
             b.Property(d => d.DepositAtIssue).HasPrecision(19, 2);
             b.HasIndex(d => d.OrderN, "UX_Sale_Order").IsUnique()
-                .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
+                .HasFilter("[DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
             b.HasIndex(d => new { d.OrderN, d.DocumentTypeN });
             b.Property(d => d.RowVersion).IsRowVersion();
             b.HasIndex(d => d.SubmissionId).IsUnique();
-            b.HasIndex(d => new { d.SourceDocumentN, d.DocumentTypeN }).IsUnique()
-                .HasFilter("[SourceDocumentN] IS NOT NULL AND [DocumentTypeN] IN (5, 6)");
+            b.HasIndex(d => new { d.SourceDocumentN, d.Direction }).IsUnique()
+                .HasFilter("[SourceDocumentN] IS NOT NULL AND [DocumentTypeN] = 5");
             b.HasIndex(d => new { d.StoreN, d.Direction, d.Number }).IsUnique().HasFilter("[IsSupplierNumber] = 0");
             b.HasIndex(d => new { d.PartnerN, d.DocumentTypeN, d.Number }).HasFilter("[IsSupplierNumber] = 1");
             b.HasIndex(d => new { d.StoreN, d.PostedOn, d.N });
@@ -83,15 +85,18 @@ public partial class ShopDbContext
             b.ToTable("Documents", t =>
             {
                 t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
-                t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] <> 3 OR [PartnerN] IS NOT NULL");
+                t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] NOT IN (1, 2) OR [Direction] <> 1 OR " +
+                    "([PartnerN] IS NOT NULL AND [OrderN] IS NULL AND [StandaloneInvoiceN] IS NULL)");
+                t.HasCheckConstraint("CK_Documents_InternalDirection", "([DocumentTypeN] NOT IN (7, 11) OR [Direction] = 1) " +
+                    "AND ([DocumentTypeN] <> 8 OR [Direction] = 2)");
                 t.HasCheckConstraint("CK_Documents_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount]");
                 t.HasCheckConstraint("CK_Documents_Sale",
-                    "([StandaloneInvoiceN] IS NULL AND ([DocumentTypeN] NOT IN (1, 2) OR " +
+                    "([StandaloneInvoiceN] IS NULL AND ([DocumentTypeN] NOT IN (1, 2) OR [Direction] = 1 OR " +
                     "([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR " +
                     "([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL))))) OR " +
                     "([StandaloneInvoiceN] IS NOT NULL AND [DocumentTypeN] = 1 AND [Direction] = 2 AND " +
                     "[OrderN] IS NULL AND [SourceDocumentN] IS NULL AND [PartnerN] IS NOT NULL)");
-                t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR " + RequiredPaymentMethod);
+                t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR [Direction] = 1 OR " + RequiredPaymentMethod);
             });
         });
         model.Entity<DocumentItem>(b =>
@@ -111,6 +116,8 @@ public partial class ShopDbContext
             b.Property(i => i.Sku).HasMaxLength(64);
             b.Property(i => i.Unit).HasMaxLength(20);
             b.Property(i => i.UnitPrice).HasPrecision(18, 6);
+            b.Property(i => i.CostPrice).HasPrecision(22, 6);
+            b.Property(i => i.StockValue).HasPrecision(22, 6);
             b.Property(i => i.Discount).HasPrecision(5, 2);
             b.Property(i => i.VatRate).HasPrecision(5, 2);
             b.ToTable("DocumentItems", t =>
@@ -119,7 +126,13 @@ public partial class ShopDbContext
                     "([OrderItemN] IS NULL AND [SourceDocumentItemN] IS NULL AND [ValueOnly] = 0 AND [IsService] = 0)");
                 t.HasTrigger("TR_DocumentItems_Totals");
                 t.UseSqlOutputClause(false);
-                t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
+                t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] <> 0 AND [Quantity] > -2147483648 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
+                t.HasCheckConstraint("CK_DocumentItems_Stock",
+                    "([StockValue] IS NULL AND [CostPrice] IS NULL AND " +
+                    "([IsService] = 1 OR [ValueOnly] = 1 OR [OriginalItemN] IS NOT NULL)) OR " +
+                    "([StockValue] IS NOT NULL AND [CostPrice] IS NOT NULL AND [CostPrice] >= 0 AND " +
+                    "[IsService] = 0 AND [ValueOnly] = 0 AND [OriginalItemN] IS NULL AND " +
+                    "(([Quantity] < 0 AND [StockValue] <= 0) OR ([Quantity] > 0 AND [StockValue] >= 0)))");
             });
         });
         model.Entity<DocumentHistory>(b =>
@@ -133,15 +146,12 @@ public partial class ShopDbContext
         });
         model.Entity<StockMovement>(b =>
         {
-            b.HasKey(m => m.N);
+            b.HasNoKey().ToView("StockMovements");
             b.HasOne(m => m.StoreStock).WithMany().HasForeignKey(m => m.StoreStockN).OnDelete(DeleteBehavior.Restrict);
-            b.HasOne(m => m.DocumentItem).WithOne().HasForeignKey<StockMovement>(m => m.DocumentItemN).OnDelete(DeleteBehavior.Restrict);
-            b.HasIndex(m => new { m.StoreStockN, m.N });
+            b.HasOne(m => m.DocumentItem).WithMany().HasForeignKey(m => m.DocumentItemN).OnDelete(DeleteBehavior.Restrict);
             b.Property(m => m.Value).HasPrecision(22, 6);
             b.Property(m => m.StockValueAfter).HasPrecision(22, 6);
             b.Property(m => m.Revaluation).HasPrecision(22, 6);
-            b.ToTable("StockMovements", t => t.HasCheckConstraint("CK_StockMovements_Values",
-                "[Quantity] <> 0 AND [QuantityAfter] >= 0 AND [StockValueAfter] >= 0 AND (([Quantity] < 0 AND [Value] <= 0) OR ([Quantity] > 0 AND [Value] >= 0))"));
         });
         model.Entity<SupplierPayment>(b =>
         {

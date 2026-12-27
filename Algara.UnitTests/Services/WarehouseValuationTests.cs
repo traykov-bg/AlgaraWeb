@@ -94,6 +94,28 @@ public sealed class WarehouseValuationTests
     }
 
     [Fact]
+    public void TransferHasTwoSignedStockAmountsAndOneCommercialPrice()
+    {
+        var sender = new StoreStock { Quantity = 5, StockValue = 2000m };
+        var withdrawal = WarehouseValuation.Withdraw(sender, 2, 460m);
+        var sent = Line(withdrawal.UnitPrice, -2, vat: 0);
+        var received = Line(withdrawal.UnitPrice, 2, vat: 0);
+        sent.StockValue = -withdrawal.CarryingValue;
+        received.StockValue = withdrawal.TransferValue;
+        Assert.Equal(920m, WarehouseValuation.Calculate([sent]).Net);
+        Assert.Equal(920m, WarehouseValuation.Calculate([received]).Net);
+        Assert.Equal(0, sent.Quantity + received.Quantity);
+        Assert.Equal(120m, sent.StockValue + received.StockValue);
+        Assert.Equal(1200m, sender.StockValue + sent.StockValue);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(int.MinValue)]
+    public void RejectsQuantitiesWithoutPositiveMagnitude(int quantity) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => WarehouseValuation.Calculate([Line(1m, quantity)]));
+
+    [Fact]
     public void ReservedUnitsParticipateInCostButRevaluationOnlyTouchesTransferredQuantity()
     {
         var stock = new StoreStock { Quantity = 5, ReservedQuantity = 3, StockValue = 2000m };

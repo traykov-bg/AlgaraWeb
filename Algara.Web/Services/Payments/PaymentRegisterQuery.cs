@@ -11,7 +11,7 @@ public static class PaymentRegisterQuery
     {
         // Only the original sale can join an order. Its credits affect the balance,
         // never the number or value of the payments already recorded.
-        var sales = db.ActiveDocuments.Where(d => d.DocumentTypeN == DocumentType.Sale);
+        var sales = db.ActiveDocuments.Where(d => d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing);
         var customer =
             from p in db.OrderPayments.AsNoTracking()
             join d in sales on p.OrderN equals d.OrderN into receipts
@@ -32,7 +32,7 @@ public static class PaymentRegisterQuery
         // SupplierPayments stores a positive amount paid to the supplier.
         // Sign it once here. Keep each source's original key, including collisions.
         var supplier = db.SupplierPayments.AsNoTracking()
-            .Where(p => p.Document.DocumentTypeN == DocumentType.Delivery &&
+            .Where(p => p.Document.DocumentTypeN == DocumentType.Receipt && p.Document.Direction == DocumentDirection.Incoming &&
                 p.Document.Store.Partner.CompanyPartnerN == companyN)
             .Select(p => new PaymentRegisterRow
             {
@@ -55,8 +55,9 @@ public static class PaymentRegisterQuery
             select new PaymentRegisterRow
             {
                 N = p.N, InvoiceN = i.N, InvoiceNumber = i.Number, OrderN = null,
-                DocumentN = receipt == null ? null : receipt.N, Number = receipt == null ? null : receipt.Number,
-                Store = receipt == null ? null : receipt.Store.Partner.SiteName,
+                DocumentN = receipt == null || receipt.IsCancelled ? null : receipt.N,
+                Number = receipt == null || receipt.IsCancelled ? null : receipt.Number,
+                Store = receipt == null || receipt.IsCancelled ? null : receipt.Store.Partner.SiteName,
                 Party = partner.SiteName, PartnerN = i.PartnerN, PaidOn = p.PaidOn, Kind = PaymentRegisterKind.Receipt,
                 Amount = p.Amount, MethodN = p.MethodN, Method = p.MethodName, Location = p.Location,
                 Actor = p.ActorName, Note = p.Note, ReversesN = null, RelatedOrderN = null, HasAttachment = false

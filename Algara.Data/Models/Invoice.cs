@@ -8,6 +8,7 @@ public sealed class Invoice
     public int InvoiceTypeN { get; set; }
     public int InvoiceNumberN { get; set; }
     public string Number { get; set; } = "";
+    public bool IsSupplierNumber { get; set; }
     public DocumentDirection Direction { get; set; }
     public string Status { get; set; } = "Issued";
     public DateOnly InvoiceDate { get; set; }

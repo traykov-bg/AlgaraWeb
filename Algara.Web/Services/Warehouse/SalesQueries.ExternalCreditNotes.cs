@@ -32,7 +32,8 @@ public sealed partial class SalesQueries
                     db.ExternalAdvanceFiles.Any(f => f.InvoiceN == i.N),
                 PaymentN = i.Details != null && i.Details.OrderN == note.OrderN ? i.Details.PaymentN : null,
                 Receipt = i.Receipts.Where(r => r.OrderN == note.OrderN &&
-                        db.ActiveDocuments.Any(d => d.N == note.DocumentN && d.SourceDocumentN == r.DocumentN) &&
+                        db.ActiveDocuments.Any(d => d.N == note.DocumentN && d.SourceDocumentN == r.DocumentN &&
+                            d.Direction == DocumentDirection.Outgoing && d.DocumentTypeN == DocumentType.Credit) &&
                         r.Document.Store.Partner.CompanyPartnerN == note.CompanyN)
                     .Select(r => new { r.DocumentN, r.Number, r.DocumentDate }).FirstOrDefault()
             }).SingleOrDefaultAsync(ct);

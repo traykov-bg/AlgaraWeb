@@ -53,6 +53,17 @@
             </select>
         </div>
     }
+    @if (f.Tab == "moves")
+    {
+        <div>
+            <label for="wh-direction">Посока на документа</label>
+            <select id="wh-direction" class="form-select" name="direction">
+                <option value="">Всички</option>
+                <option value="@((int)DocumentDirection.Incoming)" selected="@(f.Direction == DocumentDirection.Incoming)">Входящ</option>
+                <option value="@((int)DocumentDirection.Outgoing)" selected="@(f.Direction == DocumentDirection.Outgoing)">Изходящ</option>
+            </select>
+        </div>
+    }
     @if (f.Tab is "outgoing" or "deliveries" or "debts")
     {
         <partial name="_Supplier" model="Model" />

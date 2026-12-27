@@ -439,9 +439,9 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("OrderN", "DocumentTypeN");
 
-                    b.HasIndex("SourceDocumentN", "DocumentTypeN")
+                    b.HasIndex("SourceDocumentN", "Direction")
                         .IsUnique()
-                        .HasFilter("[SourceDocumentN] IS NOT NULL AND [DocumentTypeN] IN (5, 6)");
+                        .HasFilter("[SourceDocumentN] IS NOT NULL AND [DocumentTypeN] = 5");
 
                     b.HasIndex("DocumentTypeN", "DueOn", "N");
 
@@ -456,19 +456,21 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex(new[] { "OrderN" }, "UX_Sale_Order")
                         .IsUnique()
-                        .HasFilter("[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
+                        .HasFilter("[DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
 
                     b.ToTable("Documents", null, t =>
                         {
                             t.HasCheckConstraint("CK_Documents_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount]");
 
-                            t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] <> 3 OR [PartnerN] IS NOT NULL");
+                            t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] NOT IN (1, 2) OR [Direction] <> 1 OR ([PartnerN] IS NOT NULL AND [OrderN] IS NULL AND [StandaloneInvoiceN] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Documents_InternalDirection", "([DocumentTypeN] NOT IN (7, 11) OR [Direction] = 1) AND ([DocumentTypeN] <> 8 OR [Direction] = 2)");
 
                             t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
 
-                            t.HasCheckConstraint("CK_Documents_Sale", "([StandaloneInvoiceN] IS NULL AND ([DocumentTypeN] NOT IN (1, 2) OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL))))) OR ([StandaloneInvoiceN] IS NOT NULL AND [DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NULL AND [SourceDocumentN] IS NULL AND [PartnerN] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Documents_Sale", "([StandaloneInvoiceN] IS NULL AND ([DocumentTypeN] NOT IN (1, 2) OR [Direction] = 1 OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL))))) OR ([StandaloneInvoiceN] IS NOT NULL AND [DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NULL AND [SourceDocumentN] IS NULL AND [PartnerN] IS NOT NULL)");
 
-                            t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Documents_SalePayment", "[DocumentTypeN] <> 1 OR [Direction] = 1 OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
                         });
                 });
 
@@ -528,6 +530,10 @@ namespace Algara.Web.ShopMigrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
 
+                    b.Property<decimal?>("CostPrice")
+                        .HasPrecision(22, 6)
+                        .HasColumnType("decimal(22,6)");
+
                     b.Property<decimal>("Discount")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
@@ -567,6 +573,10 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<string>("Specification")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal?>("StockValue")
+                        .HasPrecision(22, 6)
+                        .HasColumnType("decimal(22,6)");
 
                     b.Property<string>("Unit")
                         .IsRequired()
@@ -614,7 +624,9 @@ namespace Algara.Web.ShopMigrations
 
                             t.HasCheckConstraint("CK_DocumentItems_InvoiceSource", "[SourceInvoiceItemN] IS NULL OR ([OrderItemN] IS NULL AND [SourceDocumentItemN] IS NULL AND [ValueOnly] = 0 AND [IsService] = 0)");
 
-                            t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] > 0 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
+                            t.HasCheckConstraint("CK_DocumentItems_Stock", "([StockValue] IS NULL AND [CostPrice] IS NULL AND ([IsService] = 1 OR [ValueOnly] = 1 OR [OriginalItemN] IS NOT NULL)) OR ([StockValue] IS NOT NULL AND [CostPrice] IS NOT NULL AND [CostPrice] >= 0 AND [IsService] = 0 AND [ValueOnly] = 0 AND [OriginalItemN] IS NULL AND (([Quantity] < 0 AND [StockValue] <= 0) OR ([Quantity] > 0 AND [StockValue] >= 0)))");
+
+                            t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] <> 0 AND [Quantity] > -2147483648 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
                         });
 
                     b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
@@ -646,9 +658,6 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("N")
                         .HasColumnType("int");
 
-                    b.Property<int>("Direction")
-                        .HasColumnType("int");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -656,76 +665,42 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasKey("N");
 
-                    b.ToTable("DocumentTypes", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_DocumentTypes_Direction", "[Direction] IN (1, 2)");
-                        });
+                    b.ToTable("DocumentTypes");
 
                     b.HasData(
                         new
                         {
                             N = 1,
-                            Direction = 2,
                             Name = "Стокова разписка"
                         },
                         new
                         {
                             N = 2,
-                            Direction = 2,
                             Name = "Кредитна разписка"
                         },
                         new
                         {
-                            N = 3,
-                            Direction = 1,
-                            Name = "Доставка"
-                        },
-                        new
-                        {
-                            N = 4,
-                            Direction = 2,
-                            Name = "Връщане към доставчик"
-                        },
-                        new
-                        {
                             N = 5,
-                            Direction = 2,
-                            Name = "Прехвърляне от склад"
-                        },
-                        new
-                        {
-                            N = 6,
-                            Direction = 1,
-                            Name = "Прехвърляне в склад"
+                            Name = "Прехвърляне"
                         },
                         new
                         {
                             N = 7,
-                            Direction = 1,
                             Name = "Вход от производство"
                         },
                         new
                         {
                             N = 8,
-                            Direction = 2,
                             Name = "Брак"
                         },
                         new
                         {
                             N = 9,
-                            Direction = 1,
-                            Name = "Инвентаризация – излишък"
-                        },
-                        new
-                        {
-                            N = 10,
-                            Direction = 2,
-                            Name = "Инвентаризация – липса"
+                            Name = "Инвентаризация"
                         },
                         new
                         {
                             N = 11,
-                            Direction = 1,
                             Name = "Начални наличности"
                         });
                 });
@@ -1259,6 +1234,11 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("InvoiceTypeN")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsSupplierNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("IssuerSnapshot")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -1339,15 +1319,20 @@ namespace Algara.Web.ShopMigrations
                     b.HasIndex("CompanyN", "InvoiceDate", "N");
 
                     b.HasIndex("CompanyN", "InvoiceNumberN", "Number")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsSupplierNumber] = 0");
+
+                    b.HasIndex("CompanyN", "PartnerN", "InvoiceTypeN", "Number")
+                        .IsUnique()
+                        .HasFilter("[IsSupplierNumber] = 1");
 
                     b.ToTable("Invoices", null, t =>
                         {
                             t.HasCheckConstraint("CK_Invoices_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND ([InvoiceTypeN] = 6 OR ([InvoiceTypeN] = 2 AND [NetAmount] <= 0 AND [VatAmount] <= 0 AND [TotalAmount] < 0) OR ([InvoiceTypeN] <> 2 AND [NetAmount] >= 0 AND [VatAmount] >= 0 AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)))");
 
-                            t.HasCheckConstraint("CK_Invoices_Debit", "[InvoiceTypeN] <> 3 OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND [TaxDate] <= [InvoiceDate] AND DATALENGTH([Number]) = 20 AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000' AND ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL))");
+                            t.HasCheckConstraint("CK_Invoices_Debit", "[InvoiceTypeN] <> 3 OR [TaxDate] <= [InvoiceDate]");
 
-                            t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([InvoiceTypeN] NOT IN (1, 2, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
+                            t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND (([Direction] = 1 AND [InvoiceTypeN] IN (1, 2, 3) AND [InvoiceNumberN] = 4) OR ([Direction] = 2 AND [IsSupplierNumber] = 0 AND ([InvoiceTypeN] IN (5, 6) OR ([InvoiceTypeN] IN (1, 2, 3, 4) AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))))");
 
                             t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
 
@@ -1355,7 +1340,7 @@ namespace Algara.Web.ShopMigrations
 
                             t.HasCheckConstraint("CK_Invoices_ReportSeries", "[InvoiceTypeN] <> 6 OR ([Direction] = 2 AND [InvoiceNumberN] = 3)");
 
-                            t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 2, 4) OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Invoices_SalePayment", "[Direction] = 1 OR [InvoiceTypeN] NOT IN (1, 2, 3, 4) OR ([PayType] IS NOT NULL AND NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(REPLACE([PaymentMethod], NCHAR(9), N''), NCHAR(10), N''), NCHAR(13), N''))), N'') IS NOT NULL)");
                         });
                 });
 
@@ -1852,12 +1837,6 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("N")
                         .HasColumnType("int");
 
-                    b.Property<int>("Direction")
-                        .HasColumnType("int");
-
-                    b.Property<int>("InvoiceNumberN")
-                        .HasColumnType("int");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1865,76 +1844,38 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasKey("N");
 
-                    b.ToTable("InvoiceTypes", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_InvoiceTypes_Direction", "[Direction] IN (1, 2)");
-
-                            t.HasCheckConstraint("CK_InvoiceTypes_Series", "[InvoiceNumberN] > 0");
-                        });
+                    b.ToTable("InvoiceTypes");
 
                     b.HasData(
                         new
                         {
                             N = 1,
-                            Direction = 2,
-                            InvoiceNumberN = 1,
                             Name = "Фактура"
                         },
                         new
                         {
                             N = 2,
-                            Direction = 2,
-                            InvoiceNumberN = 1,
                             Name = "Кредитно известие"
                         },
                         new
                         {
                             N = 3,
-                            Direction = 2,
-                            InvoiceNumberN = 1,
                             Name = "Дебитно известие"
                         },
                         new
                         {
                             N = 4,
-                            Direction = 2,
-                            InvoiceNumberN = 1,
                             Name = "Авансова фактура"
                         },
                         new
                         {
                             N = 5,
-                            Direction = 2,
-                            InvoiceNumberN = 2,
                             Name = "Проформа фактура"
                         },
                         new
                         {
                             N = 6,
-                            Direction = 2,
-                            InvoiceNumberN = 3,
                             Name = "Отчет за продажбите"
-                        },
-                        new
-                        {
-                            N = 7,
-                            Direction = 1,
-                            InvoiceNumberN = 4,
-                            Name = "Входяща фактура"
-                        },
-                        new
-                        {
-                            N = 8,
-                            Direction = 1,
-                            InvoiceNumberN = 4,
-                            Name = "Входящо кредитно известие"
-                        },
-                        new
-                        {
-                            N = 9,
-                            Direction = 1,
-                            InvoiceNumberN = 4,
-                            Name = "Входящо дебитно известие"
                         });
                 });
 
@@ -3819,14 +3760,11 @@ namespace Algara.Web.ShopMigrations
 
             modelBuilder.Entity("Algara.Data.Models.StockMovement", b =>
                 {
-                    b.Property<long>("N")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("N"));
-
                     b.Property<int>("DocumentItemN")
                         .HasColumnType("int");
+
+                    b.Property<long>("N")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
@@ -3849,17 +3787,13 @@ namespace Algara.Web.ShopMigrations
                         .HasPrecision(22, 6)
                         .HasColumnType("decimal(22,6)");
 
-                    b.HasKey("N");
+                    b.HasIndex("DocumentItemN");
 
-                    b.HasIndex("DocumentItemN")
-                        .IsUnique();
+                    b.HasIndex("StoreStockN");
 
-                    b.HasIndex("StoreStockN", "N");
+                    b.ToTable((string)null);
 
-                    b.ToTable("StockMovements", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_StockMovements_Values", "[Quantity] <> 0 AND [QuantityAfter] >= 0 AND [StockValueAfter] >= 0 AND (([Quantity] < 0 AND [Value] <= 0) OR ([Quantity] > 0 AND [Value] >= 0))");
-                        });
+                    b.ToView("StockMovements", (string)null);
                 });
 
             modelBuilder.Entity("Algara.Data.Models.Store", b =>
@@ -3984,10 +3918,14 @@ namespace Algara.Web.ShopMigrations
 
                     b.ToTable("StoreStocks", null, t =>
                         {
+                            t.HasTrigger("TR_StoreStocks_Position");
+
                             t.HasCheckConstraint("CK_StoreStocks_Reservation", "[ReservedQuantity] >= 0 AND [Quantity] >= [ReservedQuantity]");
 
                             t.HasCheckConstraint("CK_StoreStocks_Value", "[StockValue] >= 0 AND ([Quantity] > 0 OR [StockValue] = 0)");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("Algara.Data.Models.SubCategory", b =>
@@ -5051,8 +4989,8 @@ namespace Algara.Web.ShopMigrations
             modelBuilder.Entity("Algara.Data.Models.StockMovement", b =>
                 {
                     b.HasOne("Algara.Data.Models.DocumentItem", "DocumentItem")
-                        .WithOne()
-                        .HasForeignKey("Algara.Data.Models.StockMovement", "DocumentItemN")
+                        .WithMany()
+                        .HasForeignKey("DocumentItemN")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 

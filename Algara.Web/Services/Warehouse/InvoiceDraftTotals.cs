@@ -22,7 +22,7 @@ public sealed record InvoiceDraftTotals(List<InvoiceDraftLine> Lines, decimal Ne
     public static InvoiceDraftTotals Calculate(IEnumerable<DocumentItem> original, IEnumerable<DocumentItem> credits)
     {
         var source = original.OrderBy(i => i.N).ToArray();
-        if (source.Any(i => i.VatRate is not (0m or 20m) || i.Quantity <= 0 ||
+        if (source.Any(i => i.VatRate is not (0m or 20m) || i.Quantity is 0 or int.MinValue ||
             i.UnitPrice < 0 || i.Discount is < 0 or > 100))
             throw new ArgumentOutOfRangeException(nameof(original));
         var corrections = credits.ToArray();
@@ -37,7 +37,7 @@ public sealed record InvoiceDraftTotals(List<InvoiceDraftLine> Lines, decimal Ne
             CreditOption? rest = null;
             if (remaining != null && !remaining.TryGetValue(item.N, out rest) && !(item.IsService && item.SaleLineTotal == 0m))
                 continue;
-            var quantity = rest?.Quantity ?? item.Quantity;
+            var quantity = rest?.Quantity ?? item.Units;
             var total = rest?.Amount ?? item.SaleLineTotal;
             var reduced = adjusted.Contains(item.N);
             var unitNet = reduced

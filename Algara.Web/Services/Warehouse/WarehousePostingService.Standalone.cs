@@ -20,7 +20,7 @@ public sealed partial class WarehousePostingService
                 .SingleOrDefaultAsync(i => i.SubmissionId == input.SubmissionId, ct);
             if (prior != null)
             {
-                if (prior.CompanyN != p.Company.N || prior.ActorId != p.ActorId ||
+                if (prior.Direction != DocumentDirection.Outgoing || prior.CompanyN != p.Company.N || prior.ActorId != p.ActorId ||
                     !prior.History.Any(h => h.Action == "StandaloneIssued" && h.Details != null &&
                         JsonSerializer.Deserialize<IssueAudit>(h.Details)?.Fingerprint == fingerprint))
                     throw new Rejected(Reused);
@@ -55,7 +55,8 @@ public sealed partial class WarehousePostingService
         var increases = invoice.DebitedAmount == 0 ? new Dictionary<int, decimal>() :
             await db.InvoiceDebitLines.Where(l => l.LineType == InvoiceLineType.Debit && !l.IsService &&
                     l.SourceInvoiceItemN != null && l.SourceInvoiceItem!.InvoiceN == invoice.N &&
-                    l.Invoice.CompanyN == company.N && l.Invoice.InvoiceTypeN == InvoiceType.Debit &&
+                    l.Invoice.CompanyN == company.N && l.Invoice.Direction == DocumentDirection.Outgoing &&
+                    l.Invoice.InvoiceTypeN == InvoiceType.Debit &&
                     l.Invoice.Details!.SourceInvoiceN == invoice.N && l.Invoice.Details.DocumentN == null &&
                     l.Invoice.Status == "Issued")
                 .GroupBy(l => l.SourceInvoiceItemN!.Value)
@@ -93,7 +94,7 @@ public sealed partial class WarehousePostingService
                 .SingleOrDefaultAsync(d => d.SubmissionId == request.SubmissionId, ct);
             if (existing != null)
             {
-                if (existing.CreatedById != p.ActorId || existing.StoreN != request.StoreN ||
+                if (existing.IsCancelled || existing.Direction != DocumentDirection.Outgoing || existing.CreatedById != p.ActorId || existing.StoreN != request.StoreN ||
                     existing.StandaloneInvoiceN != request.InvoiceN ||
                     !existing.History.Any(h => h.Action == "StandaloneHandover" &&
                         JsonSerializer.Deserialize<PostedDetails>(h.Details!)?.Request == request.Fingerprint))

@@ -12,6 +12,7 @@ public sealed class WarehouseFilter
     public int? StoreN { get; set; }
     public int? SelectedStoreN { get; set; }
     public int? TypeN { get; set; }
+    public DocumentDirection? Direction { get; set; }
     public int? PartnerN { get; set; }
     public int? MethodN { get; set; }
     public int? ProductN { get; set; }
@@ -32,6 +33,8 @@ public sealed class WarehouseFilter
             "moves" or "deliveries" or "debts" or "outgoing" or "stock" or "reconcile" => Tab,
             _ => "stock"
         };
+        if (Tab != "moves" || Direction is not (DocumentDirection.Incoming or DocumentDirection.Outgoing))
+            Direction = null;
         if (Tab == "moves" && !AllDates && !From.HasValue && !To.HasValue && !ProductN.HasValue)
         {
             From = today.AddDays(-29);
@@ -54,6 +57,7 @@ public sealed class WarehouseFilter
         {
             ["tab"] = reconcile ? null : Tab, ["q"] = Q, ["state"] = State,
             ["storeN"] = StoreN?.ToString(), ["typeN"] = TypeN?.ToString(),
+            ["direction"] = ((int?)Direction)?.ToString(),
             ["partnerN"] = PartnerN?.ToString(), ["methodN"] = MethodN?.ToString(),
             ["productN"] = Tab == "stock" ? null : ProductN?.ToString(),
             ["variantN"] = Tab == "stock" ? null : VariantN?.ToString(),
@@ -131,7 +135,7 @@ public sealed class WarehouseStockRow
     public long SiteAvailability(IReadOnlySet<int> enabledStores) =>
         Stores.Where(s => enabledStores.Contains(s.StoreN)).Sum(s => (long)s.Quantity - s.Reserved);
 }
-public sealed record WarehouseMovementRow(int DocumentN, string Type, string Number, DateOnly PostedOn, string Store,
+public sealed record WarehouseMovementRow(int? DocumentN, DocumentDirection Direction, string Type, string Number, DateOnly PostedOn, string Store,
     string Name, string Sku, int Quantity, decimal Value, decimal Revaluation, int QuantityAfter, decimal StockValueAfter);
 public sealed class WarehouseBill
 {
@@ -160,6 +164,7 @@ public sealed class WarehouseDocumentPage
     public string StoreName { get; init; } = "";
     public string? PartnerName { get; init; }
     public required Document Document { get; init; }
+    public bool IsDelivery => Document.DocumentTypeN == DocumentType.Receipt && Document.Direction == DocumentDirection.Incoming;
     public string Type { get; init; } = "";
     public DateOnly Today { get; init; }
     public string? Error { get; set; }

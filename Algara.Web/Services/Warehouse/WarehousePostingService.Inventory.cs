@@ -67,18 +67,17 @@ public sealed partial class WarehousePostingService
                 .Select(s => new
                 {
                     Stock = s,
-                    HistoricalName = s.Product.IsService ? null : db.StockMovements
-                        .Where(m => m.StoreStockN == s.N && m.DocumentItem.Document.StoreN == store.N &&
-                            m.DocumentItem.ProductN == s.ProductN && m.DocumentItem.VariantN == s.VariantN)
-                        .OrderByDescending(m => m.N).Select(m => m.DocumentItem.Name).FirstOrDefault(),
+                    HistoricalName = s.Product.IsService ? null : db.DocumentItems
+                        .Where(i => i.StockValue != null && i.Document.StoreN == s.StoreN &&
+                            i.ProductN == s.ProductN && i.VariantN == s.VariantN)
+                        .OrderByDescending(i => i.N).Select(i => i.Name).FirstOrDefault(),
                     Allocated = db.StoreReservations.Where(r => r.StoreStockN == s.N).Sum(r => (long)r.Quantity)
                 }).ToListAsync(ct);
             foreach (var row in rows)
                 positions.Add((row.Stock.ProductN, row.Stock.VariantN), new(row.Stock, row.HistoricalName, row.Allocated));
         }
 
-        var surpluses = new List<InventoryLine>();
-        var shortages = new List<InventoryLine>();
+        var changes = new List<InventoryLine>();
         for (var i = 0; i < form.Lines.Count; i++)
         {
             var line = form.Lines[i];
@@ -101,34 +100,29 @@ public sealed partial class WarehousePostingService
                 decimal.Round(stock.StockValue / stock.Quantity, 6, MidpointRounding.AwayFromZero);
             var item = new DocumentItem
             {
-                ProductN = line.ProductN, VariantN = line.VariantN, Quantity = Math.Abs(difference),
+                ProductN = line.ProductN, VariantN = line.VariantN, Quantity = difference,
                 UnitPrice = price, Name = name, Unit = "бр."
             };
-            (difference > 0 ? surpluses : shortages).Add(new(stock, item, withdrawal?.CarryingValue));
+            changes.Add(new(stock, item, withdrawal?.CarryingValue));
         }
 
         // All rows, including unchanged ones, have passed the version and reservation checks.
-        Document? first = null;
-        foreach (var (type, group) in new[] { (Surplus, surpluses), (Shortage, shortages) })
+        if (changes.Count == 0) throw new Rejected(InventoryMatches);
+        var document = Header(p, form, DocumentType.Inventory, DocumentDirection.Outgoing, store, null, form.SubmissionId);
+        document.Items = changes.Select(x => x.Item).ToList();
+        await AssignNumbersAsync(document, null, null, ct);
+        Record(p, document, "Posted", new PostedDetails(request, document.Number, false));
+        db.Documents.Add(document);
+
+        // Shortages consume exact carrying values. Allocate incoming cents only among surpluses,
+        // so adding a shortage to the same count cannot change another product's cost.
+        var surplus = WarehouseValuation.Calculate(document.Items.Where(i => i.Quantity > 0).ToArray());
+        var index = 0;
+        foreach (var row in changes)
         {
-            if (group.Count == 0) continue;
-            var document = Header(p, form, type, type == Shortage, store, null, first == null ? form.SubmissionId : Guid.NewGuid());
-            document.SourceDocument = first;
-            document.Items = group.Select(x => x.Item).ToList();
-            var amounts = WarehouseValuation.Calculate(document.Items);
-            await AssignNumbersAsync(document, null, null, ct);
-            Record(p, document, "Posted", new PostedDetails(request, document.Number, false));
-            db.Documents.Add(document);
-            for (var i = 0; i < group.Count; i++)
-            {
-                var row = group[i];
-                if (row.Stock.N == 0) db.StoreStocks.Add(row.Stock);
-                if (row.Withdrawal.HasValue)
-                    Move(row.Stock, row.Item, -row.Item.Quantity, -row.Withdrawal.Value);
-                else Move(row.Stock, row.Item, row.Item.Quantity, amounts.NetByLine[i]);
-            }
-            first ??= document;
+            if (row.Stock.N == 0) db.StoreStocks.Add(row.Stock);
+            Move(document.StoreN, row.Stock, row.Item, row.Withdrawal is decimal cost ? -cost : surplus.NetByLine[index++]);
         }
-        return first ?? throw new Rejected(InventoryMatches);
+        return document;
     }
 }

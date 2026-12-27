@@ -5,6 +5,16 @@ namespace Algara.UnitTests.Services;
 public class OrderSplitTests
 {
  [Theory]
+ [InlineData("DirectSale","InStore")]
+ [InlineData("InStore","InStore")]
+ [InlineData("Phone","Phone")]
+ [InlineData(null,null)]
+ public void ChildOfReopenedDirectSaleHasRegularPaymentRules(string? source,string? child)
+ {
+  Assert.Equal(child,OrderSplitService.SplitChannel(source));
+ }
+
+ [Theory]
  [InlineData(5,2,2,1)]
  [InlineData(5,2,2,2)]
  [InlineData(5,2,4,3)]

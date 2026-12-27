@@ -15,10 +15,11 @@ public sealed partial class SalesQueries
             (i.InvoiceTypeN == InvoiceType.Sale || i.Details != null &&
                 (i.InvoiceTypeN == InvoiceType.Advance ||
                  i.InvoiceTypeN == InvoiceType.Debit && i.Details.SourceInvoice!.CompanyN == company.N &&
-                    i.Details.SourceInvoice.InvoiceTypeN == InvoiceType.Sale &&
+                    i.Details.SourceInvoice.Direction == DocumentDirection.Outgoing && i.Details.SourceInvoice.InvoiceTypeN == InvoiceType.Sale &&
                     (i.Details.DocumentN == null || i.Details.SourceInvoice.Receipts.Any(r =>
                         r.DocumentN == i.Details.DocumentN && r.Document.Store.Partner.CompanyPartnerN == company.N)) ||
                  i.InvoiceTypeN == InvoiceType.Credit && i.Details.SourceInvoice!.CompanyN == company.N &&
+                    i.Details.SourceInvoice.Direction == DocumentDirection.Outgoing &&
                     (i.Details.Document == null || i.Details.Document.Store.Partner.CompanyPartnerN == company.N))) &&
             i.Direction == DocumentDirection.Outgoing && (i.Status == "Issued" || i.Status == "Cancelled"));
         var cancellations = CancellationEvents(company.N);
@@ -91,7 +92,8 @@ public sealed partial class SalesQueries
                 IsExternalSale = db.ExternalSaleFiles.Any(f => f.InvoiceN == i.N),
                 Debit = i.InvoiceTypeN != InvoiceType.Debit || i.Details == null ? null :
                     new InvoiceRegisterDebit(i.Details.SourceInvoiceN!.Value, i.Details.SourceNumber!,
-                        i.Details.OrderN, i.Details.DocumentN, i.Details.DocumentNumber),
+                        i.Details.OrderN, i.Details.Document != null && i.Details.Document.IsCancelled ? null : i.Details.DocumentN,
+                        i.Details.DocumentNumber),
                 Credit = i.InvoiceTypeN != InvoiceType.Credit || i.Details == null ? null :
                     new InvoiceRegisterCredit(i.Details.OrderN!.Value, i.Details.SourceInvoiceN!.Value,
                         i.Details.SourceNumber!, i.Details.DocumentN, i.Details.DocumentNumber,
@@ -100,7 +102,7 @@ public sealed partial class SalesQueries
                     new { OrderN = i.Details.OrderN!.Value, PaymentN = i.Details.PaymentN!.Value },
                 Receipts = i.Receipts.Where(r => r.Document.Store.Partner.CompanyPartnerN == company.N)
                     .OrderBy(r => r.DocumentN)
-                    .Select(r => new InvoiceRegisterReceipt(r.DocumentN, r.OrderN, r.Number, r.Store)).ToList()
+                    .Select(r => new InvoiceRegisterReceipt(r.DocumentN, r.OrderN, r.Number, r.Store, r.Document.IsCancelled)).ToList()
             }).ToListAsync(ct);
         var pageIds = records.Select(i => i.N).ToArray();
         var changes = await cancellations

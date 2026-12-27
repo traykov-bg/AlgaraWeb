@@ -30,7 +30,11 @@ public sealed class CancellationInput
 }
 
 public sealed record CancellationReceipt(int N, string Number, DateOnly Date, int? OrderN, string Store,
-    string Recipient, decimal Total, string? NextNumber, int? ReplacementN = null);
+    string Recipient, decimal Total, string? NextNumber, int? ReplacementN = null)
+{
+    public bool IsCancelled { get; init; }
+    public bool ReplacementCancelled { get; init; }
+}
 
 public sealed record CancellationDocument(int N, int TypeN, string Number, DateOnly Date, InvoiceParty Party,
     decimal Net, decimal Vat, decimal Total, string? Grounds, string? Method, IReadOnlyList<InvoiceItem> Lines)

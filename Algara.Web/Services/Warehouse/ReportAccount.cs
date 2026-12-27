@@ -76,7 +76,7 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
 
     internal static SalesReportDocument Receipt(Document d, ReportBuyer party, ReportHandover? original)
     {
-        var sign = d.DocumentTypeN == DocumentType.Sale ? 1 : -1;
+        var sign = d.DocumentTypeN == DocumentType.Receipt ? 1 : -1;
         var name = SalesQueries.Party(d.PartnerSnapshot, true);
         var lines = Lines(d);
         var row = new SalesReportDocument
@@ -118,7 +118,7 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
                 ledger.Add(Hold(Deposit(allocation), "Разпределено плащане по разделена поръчка"));
         }
 
-        var saleRow = documents.FirstOrDefault(d => d.DocumentTypeN == DocumentType.Sale);
+        var saleRow = documents.FirstOrDefault(d => d.DocumentTypeN == DocumentType.Receipt);
         SalesReportDocument? handover = null;
         if (saleRow != null)
         {

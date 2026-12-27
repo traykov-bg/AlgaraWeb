@@ -31,6 +31,7 @@
                 "WarehouseReleased" => "Освободена резервация",
                 "WarehouseActivated" => "Прехвърляне на резервите към складовете",
                 "DirectSale" => "Директна продажба", "ReceiptIssued" => "Издадена стокова разписка",
+                "HandoverCancelled" => "Анулирано предаване",
                 "InvoiceReplaced" => "Анулиране и замяна на документ",
                 "InvoiceCancelled" => "Анулирана фактура",
                 "CreditIssued" => "Издадена кредитна разписка",
@@ -56,6 +57,10 @@
                 @if (entry.Action is "PaymentException" or "StaffCreated" or "Split" or "OrderEdited")
                 {
                     <p>@details.Text("Reason")</p>
+                }
+                @if (entry.Action == "HandoverCancelled")
+                {
+                    <p>Разписка №@details.Text("Number") · @details.Text("Reason")</p>
                 }
                 @if (entry.Action == "ManufactureReady")
                 {

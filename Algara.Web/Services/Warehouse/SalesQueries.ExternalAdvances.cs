@@ -12,7 +12,7 @@ public sealed partial class SalesQueries
 
     private IQueryable<OrderPayment> ExternalAdvanceCandidates(int companyN)
     {
-        var reported = Reported(companyN).Where(d => d.DocumentTypeN == DocumentType.Sale);
+        var reported = Reported(companyN).Where(d => d.DocumentTypeN == DocumentType.Receipt);
         return PaymentsForExternalAdvance(UnreportedAdvancePayments(), db.Documents, db.InvoiceAdvances,
             db.InvoiceReceipts, companyN, PaymentRules.Today(clock))
             .Where(p => !reported.Any(d => d.OrderN == p.OrderN));
@@ -24,10 +24,12 @@ public sealed partial class SalesQueries
         IQueryable<Document> documents, IQueryable<InvoiceDetail> advances,
         IQueryable<InvoiceReceipt> invoiced, int companyN, DateOnly today)
     {
-        var sales = documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Sale);
+        var sales = documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Receipt &&
+            d.Direction == DocumentDirection.Outgoing);
+        var reopened = ReopenedHandoverOrders(documents, companyN);
         return payments.Where(p =>
             p.Kind == PaymentEntryKind.Receipt && p.Amount > 0 && p.PaidOn <= today &&
-            p.Order.CreationChannel != "DirectSale" &&
+            (p.Order.CreationChannel != "DirectSale" || reopened.Contains(p.OrderN)) &&
             !advances.Any(a => !a.IsCancelled && a.PaymentN == p.N) &&
             !advances.Any(a => !a.IsCancelled && a.OrderN == p.OrderN && a.Invoice.CompanyN != companyN) &&
             !invoiced.Any(r => !r.IsCancelled && r.OrderN == p.OrderN) &&
@@ -35,7 +37,7 @@ public sealed partial class SalesQueries
                 !sales.Any(d => d.OrderN == p.OrderN) ||
              (p.Order.Status == OrderStatus.Shipped || p.Order.Status == OrderStatus.Delivered) &&
                 sales.Any(d => d.OrderN == p.OrderN && d.Store.Partner.CompanyPartnerN == companyN &&
-                    d.Direction == DocumentDirection.Outgoing && p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId) &&
+                    p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId) &&
                     p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) && p.PaidOn <= d.DocumentDate &&
                     !invoiced.Any(r => !r.IsCancelled && r.DocumentN == d.N) &&
                     !sales.Any(other => other.OrderN == p.OrderN && other.N != d.N))));

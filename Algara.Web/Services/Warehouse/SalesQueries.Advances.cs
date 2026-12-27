@@ -12,7 +12,7 @@ public sealed partial class SalesQueries
             a.Invoice.Status == "Issued" && a.PaymentN.HasValue && a.OrderN.HasValue);
 
     private IQueryable<OrderPayment> AdvanceCandidates(int? orderN, int companyN) =>
-        AdvancePayments(orderN).Where(p => !db.InvoiceAdvances.Any(a =>
+        AdvancePayments(orderN, companyN).Where(p => !db.InvoiceAdvances.Any(a =>
             a.OrderN == p.OrderN && a.Invoice.CompanyN != companyN));
 
     // Load the links for an entire payment ledger or register page in one batch.
@@ -81,10 +81,12 @@ public sealed partial class SalesQueries
         List<InvoicedAdvance>? orderAdvances = null;
         if (orderN is int n)
         {
-            var order = await db.Orders.AsNoTracking().Where(o => o.N == n && o.CreationChannel != "DirectSale" &&
+            var reopened = ReopenedHandoverOrders(db.Documents, company.N);
+            var order = await db.Orders.AsNoTracking().Where(o => o.N == n &&
+                    (o.CreationChannel != "DirectSale" || reopened.Contains(o.N)) &&
                     !db.InvoiceAdvances.Any(a => a.OrderN == o.N && a.Invoice.CompanyN != company.N) &&
-                    !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale &&
-                        d.Store.Partner.CompanyPartnerN != company.N))
+                    !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Receipt &&
+                        d.Direction == DocumentDirection.Outgoing && d.Store.Partner.CompanyPartnerN != company.N))
                 .Select(o => new
                 {
                     o.ContactName, o.Status, Total = o.TotalAmount + o.DebitedAmount - o.CreditedAmount,
@@ -96,7 +98,7 @@ public sealed partial class SalesQueries
                     Transferred = o.Payments.Where(p => p.Kind == PaymentEntryKind.Allocation).Sum(p => p.Amount)
                 }).SingleOrDefaultAsync(ct);
             if (order == null) return null;
-            var receipts = await Documents(company.N).Where(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Sale)
+            var receipts = await Documents(company.N).Where(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Receipt)
                 .Select(d => new { d.N, CreatedAtUtc = d.OriginalCreatedAtUtc ?? d.CreatedAtUtc,
                     SubmissionId = d.OriginalSubmissionId ?? d.SubmissionId }).Take(2).ToListAsync(ct);
             if (receipts.Count > 1) return null;
@@ -120,7 +122,8 @@ public sealed partial class SalesQueries
             // The signed deduction is already net of all credits frozen at issue.
             var deducted = -await db.InvoiceAdvanceDeductions.Where(d =>
                     d.SourceInvoiceItem!.Invoice.Details!.OrderN == n && d.SourceInvoiceItem.Invoice.CompanyN == company.N &&
-                    d.Invoice.CompanyN == company.N && d.Invoice.InvoiceTypeN == InvoiceType.Sale && d.Invoice.Status == "Issued")
+                    d.Invoice.CompanyN == company.N && d.Invoice.Direction == DocumentDirection.Outgoing &&
+                    d.Invoice.InvoiceTypeN == InvoiceType.Sale && d.Invoice.Status == "Issued")
                 .SumAsync(d => d.TotalAmount, ct);
             summary = new(n, order.ContactName, string.Join(", ", order.Items), order.Status, order.Total,
                 order.Received, order.Refunded, order.Transferred, invoiced, deducted, receipt?.N,

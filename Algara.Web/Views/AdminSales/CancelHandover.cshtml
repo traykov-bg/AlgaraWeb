@@ -1,0 +1,63 @@
+﻿@model HandoverCancellation
+@{
+    Layout = "_AdminLayout";
+    var d = Model.Receipt;
+    var goods = d.Items.Where(i => !i.IsService).ToList();
+    ViewData["Title"] = $"Анулиране на стокова разписка №{d.Number}";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+}
+<header class="wh-head">
+    <div>
+        <h1 class="admin-title">@ViewData["Title"]</h1>
+        <span class="wh-company">@Model.Store · @d.DocumentDate.ToString("dd.MM.yyyy") · Поръчка №@Model.Order.N</span>
+    </div>
+    <a class="btn btn-outline-primary" asp-action="Document" asp-route-n="@d.N">Към разписката</a>
+</header>
+@if (Model.Blocked != null)
+{
+    <p class="alert alert-warning" role="alert">@Model.Blocked</p>
+}
+else
+{
+    <section class="wh-panel wh-paper">
+        <h2 class="h5">Погрешно отбелязано предаване</h2>
+        <p>Поръчка №@Model.Order.N отново ще бъде „Потвърдена“. Плащанията от @Model.Paid.ToString("N2") € остават по нея.</p>
+        @if (goods.Count > 0)
+        {
+            <p>Следните стоки ще се върнат в „@Model.Store“ по първоначалната себестойност и ще се резервират за същата поръчка.</p>
+            <table class="wh-table">
+                <thead><tr><th>Артикул и вариант</th><th>Връщане в склада</th></tr></thead>
+                <tbody>
+                @foreach (var item in goods)
+                {
+                    <tr><td>@item.Name</td><td data-label="Връщане в склада">+@item.Units @item.Unit</td></tr>
+                }
+                </tbody>
+            </table>
+        }
+        @if (d.Items.Any(i => i.IsService))
+        {
+            <p>Услугите остават в поръчката и не променят наличностите.</p>
+        }
+        <p class="alert alert-warning">Редовете на разписката ще бъдат изтрити. Номерът и сумата от @d.TotalAmount.ToString("N2") € ще се запазят в историята. При връщане от клиент използвайте кредитна разписка.</p>
+        @if (Model.Order.Status == OrderStatus.Shipped || !string.IsNullOrEmpty(Model.Order.WaybillNumber))
+        {
+            <p>Проверете дали пратката не е предадена на куриер. Номерът на товарителницата ще се изчисти в поръчката. Това действие не отменя заявка при куриера или вече изпратено известие.</p>
+        }
+        <form asp-action="ConfirmCancelHandover" asp-route-n="@d.N" method="post">
+            <input type="hidden" name="ticket" value="@Model.Ticket" />
+            <label for="undo-reason" class="form-label">Основание за анулиране</label>
+            <textarea name="reason" id="undo-reason" rows="2" required maxlength="250" class="form-control mb-3"></textarea>
+            <div class="form-check mb-3">
+                <input class="form-check-input" id="undo-confirm" type="checkbox" name="confirmed" value="true" required />
+                <label for="undo-confirm" class="form-check-label">Потвърждавам, че предаването не се е състояло.</label>
+            </div>
+            <div class="wh-actions">
+                <button class="btn btn-danger" type="submit">Анулирай разписката</button>
+                <a class="btn btn-outline-secondary" asp-action="Document" asp-route-n="@d.N">Отказ</a>
+            </div>
+        </form>
+    </section>
+}

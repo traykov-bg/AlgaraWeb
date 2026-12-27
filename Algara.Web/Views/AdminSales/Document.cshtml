@@ -8,7 +8,7 @@
     var salePair = !cancelled && (Model.PairedInvoice != null || Model.SingleReport != null);
     ViewData["Title"] = $"{(credit ? "Кредитна" : "Стокова")} разписка №{d.Number}";
     var origin = new Dictionary<string, string>();
-    foreach (var key in new[] { "q", "typeN", "storeN", "method", "orderN", "from", "to", "page", "pageSize" })
+    foreach (var key in new[] { "q", "typeN", "direction", "storeN", "method", "orderN", "from", "to", "page", "pageSize" })
         if (Context.Request.Query.TryGetValue(key, out var value)) origin[key] = value.ToString();
     var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
 }
@@ -64,6 +64,12 @@
         {
             <a asp-action="ExternalSale" asp-route-n="@d.N" class="btn btn-outline-primary">
                 <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>Външна фактура по разписка
+            </a>
+        }
+        @if (!cancelled && !credit && d.OrderN.HasValue && Model.Invoice == null && Model.SingleReport == null && Model.ReportMonth == null)
+        {
+            <a asp-action="CancelHandover" asp-route-n="@d.N" class="btn btn-outline-danger" staff-permission="Payments.Correct,Orders.ChangeStatus">
+                <i class="bi bi-x-circle" aria-hidden="true"></i>Анулирай разписката
             </a>
         }
         @if (!cancelled && !credit && Model.CanCredit)

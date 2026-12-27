@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
   <resheader name="version"><value>2.0</value></resheader>
@@ -66,21 +66,17 @@
   <data name="SelectSeries" xml:space="preserve"><value>Изберете поредица</value></data>
   <data name="PreviousNumber" xml:space="preserve"><value>Последен използван номер</value></data>
   <data name="SaveNumber" xml:space="preserve"><value>Запази последния номер</value></data>
-  <data name="Types" xml:space="preserve"><value>Видове документи и посока</value></data>
+  <data name="Types" xml:space="preserve"><value>Видове документи и посоки</value></data>
   <data name="DocumentTypes" xml:space="preserve"><value>Стокови документи</value></data>
   <data name="InvoiceTypes" xml:space="preserve"><value>Фактурни документи</value></data>
   <data name="Incoming" xml:space="preserve"><value>Входящ</value></data>
   <data name="Outgoing" xml:space="preserve"><value>Изходящ</value></data>
   <data name="DocumentType1" xml:space="preserve"><value>Стокова разписка</value></data>
   <data name="DocumentType2" xml:space="preserve"><value>Кредитна разписка</value></data>
-  <data name="DocumentType3" xml:space="preserve"><value>Доставка</value></data>
-  <data name="DocumentType4" xml:space="preserve"><value>Връщане към доставчик</value></data>
-  <data name="DocumentType5" xml:space="preserve"><value>Прехвърляне от склад</value></data>
-  <data name="DocumentType6" xml:space="preserve"><value>Прехвърляне в склад</value></data>
+  <data name="DocumentType5" xml:space="preserve"><value>Прехвърляне</value></data>
   <data name="DocumentType7" xml:space="preserve"><value>Вход от производство</value></data>
   <data name="DocumentType8" xml:space="preserve"><value>Брак</value></data>
-  <data name="DocumentType9" xml:space="preserve"><value>Инвентаризация – излишък</value></data>
-  <data name="DocumentType10" xml:space="preserve"><value>Инвентаризация – липса</value></data>
+  <data name="DocumentType9" xml:space="preserve"><value>Инвентаризация</value></data>
   <data name="DocumentType11" xml:space="preserve"><value>Начални наличности</value></data>
   <data name="InvoiceType1" xml:space="preserve"><value>Фактура</value></data>
   <data name="InvoiceType2" xml:space="preserve"><value>Кредитно известие</value></data>
@@ -88,9 +84,6 @@
   <data name="InvoiceType4" xml:space="preserve"><value>Авансова фактура</value></data>
   <data name="InvoiceType5" xml:space="preserve"><value>Проформа фактура</value></data>
   <data name="InvoiceType6" xml:space="preserve"><value>Отчет за продажбите</value></data>
-  <data name="InvoiceType7" xml:space="preserve"><value>Входяща фактура</value></data>
-  <data name="InvoiceType8" xml:space="preserve"><value>Входящо кредитно известие</value></data>
-  <data name="InvoiceType9" xml:space="preserve"><value>Входящо дебитно известие</value></data>
   <data name="InvalidCompany" xml:space="preserve"><value>Изберете активна фирма титуляр от резултатите.</value></data>
   <data name="StaleRegister" xml:space="preserve"><value>Настройките са променени. Презаредете страницата и проверете избраната фирма.</value></data>
   <data name="InvalidStoreName" xml:space="preserve"><value>Въведете име на склада до 400 знака.</value></data>

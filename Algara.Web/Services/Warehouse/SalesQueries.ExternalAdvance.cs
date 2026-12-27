@@ -8,7 +8,7 @@ public sealed partial class SalesQueries
 {
     internal Task<bool> InvoiceNumberTakenAsync(int companyN, string number, CancellationToken ct) =>
         db.Invoices.AnyAsync(i => i.CompanyN == companyN &&
-            i.InvoiceNumberN == InvoiceNumber.Issued && i.Number == number, ct);
+            i.Direction == DocumentDirection.Outgoing && i.InvoiceNumberN == InvoiceNumber.Issued && i.Number == number, ct);
 
     public async Task<bool> IsExternalAdvanceSourceAsync(long paymentN, CancellationToken ct) =>
         await CompanyAsync(ct) is { } company && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N &&
@@ -24,7 +24,7 @@ public sealed partial class SalesQueries
         if (payment == null) return null;
 
         var receipt = await Documents(company.N).Where(d => d.OrderN == payment.OrderN &&
-                d.DocumentTypeN == DocumentType.Sale)
+                d.DocumentTypeN == DocumentType.Receipt)
             .Select(d => new { d.N, d.Number, d.DocumentDate, d.PayType }).SingleOrDefaultAsync(ct);
         var prior = await InvoicedAdvancesAsync(company.N, [payment.OrderN], ct);
         var draft = await BuildAdvanceAsync(company, payment, prior, recipientN, recipientSearch, ct);

@@ -9,7 +9,14 @@
     {
         <div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-top">
             <div>
-                <a asp-action="Document" asp-route-n="@part.Receipt.N" class="aw-link">Стокова разписка №@part.Receipt.Number</a>
+                @if (Model.CancelledReceipts.Contains(part.Receipt.N))
+                {
+                    <span>Стокова разписка №@part.Receipt.Number</span>
+                }
+                else
+                {
+                    <a asp-action="Document" asp-route-n="@part.Receipt.N" class="aw-link">Стокова разписка №@part.Receipt.Number</a>
+                }
                 · @part.Receipt.DocumentDate.ToString("dd.MM.yyyy") · @part.Store ·
                 <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@part.Receipt.OrderN" class="aw-link">Поръчка №@part.Receipt.OrderN</a>
                 @foreach (var d in part.Deductions)

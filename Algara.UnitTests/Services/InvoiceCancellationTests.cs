@@ -178,7 +178,7 @@ public sealed class InvoiceCancellationTests
 
     private static Invoice Sale(int id) => new()
     {
-        N = id, CompanyN = 9, PartnerN = 11, InvoiceTypeN = InvoiceType.Sale,
+        N = id, CompanyN = 9, PartnerN = 11, InvoiceTypeN = InvoiceType.Sale, Direction = DocumentDirection.Outgoing,
         Number = id.ToString("D10"), InvoiceDate = new(2026, 12, id), Standalone = new() { RecipientN = 21 },
         NetAmount = 100m, VatAmount = 20m, TotalAmount = 120m,
         Items =
@@ -198,6 +198,9 @@ public sealed class InvoiceCancellationTests
         duplicate.Items.Reverse();
         Assert.True(CancellationRules.SameSale(original, duplicate));
         Assert.False(CancellationRules.SameSale(original, original));
+        duplicate.Direction = DocumentDirection.Incoming;
+        Assert.False(CancellationRules.SameSale(original, duplicate));
+        duplicate.Direction = DocumentDirection.Outgoing;
         duplicate.Items[1].VariantN++;
         Assert.False(CancellationRules.SameSale(original, duplicate));
         duplicate = Sale(7);
@@ -262,6 +265,54 @@ public sealed class InvoiceCancellationTests
         Assert.Equal(table, link.PrincipalEntityType);
         Assert.False(link.IsRequired);
         Assert.Equal(DeleteBehavior.Restrict, link.DeleteBehavior);
+    }
+
+    [Fact]
+    public void AnOriginalAndItsReplacementCanInvoiceTheSameDocumentItem()
+    {
+        using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
+        var item = db.Model.FindEntityType(typeof(InvoiceItem))!;
+        var source = Assert.Single(item.GetForeignKeys(), f => f.PrincipalEntityType.ClrType == typeof(DocumentItem));
+        Assert.False(source.IsUnique);
+        Assert.Equal(nameof(InvoiceItem.DocumentItemN), Assert.Single(source.Properties).Name);
+        var index = Assert.Single(item.GetIndexes(), x => x.IsUnique &&
+            x.Properties.Any(p => p.Name == nameof(InvoiceItem.DocumentItemN)));
+        Assert.Equal(new[] { nameof(InvoiceItem.InvoiceN), nameof(InvoiceItem.DocumentItemN) },
+            index.Properties.Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, 11)]
+    [InlineData(true, null)]
+    [InlineData(true, 11)]
+    public void MovingATrackedReceiptLineChangesOnlyItsHeaderAndStandaloneSource(bool standalone, int? legacy)
+    {
+        using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
+        var line = new DocumentItem
+        {
+            N = 20, OriginalItemN = legacy, ProductN = 9, Quantity = -2, UnitPrice = 120m,
+            CostPrice = legacy.HasValue ? null : 53.123456m, StockValue = legacy.HasValue ? null : -106.246912m,
+            SourceInvoiceItemN = standalone ? 21 : null
+        };
+        var original = new Document { N = 1, Items = [line], IsCancelled = true };
+        db.Attach(original);
+        var replacement = new Document { N = 2 };
+        db.Add(replacement);
+        if (standalone) line.SourceInvoiceItemN = 22;
+        line.Document = replacement;
+        db.ChangeTracker.DetectChanges();
+
+        Assert.Empty(original.Items);
+        Assert.Same(line, Assert.Single(replacement.Items));
+        Assert.Equal(legacy, line.OriginalItemN);
+        Assert.Equal(20, line.N);
+        Assert.Equal(replacement.N, line.DocumentN);
+        var entry = Assert.Single(db.ChangeTracker.Entries<DocumentItem>());
+        Assert.Equal(EntityState.Modified, entry.State);
+        var changed = entry.Properties.Where(p => p.IsModified).Select(p => p.Metadata.Name).Order();
+        Assert.Equal(standalone ? new[] { nameof(DocumentItem.DocumentN), nameof(DocumentItem.SourceInvoiceItemN) }
+            : new[] { nameof(DocumentItem.DocumentN) }, changed);
     }
 
     [Fact]

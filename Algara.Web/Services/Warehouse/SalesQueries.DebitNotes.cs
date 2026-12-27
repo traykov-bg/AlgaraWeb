@@ -11,7 +11,8 @@ public sealed partial class SalesQueries
     private IQueryable<InvoiceDetail> Debits(int companyN) =>
         db.InvoiceDebitNotes.AsNoTracking().Where(d => d.CompanyN == companyN &&
             d.Invoice.InvoiceTypeN == InvoiceType.Debit && d.Invoice.Status == "Issued" &&
-            d.Invoice.Direction == DocumentDirection.Outgoing && d.SourceInvoice!.InvoiceTypeN == InvoiceType.Sale);
+            d.Invoice.Direction == DocumentDirection.Outgoing && d.SourceInvoice!.Direction == DocumentDirection.Outgoing &&
+            d.SourceInvoice.InvoiceTypeN == InvoiceType.Sale);
 
     public async Task<List<DebitLink>> DebitLinksAsync(int sourceInvoiceN, int? receiptN, CancellationToken ct)
     {
@@ -37,7 +38,7 @@ public sealed partial class SalesQueries
                              join o in db.Orders on r.OrderN equals o.N
                              where r.InvoiceN == source.N && r.Document.OrderN == o.N &&
                                 r.Document.Store.Partner.CompanyPartnerN == source.CompanyN &&
-                                r.Document.DocumentTypeN == DocumentType.Sale &&
+                                r.Document.DocumentTypeN == DocumentType.Receipt &&
                                 r.Document.Direction == DocumentDirection.Outgoing &&
                                 (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped)
                              orderby r.DocumentN
@@ -52,7 +53,8 @@ public sealed partial class SalesQueries
         var link = await db.InvoiceDetails.AsNoTracking().Where(d => d.InvoiceN == n && d.CompanyN == company.N &&
                 d.InvoiceTypeN == InvoiceType.Debit && d.Invoice.InvoiceTypeN == InvoiceType.Debit &&
                 (d.Invoice.Status == "Issued" || d.Invoice.Status == "Cancelled") &&
-                d.Invoice.Direction == DocumentDirection.Outgoing && d.SourceInvoice!.InvoiceTypeN == InvoiceType.Sale)
+                d.Invoice.Direction == DocumentDirection.Outgoing && d.SourceInvoice!.Direction == DocumentDirection.Outgoing &&
+                d.SourceInvoice.InvoiceTypeN == InvoiceType.Sale)
             .Include(d => d.Invoice).ThenInclude(i => i.Items).ThenInclude(l => l.Details)
             .Include(d => d.SourceInvoice!).ThenInclude(i => i.Standalone)
             .Include(d => d.SourceInvoice!).ThenInclude(i => i.Receipts)
@@ -140,7 +142,7 @@ public sealed partial class SalesQueries
                 var qty = rest?.Quantity ?? 0;
                 if (qty > item.Quantity || line.IsService != item.IsService) return null;
                 page.Lines.Add(new(item.N, item.Name, item.Specification, item.Unit, item.IsService,
-                    qty, line.Quantity - qty, rest?.Amount ?? 0m)
+                    qty, line.Units - qty, rest?.Amount ?? 0m)
                     { ProductN = item.ProductN, VariantN = item.VariantN, Sku = item.Sku });
             }
         }

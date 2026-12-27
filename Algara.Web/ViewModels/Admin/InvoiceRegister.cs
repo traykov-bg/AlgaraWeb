@@ -35,4 +35,4 @@ public sealed record InvoiceRegisterAdvance(int OrderN, long PaymentN, bool Dedu
     public bool IsExternal { get; init; }
 }
 
-public sealed record InvoiceRegisterReceipt(int DocumentN, int OrderN, string Number, string Store);
+public sealed record InvoiceRegisterReceipt(int DocumentN, int OrderN, string Number, string Store, bool IsCancelled = false);

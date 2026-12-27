@@ -41,9 +41,9 @@ public sealed class DocumentRegisterService(ShopDbContext db, TimeProvider clock
             NewStore = new() { CompanyN = register.CompanyN, Version = version },
             InitialInvoice = new() { CompanyN = register.CompanyN, Version = version },
             DocumentTypes = await db.DocumentTypes.OrderBy(t => t.N)
-                .Select(t => new RegisterTypeRow(t.N, t.Name, t.Direction == DocumentDirection.Incoming, null)).ToListAsync(ct),
+                .Select(t => new RegisterTypeRow(t.N, t.Name)).ToListAsync(ct),
             InvoiceTypes = await db.InvoiceTypes.OrderBy(t => t.N)
-                .Select(t => new RegisterTypeRow(t.N, t.Name, t.Direction == DocumentDirection.Incoming, t.InvoiceNumberN)).ToListAsync(ct)
+                .Select(t => new RegisterTypeRow(t.N, t.Name)).ToListAsync(ct)
         };
         if (register.CompanyN is not int companyN) return result;
         result.Company = await Companies.Where(p => p.N == companyN)

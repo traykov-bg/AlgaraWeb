@@ -23,15 +23,20 @@ public sealed partial class SalesQueries
             .Select(g => g.Key.OrderN);
 
     // At handover the receipt becomes the only source for a new sales invoice.
-    private IQueryable<OrderPayment> AdvancePayments(int? orderN) =>
-        UnreportedAdvancePayments().Where(p => (!orderN.HasValue || p.OrderN == orderN) &&
+    private IQueryable<OrderPayment> AdvancePayments(int? orderN, int companyN)
+    {
+        var reopened = ReopenedHandoverOrders(db.Documents, companyN);
+        return UnreportedAdvancePayments().Where(p => (!orderN.HasValue || p.OrderN == orderN) &&
             p.Kind == PaymentEntryKind.Receipt && p.Amount > 0 &&
+            (p.Order.CreationChannel != "DirectSale" || reopened.Contains(p.OrderN)) &&
             (p.Order.Status == OrderStatus.Pending || p.Order.Status == OrderStatus.Confirmed) &&
-            !db.ActiveDocuments.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Sale));
+            !db.ActiveDocuments.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Receipt &&
+                d.Direction == DocumentDirection.Outgoing));
+    }
 
     public async Task<bool> IsAdvanceSourceAsync(long paymentN, CancellationToken ct) =>
         await CompanyAsync(ct) is { } company && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N &&
-        await AdvancePayments(null).AnyAsync(p => p.N == paymentN &&
+        await AdvancePayments(null, company.N).AnyAsync(p => p.N == paymentN &&
             !db.InvoiceAdvances.Any(a => a.PaymentN == paymentN), ct);
 
     private Task<Partner?> RecipientAsync(int companyN, int? selected, CancellationToken ct) =>
@@ -180,7 +185,7 @@ public sealed partial class SalesQueries
     {
         if (await CompanyAsync(ct) is not { } company ||
             await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
-        var payment = await AdvancePayments(null).Include(p => p.Order)
+        var payment = await AdvancePayments(null, company.N).Include(p => p.Order)
             .SingleOrDefaultAsync(p => p.N == paymentN, ct);
         if (payment == null || await db.InvoiceAdvances.AnyAsync(a => a.PaymentN == paymentN, ct)) return null;
         var prior = await InvoicedAdvancesAsync(company.N, [payment.OrderN], ct);

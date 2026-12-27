@@ -11,15 +11,15 @@ public sealed class SingleSalesReportTests
 
     private static Document Handover() => new()
     {
-        DocumentTypeN = DocumentType.Sale, Direction = DocumentDirection.Outgoing,
+        DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing,
         N = 701, Number = "329", OrderN = 590, PartnerN = 31, StoreN = 11, DocumentDate = Day,
         PartnerSnapshot = """{"Site":{"SiteName":"Клиент на дребно"}}""",
         IssuerSnapshot = """{"Site":{"SiteName":"Магазин"}}""",
         NetAmount = 1000, VatAmount = 200, TotalAmount = 1200, PaidAtIssue = 360,
         Items =
         [
-            new() { N = 459, ProductN = 8, Quantity = 1, UnitPrice = 600, UnitPriceIncludesVat = true, VatRate = 20 },
-            new() { N = 460, ProductN = 8, Quantity = 1, UnitPrice = 600, UnitPriceIncludesVat = true, VatRate = 20 }
+            new() { N = 459, ProductN = 8, Quantity = -1, UnitPrice = 600, UnitPriceIncludesVat = true, VatRate = 20 },
+            new() { N = 460, ProductN = 8, Quantity = -1, UnitPrice = 600, UnitPriceIncludesVat = true, VatRate = 20 }
         ]
     };
 
@@ -74,6 +74,7 @@ public sealed class SingleSalesReportTests
         Assert.Equal("329", frozen.Documents[0].No);
         Assert.Equal(590, frozen.Documents[0].Order);
         Assert.Equal([459, 460], frozen.Documents[0].Lines.Select(l => l.ItemN));
+        Assert.All(frozen.Documents[0].Lines, line => Assert.Equal(1, line.Qty));
         Assert.Equal(701, report.Sources.Single(s => s.Kind == "Sale").DocumentN);
         if (!prior)
         {

@@ -2,13 +2,17 @@
 @{
     Layout = "_AdminLayout";
     var d = Model.Document;
-    var delivery = d.DocumentTypeN == DocumentType.Delivery;
+    var delivery = Model.IsDelivery;
+    var inventory = d.DocumentTypeN == DocumentType.Inventory;
+    var quantityLabel = inventory ? "Разлика" : "Брой";
+    var valueLabel = inventory ? "Промяна в стойността" : "Стойност без ДДС";
     var origin = Model.Origin ?? new WarehouseFilter { Tab = delivery ? "deliveries" : "moves" };
     var routes = Model.Origin?.Routes();
     var title = $"{Model.Type} №{d.Number}";
     ViewData["Title"] = title;
     var amounts = WarehouseValuation.Calculate(d.Items);
     string Euro(decimal amount) => amount.ToString("N2") + " €";
+    string Signed(decimal amount) => amount.ToString("+#,##0.00####;-#,##0.00####;0.00") + " €";
     string ActionName(string code) => code switch
     {
         "Posted" => "Заведен документ", "TransferReceived" => "Прието прехвърляне", "TransferReversed" => "Обратно прехвърляне",
@@ -39,8 +43,9 @@
     <dl class="wh-info">
         @if (Model.PartnerName != null)
         {
-            <div><dt>@(delivery ? "Доставчик" : d.DocumentTypeN == DocumentType.TransferOut ? "Към склад" : "От склад")</dt><dd>@Model.PartnerName</dd></div>
+            <div><dt>@(d.DocumentTypeN == DocumentType.Transfer ? d.Direction == DocumentDirection.Outgoing ? "Към склад" : "От склад" : "Доставчик")</dt><dd>@Model.PartnerName</dd></div>
         }
+        <div><dt>Посока на документа</dt><dd>@(d.Direction == DocumentDirection.Incoming ? "Входящ" : "Изходящ")</dd></div>
         <div><dt>Дата на документа</dt><dd>@d.DocumentDate.ToString("dd.MM.yyyy")</dd></div>
         <div><dt>Дата на движение</dt><dd>@d.PostedOn.ToString("dd.MM.yyyy")</dd></div>
         @if (delivery)
@@ -65,31 +70,48 @@
         </div>
     }
     <table class="wh-table">
-        <thead><tr><th>Артикул и вариант</th><th>Брой</th><th>Ед. цена</th>@if (delivery) { <th>Отстъпка</th> }<th>Стойност без ДДС</th></tr></thead>
+        <thead><tr><th>Артикул и вариант</th><th>@quantityLabel</th><th>Ед. цена</th>@if (delivery) { <th>Отстъпка</th> }<th>@valueLabel</th></tr></thead>
         <tbody>
         @for (int i = 0; i < d.Items.Count; i++)
         {
             var line = d.Items[i];
             <tr>
                 <td>@line.Name</td>
-                <td data-label="Брой">@line.Quantity @line.Unit</td>
+                <td data-label="@quantityLabel">@(inventory ? line.Quantity.ToString("+0;-0;0") : line.Units.ToString()) @line.Unit</td>
                 <td data-label="Ед. цена">
                     @line.UnitPrice.ToString("#,##0.00####") €
                     @if (delivery) { <small>@(line.UnitPriceIncludesVat ? "с ДДС" : "без ДДС")</small> }
                 </td>
                 @if (delivery) { <td data-label="Отстъпка">@line.Discount.ToString("0.##")%</td> }
-                <td data-label="Стойност без ДДС"><strong>@Euro(amounts.NetByLine[i])</strong></td>
+                <td data-label="@valueLabel"><strong>@(inventory ? Signed(line.StockValue!.Value) : Euro(amounts.NetByLine[i]))</strong></td>
             </tr>
         }
         </tbody>
     </table>
     <div class="wh-balance">
-        @if (delivery) { <span>Без ДДС @Euro(d.NetAmount)</span><span>ДДС @Euro(d.VatAmount)</span> }
-        <strong>Общо @Euro(d.TotalAmount)</strong>
+        @if (inventory)
+        {
+            var surplus = d.Items.Where(i => i.Quantity > 0).ToArray();
+            var shortage = d.Items.Where(i => i.Quantity < 0).ToArray();
+            if (surplus.Length > 0)
+            {
+                <span>Излишък +@surplus.Sum(i => (long)i.Quantity) бр. · @Signed(surplus.Sum(i => i.StockValue!.Value))</span>
+            }
+            if (shortage.Length > 0)
+            {
+                <span>Липса @shortage.Sum(i => (long)i.Quantity) бр. · @Signed(shortage.Sum(i => i.StockValue!.Value))</span>
+            }
+            <strong>Обща промяна @d.Items.Sum(i => (long)i.Quantity).ToString("+0;-0;0") бр. · @Signed(d.Items.Sum(i => i.StockValue!.Value))</strong>
+        }
+        else
+        {
+            if (delivery) { <span>Без ДДС @Euro(d.NetAmount)</span><span>ДДС @Euro(d.VatAmount)</span> }
+            <strong>Общо @Euro(d.TotalAmount)</strong>
+        }
     </div>
     @if (Model.Revaluation != 0m)
     {
-        <p class="wh-note">Преоценка в склада на изписване · <strong>@Model.Revaluation.ToString("+0.00####;-0.00####") €</strong> за прехвърлените бройки.</p>
+        <p class="wh-note">Преоценка при прехвърлянето · <strong>@Signed(Model.Revaluation)</strong> за прехвърлените бройки.</p>
     }
     @if (!string.IsNullOrWhiteSpace(d.Note)) { <p class="wh-comment">@d.Note</p> }
 </section>

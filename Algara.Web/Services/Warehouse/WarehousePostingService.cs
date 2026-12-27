@@ -85,7 +85,8 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
     }
 
     private async Task<Document> DeliveryAsync(int documentN, int companyN, CancellationToken ct) =>
-        await db.Documents.SingleOrDefaultAsync(d => d.N == documentN && d.DocumentTypeN == DocumentType.Delivery &&
+        await db.Documents.SingleOrDefaultAsync(d => d.N == documentN && d.DocumentTypeN == DocumentType.Receipt &&
+            d.Direction == DocumentDirection.Incoming &&
             d.PartnerN.HasValue && d.Store.Partner.IsActive && d.Store.Partner.CompanyPartnerN == companyN, ct)
         ?? throw new Rejected("Доставката не е намерена за избраната фирма.");
 
@@ -100,7 +101,8 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
 
     private async Task CheckReferenceAsync(int companyN, int supplierN, string number, CancellationToken ct)
     {
-        if (await db.Documents.AnyAsync(d => d.DocumentTypeN == DocumentType.Delivery && d.IsSupplierNumber &&
+        if (await db.Documents.AnyAsync(d => d.DocumentTypeN == DocumentType.Receipt &&
+                d.Direction == DocumentDirection.Incoming && d.IsSupplierNumber &&
                 d.PartnerN == supplierN && d.Number == number && d.Store.Partner.CompanyPartnerN == companyN, ct))
             throw new Rejected(Duplicate);
     }

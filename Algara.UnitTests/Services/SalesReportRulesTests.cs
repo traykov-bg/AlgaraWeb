@@ -118,7 +118,7 @@ public sealed class SalesReportRulesTests
     [InlineData(false, -2)]
     public void CreditAmountsAndQuantitiesAreSignedIndependently(bool priceOnly, int qty)
     {
-        var doc = new Document { DocumentTypeN = DocumentType.Credit };
+        var doc = new Document { DocumentTypeN = DocumentType.Credit, Direction = DocumentDirection.Outgoing };
         doc.Items.Add(new()
         {
             N = 99, Document = doc, ProductN = 82, SourceDocumentItemN = 77, VariantN = 4,
@@ -135,14 +135,15 @@ public sealed class SalesReportRulesTests
     [Fact]
     public void MixedRatesServicesDiscountsAndRoundingReconcileAtLineLevel()
     {
-        var doc = new Document { DocumentTypeN = DocumentType.Sale };
+        var doc = new Document { DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing };
         doc.Items.AddRange([
             new() { Document = doc, N = 3, UnitPrice = 10, Discount = 10, Quantity = 1, UnitPriceIncludesVat = true, IsService = true, VatRate = 0 },
-            new() { Document = doc, N = 2, UnitPrice = .03m, Quantity = 1, UnitPriceIncludesVat = true, VatRate = 20 },
-            new() { Document = doc, N = 1, UnitPrice = .03m, Quantity = 1, UnitPriceIncludesVat = true, VatRate = 20 }
+            new() { Document = doc, N = 2, UnitPrice = .03m, Quantity = -1, UnitPriceIncludesVat = true, VatRate = 20 },
+            new() { Document = doc, N = 1, UnitPrice = .03m, Quantity = -1, UnitPriceIncludesVat = true, VatRate = 20 }
         ]);
         var lines = Lines(doc);
         Assert.Equal([1, 2, 3], lines.Select(l => l.ItemN));
+        Assert.All(lines, line => Assert.Equal(1, line.Qty));
         Assert.Equal([3L, 2L, 900L], lines.Select(l => l.Net));
         Assert.Equal(1, lines.Sum(l => l.Vat));
         Assert.Equal(906, lines.Sum(l => l.Gross));

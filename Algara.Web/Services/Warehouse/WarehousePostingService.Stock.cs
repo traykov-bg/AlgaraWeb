@@ -8,8 +8,6 @@ namespace Algara.Web.Services.Warehouse;
 
 public sealed partial class WarehousePostingService
 {
-    private const int Production = 7, Scrap = 8, Surplus = 9, Shortage = 10, Opening = 11;
-
     private async Task<Document> PostStockAsync(Posting p, WarehouseInput form, CancellationToken ct)
     {
         if (form.SubmissionId == Guid.Empty || form.Note?.Length > 2000 || form.Lines.Count == 0)
@@ -84,15 +82,16 @@ public sealed partial class WarehousePostingService
         var stocks = form.Lines.Select(x => Position(source.N, x)).ToList();
         var type = form.Operation switch
         {
-            "opening" => Opening, "production" => Production, "delivery" => DocumentType.Delivery,
-            "transfer" => DocumentType.TransferOut, "scrap" => Scrap,
+            "opening" => DocumentType.Opening, "production" => DocumentType.Production, "delivery" => DocumentType.Receipt,
+            "transfer" => DocumentType.Transfer, "scrap" => DocumentType.Scrap,
             _ => throw new Rejected("Изберете складова операция.")
         };
-        if (type == Opening && (stocks.Distinct().Count() != stocks.Count || stocks.Any(s => s.N != 0)))
+        if (type == DocumentType.Opening && (stocks.Distinct().Count() != stocks.Count || stocks.Any(s => s.N != 0)))
             throw new Rejected("Началното салдо се въвежда само веднъж за всеки артикул и вариант в склада.");
 
-        var outgoing = type is DocumentType.TransferOut or Scrap;
-        var document = Header(p, form, type, outgoing, source, partner, form.SubmissionId);
+        var outgoing = type is DocumentType.Transfer or DocumentType.Scrap;
+        var direction = outgoing ? DocumentDirection.Outgoing : DocumentDirection.Incoming;
+        var document = Header(p, form, type, direction, source, partner, form.SubmissionId);
         document.IsSupplierNumber = reference != null;
         document.SourceDocumentN = form.SourceDocumentN;
         WarehouseWithdrawal? withdrawal = null;
@@ -106,7 +105,7 @@ public sealed partial class WarehousePostingService
             if (!string.IsNullOrEmpty(line.Version) &&
                 (stock.N == 0 || Convert.ToBase64String(stock.RowVersion) != line.Version))
                 throw new Rejected(Stale);
-            if (line.OrderItemN.HasValue && type is not (Production or DocumentType.TransferOut))
+            if (line.OrderItemN.HasValue && type is not (DocumentType.Production or DocumentType.Transfer))
                 throw new Rejected("Ред от поръчка може да се посочи само при производство или прехвърляне.");
             if (line.Quantity is < 1 or > 9999)
                 throw new Rejected("Проверете количеството. Допускат се цели бройки до 9999.");
@@ -131,7 +130,7 @@ public sealed partial class WarehousePostingService
             document.Items.Add(new DocumentItem
             {
                 ProductN = line.ProductN, VariantN = line.VariantN, OrderItemN = line.OrderItemN,
-                Quantity = quantity, Name = name, Unit = "бр.", UnitPrice = price.Value,
+                Quantity = outgoing ? -quantity : quantity, Name = name, Unit = "бр.", UnitPrice = price.Value,
                 VatRate = delivery ? 20m : 0m, Discount = line.Discount,
                 UnitPriceIncludesVat = gross
             });
@@ -147,14 +146,14 @@ public sealed partial class WarehousePostingService
         if (transfer)
         {
             if (form.SourceDocumentN is int originalN) await CheckReversalAsync(p, document, originalN, ct);
-            mirror = Header(p, form, DocumentType.TransferIn, false, partner!, source, Guid.NewGuid());
+            mirror = Header(p, form, DocumentType.Transfer, DocumentDirection.Incoming, partner!, source, Guid.NewGuid());
             mirror.OrderN = document.OrderN;
             mirror.SourceDocument = document;
             var sent = document.Items.Single();
             mirror.Items.Add(new DocumentItem
             {
                 ProductN = sent.ProductN, VariantN = sent.VariantN, OrderItemN = sent.OrderItemN,
-                Quantity = sent.Quantity, Name = sent.Name, Unit = sent.Unit, UnitPrice = sent.UnitPrice,
+                Quantity = sent.Units, Name = sent.Name, Unit = sent.Unit, UnitPrice = sent.UnitPrice,
                 SourceDocumentItem = sent
             });
         }
@@ -173,21 +172,20 @@ public sealed partial class WarehousePostingService
         {
             var item = document.Items[i];
             var stock = stocks[i];
-            if (withdrawal != null)
-                Move(stock, item, -item.Quantity, -withdrawal.TransferValue, withdrawal.Revaluation);
-            else Move(stock, item, item.Quantity, amounts.NetByLine[i]);
+            // The sender relinquishes the carrying value. Only the receiver takes the transfer price.
+            Move(document.StoreN, stock, item, withdrawal == null ? amounts.NetByLine[i] : -withdrawal.CarryingValue);
             string? error = null;
             if (mirror != null)
             {
                 var target = Position(mirror.StoreN, form.Lines[i]);
-                Move(target, mirror.Items[i], item.Quantity, withdrawal!.TransferValue);
+                Move(mirror.StoreN, target, mirror.Items[i], withdrawal!.TransferValue);
                 if (item.OrderItemN.HasValue)
                     error = await WarehouseReservations.MoveAsync(db, stock, target, item.OrderItemN.Value,
-                        item.Quantity, p.ActorId, p.Now, ct);
+                        item.Units, p.ActorId, p.Now, ct);
             }
             else if (item.OrderItemN.HasValue)
                 error = await WarehouseReservations.ReserveAsync(db, stock, item.OrderItemN.Value,
-                    item.Quantity, p.ActorId, p.Now, ct);
+                    item.Units, p.ActorId, p.Now, ct);
             if (error != null) throw new Rejected(error);
         }
         return document;
@@ -198,17 +196,20 @@ public sealed partial class WarehousePostingService
     public static bool ValidUnitPrice(decimal price, bool gross) =>
         price >= 0.01m && price <= (gross ? 1199999.99m : 999999.99m) && decimal.Round(price, 6) == price;
 
-    private void Move(StoreStock stock, DocumentItem item, int quantity, decimal value, decimal revaluation = 0m)
+    private static void Move(int storeN, StoreStock stock, DocumentItem item, decimal value)
     {
-        if ((long)stock.Quantity + quantity > 1_000_000)
+        if (item.Quantity == 0 || item.IsService || item.ValueOnly || item.OriginalItemN.HasValue ||
+            storeN != stock.StoreN || item.ProductN != stock.ProductN || item.VariantN != stock.VariantN ||
+            value != 0m && Math.Sign(value) != Math.Sign(item.Quantity))
+            throw new Rejected(Stale);
+        if ((long)stock.Quantity + item.Quantity > 1_000_000)
             throw new Rejected("Наличността на артикул в един склад не може да надвишава 1 000 000 броя.");
-        stock.Quantity += quantity;
-        stock.StockValue += value + revaluation;
-        db.StockMovements.Add(new StockMovement
-        {
-            StoreStock = stock, DocumentItem = item, Quantity = quantity, Value = value, Revaluation = revaluation,
-            QuantityAfter = stock.Quantity, StockValueAfter = stock.StockValue
-        });
+        if (stock.Quantity + item.Quantity < 0 || stock.StockValue + value < 0m)
+            throw new Rejected(Stale);
+        item.StockValue = value;
+        item.CostPrice = decimal.Round(Math.Abs(value) / item.Units, 6, MidpointRounding.AwayFromZero);
+        stock.Quantity += item.Quantity;
+        stock.StockValue += value;
     }
 
     private Task<Dictionary<int, Product>> ProductsAsync(List<int> productIds, CancellationToken ct) =>
@@ -235,12 +236,15 @@ public sealed partial class WarehousePostingService
     private async Task CheckReversalAsync(Posting p, Document reverse, int originalN, CancellationToken ct)
     {
         var original = await db.Documents.Include(d => d.Items).SingleOrDefaultAsync(d =>
-            d.DocumentTypeN == DocumentType.TransferOut && d.N == originalN && d.SourceDocumentN == null &&
+            d.DocumentTypeN == DocumentType.Transfer && d.Direction == DocumentDirection.Outgoing &&
+            d.N == originalN && d.SourceDocumentN == null &&
             d.StoreN == reverse.PartnerN && d.PartnerN == reverse.StoreN, ct);
         var line = reverse.Items.Single();
         if (original?.Items.Count != 1 ||
-            !await db.Documents.AnyAsync(d => d.SourceDocumentN == originalN && d.DocumentTypeN == DocumentType.TransferIn, ct) ||
-            await db.Documents.AnyAsync(d => d.SourceDocumentN == originalN && d.DocumentTypeN == DocumentType.TransferOut, ct))
+            !await db.Documents.AnyAsync(d => d.SourceDocumentN == originalN && d.DocumentTypeN == DocumentType.Transfer &&
+                d.Direction == DocumentDirection.Incoming && d.StoreN == reverse.StoreN && d.PartnerN == reverse.PartnerN, ct) ||
+            await db.Documents.AnyAsync(d => d.SourceDocumentN == originalN && d.DocumentTypeN == DocumentType.Transfer &&
+                d.Direction == DocumentDirection.Outgoing, ct))
             throw new Rejected("Изберете завършено прехвърляне без вече записана обратна операция.");
         var sent = original.Items.Single();
         if (sent.ProductN != line.ProductN || sent.VariantN != line.VariantN || sent.OrderItemN != line.OrderItemN ||
@@ -255,7 +259,7 @@ public sealed partial class WarehousePostingService
         try
         {
             if (mirror == null)
-                document.Number = await numbers.AllocateDocumentAsync(document.StoreN, document.DocumentTypeN, reference, ct);
+                document.Number = await numbers.AllocateDocumentAsync(document.StoreN, document.DocumentTypeN, document.Direction, reference, ct);
             else (document.Number, mirror.Number) = await numbers.AllocateTransferAsync(document.StoreN, mirror.StoreN, ct);
         }
         catch (InvalidOperationException)
@@ -264,15 +268,15 @@ public sealed partial class WarehousePostingService
         }
     }
 
-    private static Document Header(Posting p, WarehouseInput form, int type, bool outgoing, Partner store, Partner? partner, Guid id)
+    private static Document Header(Posting p, WarehouseInput form, int type, DocumentDirection direction, Partner store, Partner? partner, Guid id)
     {
-        var delivery = type == DocumentType.Delivery;
-        var date = delivery || type == Opening ? form.DocumentDate!.Value : p.Today;
+        var delivery = type == DocumentType.Receipt && direction == DocumentDirection.Incoming;
+        var date = delivery || type == DocumentType.Opening ? form.DocumentDate!.Value : p.Today;
         return new Document
         {
             StoreN = store.N, PartnerN = partner?.N, DocumentTypeN = type, SubmissionId = id,
-            Direction = outgoing ? DocumentDirection.Outgoing : DocumentDirection.Incoming,
-            PostedOn = type == Opening ? date : p.Today, DocumentDate = date, DueOn = delivery ? form.DueOn : null,
+            Direction = direction,
+            PostedOn = type == DocumentType.Opening ? date : p.Today, DocumentDate = date, DueOn = delivery ? form.DueOn : null,
             Note = form.Note?.Trim(), PricesIncludeVat = delivery && form.PricesIncludeVat,
             CreatedById = p.ActorId, CreatedByName = p.ActorName, CreatedAtUtc = p.Now,
             IssuerSnapshot = Snapshot(p.Company, store), PartnerSnapshot = partner == null ? null : Snapshot(partner.Company ?? partner, partner)

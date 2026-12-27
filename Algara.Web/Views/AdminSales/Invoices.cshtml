@@ -207,6 +207,10 @@ else
                             {
                                 <small><a asp-action="Document" asp-route-n="@debit.ReceiptN">Разписка №@debit.ReceiptNumber</a></small>
                             }
+                            else if (debit.ReceiptNumber != null)
+                            {
+                                <small>Разписка №@debit.ReceiptNumber</small>
+                            }
                             @if (debit.OrderN.HasValue)
                             {
                                 <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@debit.OrderN">Поръчка №@debit.OrderN</a></small>
@@ -246,7 +250,14 @@ else
                         @foreach (var receipt in row.Receipts)
                         {
                             <div>
-                                <a asp-action="Document" asp-route-n="@receipt.DocumentN">№@receipt.Number · @receipt.Store</a>
+                                @if (receipt.IsCancelled)
+                                {
+                                    <span>№@receipt.Number · @receipt.Store</span>
+                                }
+                                else
+                                {
+                                    <a asp-action="Document" asp-route-n="@receipt.DocumentN">№@receipt.Number · @receipt.Store</a>
+                                }
                                 <small><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@receipt.OrderN">Поръчка №@receipt.OrderN</a></small>
                             </div>
                         }

@@ -10,18 +10,24 @@ namespace Algara.Data.Data;
 /// </summary>
 public sealed class DocumentNumberAllocator(ShopDbContext db)
 {
-    public async Task<string> AllocateDocumentAsync(int storeN, int documentTypeN, string? suppliedNumber = null,
-        CancellationToken ct = default)
+    public async Task<string> AllocateDocumentAsync(int storeN, int documentTypeN, DocumentDirection direction,
+        string? suppliedNumber = null, CancellationToken ct = default)
     {
         RequireTransaction();
-        if (documentTypeN is DocumentType.TransferIn or DocumentType.TransferOut)
+        if (documentTypeN == DocumentType.Transfer)
             throw new InvalidOperationException("Двата номера за прехвърляне се издават заедно.");
+        if (!DocumentType.SupportsDirection(documentTypeN, direction))
+            throw new InvalidOperationException("Невалидна посока за вида на стоковия документ.");
 
-        var counter = await LockStoreAsync(storeN, documentTypeN, ct);
-        if (UseSupplierNumber(counter.Direction, suppliedNumber))
+        await LockStoreAsync(storeN, documentTypeN, ct);
+        if (UseSupplierNumber(direction, suppliedNumber))
+        {
+            if (documentTypeN is not (DocumentType.Receipt or DocumentType.Credit))
+                throw new InvalidOperationException("Номер от доставчик е допустим само за входяща стокова или кредитна разписка.");
             return suppliedNumber!;
+        }
 
-        var next = counter.Direction == DocumentDirection.Incoming
+        var next = direction == DocumentDirection.Incoming
             ? await AdvanceAsync($"""
                 UPDATE [DocumentNumbers] SET [InNumber] = [InNumber] + 1
                 OUTPUT INSERTED.[InNumber] AS [Value]
@@ -35,29 +41,32 @@ public sealed class DocumentNumberAllocator(ShopDbContext db)
         return next.ToString(CultureInfo.InvariantCulture);
     }
 
-    public async Task<string> AllocateInvoiceAsync(int companyN, int invoiceTypeN, string? suppliedNumber = null,
-        CancellationToken ct = default)
+    public async Task<string> AllocateInvoiceAsync(int companyN, int invoiceTypeN, DocumentDirection direction,
+        string? suppliedNumber = null, CancellationToken ct = default)
     {
         RequireTransaction();
-        var type = await db.Database.SqlQuery<InvoiceSeries>($"""
-            SELECT t.[Direction], t.[InvoiceNumberN]
+        var series = InvoiceNumber.SeriesFor(invoiceTypeN, direction)
+            ?? throw new InvalidOperationException("Невалидна посока за вида на фактурния документ.");
+        var counter = await db.Database.SqlQuery<int>($"""
+            SELECT c.[N] AS [Value]
             FROM [OwnCompanyRegisters] r WITH (HOLDLOCK)
             JOIN [Partners] p WITH (HOLDLOCK) ON p.[N] = r.[CompanyN] AND p.[CompanyPartnerN] = p.[N]
             JOIN [InvoiceNumbers] c WITH (UPDLOCK, HOLDLOCK) ON c.[CompanyN] = p.[N]
-            JOIN [InvoiceTypes] t WITH (HOLDLOCK) ON t.[InvoiceNumberN] = c.[N]
+            CROSS JOIN [InvoiceTypes] t WITH (HOLDLOCK)
             WHERE r.[N] = {OwnCompanyRegister.SingletonN} AND p.[N] = {companyN}
-              AND p.[IsActive] = 1 AND t.[N] = {invoiceTypeN}
-            """).SingleOrDefaultAsync(ct)
-            ?? throw new InvalidOperationException("Проверете собствената фирма, вида на документа и наличието на фактурен брояч.");
-        if (UseSupplierNumber(type.Direction, suppliedNumber))
+              AND p.[IsActive] = 1 AND t.[N] = {invoiceTypeN} AND c.[N] = {series}
+            """).SingleOrDefaultAsync(ct);
+        if (counter != series)
+            throw new InvalidOperationException("Проверете собствената фирма, вида на документа и наличието на фактурен брояч.");
+        if (UseSupplierNumber(direction, suppliedNumber))
             return suppliedNumber!;
 
-        var issued = type.InvoiceNumberN == InvoiceNumber.Issued;
+        var issued = series == InvoiceNumber.Issued;
         var limit = issued ? InvoiceNumber.MaxIssuedNumber : long.MaxValue;
         var next = await AdvanceAsync($"""
             UPDATE [InvoiceNumbers] SET [LastNumber] = [LastNumber] + 1
             OUTPUT INSERTED.[LastNumber] AS [Value]
-            WHERE [CompanyN] = {companyN} AND [N] = {type.InvoiceNumberN} AND [LastNumber] < {limit}
+            WHERE [CompanyN] = {companyN} AND [N] = {series} AND [LastNumber] < {limit}
             """, ct);
         return next.ToString(issued ? "D10" : "D", CultureInfo.InvariantCulture);
     }
@@ -73,9 +82,7 @@ public sealed class DocumentNumberAllocator(ShopDbContext db)
         foreach (var storeN in new[] { Math.Min(fromStoreN, toStoreN), Math.Max(fromStoreN, toStoreN) })
         {
             var source = storeN == fromStoreN;
-            var counter = await LockStoreAsync(storeN, source ? DocumentType.TransferOut : DocumentType.TransferIn, ct);
-            if (counter.Direction != (source ? DocumentDirection.Outgoing : DocumentDirection.Incoming))
-                throw new InvalidOperationException("Невалидна посока на документа за прехвърляне.");
+            var counter = await LockStoreAsync(storeN, DocumentType.Transfer, ct);
             if ((source ? counter.OutNumber : counter.InNumber) == long.MaxValue)
                 throw new InvalidOperationException("Броячът на складови документи е изчерпан.");
         }
@@ -95,7 +102,7 @@ public sealed class DocumentNumberAllocator(ShopDbContext db)
 
     private async Task<StoreCounter> LockStoreAsync(int storeN, int typeN, CancellationToken ct) =>
         await db.Database.SqlQuery<StoreCounter>($"""
-            SELECT t.[Direction], c.[InNumber], c.[OutNumber]
+            SELECT c.[InNumber], c.[OutNumber]
             FROM [OwnCompanyRegisters] r WITH (HOLDLOCK)
             JOIN [Partners] p WITH (HOLDLOCK) ON p.[N] = r.[CompanyN] AND p.[CompanyPartnerN] = p.[N]
             JOIN [Partners] s WITH (HOLDLOCK) ON s.[CompanyPartnerN] = p.[N] AND s.[N] <> p.[N]
@@ -127,7 +134,6 @@ public sealed class DocumentNumberAllocator(ShopDbContext db)
         return true;
     }
 
-    private sealed record StoreCounter(DocumentDirection Direction, long InNumber, long OutNumber);
-    private sealed record InvoiceSeries(DocumentDirection Direction, int InvoiceNumberN);
+    private sealed record StoreCounter(long InNumber, long OutNumber);
     private sealed record TransferNumber(int StoreN, long Number);
 }

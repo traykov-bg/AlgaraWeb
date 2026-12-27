@@ -24,6 +24,9 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
  private readonly IDataProtector protector = protection.CreateProtector("Algara.OrderSplit.v1");
  private sealed record Ticket(string Fingerprint, DateTimeOffset Expires);
  public static bool AllowsSandbox(string? environmentName) => string.Equals(environmentName, Environments.Development, StringComparison.OrdinalIgnoreCase);
+ // A direct sale can only be split after its erroneous handover was cancelled.
+ // The new order has no same-submission receipt. Its payments can be advances.
+ public static string? SplitChannel(string? channel) => channel == "DirectSale" ? "InStore" : channel;
  public static bool CanSplit(Order order) => order.SubmissionId != null && order.Status == OrderStatus.Confirmed && string.IsNullOrEmpty(order.WaybillNumber);
  public static int ReadyQuantity(OrderItem item) => item.IsService ? 0 : item.IndividualManufacture ? item.ReadyQuantity : Math.Max(item.ReservedQuantity, item.DeductedQuantity);
  public async Task<int?> RunAsync(int n, OrderSplitForm form, ClaimsPrincipal actor, bool submit, CancellationToken ct)
@@ -136,7 +139,7 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   }
   var guest=AccountEmailRules.Issue();var now=clock.GetUtcNow().UtcDateTime;
   var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
-  var child=new Order{CreateById=actorId,InquiryN=order.InquiryN,InquiryOfferN=order.InquiryOfferN,SplitFromN=order.N,UserN=order.UserN,PartnerN=order.PartnerN,PartnerSnapshot=order.PartnerSnapshot,CreationChannel=order.CreationChannel,CreatedByStaffId=order.CreatedByStaffId,SubmissionId=guest.Id,GuestTokenHash=guest.Hash,ContactName=order.ContactName,
+  var child=new Order{CreateById=actorId,InquiryN=order.InquiryN,InquiryOfferN=order.InquiryOfferN,SplitFromN=order.N,UserN=order.UserN,PartnerN=order.PartnerN,PartnerSnapshot=order.PartnerSnapshot,CreationChannel=SplitChannel(order.CreationChannel),CreatedByStaffId=order.CreatedByStaffId,SubmissionId=guest.Id,GuestTokenHash=guest.Hash,ContactName=order.ContactName,
    ContactEmail=order.ContactEmail,ContactPhone=order.ContactPhone,Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
    Status=OrderStatus.Confirmed,CreatedAt=now,ConfirmedAtUtc=order.ConfirmedAtUtc,TermsAcceptedAtUtc=order.TermsAcceptedAtUtc,
    DeliverySnapshot=DestinationSnapshot(form.Separated,right.Quote)};

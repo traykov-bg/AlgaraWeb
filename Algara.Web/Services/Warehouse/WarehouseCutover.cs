@@ -62,7 +62,8 @@ public static class WarehouseCutover
         var start = OrderTime.StartUtc(since ?? OrderTime.Day(now));
         var handoffs = await db.Orders.Where(o => (o.Status == OrderStatus.Shipped || o.Status == OrderStatus.Delivered) &&
                 (o.DeliveredOn >= since || (o.UpdatedAt ?? o.CreatedAt) >= start) &&
-                !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Sale))
+                !db.ActiveDocuments.Any(d => d.OrderN == o.N && d.DocumentTypeN == DocumentType.Receipt &&
+                    d.Direction == DocumentDirection.Outgoing))
             .OrderBy(o => o.N).Select(o => new { o.N, o.RowVersion }).ToListAsync(ct);
         var products = await db.Products.Where(p => !p.IsService && p.OptionKind == ProductOptionKind.None)
             .OrderBy(p => p.N).Select(p => new { p.N, p.StockQuantity }).ToListAsync(ct);

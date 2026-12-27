@@ -57,8 +57,6 @@ public sealed partial class SalesQueries
         // A later standalone handover has already been billed in full, including any services.
         // A reissued receipt has a new document date but belongs to the original handover period.
         var documents = Documents(company.N).Where(d => d.StandaloneInvoiceN == null &&
-            d.Direction == DocumentDirection.Outgoing &&
-            (d.DocumentTypeN == DocumentType.Sale || d.DocumentTypeN == DocumentType.Credit) &&
             (d.OriginalCreatedAtUtc.HasValue
                 ? d.PostedOn >= month && d.PostedOn <= through
                 : d.DocumentDate >= month && d.DocumentDate <= through));
@@ -67,10 +65,12 @@ public sealed partial class SalesQueries
 
         // Orders without a handover belong to the one activated warehouse company.
         // Never import payments attached to another issuer's sale or advance.
+        var reopened = ReopenedHandoverOrders(db.Documents, company.N);
         var payOrders = db.OrderPayments.Where(p => p.CombinedInvoiceN == null &&
-            p.PaidOn >= month && p.PaidOn <= through && p.Order.CreationChannel != "DirectSale" &&
-            !db.ActiveDocuments.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Sale &&
-                d.Store.Partner.CompanyPartnerN != company.N) &&
+            p.PaidOn >= month && p.PaidOn <= through &&
+            (p.Order.CreationChannel != "DirectSale" || reopened.Contains(p.OrderN)) &&
+            !db.ActiveDocuments.Any(d => d.OrderN == p.OrderN && d.DocumentTypeN == DocumentType.Receipt &&
+                d.Direction == DocumentDirection.Outgoing && d.Store.Partner.CompanyPartnerN != company.N) &&
             !db.InvoiceAdvances.Any(a => a.OrderN == p.OrderN && a.Invoice.CompanyN != company.N))
             .Select(p => p.OrderN);
         var ids = rows.Where(d => d.OrderN.HasValue).Select(d => d.OrderN!.Value)
@@ -84,20 +84,21 @@ public sealed partial class SalesQueries
         {
             var orders = await db.Orders.AsNoTracking().Where(o => group.Contains(o.N))
                 .Select(o => new ReportOrder(o.N, o.PartnerN, o.ContactName, o.ContactPhone != null && o.ContactPhone.Trim() != "",
-                    o.Status, o.CreationChannel == "DirectSale", o.TotalAmount,
+                    o.Status, o.CreationChannel == "DirectSale" && !reopened.Contains(o.N), o.TotalAmount,
                     o.InvoiceDetails != null && o.InvoiceDetails.Trim() != "",
                     o.Payments.Any(p => p.Kind == PaymentEntryKind.Allocation && p.CombinedInvoiceN == null))).ToListAsync(ct);
             var partners = await db.Partners.AsNoTracking().Where(p => db.Orders.Any(o =>
                     group.Contains(o.N) && o.PartnerN == p.N))
                 .Select(p => new { p.N, p.CompanyPartnerN, p.SiteName }).ToDictionaryAsync(p => p.N, ct);
             var sales = (await Documents(company.N).Where(d => d.OrderN.HasValue && group.Contains(d.OrderN.Value) &&
-                    d.DocumentTypeN == DocumentType.Sale && d.Direction == DocumentDirection.Outgoing)
+                    d.DocumentTypeN == DocumentType.Receipt)
                 .Select(d => new ReportHandover(d.N, d.OrderN!.Value, d.Number,
                     d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate,
                     d.OriginalCreatedAtUtc ?? d.CreatedAtUtc, d.OriginalSubmissionId ?? d.SubmissionId, d.PartnerN))
                 .ToListAsync(ct)).ToLookup(d => d.OrderN);
             var payments = (await ReportPayments(group, through).ToListAsync(ct)).ToLookup(p => p.OrderN);
-            var bills = (await db.ActiveInvoiceReceipts.Where(r => group.Contains(r.OrderN) && r.Invoice.CompanyN == company.N)
+            var bills = (await db.ActiveInvoiceReceipts.Where(r => group.Contains(r.OrderN) &&
+                    r.Invoice.CompanyN == company.N && r.Invoice.Direction == DocumentDirection.Outgoing)
                 .Select(r => new ReportBill(r.OrderN, r.DocumentN, r.Invoice.Number, r.Invoice.InvoiceDate,
                     r.ExternalFile != null ? "Външна фактура" : r.Invoice.Receipts.Count > 1 ? "Обща фактура" : "Фактура",
                     r.CreditNumbers))
@@ -106,7 +107,8 @@ public sealed partial class SalesQueries
                 .Select(a => new ReportBill(a.OrderN!.Value, a.PaymentN!.Value, a.Invoice.Number, a.Invoice.InvoiceDate,
                     a.AdvanceFile != null ? "Външна авансова фактура" : "Авансова фактура", null)).ToListAsync(ct))
                 .ToLookup(b => b.OrderN);
-            var notes = (await db.InvoiceCreditNotes.Where(c => group.Contains(c.OrderN!.Value) && c.Invoice.CompanyN == company.N)
+            var notes = (await db.InvoiceCreditNotes.Where(c => group.Contains(c.OrderN!.Value) &&
+                    c.Invoice.CompanyN == company.N && c.Invoice.Direction == DocumentDirection.Outgoing)
                 .Select(c => new ReportNote(c.OrderN!.Value, c.DocumentN, c.PaymentN, c.Invoice.Number)).ToListAsync(ct))
                 .ToLookup(c => c.OrderN);
             var history = (await ReportHistory(company.N, group).ToListAsync(ct)).ToLookup(s => s.OrderN);

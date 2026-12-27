@@ -136,5 +136,6 @@ public sealed class PaymentRegisterTests
         Assert.Contains("SUM(", totals);
         var noCompany = PaymentRegisterQuery.Rows(db, null).ToQueryString();
         Assert.DoesNotContain("[SupplierPayments]", noCompany);
+        Assert.Contains("[IsCancelled]", noCompany);
     }
 }

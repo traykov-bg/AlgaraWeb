@@ -13,7 +13,7 @@ public sealed partial class SalesQueries
     public async Task<(SalesReportData? Data, string? Error)> SingleReportAsync(
         Document document, Order order, CancellationToken ct)
     {
-        if (document.DocumentTypeN != DocumentType.Sale || document.Direction != DocumentDirection.Outgoing ||
+        if (document.DocumentTypeN != DocumentType.Receipt || document.Direction != DocumentDirection.Outgoing ||
             document.DocumentDate != ReportToday || document.OrderN.GetValueOrDefault() != order.N ||
             await CompanyAsync(ct) is not { } company ||
             !await Stores(company.N).AnyAsync(s => s.N == document.StoreN, ct))
@@ -46,8 +46,9 @@ public sealed partial class SalesQueries
         // Count only amounts already recognized in a prior monthly report. This month's
         // ordinary receipts and their reversals are covered by the full value of the sale.
         var buyer = new ReportBuyer("retail", retail.SiteName);
-        var source = new ReportOrder(order.N, retail.N, null, false, order.Status,
-            order.CreationChannel == "DirectSale", order.TotalAmount, false,
+        var direct = order.CreationChannel == "DirectSale" && (order.N == 0 ||
+            !await ReopenedHandoverOrders(db.Documents, company.N).ContainsAsync(order.N, ct));
+        var source = new ReportOrder(order.N, retail.N, null, false, order.Status, direct, order.TotalAmount, false,
             payments.Any(p => p.Kind == PaymentEntryKind.Allocation));
         var sale = new ReportHandover(document.N, order.N, document.Number, document.DocumentDate,
             document.CreatedAtUtc == default ? DateTime.MaxValue : document.CreatedAtUtc,

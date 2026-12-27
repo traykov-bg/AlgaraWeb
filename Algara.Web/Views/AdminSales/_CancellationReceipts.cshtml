@@ -7,7 +7,14 @@
         {
             <div class="cancel-receipt">
                 <div>
-                    <a class="aw-link" asp-action="Document" asp-route-n="@r.N" target="_blank" rel="noopener">Разписка №@r.Number <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                    @if (r.IsCancelled)
+                    {
+                        <span>Разписка №@r.Number</span>
+                    }
+                    else
+                    {
+                        <a class="aw-link" asp-action="Document" asp-route-n="@r.N" target="_blank" rel="noopener">Разписка №@r.Number <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                    }
                     @if (r.OrderN.HasValue)
                     {
                         <span> · </span>
@@ -17,7 +24,11 @@
                     <small>@r.Store · Предаване на @r.Date.ToString("dd.MM.yyyy") г.</small>
                     <small>@r.Recipient · @r.Total.ToString("N2") €</small>
                 </div>
-                @if (r.ReplacementN.HasValue)
+                @if (r.ReplacementCancelled)
+                {
+                    <span>Нова разписка №@r.NextNumber</span>
+                }
+                else if (r.ReplacementN.HasValue)
                 {
                     <a class="aw-link" asp-action="Document" asp-route-n="@r.ReplacementN">Нова разписка №@r.NextNumber</a>
                 }

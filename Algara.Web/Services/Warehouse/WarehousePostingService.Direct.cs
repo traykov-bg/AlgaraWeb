@@ -88,7 +88,8 @@ public sealed partial class WarehousePostingService
     {
         if (string.IsNullOrWhiteSpace(doc.Note)) throw new Rejected("Посочете основание за кредитната разписка.");
         var sale = await db.ActiveDocuments.Include(d => d.Items).SingleOrDefaultAsync(d => d.N == input.SourceDocumentN &&
-            d.DocumentTypeN == DocumentType.Sale && d.StoreN == input.StoreN && d.OrderN != null, ct)
+            d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing &&
+            d.StoreN == input.StoreN && d.OrderN != null, ct)
             ?? throw new Rejected("Изберете оригиналната стокова разписка и нейния склад.");
         var period = SalesReportRules.First(doc.DocumentDate);
         if (await db.SalesReportSources.AnyAsync(s => s.DocumentN == sale.N && s.Report.CompanyN == input.CompanyN, ct) &&
@@ -118,17 +119,21 @@ public sealed partial class WarehousePostingService
             // A reissued receipt never posts stock twice. Its return still consumes the original cost.
             var sold = source!.Items.Single(i => i.N == line.SourceDocumentItemN);
             var movementItemN = sold.OriginalItemN ?? sold.N;
-            var original = await db.StockMovements.Include(m => m.StoreStock)
-                .SingleOrDefaultAsync(m => m.DocumentItemN == movementItemN && m.Quantity < 0, ct);
-            if (original == null || original.StoreStock.StoreN != doc.StoreN || original.StoreStock.ProductN != line.ProductN ||
-                original.StoreStock.VariantN != line.VariantN) throw new Rejected(Stale);
-            var prior = await db.StockMovements.Where(m => m.DocumentItem.SourceDocumentItemN == line.SourceDocumentItemN &&
-                m.DocumentItem.Document.DocumentTypeN == DocumentType.Credit)
-                .Select(m => new { m.Quantity, m.Value }).ToListAsync(ct);
+            var original = await db.DocumentItems.Where(i => i.N == movementItemN && i.Quantity < 0 && i.StockValue != null &&
+                    i.Document.StoreN == doc.StoreN && i.ProductN == line.ProductN && i.VariantN == line.VariantN)
+                .Select(i => new { i.Quantity, Value = i.StockValue!.Value }).SingleOrDefaultAsync(ct)
+                ?? throw new Rejected(Stale);
+            var stock = await db.StoreStocks.SingleOrDefaultAsync(s => s.StoreN == doc.StoreN &&
+                s.ProductN == line.ProductN && s.VariantN == line.VariantN, ct)
+                ?? throw new Rejected(Stale);
+            var prior = await db.DocumentItems.Where(i => i.SourceDocumentItemN == line.SourceDocumentItemN &&
+                i.StockValue != null && i.Document.DocumentTypeN == DocumentType.Credit &&
+                i.Document.Direction == DocumentDirection.Outgoing)
+                .Select(i => new { i.Quantity, Value = i.StockValue!.Value }).ToListAsync(ct);
             var remaining = -original.Quantity - prior.Sum(m => m.Quantity);
             var basis = -original.Value - prior.Sum(m => m.Value);
             if (remaining < line.Quantity || basis < 0) throw new Rejected(Stale);
-            Move(original.StoreStock, line, line.Quantity, SaleRules.Share(basis, remaining, line.Quantity, 6));
+            Move(doc.StoreN, stock, line, SaleRules.Share(basis, remaining, line.Quantity, 6));
         }
         order.CreditedAmount = draft.Credited;
         order.RecordUpdate(p.ActorId, p.Now);

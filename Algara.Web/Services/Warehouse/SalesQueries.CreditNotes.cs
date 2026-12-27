@@ -23,6 +23,7 @@ public sealed partial class SalesQueries
                    part.Total + COALESCE(notes.Amount, 0) AS Remaining
             FROM InvoiceReceipts r
             JOIN Invoices i ON i.N = r.InvoiceN AND i.CompanyN = {companyN} AND i.Status = N'Issued'
+                AND i.Direction = {(int)DocumentDirection.Outgoing} AND i.InvoiceTypeN = {InvoiceType.Sale}
             OUTER APPLY (
                 SELECT CAST(SUM(l.TotalAmount) AS decimal(19,2)) AS Amount
                 FROM InvoiceItems l
@@ -50,7 +51,8 @@ public sealed partial class SalesQueries
                 SELECT CAST(SUM(n.TotalAmount) AS decimal(19,2)) AS Amount
                 FROM InvoiceDetails cn
                 JOIN Invoices n ON n.N = cn.InvoiceN AND n.CompanyN = {companyN} AND n.Status = N'Issued'
-                JOIN Documents d ON d.N = cn.DocumentN
+                    AND n.Direction = {(int)DocumentDirection.Outgoing} AND n.InvoiceTypeN = {InvoiceType.Credit}
+                JOIN Documents d ON d.N = cn.DocumentN AND d.Direction = {(int)DocumentDirection.Outgoing}
                 WHERE cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.SourceInvoiceN = r.InvoiceN
                     AND d.SourceDocumentN = r.DocumentN
             ) notes
@@ -87,6 +89,7 @@ public sealed partial class SalesQueries
                           ), 0) + COALESCE((
                               SELECT CAST(SUM(c.TotalAmount) AS decimal(19,2)) FROM InvoiceDetails cn
                               JOIN Invoices c ON c.N = cn.InvoiceN AND c.CompanyN = {companyN}
+                                  AND c.Direction = {(int)DocumentDirection.Outgoing}
                               WHERE cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.SourceInvoiceN = i.N
                                   AND c.Status = N'Issued'
                           ), 0) THEN N'За проверка · над остатъка'
@@ -106,7 +109,8 @@ public sealed partial class SalesQueries
                 FROM Documents d
                 JOIN Partners site ON site.N = d.StoreN AND site.CompanyPartnerN = {companyN}
                 JOIN Documents sale ON sale.N = d.SourceDocumentN AND sale.StoreN = d.StoreN
-                    AND sale.OrderN = d.OrderN AND sale.DocumentTypeN = {DocumentType.Sale} AND sale.IsCancelled = 0
+                    AND sale.OrderN = d.OrderN AND sale.DocumentTypeN = {DocumentType.Receipt} AND sale.IsCancelled = 0
+                    AND sale.Direction = {(int)DocumentDirection.Outgoing}
                 LEFT JOIN InvoiceReceipts r ON r.DocumentN = sale.N AND r.OrderN = d.OrderN AND r.IsCancelled = 0
                 LEFT JOIN InvoiceDetails cn ON cn.DocumentN = d.N AND cn.SourceInvoiceN = r.InvoiceN
                     AND cn.InvoiceTypeN = {InvoiceType.Credit} AND cn.IsCancelled = 0

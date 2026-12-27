@@ -158,7 +158,7 @@ public sealed class DebitNoteRulesTests
     [Fact]
     public void SubsequentReturnsUseIncreasedValueWithoutInstallationOrAlreadyReturnedUnits()
     {
-        var item = new DocumentItem { N = 44, Quantity = 3, UnitPrice = 200m };
+        var item = new DocumentItem { N = 44, Quantity = -3, UnitPrice = 200m };
         var previous = new DocumentItem { SourceDocumentItemN = 44, Quantity = 1, UnitPrice = 200m };
         var increases = new Dictionary<int, decimal> { [44] = 60m, [45] = 90m };
         var rest = Assert.Single(SaleRules.Remaining([item], [previous], increases));
@@ -211,9 +211,9 @@ public sealed class DebitNoteRulesTests
     public void ServiceAddedOnNoteCannotKeepAFullyReturnedReceiptInPicker()
     {
         var order = new Order { N = 8, Status = OrderStatus.Delivered, TotalAmount = 200, DebitedAmount = 90, CreditedAmount = 230 };
-        var doc = new Document { N = 6, OrderN = 8, DocumentTypeN = DocumentType.Sale,
+        var doc = new Document { N = 6, OrderN = 8, DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing,
             Store = new Store { Partner = new Partner { IsActive = true } } };
-        var note = new Invoice { Status = "Issued", InvoiceTypeN = InvoiceType.Debit,
+        var note = new Invoice { Status = "Issued", InvoiceTypeN = InvoiceType.Debit, Direction = DocumentDirection.Outgoing,
             Details = new() { OrderN = 8, InvoiceTypeN = InvoiceType.Debit } };
         var lines = new InvoiceItem[]
         {

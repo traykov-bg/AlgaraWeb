@@ -31,7 +31,11 @@ public partial class ShopDbContext
             b.HasIndex(i => i.PayType);
             b.HasOne<InvoiceNumber>().WithMany().HasForeignKey(i => new { i.CompanyN, i.InvoiceNumberN })
                 .OnDelete(DeleteBehavior.Restrict);
-            b.HasIndex(i => new { i.CompanyN, i.InvoiceNumberN, i.Number }).IsUnique();
+            b.Property(i => i.IsSupplierNumber).HasDefaultValue(false);
+            b.HasIndex(i => new { i.CompanyN, i.InvoiceNumberN, i.Number }).IsUnique()
+                .HasFilter("[IsSupplierNumber] = 0");
+            b.HasIndex(i => new { i.CompanyN, i.PartnerN, i.InvoiceTypeN, i.Number }).IsUnique()
+                .HasFilter("[IsSupplierNumber] = 1");
             b.HasIndex(i => i.SubmissionId).IsUnique();
             b.HasIndex(i => new { i.CompanyN, i.InvoiceDate, i.N });
             b.Property(i => i.Number).HasMaxLength(64);
@@ -49,10 +53,7 @@ public partial class ShopDbContext
                 t.HasCheckConstraint("CK_Invoices_Amounts", "[NetAmount] + [VatAmount] = [TotalAmount] AND " +
                     "([InvoiceTypeN] = 6 OR ([InvoiceTypeN] = 2 AND [NetAmount] <= 0 AND [VatAmount] <= 0 AND [TotalAmount] < 0) OR " +
                     "([InvoiceTypeN] <> 2 AND [NetAmount] >= 0 AND [VatAmount] >= 0 AND ([TotalAmount] > 0 OR [InvoiceTypeN] = 1)))");
-                t.HasCheckConstraint("CK_Invoices_Debit",
-                    "[InvoiceTypeN] <> 3 OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND [TaxDate] <= [InvoiceDate] " +
-                    "AND DATALENGTH([Number]) = 20 AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' " +
-                    "AND [Number] <> N'0000000000' AND " + RequiredPaymentMethod + ")");
+                t.HasCheckConstraint("CK_Invoices_Debit", "[InvoiceTypeN] <> 3 OR [TaxDate] <= [InvoiceDate]");
                 t.HasCheckConstraint("CK_Invoices_Proforma",
                     "[InvoiceTypeN] <> 5 OR ([Direction] = 2 AND [InvoiceNumberN] = 2 AND [DueOn] IS NOT NULL " +
                     "AND [DueOn] >= [InvoiceDate] AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' " +
@@ -60,10 +61,13 @@ public partial class ShopDbContext
                 t.HasCheckConstraint("CK_Invoices_ReportSeries",
                     "[InvoiceTypeN] <> 6 OR ([Direction] = 2 AND [InvoiceNumberN] = 3)");
                 t.HasCheckConstraint("CK_Invoices_Parties", "ISJSON([IssuerSnapshot]) = 1 AND ISJSON([PartnerSnapshot]) = 1");
-                t.HasCheckConstraint("CK_Invoices_SalePayment", "[InvoiceTypeN] NOT IN (1, 2, 4) OR " + RequiredPaymentMethod);
-                t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND " +
-                    "([InvoiceTypeN] NOT IN (1, 2, 4) OR ([Direction] = 2 AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
-                    "AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))");
+                t.HasCheckConstraint("CK_Invoices_SalePayment",
+                    "[Direction] = 1 OR [InvoiceTypeN] NOT IN (1, 2, 3, 4) OR " + RequiredPaymentMethod);
+                t.HasCheckConstraint("CK_Invoices_Number", "LEN(LTRIM([Number])) > 0 AND (" +
+                    "([Direction] = 1 AND [InvoiceTypeN] IN (1, 2, 3) AND [InvoiceNumberN] = 4) OR " +
+                    "([Direction] = 2 AND [IsSupplierNumber] = 0 AND ([InvoiceTypeN] IN (5, 6) OR " +
+                    "([InvoiceTypeN] IN (1, 2, 3, 4) AND [InvoiceNumberN] = 1 AND DATALENGTH([Number]) = 20 " +
+                    "AND [Number] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%' AND [Number] <> N'0000000000'))))");
             });
         });
 

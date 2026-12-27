@@ -43,12 +43,13 @@ public sealed partial class SalesQueries
                     (r.DocumentN == n || r.ReplacementN == n) && r.Cancellation.Invoice.CompanyN == company.N &&
                     r.Document.Store.Partner.CompanyPartnerN == company.N &&
                     r.Replacement.Store.Partner.CompanyPartnerN == company.N)
-                .Select(r => new { r.DocumentN, r.Document.Number, r.ReplacementN, NewNumber = r.Replacement.Number })
+                .Select(r => new { r.DocumentN, r.Document.Number, r.ReplacementN, NewNumber = r.Replacement.Number,
+                    ReplacementCancelled = r.Replacement.IsCancelled })
                 .ToListAsync(ct);
             foreach (var link in links)
             {
                 if (link.ReplacementN == n) previous = new(link.DocumentN, link.Number);
-                if (link.DocumentN == n) next = new(link.ReplacementN, link.NewNumber);
+                if (link.DocumentN == n && !link.ReplacementCancelled) next = new(link.ReplacementN, link.NewNumber);
             }
         }
         var history = invoice.Cancelled || invoice.Original != null || invoice.Kept || previous != null || next != null;
@@ -107,7 +108,7 @@ public sealed partial class SalesQueries
         if (invoices.Count != ids.Length) return null;
         var links = await db.ReceiptReplacements.AsNoTracking().Where(r => ids.Contains(r.InvoiceN) &&
                 r.Cancellation.Invoice.CompanyN == companyN)
-            .Select(r => new { r.DocumentN, r.InvoiceN, r.ReplacementN, r.Replacement.Number })
+            .Select(r => new { r.DocumentN, r.InvoiceN, r.ReplacementN, r.Replacement.Number, r.Replacement.IsCancelled })
             .ToDictionaryAsync(r => r.DocumentN, ct);
 
         var rows = new List<CancellationRecord>();
@@ -122,7 +123,10 @@ public sealed partial class SalesQueries
                 var replacement = links.GetValueOrDefault(d.N);
                 if (replacement?.InvoiceN != original.N) replacement = null;
                 return new CancellationReceipt(d.N, d.Number, d.PostedOn, d.OrderN, Party(d.IssuerSnapshot, true),
-                    Party(d.PartnerSnapshot, true), d.TotalAmount, replacement?.Number, replacement?.ReplacementN);
+                    Party(d.PartnerSnapshot, true), d.TotalAmount, replacement?.Number, replacement?.ReplacementN)
+                {
+                    IsCancelled = d.IsCancelled, ReplacementCancelled = replacement?.IsCancelled == true
+                };
             }).ToList();
             rows.Add(new(DescribeInvoice(original),
                 e.ReplacementN is int replacementN ? DescribeInvoice(invoices[replacementN]) : null,

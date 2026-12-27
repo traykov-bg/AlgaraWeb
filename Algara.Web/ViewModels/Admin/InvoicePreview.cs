@@ -102,6 +102,7 @@ public sealed record InvoicePart(InvoiceSource Receipt, string Store, string[] C
 
 public sealed record InvoicePreview : InvoicePage
 {
+    public HashSet<int> CancelledReceipts { get; internal set; } = [];
     public InvoicePart[] Parts { get; init; } = [];
     public bool Combined => Parts.Length > 1;
     public InvoicePart[] Groups => Combined ? Parts :

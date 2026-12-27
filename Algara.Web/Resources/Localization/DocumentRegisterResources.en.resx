@@ -66,21 +66,17 @@
   <data name="SelectSeries" xml:space="preserve"><value>Choose a series</value></data>
   <data name="PreviousNumber" xml:space="preserve"><value>Last number used</value></data>
   <data name="SaveNumber" xml:space="preserve"><value>Save last number</value></data>
-  <data name="Types" xml:space="preserve"><value>Document types and direction</value></data>
+  <data name="Types" xml:space="preserve"><value>Document types and directions</value></data>
   <data name="DocumentTypes" xml:space="preserve"><value>Goods documents</value></data>
   <data name="InvoiceTypes" xml:space="preserve"><value>Invoice documents</value></data>
   <data name="Incoming" xml:space="preserve"><value>Incoming</value></data>
   <data name="Outgoing" xml:space="preserve"><value>Outgoing</value></data>
   <data name="DocumentType1" xml:space="preserve"><value>Goods receipt</value></data>
   <data name="DocumentType2" xml:space="preserve"><value>Credit receipt</value></data>
-  <data name="DocumentType3" xml:space="preserve"><value>Delivery</value></data>
-  <data name="DocumentType4" xml:space="preserve"><value>Return to supplier</value></data>
-  <data name="DocumentType5" xml:space="preserve"><value>Warehouse transfer out</value></data>
-  <data name="DocumentType6" xml:space="preserve"><value>Warehouse transfer in</value></data>
+  <data name="DocumentType5" xml:space="preserve"><value>Warehouse transfer</value></data>
   <data name="DocumentType7" xml:space="preserve"><value>Production receipt</value></data>
   <data name="DocumentType8" xml:space="preserve"><value>Write-off</value></data>
-  <data name="DocumentType9" xml:space="preserve"><value>Stocktake surplus</value></data>
-  <data name="DocumentType10" xml:space="preserve"><value>Stocktake shortage</value></data>
+  <data name="DocumentType9" xml:space="preserve"><value>Stocktake</value></data>
   <data name="DocumentType11" xml:space="preserve"><value>Opening stock</value></data>
   <data name="InvoiceType1" xml:space="preserve"><value>Invoice</value></data>
   <data name="InvoiceType2" xml:space="preserve"><value>Credit note</value></data>
@@ -88,9 +84,6 @@
   <data name="InvoiceType4" xml:space="preserve"><value>Advance invoice</value></data>
   <data name="InvoiceType5" xml:space="preserve"><value>Pro forma invoice</value></data>
   <data name="InvoiceType6" xml:space="preserve"><value>Sales report</value></data>
-  <data name="InvoiceType7" xml:space="preserve"><value>Incoming invoice</value></data>
-  <data name="InvoiceType8" xml:space="preserve"><value>Incoming credit note</value></data>
-  <data name="InvoiceType9" xml:space="preserve"><value>Incoming debit note</value></data>
   <data name="InvalidCompany" xml:space="preserve"><value>Choose an active principal company from the results.</value></data>
   <data name="StaleRegister" xml:space="preserve"><value>Settings have changed. Reload the page and check the selected company.</value></data>
   <data name="InvalidStoreName" xml:space="preserve"><value>Enter a warehouse name of up to 400 characters.</value></data>

@@ -42,13 +42,13 @@ public sealed partial class WarehousePostingService
             {
                 try
                 {
-                    var number = await numbers.AllocateInvoiceAsync(p.Company.N, old.InvoiceTypeN, ct: ct);
+                    var number = await numbers.AllocateInvoiceAsync(p.Company.N, old.InvoiceTypeN, DocumentDirection.Outgoing, ct: ct);
                     if (number != form.NextNumber) throw new Rejected(Stale);
                     next = ReplacementInvoice(form, p, number);
                     foreach (var row in planned)
                     {
                         var doc = form.Sources.Single(d => d.N == row.N);
-                        var newNumber = await numbers.AllocateDocumentAsync(doc.StoreN, DocumentType.Sale, ct: ct);
+                        var newNumber = await numbers.AllocateDocumentAsync(doc.StoreN, DocumentType.Receipt, DocumentDirection.Outgoing, ct: ct);
                         if (newNumber != row.NextNumber) throw new Rejected(Stale);
                         replacements.Add(doc.N, ReplacementReceipt(form, p, doc, newNumber));
                     }
@@ -62,25 +62,28 @@ public sealed partial class WarehousePostingService
                 cancellation.Reason, cancellation.InJournal, cancellation.SubmissionId,
                 Receipts = planned.Select(r => new { r.Number, r.NextNumber })
             });
-            // Release only active uniqueness constraints. Original lines, values, payment references and
-            // stock movements stay in place. All writes below share WriteCoreAsync's serializable transaction.
+            // Retire the existing links before assigning an order to a new receipt.
+            // WriteCoreAsync keeps the number, invoice, handover and history in one transaction.
             await RetireOriginalAsync(old, p, ct);
             db.InvoiceHistory.Add(CancellationAudit(p, "InvoiceCancelled", audit, old.N));
+            var handovers = new List<(Document Original, Document Replacement)>();
             foreach (var pair in replacements)
             {
-                var oldDoc = await db.Documents.SingleAsync(d => d.N == pair.Key && !d.IsCancelled, ct);
+                var oldDoc = await db.Documents.Include(d => d.Items).SingleAsync(d => d.N == pair.Key && !d.IsCancelled &&
+                    d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing, ct);
+                handovers.Add((oldDoc, pair.Value));
                 oldDoc.IsCancelled = true;
                 oldDoc.UpdateById = p.ActorId;
                 Record(p, oldDoc, "ReceiptCancelled", new { oldDoc.Number, Replacement = pair.Value.Number, cancellation.Reason, old.N });
                 Record(p, pair.Value, "ReceiptReplaced", new { Original = oldDoc.Number, oldDoc.N, cancellation.Reason });
             }
 
-            // Sale lines reference the new receipt's generated keys. Standalone handovers use the opposite FK.
+            // For an order, create the receipt before the invoice. A standalone handover
+            // points to the invoice and its lines, so its replacement follows the invoice.
             if (replacements.Count != 0 && !form.Standalone)
             {
                 await db.SaveChangesAsync(ct);
-                db.Documents.AddRange(replacements.Values);
-                await SaveAndVerifyDocumentsAsync(ct);
+                await MoveReceiptItemsAsync(handovers, null, ct);
             }
             if (next != null)
             {
@@ -94,16 +97,8 @@ public sealed partial class WarehousePostingService
                 await db.SaveChangesAsync(ct);
                 var newItems = old.Items.OrderBy(l => l.N).Zip(next.Items).ToDictionary(x => x.First.N, x => x.Second.N);
                 foreach (var receipt in replacements.Values)
-                {
                     receipt.StandaloneInvoiceN = next.N;
-                    foreach (var line in receipt.Items)
-                    {
-                        if (line.SourceInvoiceItemN is not int id || !newItems.TryGetValue(id, out var updated))
-                            throw new Rejected(Stale);
-                        line.SourceInvoiceItemN = updated;
-                    }
-                    db.Documents.Add(receipt);
-                }
+                await MoveReceiptItemsAsync(handovers, newItems, ct);
             }
             foreach (var pair in replacements)
                 cancellation.Receipts.Add(new ReceiptReplacement { DocumentN = pair.Key, Replacement = pair.Value });
@@ -176,7 +171,7 @@ public sealed partial class WarehousePostingService
 
     private static Document ReplacementReceipt(CancellationForm form, Posting p, Document old, string number) => new()
     {
-        Number = number, StoreN = old.StoreN, DocumentTypeN = DocumentType.Sale, Direction = old.Direction,
+        Number = number, StoreN = old.StoreN, DocumentTypeN = DocumentType.Receipt, Direction = old.Direction,
         OrderN = old.OrderN, PartnerN = form.RecipientN, PartnerSnapshot = form.RecipientSnapshot,
         IssuerSnapshot = old.IssuerSnapshot, Note = old.Note, PricesIncludeVat = old.PricesIncludeVat,
         DocumentDate = p.Today, PostedOn = old.PostedOn, DueOn = old.DueOn, PayType = old.PayType,
@@ -184,28 +179,47 @@ public sealed partial class WarehousePostingService
         OriginalCreatedAtUtc = old.OriginalCreatedAtUtc ?? old.CreatedAtUtc,
         OriginalSubmissionId = old.OriginalSubmissionId ?? old.SubmissionId, SubmissionId = Guid.NewGuid(),
         NetAmount = old.NetAmount, VatAmount = old.VatAmount, TotalAmount = old.TotalAmount,
-        PaidAtIssue = old.PaidAtIssue, DueAtIssue = old.DueAtIssue, DepositAtIssue = old.DepositAtIssue,
-        Items = old.Items.OrderBy(l => l.N).Select(l => new DocumentItem
-        {
-            OriginalItemN = l.OriginalItemN ?? l.N, ProductN = l.ProductN, Quantity = l.Quantity,
-            VariantN = l.VariantN, OrderItemN = l.OrderItemN, SourceInvoiceItemN = l.SourceInvoiceItemN,
-            Name = l.Name, Sku = l.Sku, Specification = l.Specification, IsService = l.IsService, Unit = l.Unit,
-            UnitPrice = l.UnitPrice, Discount = l.Discount, VatRate = l.VatRate, UnitPriceIncludesVat = l.UnitPriceIncludesVat
-        }).ToList()
+        PaidAtIssue = old.PaidAtIssue, DueAtIssue = old.DueAtIssue, DepositAtIssue = old.DepositAtIssue
     };
+
+    private async Task MoveReceiptItemsAsync(List<(Document Original, Document Replacement)> handovers,
+        Dictionary<int, int>? standaloneItems, CancellationToken ct)
+    {
+        foreach (var (original, replacement) in handovers)
+        {
+            if (original.Items.Count == 0) throw new Rejected(Stale);
+            db.Documents.Add(replacement);
+            // Change only the owner and, for standalone sales, the invoice reference.
+            // The same item key preserves stock chronology and any legacy OriginalItemN.
+            foreach (var line in original.Items)
+            {
+                if (standaloneItems != null)
+                {
+                    if (line.SourceInvoiceItemN is not int id || !standaloneItems.TryGetValue(id, out var updated))
+                        throw new Rejected(Stale);
+                    line.SourceInvoiceItemN = updated;
+                }
+                line.Document = replacement;
+            }
+        }
+
+        await SaveAndVerifyDocumentsAsync(ct);
+        foreach (var (original, replacement) in handovers)
+        {
+            var amounts = (original.NetAmount, original.VatAmount, original.TotalAmount);
+            await db.Entry(original).ReloadAsync(ct);
+            if (!original.IsCancelled || original.Items.Count != 0 || replacement.Items.Count == 0 ||
+                amounts != (original.NetAmount, original.VatAmount, original.TotalAmount) ||
+                amounts != (replacement.NetAmount, replacement.VatAmount, replacement.TotalAmount))
+                throw new Rejected(Stale);
+        }
+    }
 
     private static void CopyIssuedLines(CancellationForm form, Invoice next, Dictionary<int, Document> changed)
     {
-        var itemMap = new Dictionary<int, int>();
         foreach (var r in form.Source.Receipts)
         {
             var replacement = changed.GetValueOrDefault(r.DocumentN);
-            if (replacement != null)
-            {
-                var source = form.Sources.Single(d => d.N == r.DocumentN);
-                foreach (var (before, after) in source.Items.OrderBy(l => l.N).Zip(replacement.Items))
-                    itemMap.Add(before.N, after.N);
-            }
             next.Receipts.Add(new InvoiceReceipt
             {
                 DocumentN = replacement?.N ?? r.DocumentN, OrderN = r.OrderN, Number = replacement?.Number ?? r.Number,
@@ -220,7 +234,7 @@ public sealed partial class WarehousePostingService
             {
                 LineType = l.LineType, SourceInvoiceItemN = l.SourceInvoiceItemN,
                 ReceiptDocumentN = l.ReceiptDocumentN is int id && changed.TryGetValue(id, out var doc) ? doc.N : l.ReceiptDocumentN,
-                DocumentItemN = l.DocumentItemN is int n && itemMap.TryGetValue(n, out var fresh) ? fresh : l.DocumentItemN,
+                DocumentItemN = l.DocumentItemN,
                 ProductN = l.ProductN, VariantN = l.VariantN, StandaloneInvoice = next.Standalone, GrossUnitPrice = l.GrossUnitPrice,
                 Name = l.Name, Sku = l.Sku, Specification = l.Specification, Unit = l.Unit, Quantity = l.Quantity,
                 UnitPrice = l.UnitPrice, Discount = l.Discount, VatRate = l.VatRate, NetAmount = l.NetAmount,

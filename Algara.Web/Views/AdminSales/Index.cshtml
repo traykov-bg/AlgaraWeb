@@ -5,11 +5,12 @@
     ViewData["Title"] = "Документи";
     var f = Model.Filter;
     var creditLinks = await Sales.DocumentCreditLinksAsync(
-        Model.Rows.Where(r => r.TypeN == DocumentType.Credit).Select(r => r.N), Context.RequestAborted);
+        Model.Rows.Where(r => r.Direction == DocumentDirection.Outgoing && r.TypeN == DocumentType.Credit).Select(r => r.N), Context.RequestAborted);
     var filters = new Dictionary<string, string>();
     if (f.Q != null) filters["q"] = f.Q;
     if (f.OrderN.HasValue) filters["orderN"] = f.OrderN.Value.ToString();
     if (f.TypeN.HasValue) filters["typeN"] = f.TypeN.Value.ToString();
+    if (f.Direction.HasValue) filters["direction"] = ((int)f.Direction.Value).ToString();
     if (!string.IsNullOrEmpty(f.Method)) filters["method"] = f.Method;
     if (f.StoreN.HasValue) filters["storeN"] = f.StoreN.Value.ToString();
     if (f.From.HasValue) filters["from"] = f.From.Value.ToString("yyyy-MM-dd");
@@ -33,6 +34,10 @@
     @if (Model.SalesActive) { <a asp-action="CreditNotes" asp-route-orderN="@f.OrderN" asp-route-state="waiting">Кредитни известия</a> }
     @if (Model.SalesActive) { <a asp-action="SalesReports">Отчети за продажбите</a> }
 </nav>
+@if (TempData["HandoverCancelled"] is string undoNotice)
+{
+    <partial name="_AdminSaveNotice" model="undoNotice" />
+}
 @if (!Model.SalesActive)
 {
     <partial name="_SalesInactive" />
@@ -48,6 +53,14 @@
         <select id="typeN" name="typeN" class="form-select">
             <option value="">Всички</option>
             @foreach (var type in Model.Types) { <option value="@type.N" selected="@(type.N == f.TypeN)">@type.Name</option> }
+        </select>
+    </div>
+    <div>
+        <label for="direction">Посока</label>
+        <select id="direction" name="direction" class="form-select">
+            <option value="">Всички</option>
+            <option value="1" selected="@(f.Direction == DocumentDirection.Incoming)">Входящи</option>
+            <option value="2" selected="@(f.Direction == DocumentDirection.Outgoing)">Изходящи</option>
         </select>
     </div>
     <div>
@@ -99,7 +112,7 @@ else
             <tbody>
             @foreach (var row in Model.Rows)
             {
-                var sale = row.TypeN is DocumentType.Sale or DocumentType.Credit;
+                var sale = row.Direction == DocumentDirection.Outgoing && row.TypeN is DocumentType.Receipt or DocumentType.Credit;
                 var detailRoute = sale ? new Dictionary<string, string>(origin) : new Dictionary<string, string>();
                 detailRoute["n"] = row.N.ToString(CultureInfo.InvariantCulture);
                 var total = row.TypeN == DocumentType.Credit ? -row.Total : row.Total;
@@ -108,8 +121,7 @@ else
                         <a asp-controller="@(sale ? "AdminSales" : "AdminWarehouse")" asp-action="Document"
                            asp-all-route-data="@detailRoute">@row.Type №@row.Number</a>
                         <small>@row.Date.ToString("dd.MM.yyyy")</small>
-                        @if (row.IsCancelled) { <span class="aw-tag text-danger">Анулирана</span> }
-                        else if (row.IsReplacement) { <span class="aw-tag good">Заместител</span> }
+                        @if (row.IsReplacement) { <span class="aw-tag good">Заместител</span> }
                         @if (creditLinks.TryGetValue(row.N, out var credit))
                         {
                             @if (credit.Note is { } note)
@@ -138,7 +150,7 @@ else
                         else { <text>—</text> }
                     </td>
                     <td data-label="Начин на плащане">@(row.PaymentMethod ?? "—")</td>
-                    <td data-label="Сума" class="text-end"><strong class="@(total < 0 ? "wh-negative" : null)">@total.ToString("N2") €</strong></td>
+                    <td data-label="Сума" class="text-end"><strong class="@(total < 0 ? "wh-negative" : null)">@total.ToString(row.TypeN == DocumentType.Inventory ? "+#,##0.00####;-#,##0.00####;0.00" : "N2") €</strong></td>
                 </tr>
             }
             </tbody>

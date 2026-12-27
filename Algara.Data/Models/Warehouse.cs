@@ -84,7 +84,14 @@ public sealed class DocumentItem
     public int N { get; set; }
     public int DocumentN { get; set; }
     public int ProductN { get; set; }
+    // Stock issues are negative. Commercial amounts and printouts use the number of units.
     public int Quantity { get; set; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public int Units => Math.Abs(Quantity);
+    public decimal? CostPrice { get; set; }
+    // Exact signed carrying amount, including the last fraction on a full withdrawal.
+    // Null means no physical movement. A zero-cost movement still affects quantity.
+    public decimal? StockValue { get; set; }
     public int? VariantN { get; set; }
     public int? OrderItemN { get; set; }
     public int? SourceDocumentItemN { get; set; }
@@ -99,7 +106,7 @@ public sealed class DocumentItem
     public decimal SaleUnitPrice => Discount == 0 ? UnitPrice :
         decimal.Round(UnitPrice * (100m - Discount) / 100m, 2, MidpointRounding.AwayFromZero);
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public decimal SaleLineTotal => decimal.Round(SaleUnitPrice * Quantity, 2, MidpointRounding.AwayFromZero);
+    public decimal SaleLineTotal => decimal.Round(SaleUnitPrice * Units, 2, MidpointRounding.AwayFromZero);
     public string Unit { get; set; } = "";
     public decimal UnitPrice { get; set; }
     public decimal Discount { get; set; }

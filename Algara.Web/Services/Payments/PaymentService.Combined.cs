@@ -20,7 +20,8 @@ public sealed partial class PaymentService
         // Membership comes exclusively from the issued invoice. Delivery sites and buyers may differ.
         var orders = await (from r in db.ActiveInvoiceReceipts.AsNoTracking()
             join o in db.Orders on r.OrderN equals o.N
-            where r.InvoiceN == invoiceN && r.Document.OrderN == o.N && r.Document.DocumentTypeN == DocumentType.Sale &&
+            where r.InvoiceN == invoiceN && r.Document.OrderN == o.N && r.Document.Direction == DocumentDirection.Outgoing &&
+                r.Document.DocumentTypeN == DocumentType.Receipt &&
                 r.Document.Store.Partner.CompanyPartnerN == company.N &&
                 (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped)
             orderby o.CreatedAt, o.N

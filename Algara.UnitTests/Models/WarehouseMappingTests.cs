@@ -15,6 +15,36 @@ namespace Algara.UnitTests.Models;
 public sealed class WarehouseMappingTests
 {
     [Fact]
+    public void MovementHistoryIsAViewOfSignedLinesWithExactCosts()
+    {
+        using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
+        var model = db.GetService<IDesignTimeModel>().Model;
+        var view = model.FindEntityType(typeof(StockMovement))!;
+        Assert.Null(view.GetTableName());
+        Assert.Null(view.FindPrimaryKey());
+        Assert.Equal("StockMovements", view.GetViewName());
+        var item = model.FindEntityType(typeof(DocumentItem))!;
+        foreach (var column in new[] { nameof(DocumentItem.StockValue), nameof(DocumentItem.CostPrice) })
+        {
+            var property = item.FindProperty(column)!;
+            Assert.True(property.IsNullable);
+            Assert.Equal(6, property.GetScale());
+        }
+        Assert.Null(item.FindProperty("PostingOrder"));
+        Assert.Null(model.FindSequence("DocumentItemPostingOrder"));
+        Assert.Null(item.FindProperty("StoreStockN"));
+        Assert.Null(item.FindNavigation("StoreStock"));
+        Assert.DoesNotContain(item.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(StoreStock));
+        Assert.Contains(item.GetIndexes(), ix =>
+            ix.Properties.Select(p => p.Name).SequenceEqual(["ProductN", "VariantN", "DocumentN"]));
+        Assert.Contains(view.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(StoreStock) &&
+            fk.Properties.Single().Name == nameof(StockMovement.StoreStockN));
+        Assert.Contains(item.GetCheckConstraints(), c => c.Name == "CK_DocumentItems_Stock" &&
+            c.Sql.Contains("[StockValue] IS NULL") && c.Sql.Contains("[Quantity] < 0") &&
+            c.Sql.Contains("[OriginalItemN] IS NOT NULL") && !c.Sql.Contains("[StoreStockN]"));
+    }
+
+    [Fact]
     public void StockWithNoVariantAlsoHasOneRowPerStoreAndProduct()
     {
         using var db = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>().UseSqlServer().Options);
@@ -24,6 +54,8 @@ public sealed class WarehouseMappingTests
         Assert.Equal(new[] { "StoreN", "ProductN", "VariantN" }, index.Properties.Select(p => p.Name));
         Assert.Null(index.GetFilter());
         Assert.True(stock.FindProperty("RowVersion")!.IsConcurrencyToken);
+        Assert.Equal("TR_StoreStocks_Position", Assert.Single(stock.GetDeclaredTriggers()).ModelName);
+        Assert.False(stock.IsSqlOutputClauseUsed());
         var reservation = model.FindEntityType(typeof(StoreReservation))!;
         Assert.Contains(reservation.GetForeignKeys(), k => k.PrincipalEntityType.ClrType == typeof(OrderItem) &&
             k.IsRequired && k.DeleteBehavior == DeleteBehavior.Restrict);
@@ -53,7 +85,7 @@ public sealed class WarehouseMappingTests
         Assert.Equal(64, lines.FindProperty(nameof(DocumentItem.Sku))!.GetMaxLength());
         var sale = model.FindEntityType(typeof(Document))!;
         Assert.Contains(sale.GetIndexes(), i => i.IsUnique && i.Properties.Count == 1 && i.Properties[0].Name == nameof(Document.OrderN) &&
-            i.GetFilter() == "[DocumentTypeN] = 1 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
+            i.GetFilter() == "[DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
     }
 
     [Theory]

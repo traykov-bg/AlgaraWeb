@@ -8,12 +8,13 @@ namespace Algara.Web.Services.Warehouse;
 public sealed partial class SalesQueries
 {
     private Task<WarehouseOption?> InvoiceLinkAsync(int receiptN, int companyN, CancellationToken ct) =>
-        db.ActiveInvoiceReceipts.Where(r => r.DocumentN == receiptN && r.Invoice.CompanyN == companyN)
+        db.ActiveInvoiceReceipts.Where(r => r.DocumentN == receiptN && r.Invoice.CompanyN == companyN &&
+                r.Invoice.Direction == DocumentDirection.Outgoing)
             .Select(r => new WarehouseOption(r.InvoiceN, r.Invoice.Number)).SingleOrDefaultAsync(ct);
 
     public static IQueryable<Document> ReceiptsForInvoice(IQueryable<Document> documents, IQueryable<Order> orders,
         IQueryable<InvoiceReceipt> invoiced, bool externalSale = false) =>
-        documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Sale && (!externalSale || d.Direction == DocumentDirection.Outgoing) &&
+        documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing &&
             !invoiced.Any(r => !r.IsCancelled && r.DocumentN == d.N) &&
             orders.Any(o => o.N == d.OrderN &&
             (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
@@ -46,6 +47,11 @@ public sealed partial class SalesQueries
         {
             if (invoice.Receipts.Count == 0) return null;
             var sale = InvoiceIssuance.Read(invoice);
+            // Cancelling just the invoice leaves its receipts available. A later replacement
+            // can cancel individual receipts of the same sale, even on a combined invoice.
+            if (invoice.Status == "Cancelled")
+                sale.CancelledReceipts = await db.InvoiceReceipts.Where(r => r.InvoiceN == n && r.Document.IsCancelled)
+                    .Select(r => r.DocumentN).ToHashSetAsync(ct);
             if (!sale.Combined) sale.External = await ExternalSaleInfoAsync(sale, n, invoice.CreatedAtUtc, ct);
             return sale;
         }
@@ -57,12 +63,12 @@ public sealed partial class SalesQueries
         if (original != null)
         {
             var receipt = await Documents(company.N).Where(d => d.OrderN == page.OrderN &&
-                    d.DocumentTypeN == DocumentType.Sale)
+                    d.DocumentTypeN == DocumentType.Receipt)
                 .Select(d => new { d.N, d.Number }).SingleOrDefaultAsync(ct);
             page.External = new(n, original, invoice.CreatedAtUtc, receipt?.N, receipt?.Number);
         }
         page.FinalInvoice = await db.InvoiceAdvanceDeductions.Where(d => d.SourceInvoiceItem!.InvoiceN == n &&
-                d.Invoice.CompanyN == company.N)
+                d.Invoice.CompanyN == company.N && d.Invoice.Direction == DocumentDirection.Outgoing)
             .Select(d => new WarehouseOption(d.InvoiceN, d.Invoice.Number)).SingleOrDefaultAsync(ct);
         var current = (await InvoicedAdvancesAsync(company.N, [page.OrderN], ct))
             .SingleOrDefault(a => a.Deduction.InvoiceN == n);

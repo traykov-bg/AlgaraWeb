@@ -17,7 +17,7 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
             .Select(r => new WarehouseOption(r.Company!.N, r.Company.SiteName)).SingleOrDefaultAsync(ct);
 
     private IQueryable<Document> Documents(int companyN) =>
-        db.Documents.AsNoTracking().Where(d => d.Store.Partner.CompanyPartnerN == companyN);
+        db.ActiveDocuments.AsNoTracking().Where(d => d.Store.Partner.CompanyPartnerN == companyN);
 
     private IQueryable<StoreStock> Stock(int companyN) =>
         db.StoreStocks.AsNoTracking().Where(s => s.Store.Partner.CompanyPartnerN == companyN);
@@ -28,7 +28,8 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
 
     private IQueryable<WarehouseSupplier> SupplierRows(IQueryable<Partner> partners, int companyN) =>
         partners.Select(p => new WarehouseSupplier(p.N, p.SiteName, p.Code, p.Company!.RegistrationNumber,
-            db.Documents.Where(d => d.PartnerN == p.N && d.DocumentTypeN == DocumentType.Delivery &&
+            db.ActiveDocuments.Where(d => d.PartnerN == p.N && d.DocumentTypeN == DocumentType.Receipt &&
+                    d.Direction == DocumentDirection.Incoming &&
                     d.Store.Partner.CompanyPartnerN == companyN)
                 .OrderByDescending(d => d.CreatedAtUtc).ThenByDescending(d => d.N)
                 .Select(d => d.PricesIncludeVat).FirstOrDefault()));
@@ -76,7 +77,8 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
     private async Task<List<WarehouseProduct>> InventoryPositionsAsync(int companyN, int storeN, int[]? ids, CancellationToken ct)
     {
         var stock = Stock(companyN).Where(s => s.StoreN == storeN && s.Store.Partner.IsActive && !s.Product.IsService &&
-            db.StockMovements.Any(m => m.StoreStockN == s.N));
+            db.DocumentItems.Any(i => i.StockValue != null && i.Document.StoreN == s.StoreN &&
+                i.ProductN == s.ProductN && i.VariantN == s.VariantN));
         if (ids != null) stock = stock.Where(s => ids.Contains(s.ProductN));
         var rows = await stock.OrderBy(s => s.Product.Name).ThenBy(s => s.ProductN)
             .ThenBy(s => s.Variant!.Color.Name).ThenBy(s => s.VariantN)
@@ -269,6 +271,7 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         var rows = db.StockMovements.AsNoTracking().Where(m => m.StoreStock.Store.Partner.CompanyPartnerN == page.CompanyN);
         if (f.StoreN.HasValue) rows = rows.Where(m => m.StoreStock.StoreN == f.StoreN);
         if (f.TypeN.HasValue) rows = rows.Where(m => m.DocumentItem.Document.DocumentTypeN == f.TypeN);
+        if (f.Direction.HasValue) rows = rows.Where(m => m.DocumentItem.Document.Direction == f.Direction);
         if (f.ProductN.HasValue) rows = rows.Where(m => m.StoreStock.ProductN == f.ProductN && m.StoreStock.VariantN == f.VariantN);
         if (f.From.HasValue) rows = rows.Where(m => m.DocumentItem.Document.PostedOn >= f.From);
         if (f.To.HasValue) rows = rows.Where(m => m.DocumentItem.Document.PostedOn <= f.To);
@@ -298,8 +301,10 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         page.Summary.Add(("Промяна", $"{totals.In - totals.Out:N0} бр."));
         page.Movements = await rows.OrderByDescending(m => m.DocumentItem.Document.PostedOn).ThenByDescending(m => m.N)
             .Skip(page.Skip).Take(f.PageSize)
-            .Select(m => new WarehouseMovementRow(m.DocumentItem.DocumentN,
-                db.DocumentTypes.Where(t => t.N == m.DocumentItem.Document.DocumentTypeN).Select(t => t.Name).First(),
+            .Select(m => new WarehouseMovementRow(m.DocumentItem.Document.IsCancelled ? null : m.DocumentItem.DocumentN,
+                m.DocumentItem.Document.Direction,
+                DocumentType.DisplayName(m.DocumentItem.Document.DocumentTypeN, m.DocumentItem.Document.Direction,
+                    db.DocumentTypes.Where(t => t.N == m.DocumentItem.Document.DocumentTypeN).Select(t => t.Name).First()),
                 m.DocumentItem.Document.Number, m.DocumentItem.Document.PostedOn, m.StoreStock.Store.Partner.SiteName,
                 m.DocumentItem.Name, m.DocumentItem.Variant == null ? m.DocumentItem.Product.Sku :
                     EF.Functions.Collate(m.DocumentItem.Variant.Sku, SkuCollation),
@@ -309,7 +314,8 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
     private IQueryable<Document> Deliveries(WarehousePage page)
     {
         var f = page.Filter;
-        var rows = Documents(page.CompanyN).Where(d => d.DocumentTypeN == DocumentType.Delivery);
+        var rows = Documents(page.CompanyN).Where(d => d.DocumentTypeN == DocumentType.Receipt &&
+            d.Direction == DocumentDirection.Incoming);
         if (f.StoreN.HasValue) rows = rows.Where(d => d.StoreN == f.StoreN);
         if (f.PartnerN.HasValue) rows = rows.Where(d => d.PartnerN == f.PartnerN);
         if (f.Q is { } q)
@@ -413,29 +419,33 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         if (d == null) return null;
         var types = await db.DocumentTypes.ToDictionaryAsync(t => t.N, t => t.Name, ct);
         var related = await docs.Where(x => x.SourceDocumentN == n || x.N == d.SourceDocumentN)
-            .Select(x => new { x.N, x.Number, x.DocumentTypeN, Store = x.Store.Partner.SiteName }).ToListAsync(ct);
+            .Select(x => new { x.N, x.Number, x.DocumentTypeN, x.Direction, Store = x.Store.Partner.SiteName }).ToListAsync(ct);
         var today = PaymentRules.Today(clock);
         var issuer = ReadParty(d.IssuerSnapshot);
         var partner = ReadParty(d.PartnerSnapshot);
         var page = new WarehouseDocumentPage
         {
-            Document = d, Type = types[d.DocumentTypeN], CompanyN = company.N, CompanyName = issuer?.SiteName ?? company.Name, Today = today,
+            Document = d, Type = DocumentType.DisplayName(d.DocumentTypeN, d.Direction, types[d.DocumentTypeN]),
+            CompanyN = company.N, CompanyName = issuer?.SiteName ?? company.Name, Today = today,
             StoreName = issuer?.Site?.SiteName ?? d.Store.Partner.SiteName,
             PartnerName = partner?.Site?.SiteName ?? partner?.SiteName ?? d.Partner?.SiteName,
-            Related = related.Select(r => new WarehouseOption(r.N, $"{types[r.DocumentTypeN]} №{r.Number} · {r.Store}")).ToList(),
+            Related = related.Select(r => new WarehouseOption(r.N,
+                $"{DocumentType.DisplayName(r.DocumentTypeN, r.Direction, types[r.DocumentTypeN])} №{r.Number} · {r.Store}")).ToList(),
             Reference = new() { DocumentN = n, CompanyN = company.N, Version = Convert.ToBase64String(d.RowVersion) },
             Payment = new() { DocumentN = n, CompanyN = company.N, SubmissionId = Guid.NewGuid(), PaidOn = today }
         };
-        if (d.DocumentTypeN == DocumentType.Delivery)
+        if (page.IsDelivery)
         {
             page.Payment.Amount = page.Balance;
             page.Methods = await db.PaymentMethods.Where(m => m.IsActive).OrderBy(m => m.Name)
                 .Select(m => new WarehouseOption(m.N, m.Name)).ToListAsync(ct);
         }
-        if (d.DocumentTypeN == DocumentType.TransferOut)
+        var transferOut = d.DocumentTypeN == DocumentType.Transfer && d.Direction == DocumentDirection.Outgoing;
+        if (transferOut)
             page.Revaluation = await db.StockMovements.Where(m => m.DocumentItem.DocumentN == n).SumAsync(m => m.Revaluation, ct);
-        if (d.DocumentTypeN == DocumentType.TransferOut && d.SourceDocumentN == null && d.Items.Count == 1 &&
-            !related.Any(x => x.DocumentTypeN == DocumentType.TransferOut))
+        if (transferOut && d.SourceDocumentN == null && d.Items.Count == 1 &&
+            related.Any(x => x.DocumentTypeN == DocumentType.Transfer && x.Direction == DocumentDirection.Incoming) &&
+            !related.Any(x => x.DocumentTypeN == DocumentType.Transfer && x.Direction == DocumentDirection.Outgoing))
         {
             var line = d.Items[0];
             var dest = await Stock(company.N).SingleOrDefaultAsync(s => s.StoreN == d.PartnerN &&
@@ -446,7 +456,7 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
                     SubmissionId = Guid.NewGuid(), CompanyN = company.N, StoreN = dest.StoreN, DestinationStoreN = d.StoreN,
                     SourceDocumentN = n, Operation = "transfer",
                     Lines = [new() { ProductN = line.ProductN, VariantN = line.VariantN, OrderItemN = line.OrderItemN,
-                        Quantity = line.Quantity, Version = Convert.ToBase64String(dest.RowVersion) }]
+                        Quantity = line.Units, Version = Convert.ToBase64String(dest.RowVersion) }]
                 };
         }
         return page;

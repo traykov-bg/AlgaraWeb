@@ -63,7 +63,7 @@
                 </td>
                 @if (!valueOnly)
                 {
-                    <td data-label="Количество">@line.Quantity @line.Unit</td>
+                    <td data-label="Количество">@line.Units @line.Unit</td>
                     <td data-label="Ед. цена">@line.UnitPrice.ToString("#,##0.00####") €</td>
                     <td data-label="Отстъпка">
                         @line.Discount.ToString("0.##")%

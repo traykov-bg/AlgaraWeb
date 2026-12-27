@@ -67,7 +67,14 @@
             {
                 <a asp-action="Credit" asp-route-n="@receipt.N" class="btn btn-outline-primary" staff-permission="Payments.Correct">Кредитна разписка</a>
             }
-            <a asp-action="Document" asp-route-n="@receipt.N" class="btn btn-outline-secondary">Стокова разписка №@receipt.Number</a>
+            @if (sale!.CancelledReceipts.Contains(receipt.N))
+            {
+                <span>Стокова разписка №@receipt.Number</span>
+            }
+            else
+            {
+                <a asp-action="Document" asp-route-n="@receipt.N" class="btn btn-outline-secondary">Стокова разписка №@receipt.Number</a>
+            }
         }
         else if (!cancelled && advance != null)
         {

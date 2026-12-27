@@ -1,14 +1,20 @@
 ﻿@model string
+@inject Algara.Web.Services.Warehouse.SalesQueries Sales
 @{
     Layout = "_AdminLayout";
+    var undoHandover = ViewContext.RouteData.Values["action"] is "ConfirmCancelHandover";
     var credit = ViewData["CreditNote"] is true;
     var externalCredit = ViewData["ExternalCreditNote"] is true;
-    ViewData["Title"] = externalCredit ? "Външно кредитно известие" :
+    ViewData["Title"] = undoHandover ? "Анулиране на стокова разписка" : externalCredit ? "Външно кредитно известие" :
         credit ? "Издаване на кредитно известие" : "Издаване на фактура";
 }
 <h1 class="admin-title">@ViewData["Title"]</h1>
 <p class="alert alert-warning" role="alert">@Model</p>
-@if (ViewData["CombinedRecipientN"] is int company)
+@if (undoHandover)
+{
+    <a asp-action="Index" class="btn btn-primary">Към стоковите документи</a>
+}
+else if (ViewData["CombinedRecipientN"] is int company)
 {
     <a asp-action="CombinedInvoice" asp-route-recipientN="@company" class="btn btn-primary">Изберете отново разписките</a>
 }
@@ -18,10 +24,20 @@ else if (credit)
 }
 else if (ViewData["ReceiptN"] is int receiptN)
 {
-    <a asp-action="Document" asp-route-n="@receiptN" class="btn btn-primary">Към стоковата разписка</a>
+    @if (await Sales.IsInvoiceSourceAsync(receiptN, Context.RequestAborted))
+    {
+        <a asp-action="Document" asp-route-n="@receiptN" class="btn btn-primary">Към стоковата разписка</a>
+    }
+    else
+    {
+        <a asp-action="InvoiceReceipts" class="btn btn-primary">Изберете друга разписка</a>
+    }
 }
 else
 {
     <a asp-action="Advances" class="btn btn-primary">Към авансовите плащания</a>
 }
-<a asp-action="Invoices" class="btn btn-outline-secondary">Издадени фактури</a>
+@if (!undoHandover)
+{
+    <a asp-action="Invoices" class="btn btn-outline-secondary">Издадени фактури</a>
+}
