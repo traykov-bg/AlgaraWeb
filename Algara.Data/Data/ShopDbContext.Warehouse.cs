@@ -10,6 +10,7 @@ public partial class ShopDbContext
     public DbSet<Document> Documents { get; set; }
     public DbSet<DocumentItem> DocumentItems { get; set; }
     public DbSet<DocumentHistory> DocumentHistory { get; set; }
+    public DbSet<HandoverReview> HandoverReviews => Set<HandoverReview>();
     public DbSet<StockMovement> StockMovements { get; set; }
     public DbSet<SupplierPayment> SupplierPayments { get; set; }
 
@@ -19,6 +20,27 @@ public partial class ShopDbContext
         model.Entity<Order>().Property(o => o.DebitedAmount).HasPrecision(18, 2).HasDefaultValue(0m);
         model.Entity<Order>().ToTable("Orders", t => t.HasCheckConstraint("CK_Orders_Credits",
             "[DebitedAmount] >= 0 AND [CreditedAmount] >= 0 AND ([CreditedAmount] = 0 OR [CreditedAmount] <= [TotalAmount] + [DebitedAmount])"));
+        model.Entity<HandoverReview>(b =>
+        {
+            b.HasKey(r => r.N);
+            b.Property(r => r.N).UseIdentityColumn();
+            b.HasOne<Partner>().WithMany().HasForeignKey(r => r.CompanyN).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Order>().WithMany().HasForeignKey(r => r.OrderN).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(r => r.SubmissionId).IsUnique();
+            b.HasIndex(r => new { r.CompanyN, r.OrderN, r.N }).IsDescending(false, false, true);
+            b.Property(r => r.Action).HasMaxLength(6);
+            b.Property(r => r.Reason).HasMaxLength(400);
+            b.Property(r => r.ActorId).HasMaxLength(450);
+            b.Property(r => r.ActorName).HasMaxLength(256);
+            b.Property(r => r.Created).HasDefaultValueSql("SYSDATETIMEOFFSET()");
+            b.ToTable("HandoverReviews", t =>
+            {
+                t.HasCheckConstraint("CK_HandoverReviews_Action",
+                    "[Action] COLLATE Latin1_General_100_BIN2 IN (N'Defer', N'Leave', N'Reopen') AND DATALENGTH([Action]) = 2 * LEN([Action])");
+                t.HasCheckConstraint("CK_HandoverReviews_Reason",
+                    "LEN(TRIM(NCHAR(9) + NCHAR(10) + NCHAR(13) + NCHAR(32) + NCHAR(160) FROM [Reason])) > 0");
+            });
+        });
         model.Entity<StoreStock>(b =>
         {
             b.HasKey(s => s.N);

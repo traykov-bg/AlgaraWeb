@@ -1,0 +1,368 @@
+﻿@model HandoverReviewPage
+@using Algara.Web.Services.Warehouse
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Предадени поръчки без разписка";
+    var bg = CultureInfo.GetCultureInfo("bg-BG");
+    var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
+    var accounting = Model.Mode == OrderDocumentMode.Accounting;
+    var stockEnabled = Model.Mode != OrderDocumentMode.OrdersOnly;
+    string Money(decimal amount) => amount.ToString("N2", bg) + " €";
+    string PaymentName(PaymentEntryKind kind) => kind switch
+    {
+        PaymentEntryKind.Refund => "Връщане",
+        PaymentEntryKind.Correction => "Корекция",
+        PaymentEntryKind.Allocation => "Разпределение",
+        _ => "Плащане"
+    };
+    string Status(HandoverReviewRow row) => (row.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена") +
+        (row.Day is { } day ? $" · {day:dd.MM.yyyy} г." : " · Проверете датата");
+    string State(HandoverReviewRow row) => row.State switch
+    {
+        "Receipt" => "Разписка №" + row.Number,
+        "Leave" => "Остава без разписка",
+        "Defer" => "За сверка",
+        _ => "Без разписка"
+    };
+    string EventName(string action) => action switch
+    {
+        "Handover" => "Предаване на поръчката",
+        "Issued" => "Издадена стокова разписка",
+        "Leave" => "Остава без разписка",
+        "Reopen" => "Нов преглед",
+        _ => "За сверка"
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-handover-reviews.css" asp-append-version="true" />
+}
+<div class="handover-reviews">
+    <header class="aw-heading">
+        <div>
+            <h1 class="admin-title">@ViewData["Title"]</h1>
+            <p class="hr-muted mt-2">Проверете изпратените и доставените поръчки преди издаване на стокова разписка.</p>
+        </div>
+        <a class="aw-link" asp-action="Index"><i class="bi bi-arrow-left" aria-hidden="true"></i>Документи</a>
+    </header>
+    @if (Model.Error != null)
+    {
+        <p class="alert alert-danger mb-3" role="alert">@Model.Error</p>
+    }
+    <section class="hr-mode @(accounting ? "hr-ready" : "")" aria-label="Режим на работа">
+        <svg viewBox="0 0 106 76" aria-hidden="true" fill="none" stroke="#984c30" stroke-width="1.55">
+            <path d="M4 47a32 32 0 0 1 63-9 19 19 0 1 1 20 30H18A15 15 0 0 1 4 47Z" fill="#f3e3d3" stroke="none"/>
+            <path d="M36 8h36l9 9v43l-5-3-5 3-5-3-5 3-5-3-5 3-5-3-5 3-5-3Z" fill="#fffdf7"/>
+            <path d="M72 8v10h9M45 18h16M45 26h26M45 32h20M45 38h9"/>
+            <path d="M8 36 29 28l21 8v21l-21 9-21-9Z" fill="#e69f75"/>
+            <path d="m8 36 21 9 21-9-21-8Z" fill="#ffe1c1"/><path d="M29 45v21M19 32l21 9v7M14 51l7 3"/>
+            <path d="M79 51l14 14" stroke-width="7"/><path d="M79 51l14 14" stroke="#df956c" stroke-width="4"/>
+            <circle cx="69" cy="42" r="15" fill="#fffdf8" stroke-width="2"/><circle cx="69" cy="42" r="11.5" stroke="#dac6af"/>
+            <path d="m63 42 4 4 8-8" stroke="#256247" stroke-width="2.5"/>
+        </svg>
+        <div>
+            <strong>@(accounting ? "Счетоводните документи са включени" : stockEnabled ? "Само складови документи" : "Само поръчки")</strong>
+            <small>@Model.Company · Всички обекти · За преглед @Model.PendingCount</small>
+            <small>@(stockEnabled ? "Всяка стара поръчка се преглежда отделно." : "За издаване на разписка включете складовите документи.")</small>
+        </div>
+        <a class="btn @(accounting ? "btn-outline-primary" : "btn-primary")" staff-permission="Settings.Manage"
+           asp-controller="AdminOrderDocuments" asp-action="Index">
+            <i class="bi bi-sliders" aria-hidden="true"></i>Настройки на документите
+        </a>
+    </section>
+    <div class="hr-grid">
+        <aside class="aw-panel hr-queue" id="hr-queue" aria-label="Списък на поръчките">
+            <nav class="hr-tabs" aria-label="Състояние на прегледа">
+                <a asp-action="HandoverReviews" data-group="open" aria-current="@(!Model.Done ? "page" : null)">
+                    За преглед <span>@Model.PendingCount</span>
+                </a>
+                <a asp-action="HandoverReviews" asp-route-done="true" data-group="done" aria-current="@(Model.Done ? "page" : null)">
+                    Решени <span>@Model.DoneCount</span>
+                </a>
+            </nav>
+            <div class="hr-rows">
+                @foreach (var entry in Model.Rows)
+                {
+                    <a class="hr-pick" data-order="@entry.OrderN" asp-action="HandoverReviews" asp-route-orderN="@entry.OrderN"
+                       asp-route-page="@Model.Page" asp-route-done="@Model.Done" asp-fragment="hr-detail"
+                       aria-current="@(Model.Detail?.Row.OrderN == entry.OrderN ? "true" : null)">
+                        <span class="hr-spread"><strong>№@entry.OrderN</strong><b>@Money(entry.Total)</b></span>
+                        <small>@Status(entry)</small>
+                        <span class="hr-state @(Model.Done ? "hr-green" : entry.State == "Defer" ? "hr-warning" : "")">
+                            <i class="bi @(Model.Done ? "bi-check-circle" : entry.State == "Defer" ? "bi-clock" : "bi-file-earmark-text")" aria-hidden="true"></i>
+                            @(entry.State == "Open" ? entry.Hint ?? State(entry) : State(entry))
+                        </span>
+                    </a>
+                }
+                @if (Model.Rows.Length == 0)
+                {
+                    <p class="hr-muted p-3">@(Model.Done ? "Още няма решения." : "Няма чакащи поръчки.")</p>
+                }
+            </div>
+            @if (Model.Pages > 1)
+            {
+                <nav class="hr-spread hr-pager" aria-label="Страници">
+                    @if (Model.Page > 1)
+                    {
+                        <a asp-action="HandoverReviews" asp-route-done="@Model.Done" asp-route-page="@(Model.Page - 1)"
+                           asp-fragment="hr-queue" class="aw-link" aria-label="Предишна страница"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
+                    }
+                    <span>Страница @Model.Page от @Model.Pages</span>
+                    @if (Model.Page < Model.Pages)
+                    {
+                        <a asp-action="HandoverReviews" asp-route-done="@Model.Done" asp-route-page="@(Model.Page + 1)"
+                           asp-fragment="hr-queue" class="aw-link" aria-label="Следваща страница"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                    }
+                </nav>
+            }
+        </aside>
+        <section class="aw-panel hr-detail" id="hr-detail" aria-label="Преглед на избраната поръчка" tabindex="-1">
+            @if (Model.Detail is not { } detail)
+            {
+                <div class="hr-empty">
+                    <h2>@(Model.Done ? "Няма решени поръчки" : "Няма поръчки за преглед")</h2>
+                    <a class="aw-link" asp-action="HandoverReviews" asp-route-done="@(!Model.Done)">
+                        @(Model.Done ? "Към прегледа" : "Виж решенията")
+                    </a>
+                </div>
+            }
+            else
+            {
+                var row = detail.Row;
+                var history = detail.History.OrderByDescending(e => e.Created).ToArray();
+                var memo = history.FirstOrDefault(e => e.Action == row.State)?.Reason;
+                var canDecide = detail.Ticket != null && row.State != "Receipt";
+                var complete = row.State is "Receipt" or "Leave";
+                var blocked = !complete && detail.IssueProblem != null;
+                <div class="hr-inside">
+                    <header class="hr-spread hr-head">
+                        <div>
+                            <div class="aw-actions">
+                                <h2><a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">
+                                    Поръчка №@row.OrderN <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                                </a></h2>
+                                <span class="aw-tag @(complete ? "good" : "")">@State(row)</span>
+                            </div>
+                            <small>@Status(row)</small>
+                        </div>
+                        <div class="hr-price">
+                            <strong>@Money(row.Total)</strong>
+                            @if (detail.Payments != null && detail.Balance is decimal balance)
+                            {
+                                <small class="@(balance > 0 ? "hr-warning" : "hr-green")">@(balance == 0m ? "Платена изцяло" :
+                                    balance > 0 ? "За плащане " + Money(balance) : "Надплатена с " + Money(-balance))</small>
+                            }
+                        </div>
+                    </header>
+                    <p class="hr-summary hr-muted">
+                        <i class="bi bi-bag" aria-hidden="true"></i> Стоки · @detail.Quantity бр. · Услуги · @detail.Services
+                        @if (detail.FreeDelivery)
+                        {
+                            <span> · Безплатна доставка</span>
+                        }
+                        else if (detail.Delivery > 0)
+                        {
+                            <span> · Доставка @Money(detail.Delivery)</span>
+                        }
+                    </p>
+                    @if (detail.Stock != null || detail.Payments != null)
+                    {
+                        <div class="hr-evidence">
+                            @if (detail.Stock is { } stock)
+                            {
+                                <section id="hr-stock">
+                                    <h3><i class="bi bi-box-seam" aria-hidden="true"></i>Складова проверка</h3>
+                                    @if (stock.Store != null) { <small>@stock.Store</small> }
+                                    <dl class="aw-labels">
+                                        <div><dt>Изписани бройки</dt><dd>@stock.Deducted бр.</dd></div>
+                                        <div><dt>Активен резерв</dt><dd>@stock.Reserved бр.</dd></div>
+                                        @if (stock.Quantity is int quantity)
+                                        {
+                                            <div><dt>Налични в склада</dt><dd>@quantity бр.</dd></div>
+                                        }
+                                        @if (stock.Free is int free)
+                                        {
+                                            <div><dt>Свободни</dt><dd>@free бр.</dd></div>
+                                        }
+                                    </dl>
+                                    @if (row.Day < stock.Activated)
+                                    {
+                                        <small>Складът е включен на @stock.Activated.ToString("dd.MM.yyyy") г.</small>
+                                    }
+                                    @if (stock.Description != null) { <small>@stock.Description</small> }
+                                </section>
+                            }
+                            @if (detail.Payments is { } payments)
+                            {
+                                <section id="hr-payments">
+                                    <h3><i class="bi bi-wallet2" aria-hidden="true"></i>Плащания</h3>
+                                    <dl class="aw-labels">
+                                        @foreach (var payment in payments)
+                                        {
+                                            <div>
+                                                <dt>№@payment.N · @payment.Day.ToString("dd.MM.yyyy")
+                                                    <small>@PaymentName(payment.Kind) · @payment.Method</small>
+                                                </dt>
+                                                <dd>@Money(payment.Amount)</dd>
+                                            </div>
+                                        }
+                                        @if (payments.Length == 0)
+                                        {
+                                            <div><dt>Постъпления</dt><dd>Няма</dd></div>
+                                        }
+                                        @if (detail.Balance is decimal due)
+                                        {
+                                            <div><dt>@(due < 0 ? "Надплатено" : "Остатък")</dt><dd>@Money(Math.Abs(due))</dd></div>
+                                        }
+                                    </dl>
+                                    @if (payments.Length > 0)
+                                    {
+                                        <small>Платено общо · @Money(payments.Sum(p => p.Amount))</small>
+                                    }
+                                    @foreach (var payment in payments.Where(p => p.Kind == PaymentEntryKind.Receipt && p.Amount > 0 && p.Day > row.Day))
+                                    {
+                                        <small>Плащане №@payment.N от @Money(payment.Amount) е след предаването и не е ново капаро.</small>
+                                    }
+                                </section>
+                            }
+                        </div>
+                    }
+                    @if (blocked)
+                    {
+                        <div class="hr-box hr-alert">
+                            <h3><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Издаването е спряно</h3>
+                            <p>@detail.IssueProblem</p>
+                        </div>
+                    }
+                    @if (accounting && detail.Payments != null && detail.Periods.Length > 0)
+                    {
+                        <section class="hr-box" id="hr-periods">
+                            <h3><i class="bi bi-journal-text" aria-hidden="true"></i>Месечни отчети</h3>
+                            @foreach (var period in detail.Periods)
+                            {
+                                <div class="hr-period">
+                                    <div class="hr-spread">
+                                        <a asp-action="SalesReport" asp-route-month="@(period.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture))">
+                                            @period.Month.ToString("MMMM yyyy", bg) · @(period.Number == null ? "Проект" : "Отчет №" + period.Number)
+                                        </a>
+                                        <b>@Money(period.Total)</b>
+                                    </div>
+                                    <p>@(period.Included ? "Продажбата е включена." : "Продажбата не е включена.")</p>
+                                </div>
+                            }
+                            @if (detail.Periods.Any(p => p.Number != null && !p.Included && row.Day is DateOnly day && day.Year == p.Month.Year && day.Month == p.Month.Month))
+                            {
+                                <p>Проверете отделно как е отчетена продажбата. Приключеният отчет се запазва.</p>
+                            }
+                        </section>
+                    }
+                    @if (history.Length > 0)
+                    {
+                        <details class="hr-log">
+                            <summary><i class="bi bi-clock-history" aria-hidden="true"></i>История на прегледа · @history.Length</summary>
+                            <ol class="aw-history">
+                                @foreach (var entry in history)
+                                {
+                                    <li>
+                                        <strong>@EventName(entry.Action)</strong>
+                                        <small>
+                                            @TimeZoneInfo.ConvertTime(entry.Created, zone).ToString("dd.MM.yyyy HH:mm")
+                                            @if (!string.IsNullOrWhiteSpace(entry.Actor)) { <span> · @entry.Actor</span> }
+                                        </small>
+                                        @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p>@entry.Reason</p> }
+                                    </li>
+                                }
+                            </ol>
+                        </details>
+                    }
+                </div>
+                <footer class="hr-choice">
+                    @if (row.State == "Receipt")
+                    {
+                        <p><strong>Стокова разписка №@row.Number</strong>
+                            @if (detail.IssuedOn is DateOnly issued) { <span> · @issued.ToString("dd.MM.yyyy") г.</span> }
+                        </p>
+                    }
+                    else if (row.State is "Leave" or "Defer")
+                    {
+                        <p class="hr-note"><strong>@State(row).</strong> @memo</p>
+                    }
+                    else if (detail.CanIssue && stockEnabled)
+                    {
+                        <p>Разписката запазва датата на предаване. Издаването не създава ново плащане или фактура.</p>
+                    }
+                    <div class="aw-actions">
+                        @if (row.ReceiptN is int receiptN)
+                        {
+                            <a class="btn btn-primary" id="hr-copy" asp-action="Document" asp-route-n="@receiptN">
+                                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Отвори разписката
+                            </a>
+                        }
+                        @if (!complete && stockEnabled && detail.CanIssue && !blocked)
+                        {
+                            <a class="btn btn-primary" id="hr-prepare" asp-action="Prepare" asp-route-orderN="@row.OrderN">
+                                <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Подготви разписка
+                            </a>
+                        }
+                        @if (canDecide)
+                        {
+                            @if (row.State == "Leave")
+                            {
+                                <button type="button" class="btn btn-outline-primary" data-review-action="Reopen" aria-haspopup="dialog">
+                                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Нов преглед
+                                </button>
+                            }
+                            else
+                            {
+                                @if (detail.CanLeave)
+                                {
+                                    <button type="button" class="btn btn-outline-primary" data-review-action="Leave" aria-haspopup="dialog">
+                                        Остави без разписка
+                                    </button>
+                                }
+                                <button type="button" class="btn btn-outline-secondary" data-review-action="Defer" aria-haspopup="dialog">
+                                    <i class="bi bi-clock" aria-hidden="true"></i>@(row.State == "Defer" ? "Промени бележката" : "За сверка")
+                                </button>
+                            }
+                        }
+                        @if (complete && Model.PendingCount > 0)
+                        {
+                            <a class="aw-link" asp-action="HandoverReviews" asp-fragment="hr-queue">Към следващата <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                        }
+                        <a class="aw-link hr-back" href="#hr-queue"><i class="bi bi-arrow-up" aria-hidden="true"></i>Към списъка</a>
+                    </div>
+                </footer>
+                @if (canDecide)
+                {
+                    <noscript>Включете JavaScript, за да запишете решение.</noscript>
+                    <dialog id="hr-dialog" aria-labelledby="hr-title" aria-describedby="hr-info">
+                        <form asp-action="DecideHandoverReview" asp-antiforgery="true" method="post" id="hr-form">
+                            <input type="hidden" name="ticket" value="@detail.Ticket" />
+                            <input type="hidden" name="decision" id="hr-action" />
+                            <header class="hr-spread">
+                                <div>
+                                    <small>Поръчка №@row.OrderN</small>
+                                    <h2 id="hr-title"></h2>
+                                </div>
+                                <button class="btn-close" type="button" data-hr-close aria-label="Затвори"></button>
+                            </header>
+                            <div class="hr-body">
+                                <p id="hr-info"></p>
+                                <label for="hr-reason" id="hr-label"></label>
+                                <textarea class="form-control" rows="4" name="reason" id="hr-reason" required maxlength="400"
+                                          aria-describedby="hr-hint" autofocus>@(row.State == "Defer" ? memo : null)</textarea>
+                                <small id="hr-hint">Задължително · до 400 знака</small>
+                            </div>
+                            <footer class="aw-actions">
+                                <button type="button" class="btn btn-outline-secondary" data-hr-close>Отказ</button>
+                                <button type="submit" class="btn btn-primary" id="hr-decide" disabled></button>
+                            </footer>
+                        </form>
+                    </dialog>
+                }
+            }
+        </section>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/admin-handover-reviews.js" asp-append-version="true" defer></script>
+}

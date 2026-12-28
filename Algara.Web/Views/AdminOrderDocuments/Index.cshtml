@@ -70,8 +70,36 @@
         </div>
         @if (Model.Active)
         {
+            if (Model.PendingHandovers is int pending)
+            {
+                <section class="cfg-handover-review" aria-labelledby="handover-review-title">
+                    <div>
+                        <h3 id="handover-review-title">Предадени поръчки без стокова разписка</h3>
+                        <p>
+                            За преглед · <strong data-handover-count>@pending</strong>
+                            @if (pending > 0) { <span>Можете да ги прегледате и по-късно.</span> }
+                        </p>
+                        @if (!Model.AccountingDocumentsEnabled)
+                        {
+                            <small data-doc-modes="2" hidden>След запазване ще се отвори списъкът. Разписки не се издават автоматично.</small>
+                            <noscript><small>При включване на счетоводните документи след запазване ще се отвори списъкът.</small></noscript>
+                        }
+                    </div>
+                    <a asp-controller="AdminSales" asp-action="HandoverReviews" class="btn btn-outline-secondary">Към списъка</a>
+                </section>
+            }
             <div class="cfg-foot">
-                <button class="btn btn-primary" type="submit">Запази</button>
+                <button class="btn btn-primary" type="submit">
+                    @if (Model.PendingHandovers.HasValue && !Model.AccountingDocumentsEnabled)
+                    {
+                        <span data-doc-modes="0 1">Запази</span>
+                        <span data-doc-modes="2" hidden>Включи и прегледай</span>
+                    }
+                    else
+                    {
+                        <text>Запази</text>
+                    }
+                </button>
                 <small>Промяната важи от следващото действие. Издадените документи и плащанията се запазват.</small>
             </div>
         }

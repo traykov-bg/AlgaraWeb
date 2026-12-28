@@ -184,6 +184,13 @@
                         <i class="bi bi-file-earmark-minus" aria-hidden="true"></i>Кредитни известия по поръчката
                     </a></div>
                 }
+                @if (Model.SalesActive && Model.Documents.Count == 0 && order.Status is OrderStatus.Delivered or OrderStatus.Shipped)
+                {
+                    <div class="mb-2"><a class="aw-link" asp-controller="AdminSales" asp-action="HandoverReviews"
+                        asp-route-orderN="@order.N" staff-permission="Sales.View,Orders.View">
+                        <i class="bi bi-list-check" aria-hidden="true"></i>Преглед на предаването без разписка
+                    </a></div>
+                }
                 @if (Model.StockIssuedOn is { } issuedOn)
                 {
                     <p class="small mb-2">Стоката е изписана по поръчката на @issuedOn.ToString("dd.MM.yyyy") г.</p>

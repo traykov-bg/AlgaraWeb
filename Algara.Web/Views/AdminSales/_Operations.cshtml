@@ -105,6 +105,12 @@
         }
         <section>
             <h2 class="dropdown-header">Преглед</h2>
+            @if (Model.SalesActive)
+            {
+                <a class="dropdown-item" asp-action="HandoverReviews" staff-permission="Orders.View">
+                    <i class="bi bi-list-check" aria-hidden="true"></i>Предадени поръчки без разписка
+                </a>
+            }
             <a class="dropdown-item" asp-action="Invoices">
                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Издадени фактури
             </a>

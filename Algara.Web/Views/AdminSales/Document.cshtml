@@ -108,6 +108,11 @@
 {
     <p class="wh-note">
         Последваща разписка за предаване на @d.HandoverOn.Value.ToString("dd.MM.yyyy") г.
+        @if (!cancelled && d.OrderN.HasValue)
+        {
+            <a class="aw-link no-print" asp-action="HandoverReviews" asp-route-orderN="@d.OrderN"
+               staff-permission="Orders.View">Към прегледа на поръчката</a>
+        }
         @if (d.Items.Any(i => i.IsCatalogueIssue))
         {
             <text>Стоката е приспадната преди включването на склада. Проверете предишното отчитане преди фактуриране или връщане.</text>

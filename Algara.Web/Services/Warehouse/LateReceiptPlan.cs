@@ -12,6 +12,9 @@ internal sealed record LateReceiptPlan(LateIssue Kind, DateOnly HandoverOn, int?
     DateTime? OriginalTime = null, Guid? OriginalSubmission = null, Dictionary<int, int>? OriginalLines = null,
     DateOnly? OriginalPostedOn = null)
 {
+    // Even reopening the same order invalidates a preview from before that decision.
+    public int? ReviewN { get; init; }
+
     internal string Description => Kind switch
     {
         LateIssue.Catalogue => "Стоката е приспадната преди включването на склада. Няма ново изписване или нов оборот.",
@@ -63,7 +66,11 @@ internal sealed record LateReceiptPlan(LateIssue Kind, DateOnly HandoverOn, int?
         }
         if (!day.HasValue || day > today) return (null, Unclear);
         var plan = Decide(goods, holds, issue, day.Value, OrderTime.Day(active.Value));
-        return plan == null ? (null, Unclear) : (plan, null);
+        if (plan == null) return (null, Unclear);
+        var decision = await HandoverReviewQueue.Decisions(db, companyN, order.N)
+            .Select(r => new { r.N, r.Action }).FirstOrDefaultAsync(ct);
+        if (decision?.Action == "Leave") return (null, HandoverReviewQueue.Left);
+        return (plan with { ReviewN = decision?.N }, null);
     }
 
     internal static LateReceiptPlan? Decide(OrderItem[] goods, IReadOnlyList<StoreReservation> holds, Document? issue,

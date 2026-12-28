@@ -104,6 +104,8 @@ public partial class ShopDbContext
    throw new InvalidOperationException("Posted payments are immutable. Add a reversal instead.");
   if(ChangeTracker.Entries<OrderRevision>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
    throw new InvalidOperationException("Agreed order revisions are immutable. Record a new revision instead.");
+  if(ChangeTracker.Entries<HandoverReview>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
+   throw new InvalidOperationException("Handover reviews are immutable. Record a new decision instead.");
   if(ChangeTracker.Entries<ScheduleVisitEvent>().Any(e=>e.State is EntityState.Modified or EntityState.Deleted))
    throw new InvalidOperationException("Visit history is immutable. Record a new event instead.");
  }

@@ -1096,6 +1096,66 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("GuestCartClaims", (string)null);
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.HandoverReview", b =>
+                {
+                    b.Property<int>("N")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("N"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("nvarchar(6)");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ActorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<int>("CompanyN")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetimeoffset")
+                        .HasDefaultValueSql("SYSDATETIMEOFFSET()");
+
+                    b.Property<int>("OrderN")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("N");
+
+                    b.HasIndex("OrderN");
+
+                    b.HasIndex("SubmissionId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyN", "OrderN", "N")
+                        .IsDescending(false, false, true);
+
+                    b.ToTable("HandoverReviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_HandoverReviews_Action", "[Action] COLLATE Latin1_General_100_BIN2 IN (N'Defer', N'Leave', N'Reopen') AND DATALENGTH([Action]) = 2 * LEN([Action])");
+
+                            t.HasCheckConstraint("CK_HandoverReviews_Reason", "LEN(TRIM(NCHAR(9) + NCHAR(10) + NCHAR(13) + NCHAR(32) + NCHAR(160) FROM [Reason])) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.HeroSlide", b =>
                 {
                     b.Property<int>("N")
@@ -4546,6 +4606,21 @@ namespace Algara.Web.ShopMigrations
                         .WithMany()
                         .HasForeignKey("ProductN")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Algara.Data.Models.HandoverReview", b =>
+                {
+                    b.HasOne("Algara.Data.Models.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Algara.Data.Models.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderN")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Algara.Data.Models.InquiryAttachment", b =>

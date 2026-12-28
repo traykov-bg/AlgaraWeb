@@ -8,6 +8,7 @@ using Algara.Web.Services.Warehouse;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Razor.TagHelpers;
 using Microsoft.EntityFrameworkCore;
@@ -59,6 +60,43 @@ public sealed class OrderDocumentModeTests
         Assert.True(form.Valid);
         form.OriginalMode = (OrderDocumentMode)9;
         Assert.False(form.Valid);
+    }
+
+    [Theory]
+    [InlineData(OrdersOnly, true, true, true)]
+    [InlineData(Stock, true, true, true)]
+    [InlineData(Accounting, true, true, false)]
+    [InlineData(Accounting, true, false, false)]
+    [InlineData(Stock, false, false, false)]
+    [InlineData(OrdersOnly, false, true, false)]
+    public void HandoverReviewIsSuggestedOnlyWhenEnablingAccounting(OrderDocumentMode before,
+        bool stock, bool accounting, bool enabling)
+    {
+        var settings = new OrderDocumentSettings
+        {
+            CompanyN = 9, OriginalMode = before,
+            StockDocumentsEnabled = stock, AccountingDocumentsEnabled = accounting
+        };
+        Assert.Equal(enabling, settings.EnablingAccounting);
+        Assert.Null(settings.PendingHandovers);
+        settings.PendingHandovers = 4;
+        Assert.Equal(enabling, settings.EnablingAccounting);
+    }
+
+    [Fact]
+    public void HandoverCountIsNeverAFormInputOrAConditionForSavingSettings()
+    {
+        var count = typeof(OrderDocumentSettings).GetProperty(nameof(OrderDocumentSettings.PendingHandovers))!;
+        Assert.NotNull(count.GetCustomAttribute<BindNeverAttribute>());
+        var settings = new OrderDocumentSettings
+        {
+            CompanyN = 7, OriginalMode = Stock, StockDocumentsEnabled = true, AccountingDocumentsEnabled = true
+        };
+        foreach (var pending in new int?[] { null, 0, 3 })
+        {
+            settings.PendingHandovers = pending;
+            Assert.True(settings.Valid);
+        }
     }
 
     [Theory]

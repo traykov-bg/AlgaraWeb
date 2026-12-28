@@ -14,7 +14,8 @@
         joint ? $"Кредитно известие по фактура №{Model.CreditSource!.Number}" :
         credit ? "Нова кредитна разписка" : direct ? "Директна продажба" : $"Стокова разписка по поръчка №{input.OrderN}";
     ViewData["Title"] = title;
-    var back = joint ? Url.Action("CreditNotes", new { state = "invoices" }) :
+    var back = Model.IsLate ? Url.Action("HandoverReviews", new { orderN = input.OrderN }) :
+        joint ? Url.Action("CreditNotes", new { state = "invoices" }) :
         credit ? Url.Action("Document", new { n = input.SourceDocumentN }) :
         direct ? Url.Action("Index") : Url.Action("OrderDetail", "Admin", new { n = input.OrderN });
     var preview = Model.Preview != null && !string.IsNullOrEmpty(Model.Token) && Model.Error == null;
@@ -27,7 +28,7 @@
 }
 <header class="aw-heading">
     <h1 class="admin-title" tabindex="-1" id="sale-title">@title</h1>
-    <a class="aw-link" href="@back"><i class="bi bi-arrow-left"></i>@(joint ? "Избери друга фактура" : credit ? "Към разписката" : direct ? "Документи" : "Към поръчката")</a>
+    <a class="aw-link" href="@back"><i class="bi bi-arrow-left"></i>@(Model.IsLate ? "Към прегледа" : joint ? "Избери друга фактура" : credit ? "Към разписката" : direct ? "Документи" : "Към поръчката")</a>
 </header>
 @if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
@@ -159,7 +160,7 @@ else
                 {
                     <label class="form-check me-auto">
                         <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
-                        Проверих предаването, изписването и плащанията по поръчка №@input.OrderN.
+                        Проверих предаването по поръчка №@input.OrderN и потвърждавам, че няма друга разписка.
                     </label>
                 }
                 else if (Model.Preview?.PairedNote is { } checkedNote)

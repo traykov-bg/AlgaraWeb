@@ -52,6 +52,10 @@
 .cfg-doc-option .cfg-switch {width:100%;justify-content:space-between;font-size:16px}
 .cfg-doc-option input:disabled {opacity:.55;cursor:not-allowed}
 .cfg-documents .cfg-foot small {flex:1 1 270px;margin:0}
+.cfg-handover-review {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px}
+.cfg-handover-review>div {flex:1 1 290px;min-width:0}
+.cfg-handover-review h3 {margin-top:0}
+.cfg-handover-review p strong {color:var(--admin-accent);margin-right:8px}
 .cfg-note {display:flex;gap:10px;align-items:flex-start;color:#695647;padding:14px 16px;border-radius:10px;background:var(--admin-soft);margin-top:16px;line-height:1.5}
 .cfg-deposit {justify-content:flex-start}
 .cfg-deposit .input-group {width:130px;max-width:100%}

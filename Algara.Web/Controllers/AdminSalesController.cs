@@ -285,6 +285,11 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (!orderN.HasValue && !await access.HasPermissionAsync(User, PermissionCatalog.Orders.Create, ct)) return Forbid();
         var page = await queries.FormAsync(input, true, ct);
         if (page == null) return NotFound();
+        if (page.IsLate && page.Error == HandoverReviewQueue.Left)
+            return RedirectToAction(nameof(HandoverReviews), new { orderN });
+        if (page.IsLate && page.Error != null && orderN.HasValue &&
+            await queries.ExistingHandoverAsync(orderN.Value, ct) is int existing)
+            return RedirectToAction(nameof(Document), new { n = existing });
         page.CanIssueInvoice = page.AccountingEnabled && !page.IsLate && await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
         if (!page.CanIssueInvoice) input.IssueInvoice = false;
         if (!await access.HasPermissionAsync(User, PermissionCatalog.Payments.Record, ct)) input.Payment = "none";
@@ -331,6 +336,9 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (input.SourceInvoiceN.HasValue && page?.CreditSource == null)
             return CreditProblem("Фактурата или остатъкът за кредитиране са променени. Изберете фактурата отново.", 409);
         if (page == null) return Conflict("Данните са променени. Отворете формуляра отново.");
+        if (page.IsLate && page.Error != null && input.OrderN.HasValue &&
+            await queries.ExistingHandoverAsync(input.OrderN.Value, ct) is int existing)
+            return RedirectToAction(nameof(Document), new { n = existing });
         page.CanIssueInvoice = page.AccountingEnabled && !page.IsLate && canIssue;
         if (!ModelState.IsValid || !page.SalesActive || page.Error != null) return View(nameof(Prepare), page);
         var (preview, fingerprint, error) = await service.PreviewAsync(input, ct);

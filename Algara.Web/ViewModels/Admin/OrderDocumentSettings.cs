@@ -11,7 +11,9 @@ public sealed class OrderDocumentSettings
     [BindRequired] public bool AccountingDocumentsEnabled { get; set; }
     [BindNever] public string? CompanyName { get; set; }
     [BindNever] public bool Active { get; set; }
+    [BindNever] public int? PendingHandovers { get; set; }
 
     public bool Valid => CompanyN > 0 && Enum.IsDefined(OriginalMode) &&
         (StockDocumentsEnabled || !AccountingDocumentsEnabled);
+    public bool EnablingAccounting => Valid && AccountingDocumentsEnabled && OriginalMode != OrderDocumentMode.Accounting;
 }
