@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Data.SqlClient;
 using Algara.Data.Data;
 using Algara.Data.Models;
-using Algara.Web.Services.Cart;
 using Algara.Web.Services.Warehouse;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,6 +14,8 @@ namespace Algara.Web.Services.Checkout;
 
 public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, EmailOutboxFactory outbox)
 {
+    public string? StockError { get; private set; }
+
     public static bool Allows(OrderStatus from, OrderStatus to) => (from, to) switch
     {
         (OrderStatus.Pending, OrderStatus.Confirmed or OrderStatus.Cancelled) => true,
@@ -43,6 +44,7 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
 
     public async Task<bool> ChangeAsync(int n, OrderStatus status, string? version, ClaimsPrincipal actor, CancellationToken ct, string? waybill = null, string? paymentException = null, DateOnly? deliveredOn = null)
     {
+        StockError = null;
         try { return await ChangeCoreAsync(n, status, version, actor, ct, waybill, paymentException: paymentException, deliveredOn: deliveredOn); }
         catch (DbUpdateException) { db.ChangeTracker.Clear(); return false; }
         catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear(); return false; }
@@ -61,6 +63,10 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
             DECLARE @r int;
             EXEC @r=sys.sp_getapplock @Resource=N'Algara.AccessManagement',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
             IF @r<0 THROW 51004,'Order busy.',1;
+            EXEC @r=sys.sp_getapplock @Resource=N'Algara.Warehouse',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+            IF @r<0 THROW 51004,'Warehouse busy.',1;
+            EXEC @r=sys.sp_getapplock @Resource=N'Algara.PartnerCatalog',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
+            IF @r<0 THROW 51004,'Partner catalog busy.',1;
             EXEC @r=sys.sp_getapplock @Resource=N'Algara:ProductCodes',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
             IF @r<0 THROW 51004,'Order busy.',1;
             """, ct);
@@ -88,7 +94,10 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         var order = await db.Orders.Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == n, ct);
         if (order == null || Convert.ToBase64String(order.RowVersion) != version) return false;
         var companyN = await WarehouseCutover.ActiveCompanyAsync(db, ct);
-        if (!ValidHandover(order.Status, status, companyN.HasValue, issuingReceipt)) return false;
+        var firstHandoff = order.Status == OrderStatus.Confirmed && status is OrderStatus.Shipped or OrderStatus.Delivered;
+        var internalIssue = firstHandoff && companyN.HasValue &&
+            await OrderDocumentModes.GetAsync(db, ct) == OrderDocumentMode.OrdersOnly;
+        if (!ValidHandover(order.Status, status, companyN.HasValue, issuingReceipt, internalIssue)) return false;
         var actorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
         if(readyItem.HasValue) {
             var item=order.OrderItems.SingleOrDefault(i=>i.N==readyItem);
@@ -144,51 +153,20 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
                 order.PaymentDueOn=deliveredOn.Value.AddDays(order.DeferredPaymentDays.GetValueOrDefault());
             }
         }
-        if (!companyN.HasValue && order.SubmissionId != null && !trackingOnly &&
-            (status == OrderStatus.Confirmed || order.Status == OrderStatus.Confirmed))
-        {
-            foreach (var item in order.OrderItems.Where(i => !i.IsService).OrderBy(i => i.ProductN).ThenBy(i => i.VariantN))
-            {
-                if (item.IndividualManufacture) continue;
-                var remaining = item.Quantity - item.DeductedQuantity;
-                if (status == OrderStatus.Cancelled && item.DeductedQuantity == 0) continue;
-                if (status != OrderStatus.Cancelled && remaining == 0) continue;
-                var product = await db.Products.SingleAsync(p => p.N == item.ProductN, ct);
-                var variant = item.VariantN == null ? null : await db.ProductVariants.SingleOrDefaultAsync(v => v.N == item.VariantN && v.ProductN == item.ProductN, ct);
-                if (item.VariantN != null && variant == null) return false;
-                var stock = variant == null ? product.StockQuantity : variant.StockQuantity;
-                int delta;
-                if (status == OrderStatus.Cancelled)
-                {
-                    if (stock == null) return false;
-                    delta = -item.DeductedQuantity;
-                }
-                else
-                {
-                    var ownReservation = Math.Max(0, item.ReservedQuantity - item.DeductedQuantity);
-                    var otherReserved = await new StockReservationReader(db, clock).ReservedAsync(item.ProductN, item.VariantN) - ownReservation;
-                    var available = Math.Max(0, (stock ?? 0) - otherReserved);
-                    delta = Math.Min(remaining, available);
-                    if (delta < remaining && (status != OrderStatus.Confirmed || !item.RequiresManufacturing)) return false;
-                }
-                if (delta == 0) continue;
-                if (variant == null) product.StockQuantity = checked(stock!.Value - delta);
-                else
-                {
-                    variant.StockQuantity = checked(stock!.Value - delta);
-                    db.Entry(product).Property(p => p.StockQuantity).IsModified = true;
-                }
-                item.DeductedQuantity += delta;
-                await db.SaveChangesAsync(ct);
-            }
-        }
+        if (!companyN.HasValue && !trackingOnly && (firstHandoff || status is OrderStatus.Confirmed or OrderStatus.Cancelled) &&
+            !await CatalogueOrderStock.ApplyAsync(db, order, status, now, ct)) return false;
         db.Set<OrderEvent>().Add(new OrderEvent { OrderN = order.N, Action = trackingOnly ? "WaybillUpdated" : "StatusChanged", ActorId = actorId, Status = status, OccurredAtUtc = now });
-        var firstHandoff = order.Status == OrderStatus.Confirmed && status is OrderStatus.Shipped or OrderStatus.Delivered;
         order.Status = status;
         if (companyN.HasValue && !trackingOnly && status == OrderStatus.Confirmed &&
             !await WarehouseReservations.AllocateAsync(db, companyN.Value, order, true, actorId, now, ct))
             return false;
-        if (firstHandoff || status == OrderStatus.Cancelled)
+        if (internalIssue)
+        {
+            var actorName = await identity.Users.Where(u => u.Id == actorId).Select(u => u.DisplayName).SingleAsync(ct);
+            try { await OrderIssueService.WithdrawAsync(db, order, actorId, actorName, now, ct); }
+            catch (OrderIssueException e) { StockError = e.Message; db.ChangeTracker.Clear(); return false; }
+        }
+        else if (firstHandoff || status == OrderStatus.Cancelled)
             await WarehouseReservations.ReleaseOrderAsync(db, order, actorId, now, ct);
         if (status == OrderStatus.Cancelled)
             await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actorId, now, null, ct);
@@ -200,6 +178,6 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         return true;
     }
 
-    public static bool ValidHandover(OrderStatus from, OrderStatus to, bool warehouseActive, bool issuingReceipt) =>
-        issuingReceipt == (warehouseActive && from == OrderStatus.Confirmed && to is OrderStatus.Shipped or OrderStatus.Delivered);
+    public static bool ValidHandover(OrderStatus from, OrderStatus to, bool warehouseActive, bool issuingReceipt, bool ordersOnly = false) =>
+        issuingReceipt == (warehouseActive && !ordersOnly && from == OrderStatus.Confirmed && to is OrderStatus.Shipped or OrderStatus.Delivered);
 }

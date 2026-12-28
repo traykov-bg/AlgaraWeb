@@ -97,6 +97,10 @@
             {
                 <p>Нямате право да приключвате отчет за продажбите.</p>
             }
+            else if (await Algara.Web.Services.Warehouse.OrderDocumentModes.ForRequestAsync(Context) != Algara.Web.Services.Warehouse.OrderDocumentMode.Accounting)
+            {
+                <p>За приключване на месеца включете счетоводните документи за фирмата.</p>
+            }
             else if (blocked)
             {
                 <p>Първо изяснете корекциите на отчетените капара.</p>

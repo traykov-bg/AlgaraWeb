@@ -10,7 +10,8 @@
         !input.PayType.HasValue && input.MethodN.HasValue &&
         await Access.HasPermissionAsync(User, "Payments.Record", Context.RequestAborted);
     var expectedMethod = suggestMethod ? input.MethodN : input.PayType;
-    var title = joint ? $"Кредитно известие по фактура №{Model.CreditSource!.Number}" :
+    var title = Model.IsLate ? $"Последваща стокова разписка по поръчка №{input.OrderN}" :
+        joint ? $"Кредитно известие по фактура №{Model.CreditSource!.Number}" :
         credit ? "Нова кредитна разписка" : direct ? "Директна продажба" : $"Стокова разписка по поръчка №{input.OrderN}";
     ViewData["Title"] = title;
     var back = joint ? Url.Action("CreditNotes", new { state = "invoices" }) :
@@ -36,6 +37,24 @@
 }
 else
 {
+    @if (Model.IsLate && Model.HandoverOn is { } handover)
+    {
+        <section class="aw-panel mb-3">
+            <header class="aw-head"><h2>Предадена на @handover.ToString("dd.MM.yyyy") г.</h2></header>
+            <p>@Model.StockEffect</p>
+            <p class="mb-1">Издаване на @Model.Today.ToString("dd.MM.yyyy") г. Статусът и записаните плащания се запазват.</p>
+            <div staff-permission="Payments.View">
+                @foreach (var payment in Model.Payments)
+                {
+                    <div class="d-flex flex-wrap justify-content-between gap-1">
+                        <span>Плащане №@payment.N · @payment.PaidOn.ToString("dd.MM.yyyy") · @payment.Method</span>
+                        <strong>@payment.Amount.ToString("N2") €</strong>
+                    </div>
+                }
+                <div class="aw-total">Остатък<strong>@((Model.Order!.AmountDue - Model.Payments.Sum(p => p.Amount)).ToString("N2")) €</strong></div>
+            </div>
+        </section>
+    }
     @if (preview)
     {
         <section data-sale-preview>
@@ -45,6 +64,10 @@ else
                 {
                     @(input.ValueOnly ? "Стойността на продажбата ще намалее без промяна на наличностите." :
                         $"В склада ще постъпят {input.Quantity} бр. Връщането на пари се записва отделно.")
+                }
+                else if (Model.IsLate)
+                {
+                    <text>Последваща разписка за вече предадена поръчка. Няма ново плащане.</text>
                 }
                 else if (direct)
                 {
@@ -59,6 +82,10 @@ else
                     <text>При издаване ще се изпишат стоките и поръчката ще се отбележи като „@(input.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена")“.</text>
                 }
             </p>
+            @if (Model.Preview?.Stock.Count > 0)
+            {
+                <partial name="_HandoverStock" model="Model.Preview.Stock" />
+            }
             @if (pair && Model.Preview is { } draft)
             {
                 var report = draft.SingleReport;
@@ -128,6 +155,13 @@ else
                 {
                     <partial name="_SaleConfirmation" model="Model.Preview" />
                 }
+                else if (Model.IsLate)
+                {
+                    <label class="form-check me-auto">
+                        <input type="checkbox" class="form-check-input" name="confirmed" value="true" required />
+                        Проверих предаването, изписването и плащанията по поръчка №@input.OrderN.
+                    </label>
+                }
                 else if (Model.Preview?.PairedNote is { } checkedNote)
                 {
                     <label class="form-check me-auto">
@@ -164,7 +198,7 @@ else
                             <span class="text-muted">@Model.Today.ToString("dd.MM.yyyy")</span>
                         </header>
                         <label class="sale-field">
-                            Склад на предаване
+                            @(Model.IsLate ? "Склад за разписката" : "Склад на предаване")
                             <select name="StoreN" class="form-select" required>
                                 <option value="">Изберете склад</option>
                                 @foreach (var store in Model.Stores)
@@ -202,7 +236,7 @@ else
                     </section>
                 </div>
                 <section class="aw-panel">
-                    <header class="aw-head"><h2>@(direct ? "Стокова разписка" : "Предаване на поръчката")</h2></header>
+                    <header class="aw-head"><h2>@(direct || Model.IsLate ? "Стокова разписка" : "Предаване на поръчката")</h2></header>
                     @if (direct)
                     {
                         <partial name="_Direct" model="Model" />
@@ -212,6 +246,12 @@ else
                         <input type="hidden" name="OrderN" value="@input.OrderN" />
                         <input type="hidden" name="Version" value="@input.Version" />
                         <p>@(Model.CanChoosePartner ? Model.Order?.ContactName : Model.PartnerName)</p>
+                        @if (Model.IsLate)
+                        {
+                            <input type="hidden" name="Status" value="@Model.Order!.Status" />
+                        }
+                        else
+                        {
                         <label class="sale-field">Статус при издаване
                             <select class="form-select" name="Status">
                                 <option value="Delivered" selected="@(input.Status == OrderStatus.Delivered)">Доставена · получена от клиента днес</option>
@@ -221,6 +261,7 @@ else
                         <label class="sale-field">Товарителница (по избор)
                             <input type="text" name="Waybill" class="form-control" value="@input.Waybill" maxlength="100" />
                         </label>
+                        }
                     }
                     <label class="sale-field">Очакван начин на плащане
                         <select name="PayType" class="form-select" required data-follow-method="@(suggestMethod ? "true" : null)">
@@ -243,7 +284,7 @@ else
                     {
                         <p class="text-muted">Издаването използва вече записаните суми по поръчката.</p>
                         <a staff-permission="Payments.View" class="aw-link" asp-controller="AdminPayments" asp-action="Order" asp-route-n="@input.OrderN">Плащания по поръчката</a>
-                        <details class="mt-2" staff-permission="Payments.Override" open="@(!string.IsNullOrWhiteSpace(input.PaymentException))">
+                        <details class="mt-2" hidden="@Model.IsLate" staff-permission="Payments.Override" open="@(!string.IsNullOrWhiteSpace(input.PaymentException))">
                             <summary>Изключение при непълно плащане</summary>
                             <label class="sale-field">Основание
                                 <textarea name="PaymentException" class="form-control" rows="2" maxlength="1000">@input.PaymentException</textarea>
@@ -258,7 +299,7 @@ else
         }
         <footer class="aw-actions justify-content-end mt-3">
             <a href="@back" class="aw-link">Отказ</a>
-            <button type="submit" class="btn btn-primary" data-sale-review>@(joint || input.IssueInvoice ? "Преглед на двата документа" : "Преглед на разписката")</button>
+            <button type="submit" class="btn btn-primary" disabled="@(Model.IsLate && Model.HandoverOn == null)" data-sale-review>@(joint || input.IssueInvoice ? "Преглед на двата документа" : "Преглед на разписката")</button>
         </footer>
     </form>
 }

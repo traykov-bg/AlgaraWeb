@@ -15,6 +15,13 @@ public partial class ShopDbContext
 
     private static void ConfigureDocumentRegisters(ModelBuilder model)
     {
+        model.Entity<WarehouseActivation>(b =>
+        {
+            b.Property(a => a.StockDocumentsEnabled).HasDefaultValue(true).HasSentinel(true).IsConcurrencyToken();
+            b.Property(a => a.AccountingDocumentsEnabled).HasDefaultValue(true).HasSentinel(true).IsConcurrencyToken();
+            b.ToTable("WarehouseActivations", t => t.HasCheckConstraint("CK_WarehouseActivations_DocumentMode",
+                "[AccountingDocumentsEnabled] = 0 OR [StockDocumentsEnabled] = 1"));
+        });
         model.Entity<OwnCompanyRegister>(b =>
         {
             b.HasKey(r => r.N);
@@ -54,7 +61,8 @@ public partial class ShopDbContext
                 new DocumentType { N = DocumentType.Production, Name = "Вход от производство" },
                 new DocumentType { N = DocumentType.Scrap, Name = "Брак" },
                 new DocumentType { N = DocumentType.Inventory, Name = "Инвентаризация" },
-                new DocumentType { N = DocumentType.Opening, Name = "Начални наличности" });
+                new DocumentType { N = DocumentType.Opening, Name = "Начални наличности" },
+                new DocumentType { N = DocumentType.OrderIssue, Name = "Изписване по поръчка" });
         });
         model.Entity<InvoiceNumber>(b =>
         {

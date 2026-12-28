@@ -96,7 +96,8 @@
                         </small>
                         @if (order.Status == OrderStatus.Confirmed)
                         {
-                            var ready = Model.SalesActive ? row.ReadyInStore : VisitRules.IsReady(order);
+                            var ready = Model.SalesActive ? row.ReadyInStore :
+                                order.OrderItems.Where(i => !i.IsService).All(i => OrderSplitService.ReadyQuantity(i) >= i.Quantity);
                             <small>@(OrderLifecycleService.WaitingForManufacture(order) ? "В изработка" :
                                 row.NeedsTransfer ? "Нужно е прехвърляне" : ready ? "Готова за изпращане" : "Провери наличността")</small>
                         }

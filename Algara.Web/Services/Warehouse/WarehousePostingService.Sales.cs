@@ -15,13 +15,16 @@ public sealed partial class WarehousePostingService
 {
     private sealed record Draft(Document Document, Order Order, PaymentMethod? Method = null, Document? Source = null)
     {
+        public LateReceiptPlan? Late { get; init; }
+        public List<HandoverStock> Stock { get; } = [];
+        public List<long>? PaymentIds { get; init; }
         public InvoicePreview? PairedInvoice { get; init; }
         public SalesReportData? SingleReport { get; init; }
         public CreditNotePreview? PairedNote { get; init; }
         public decimal Credited => Order.CreditedAmount + (Source == null ? 0 : Document.TotalAmount);
         public string Fingerprint(SaleInput input) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            input, Order.RowVersion, OrderPartner = Order.PartnerSnapshot, Document.IssuerSnapshot, Document.PartnerSnapshot,
+            input, Late, PaymentIds, Stock, Order.RowVersion, OrderPartner = Order.PartnerSnapshot, Document.IssuerSnapshot, Document.PartnerSnapshot,
             Document.DocumentDate, Document.TotalAmount, Document.PaidAtIssue, Document.DueAtIssue,
             Document.DepositAtIssue, Document.DueOn, Document.PayType, Document.PaymentMethod,
             Document.PartnerN, Method = Method?.Name, Source = Source?.Number, PairedNote,
@@ -57,6 +60,7 @@ public sealed partial class WarehousePostingService
             var draft = await PrepareSaleAsync(input, company, clock.GetUtcNow().UtcDateTime, ct);
             var d = draft.Document;
             var page = SalesQueries.Describe(d, d.PaidAtIssue, d.DueAtIssue, draft.Credited, draft.Source?.Number, draft.Order.DebitedAmount);
+            page.Stock = draft.Stock;
             page.PairedNote = draft.PairedNote;
             page.PairedInvoice = draft.PairedInvoice;
             page.SingleReport = draft.SingleReport;
@@ -93,7 +97,19 @@ public sealed partial class WarehousePostingService
             d.CreatedAtUtc = p.Now;
             d.CreatedById = p.ActorId;
             d.CreatedByName = p.ActorName;
-            if (source != null)
+            if (draft.Late is { } late)
+            {
+                if (!await p.Access.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct))
+                    throw new Authorization.StaffPermissionRevokedException();
+                if (late.Kind == LateIssue.Reserved)
+                {
+                    var current = await db.Orders.Include(o => o.OrderItems).SingleAsync(o => o.N == order.N, ct);
+                    await WarehouseReservations.ReleaseOrderAsync(db, current, p.ActorId, p.Now, ct);
+                    current.RecordUpdate(p.ActorId, p.Now);
+                    WithdrawSale(d);
+                }
+            }
+            else if (source != null)
             {
                 await ApplyCreditAsync(draft, p, ct);
             }
@@ -141,9 +157,10 @@ public sealed partial class WarehousePostingService
             {
                 OrderN = order.N, OccurredAtUtc = p.Now, ActorId = p.ActorId,
                 Status = input.OrderN.HasValue ? input.Status : order.Status,
-                Action = source != null ? "CreditIssued" : input.OrderN == null ? "DirectSale" : "ReceiptIssued",
+                Action = draft.Late != null ? "LateReceiptIssued" : source != null ? "CreditIssued" : input.OrderN == null ? "DirectSale" : "ReceiptIssued",
                 Details = JsonSerializer.Serialize(new { d.StoreN, d.Number, d.TotalAmount, d.SubmissionId, d.PaidAtIssue,
-                    Method = method?.Name, Source = source?.Number, input.ValueOnly })
+                    Method = method?.Name, Source = source?.Number, input.ValueOnly, d.HandoverOn,
+                    Stock = draft.Late?.Kind.ToString(), draft.PaymentIds })
             });
             return d;
         }, SalePermissions(input));
@@ -159,6 +176,10 @@ public sealed partial class WarehousePostingService
             throw new Rejected("Проверете данните за разписката.");
         if (await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N)
             throw new Rejected("Преди издаване завършете сверяването и включете складовите наличности.");
+        var mode = await OrderDocumentModes.GetAsync(db, ct);
+        if (mode == OrderDocumentMode.OrdersOnly) throw new Rejected(OrderDocumentModes.StockDisabled);
+        if ((input.IssueInvoice || input.IssueCreditNote) && mode != OrderDocumentMode.Accounting)
+            throw new Rejected(OrderDocumentModes.AccountingDisabled);
         var site = await StoreAsync(input.StoreN, company.N, ct);
         var today = PaymentRules.Today(clock);
         var doc = new Document
@@ -195,7 +216,8 @@ public sealed partial class WarehousePostingService
         doc.DueAtIssue = order.TotalAmount + order.DebitedAmount - draft.Credited - doc.PaidAtIssue;
         if (draft.Source == null)
         {
-            await CheckStockAsync(doc, company.N, now, ct);
+            if (draft.Late == null || draft.Late.Kind == LateIssue.Reserved)
+                await CheckStockCoreAsync(db, doc, company.N, now, ct, preview: input.OrderN.HasValue ? draft.Stock : null);
             if (input.IssueInvoice)
                 draft = await PrepareCompanionAsync(draft, company, input.InvoiceMethodN, ct);
         }
@@ -221,11 +243,25 @@ public sealed partial class WarehousePostingService
         // A legacy order may not yet have frozen payment terms. Prepare a detached copy
         // so the lifecycle still records the actual terms and status change at issuance.
         var order = await db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == input.OrderN, ct);
-        if (order == null || order.Status != OrderStatus.Confirmed || Convert.ToBase64String(order.RowVersion) != input.Version ||
+        if (order == null || order.Status is not (OrderStatus.Confirmed or OrderStatus.Delivered or OrderStatus.Shipped) ||
+            Convert.ToBase64String(order.RowVersion) != input.Version ||
             input.Status is not (OrderStatus.Delivered or OrderStatus.Shipped) ||
             await db.ActiveDocuments.AnyAsync(d => d.OrderN == order.N &&
                 d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing, ct))
-            throw new Rejected("Проверете поръчката. Нужна е потвърдена поръчка без вече издадена разписка.");
+            throw new Rejected("Проверете статуса, версията и издадените разписки по поръчката.");
+        LateReceiptPlan? late = null;
+        if (order.Status != OrderStatus.Confirmed)
+        {
+            if (input.Status != order.Status || input.IssueInvoice || !string.IsNullOrWhiteSpace(input.PaymentException) ||
+                !string.IsNullOrWhiteSpace(input.Waybill) && input.Waybill != order.WaybillNumber)
+                throw new Rejected("Последващата разписка запазва статуса и условията на предаване. Издайте я отделно.");
+            var proof = await LateReceiptPlan.ReadAsync(db, order, input.CompanyN, doc.DocumentDate, ct);
+            late = proof.Plan ?? throw new Rejected(proof.Error!);
+            if (late.StoreN.HasValue && late.StoreN != input.StoreN)
+                throw new Rejected("Изберете склада на първоначалното изписване или резервиране.");
+        }
+        else if (await db.ActiveDocuments.AnyAsync(d => d.OrderN == order.N && d.DocumentTypeN == DocumentType.OrderIssue, ct))
+            throw new Rejected(LateReceiptPlan.Unclear);
         if (OrderLifecycleService.WaitingForManufacture(order))
             throw new Rejected("Първо отбележете готовността на индивидуалните изделия.");
         var queries = new SalesQueries(db, clock);
@@ -233,6 +269,17 @@ public sealed partial class WarehousePostingService
         if (!canChoose && input.PartnerN.HasValue && input.PartnerN != order.PartnerN)
             throw new Rejected("Получателят трябва да съвпада с фирмата или обекта по поръчката.");
         await SetSaleBuyerAsync(doc, input.CompanyN, canChoose ? input.PartnerN : order.PartnerN, ct);
+        doc.Items.AddRange(order.OrderItems.OrderBy(i => i.N).Select(AgreedItem));
+        if (late != null)
+        {
+            late.Apply(doc);
+            doc.DueOn = order.PaymentDueOn;
+            return new(doc, order)
+            {
+                Late = late,
+                PaymentIds = await db.OrderPayments.Where(p => p.OrderN == order.N).OrderBy(p => p.N).Select(p => p.N).ToListAsync(ct)
+            };
+        }
         if (input.Status == OrderStatus.Delivered)
         {
             if (order.DepositPercent == null) await PaymentRules.InitializeAsync(db, order, ct);
@@ -244,7 +291,6 @@ public sealed partial class WarehousePostingService
             }
             doc.DueOn = doc.DocumentDate.AddDays(order.DeferredPaymentDays.Value);
         }
-        doc.Items.AddRange(order.OrderItems.OrderBy(i => i.N).Select(AgreedItem));
         return new(doc, order);
     }
 
@@ -273,8 +319,12 @@ public sealed partial class WarehousePostingService
             .Where(s => !string.IsNullOrWhiteSpace(s)))
     };
 
-    private async Task CheckStockAsync(Document doc, int companyN, DateTime now, CancellationToken ct,
-        Dictionary<(int Product, int? Variant), int>? availability = null)
+    private Task CheckStockAsync(Document doc, int companyN, DateTime now, CancellationToken ct,
+        Dictionary<(int Product, int? Variant), int>? availability = null) =>
+        CheckStockCoreAsync(db, doc, companyN, now, ct, availability);
+
+    internal static async Task CheckStockCoreAsync(ShopDbContext db, Document doc, int companyN, DateTime now, CancellationToken ct,
+        Dictionary<(int Product, int? Variant), int>? availability = null, List<HandoverStock>? preview = null)
     {
         var goods = doc.Items.Where(i => !i.IsService).ToList();
         var ids = goods.Select(i => i.ProductN).Distinct().ToArray();
@@ -298,10 +348,14 @@ public sealed partial class WarehousePostingService
                     holds.Where(r => r.StoreStockN == stock.N).Sum(r => r.Quantity),
                     free?.GetValueOrDefault(group.Key) ?? int.MaxValue, group.Sum(i => (long)i.Units)))
                 throw new Rejected($"Няма достатъчна наличност в избрания склад за „{group.First().Name}“. Проверете резервациите.");
+            preview?.Add(new(group.First().Name, stock.Quantity, stock.ReservedQuantity,
+                holds.Where(r => r.StoreStockN == stock.N).Sum(r => r.Quantity), group.Sum(i => i.Units)));
         }
     }
 
-    private void WithdrawSale(Document doc)
+    private void WithdrawSale(Document doc) => WithdrawSale(db, doc);
+
+    internal static void WithdrawSale(ShopDbContext db, Document doc)
     {
         // CheckStockAsync tracked these exact rows under the posting transaction. By now
         // the lifecycle has released only this order's holds, including transferred units.

@@ -47,7 +47,8 @@ public sealed partial class AdminSalesController
         var actor = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var canClose = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Report, ct);
         string? token = null;
-        if (data.Number == null && canClose && data.Through == SalesReportRules.Last(period) &&
+        if (data.Number == null && canClose && await OrderDocumentModes.ForRequestAsync(HttpContext) == OrderDocumentMode.Accounting &&
+            data.Through == SalesReportRules.Last(period) &&
             data.DepositReviews.All(r => r.Resolved))
         {
             if (previous != null && previous.CompanyN == data.CompanyN)

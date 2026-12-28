@@ -553,7 +553,8 @@ namespace Algara.Web.Controllers
                     .ToDictionaryAsync(p => p.N, p => p.Total, ct);
             var countsByOrder = new Dictionary<int, int>();
             if (await CanAsync("Sales.View"))
-                countsByOrder = await _shopDb.ActiveDocuments.Where(d => d.OrderN.HasValue && ids.Contains(d.OrderN.Value) &&
+                countsByOrder = await OrderIssueService.Sales(_shopDb.ActiveDocuments)
+                    .Where(d => d.OrderN.HasValue && ids.Contains(d.OrderN.Value) &&
                         _shopDb.OwnCompanyRegisters.Any(r => r.CompanyN == d.Store.Partner.CompanyPartnerN && r.CompanyN != null))
                     .GroupBy(d => d.OrderN!.Value).Select(g => new { N = g.Key, Count = g.Count() })
                     .ToDictionaryAsync(x => x.N, x => x.Count, ct);
@@ -652,9 +653,18 @@ namespace Algara.Web.Controllers
             var canViewPayments = await CanAsync("Payments.View");
             var salesCompany = await WarehouseAvailability.ActiveCompanyAsync(shop, HttpContext.RequestAborted);
             vm.SalesActive = salesCompany.HasValue;
+            var mode = await OrderDocumentModes.GetAsync(shop, HttpContext.RequestAborted);
+            vm.StockDocuments = mode != OrderDocumentMode.OrdersOnly;
+            vm.AccountingDocuments = mode == OrderDocumentMode.Accounting;
+            if (salesCompany.HasValue && order.Status == OrderStatus.Confirmed && await CanAsync("Warehouse.View"))
+                vm.StockPreview = await OrderIssueService.PreviewAsync(shop, order, salesCompany.Value, HttpContext.RequestAborted);
+            if (salesCompany.HasValue && order.Status is OrderStatus.Shipped or OrderStatus.Delivered)
+                vm.StockIssuedOn = await shop.ActiveDocuments.Where(d => d.OrderN == n &&
+                        d.DocumentTypeN == DocumentType.OrderIssue && d.Store.Partner.CompanyPartnerN == salesCompany)
+                    .Select(d => (DateOnly?)d.PostedOn).SingleOrDefaultAsync(HttpContext.RequestAborted);
             if (await CanAsync("Sales.View"))
             {
-                vm.Documents = await (from document in shop.ActiveDocuments
+                vm.Documents = await (from document in OrderIssueService.Sales(shop.ActiveDocuments)
                     join type in shop.DocumentTypes on document.DocumentTypeN equals type.N
                     where document.OrderN == n && shop.OwnCompanyRegisters.Any(r => r.CompanyN != null &&
                         r.CompanyN == document.Store.Partner.CompanyPartnerN)
@@ -683,11 +693,12 @@ namespace Algara.Web.Controllers
                     (order.CreationChannel != "DirectSale" ||
                         await SalesQueries.ReopenedHandoverOrders(shop.Documents, companyN).ContainsAsync(n, HttpContext.RequestAborted)) &&
                     (invoices.Any(i => i.InvoiceTypeN == InvoiceType.Advance) ||
-                     await shop.OrderPayments.AnyAsync(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
+                     vm.AccountingDocuments && await shop.OrderPayments.AnyAsync(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
                          p.Amount > 0 && p.CombinedInvoiceN == null && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Confirmed ||
                          shop.ActiveDocuments.Any(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Receipt &&
                              d.Direction == DocumentDirection.Outgoing &&
                              shop.OwnCompanyRegisters.Any(c => c.CompanyN == d.Store.Partner.CompanyPartnerN) &&
+                             !d.Items.Any(i => i.IsCatalogueIssue) && (!d.HandoverOn.HasValue || p.PaidOn <= d.HandoverOn) &&
                              p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) &&
                              p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId))), HttpContext.RequestAborted));
             }
@@ -767,7 +778,7 @@ namespace Algara.Web.Controllers
             if (!ModelState.IsValid || !await lifecycle.ChangeAsync(n, status, version, User, HttpContext.RequestAborted, waybill, paymentException, deliveredOn))
             {
                 if (ModelState.IsValid)
-                    ModelState.AddModelError("status", "Промяната не е записана. Проверете плащанията, датата, наличностите и актуалността на поръчката.");
+                    ModelState.AddModelError("status", lifecycle.StockError ?? "Промяната не е записана. Проверете плащанията, датата, наличностите и актуалността на поръчката.");
                 ViewData["PostedPaymentException"]=paymentException;
                 ViewData["PostedDeliveredOn"]=deliveredOn?.ToString("yyyy-MM-dd");
                 ViewData["PostedOrderVersion"]=version;

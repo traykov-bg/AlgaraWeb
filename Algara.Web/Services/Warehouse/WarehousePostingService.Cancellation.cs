@@ -176,7 +176,7 @@ public sealed partial class WarehousePostingService
         Number = number, StoreN = old.StoreN, DocumentTypeN = DocumentType.Receipt, Direction = old.Direction,
         OrderN = old.OrderN, PartnerN = form.RecipientN, PartnerSnapshot = form.RecipientSnapshot,
         IssuerSnapshot = old.IssuerSnapshot, Note = old.Note, PricesIncludeVat = old.PricesIncludeVat,
-        DocumentDate = p.Today, PostedOn = old.PostedOn, DueOn = old.DueOn, PayType = old.PayType,
+        DocumentDate = p.Today, HandoverOn = old.HandoverOn, PostedOn = old.PostedOn, DueOn = old.DueOn, PayType = old.PayType,
         PaymentMethod = old.PaymentMethod, CreatedById = p.ActorId, CreatedByName = p.ActorName, CreatedAtUtc = p.Now,
         OriginalCreatedAtUtc = old.OriginalCreatedAtUtc ?? old.CreatedAtUtc,
         OriginalSubmissionId = old.OriginalSubmissionId ?? old.SubmissionId, SubmissionId = Guid.NewGuid(),

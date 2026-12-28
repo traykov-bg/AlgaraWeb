@@ -110,6 +110,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
 
     internal async Task<List<CreditOption>> OptionsAsync(Document sale, CancellationToken ct)
     {
+        if (sale.Items.Any(i => i.IsCatalogueIssue)) return [];
         var credits = await db.DocumentItems.AsNoTracking().Where(i => i.Document.SourceDocumentN == sale.N &&
             i.Document.DocumentTypeN == DocumentType.Credit && i.Document.Direction == DocumentDirection.Outgoing).ToListAsync(ct);
         return SaleRules.Remaining(sale.Items, credits, await IncreasesAsync([sale.N], ct));
@@ -126,6 +127,9 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (initial) { input.CompanyN = company.N; input.SubmissionId = Guid.NewGuid(); }
         if (input.CompanyN != company.N) return null;
         page.SalesActive = await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N;
+        var mode = await OrderDocumentModes.GetAsync(db, ct);
+        page.AccountingEnabled = mode == OrderDocumentMode.Accounting;
+        if (page.SalesActive && mode == OrderDocumentMode.OrdersOnly) page.Error = OrderDocumentModes.StockDisabled;
         if (input.SourceInvoiceN is int invoiceN)
         {
             var source = await CreditInvoiceSourceAsync(false, invoiceN, ct, input.SourceDocumentN);
@@ -172,14 +176,31 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
             }
             if (initial)
             {
-                input.IssueInvoice = !string.IsNullOrWhiteSpace(page.Order.InvoiceDetails);
+                input.IssueInvoice = page.AccountingEnabled && !page.IsLate && !string.IsNullOrWhiteSpace(page.Order.InvoiceDetails);
                 input.Version = Convert.ToBase64String(page.Order.RowVersion);
                 input.Waybill = page.Order.WaybillNumber;
                 var held = await db.StoreReservations.Where(r => r.OrderItem.OrderN == orderN)
                     .Select(r => r.StoreStock.StoreN).Distinct().Take(2).ToListAsync(ct);
                 if (held.Count == 1) input.StoreN = held[0];
             }
-            if (page.Order.Status != OrderStatus.Confirmed) page.Error = "Изберете потвърдена и непредадена поръчка.";
+            if (page.IsLate)
+            {
+                var proof = await LateReceiptPlan.ReadAsync(db, page.Order, company.N, page.Today, ct);
+                page.Error ??= proof.Error;
+                page.HandoverOn = proof.Plan?.HandoverOn;
+                page.StockEffect = proof.Plan?.Description;
+                page.Payments = await db.OrderPayments.Where(p => p.OrderN == orderN).OrderBy(p => p.PaidOn).ThenBy(p => p.N)
+                    .Select(p => new ReceiptPayment(p.N, p.PaidOn, p.MethodName, p.Amount)).ToListAsync(ct);
+                if (initial)
+                {
+                    input.Status = page.Order.Status;
+                    input.StoreN = proof.Plan?.StoreN ?? input.StoreN;
+                    input.Waybill = null;
+                    input.PayType = page.Methods.FirstOrDefault(m => m.Name == page.Payments.LastOrDefault()?.Method)?.N;
+                }
+                if (proof.Plan?.StoreN is int fixedStore) page.Stores.RemoveAll(s => s.N != fixedStore);
+            }
+            else if (page.Order.Status != OrderStatus.Confirmed) page.Error = "Изберете потвърдена или предадена поръчка.";
         }
         else
         {
@@ -259,9 +280,10 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
                 Store = d.Store.Partner.SiteName, Partner = d.Partner!.SiteName, d.OrderN,
                 TotalAmount = d.DocumentTypeN == DocumentType.Receipt || d.DocumentTypeN == DocumentType.Credit
                     ? d.Direction == DocumentDirection.Outgoing || access.Purchase ? d.TotalAmount : (decimal?)null
-                    : !access.Cost ? null : d.DocumentTypeN == DocumentType.Inventory
+                    : !access.Cost ? null : d.DocumentTypeN == DocumentType.Inventory || d.DocumentTypeN == DocumentType.OrderIssue
                         ? d.Items.Sum(i => i.StockValue) ?? 0m : d.TotalAmount,
-                d.IssuerSnapshot, d.PartnerSnapshot, d.PaymentMethod, IsReplacement = d.OriginalCreatedAtUtc.HasValue })
+                d.IssuerSnapshot, d.PartnerSnapshot, d.PaymentMethod, IsReplacement = d.OriginalCreatedAtUtc.HasValue &&
+                    (!d.HandoverOn.HasValue || db.ReceiptReplacements.Any(r => r.ReplacementN == d.N)) })
             .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToListAsync(ct);
         page.Rows = records.Select(d =>
         {
@@ -291,7 +313,8 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
     }
 
     public static IQueryable<Order> OrdersForReceipt(IQueryable<Order> orders, IQueryable<Document> documents) =>
-        orders.Where(o => o.Status == OrderStatus.Confirmed &&
+        orders.Where(o => (o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Shipped ||
+            o.Status == OrderStatus.Delivered && o.DeliveredOn.HasValue) &&
             !documents.Any(d => !d.IsCancelled && d.OrderN == o.N && d.DocumentTypeN == DocumentType.Receipt &&
                 d.Direction == DocumentDirection.Outgoing));
 
@@ -317,7 +340,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
                     l.Invoice.Direction == DocumentDirection.Outgoing &&
                     l.LineType == InvoiceLineType.AdditionalService).Sum(l => l.TotalAmount) });
         return documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Receipt &&
-            d.Direction == DocumentDirection.Outgoing && d.Store.Partner.IsActive &&
+            d.Direction == DocumentDirection.Outgoing && d.Store.Partner.IsActive && !d.Items.Any(i => i.IsCatalogueIssue) &&
             balances.Any(o => o.N == d.OrderN && (o.HasValue ||
                 d.Items.Any(i => !i.IsService && Math.Abs(i.Quantity) >
                     returns.Where(c => c.SourceDocumentItemN == i.N).Sum(c => c.Quantity)))));
@@ -347,7 +370,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
                 .Skip((page - 1) * pageSize).Take(pageSize)
                 .Select(o => new SalesSource(o.N, OrderTime.Day(o.CreatedAt), o.ContactName, o.TotalAmount,
                     o.ContactPhone, o.OrderItems.Any(i => !i.IsService && i.IndividualManufacture && i.ReadyQuantity < i.Quantity),
-                    null, null, null)).ToListAsync(ct);
+                    null, null, null) { Late = o.Status != OrderStatus.Confirmed }).ToListAsync(ct);
             return new(purpose, search, page, pageSize, count, rows);
         }
 
@@ -455,7 +478,7 @@ public sealed partial class SalesQueries(ShopDbContext db, TimeProvider clock)
         if (doc.DocumentTypeN == DocumentType.Receipt && await WarehouseCutover.ActiveCompanyAsync(db, ct) == company.N)
         {
             page.CanCredit = (await OptionsAsync(doc, ct)).Count != 0;
-            page.CanRegisterExternalSale = page.Invoice == null &&
+            page.CanRegisterExternalSale = page.Invoice == null && !doc.Items.Any(i => i.IsCatalogueIssue) &&
                 current.Status is OrderStatus.Shipped or OrderStatus.Delivered && current.TotalAmount > 0 &&
                 !await Reported(company.N).AnyAsync(d => d.N == n, ct);
             page.CanPreviewInvoice = page.CanRegisterExternalSale && current.TotalAmount > current.CreditedAmount;

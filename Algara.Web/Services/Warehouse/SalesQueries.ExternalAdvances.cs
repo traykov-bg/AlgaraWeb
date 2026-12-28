@@ -38,7 +38,8 @@ public sealed partial class SalesQueries
              (p.Order.Status == OrderStatus.Shipped || p.Order.Status == OrderStatus.Delivered) &&
                 sales.Any(d => d.OrderN == p.OrderN && d.Store.Partner.CompanyPartnerN == companyN &&
                     p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId) &&
-                    p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) && p.PaidOn <= d.DocumentDate &&
+                    p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) && p.PaidOn <= (d.HandoverOn ?? d.DocumentDate) &&
+                    !d.Items.Any(i => i.IsCatalogueIssue) &&
                     !invoiced.Any(r => !r.IsCancelled && r.DocumentN == d.N) &&
                     !sales.Any(other => other.OrderN == p.OrderN && other.N != d.N))));
     }

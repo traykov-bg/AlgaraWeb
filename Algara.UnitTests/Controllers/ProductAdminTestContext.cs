@@ -15,7 +15,7 @@ internal sealed class ProductAdminTestContext : ShopDbContext
     public List<ServiceProductRegister> ServiceRegisters { get; } = [];
 
     public ProductAdminTestContext(Product[] products, Category[] categories, SubCategory[] subCategories,
-        Fabric[]? fabrics = null, CatalogColor[]? colors = null, Func<int>? save = null)
+        Fabric[]? fabrics = null, CatalogColor[]? colors = null, Func<int>? save = null, OrderItem[]? orderItems = null)
         : base(new DbContextOptionsBuilder<ShopDbContext>()
             .UseSqlServer("Server=(local);Database=NeverOpenedProductUnitTest;Integrated Security=True;TrustServerCertificate=True")
             .Options)
@@ -28,6 +28,7 @@ internal sealed class ProductAdminTestContext : ShopDbContext
         CatalogColors = CreateSet(colors ?? []);
         ProductVariants = CreateSet(products.SelectMany(p => p.Variants));
         WarehouseActivations = CreateSet<WarehouseActivation>([]);
+        OrderItems = CreateSet(orderItems ?? []);
         OwnCompanyRegisters = CreateSet<OwnCompanyRegister>([]);
         ServiceProductRegisters = CreateSet(ServiceRegisters);
     }

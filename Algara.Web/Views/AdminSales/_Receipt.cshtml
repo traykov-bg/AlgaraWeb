@@ -20,13 +20,17 @@
             {
                 <small>По фактура №@Model.Invoice.Name</small>
             }
+            @if (d.HandoverOn is { } handover)
+            {
+                <small>Поръчка №@d.OrderN · Предадена на @handover.ToString("dd.MM.yyyy") г.</small>
+            }
             @if (credit)
             {
                 <small>По стокова разписка №@Model.SourceNumber</small>
                 @if (d.OrderN.HasValue) { <small>Поръчка №@d.OrderN</small> }
             }
         </div>
-        <time>@d.DocumentDate.ToString("dd.MM.yyyy") г.</time>
+        <time>@(d.HandoverOn.HasValue ? "Издадена на " : "")@d.DocumentDate.ToString("dd.MM.yyyy") г.</time>
     </header>
     <div class="sale-parties">
         <div>

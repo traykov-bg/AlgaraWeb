@@ -15,7 +15,7 @@ public sealed partial class SalesQueries
     public static IQueryable<Document> ReceiptsForInvoice(IQueryable<Document> documents, IQueryable<Order> orders,
         IQueryable<InvoiceReceipt> invoiced, bool externalSale = false) =>
         documents.Where(d => !d.IsCancelled && d.DocumentTypeN == DocumentType.Receipt && d.Direction == DocumentDirection.Outgoing &&
-            !invoiced.Any(r => !r.IsCancelled && r.DocumentN == d.N) &&
+            !d.Items.Any(i => i.IsCatalogueIssue) && !invoiced.Any(r => !r.IsCancelled && r.DocumentN == d.N) &&
             orders.Any(o => o.N == d.OrderN &&
             (o.Status == OrderStatus.Delivered || o.Status == OrderStatus.Shipped) &&
             o.TotalAmount > (externalSale ? 0m : o.CreditedAmount)));

@@ -8,7 +8,7 @@
     var planDate = ViewData["PlanDate"] as DateOnly?;
     var today = ViewData["OrderToday"] as DateOnly?;
     var paymentError = ViewData.ModelState["paymentException"]?.Errors.Count > 0;
-    var useReceipt = Model.SalesActive && Model.Order.Status == OrderStatus.Confirmed;
+    var useReceipt = Model.StockDocuments && Model.Order.Status == OrderStatus.Confirmed;
 }
 <form class="aw-status" asp-action="OrderUpdateStatus" asp-route-n="@Model.Order.N" method="post" data-order-status-form data-current-status="@((int)Model.Order.Status)" data-waiting="@(waitingForManufacture ? "true" : "false")">
     <input type="hidden" name="version" value="@(ViewData["PostedOrderVersion"] as string ?? Convert.ToBase64String(Model.Order.RowVersion))" />
@@ -29,7 +29,15 @@
     </select>
     @if (useReceipt)
     {
-        <p class="small text-muted">За изпращане или предаване издайте стокова разписка от „Документи по поръчката“.</p>
+        <p class="small text-muted">Използвайте „Изпрати“ или „Достави директно“ в „Документи по поръчката“. Стоковата разписка се издава заедно с промяната на статуса.</p>
+    }
+    else if (Model.Order.Status == OrderStatus.Confirmed)
+    {
+        <p class="small text-muted">Само поръчки · При изпращане или директна доставка стоката се изписва веднъж, без разписка. При отказ резервът се освобождава.</p>
+    }
+    else if (Model.Order.Status == OrderStatus.Shipped)
+    {
+        <p class="small text-muted">Отбелязването на доставката запазва предишното изписване и документите.</p>
     }
     @Html.ValidationMessage("status",null,new { @class="text-danger", tabindex="-1" })
     <div class="mb-2" data-delivery-date>

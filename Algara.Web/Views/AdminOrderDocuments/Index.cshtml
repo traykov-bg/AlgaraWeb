@@ -1,0 +1,91 @@
+﻿@model Algara.Web.ViewModels.Admin.OrderDocumentSettings
+@using Algara.Web.Services.Warehouse
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Поръчки и документи";
+}
+<div class="cfg">
+    <form method="post" asp-action="Index" class="cfg-panel cfg-documents" data-order-documents>
+        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+        <input type="hidden" asp-for="CompanyN" />
+        <input type="hidden" name="OriginalMode" value="@((int)Model.OriginalMode)" />
+        <header class="cfg-head">
+            <div>
+                <h2>Режим на работа</h2>
+                @if (Model.CompanyName != null)
+                {
+                    <p>@Model.CompanyName · За всички обекти на фирмата</p>
+                }
+            </div>
+            <i class="bi bi-box-seam fs-2" aria-hidden="true"></i>
+        </header>
+        @if (!Model.Active)
+        {
+            <div class="cfg-note">
+                @if (Model.CompanyName == null)
+                {
+                    <span>Първо изберете активна собствена фирма.</span>
+                }
+                else
+                {
+                    <span>
+                        Поръчките използват наличностите от каталога. За издаване на документи първо сверете физическите количества и включете склада.
+                        <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Orders.View,Partners.View">Сверяване и резервации</a>
+                    </span>
+                }
+            </div>
+        }
+        <fieldset disabled="@(!Model.Active)">
+            <legend class="visually-hidden">Документи за клиенти</legend>
+            <div class="cfg-doc-option">
+                <label class="cfg-switch">
+                    <strong>Складови документи</strong>
+                    <input type="checkbox" asp-for="StockDocumentsEnabled" role="switch" aria-describedby="stock-hint" />
+                </label>
+                <small id="stock-hint">
+                    <span data-doc-modes="1 2" hidden="@(!Model.StockDocumentsEnabled)">Стоковата разписка се издава при изпращане или директна доставка.</span>
+                    <span data-doc-modes="0" hidden="@Model.StockDocumentsEnabled">Стоката се изписва по поръчката без клиентска разписка.</span>
+                </small>
+            </div>
+            <div class="cfg-doc-option">
+                <label class="cfg-switch">
+                    <strong>Счетоводни документи</strong>
+                    <input type="checkbox" asp-for="AccountingDocumentsEnabled" role="switch"
+                           disabled="@(!Model.StockDocumentsEnabled)" aria-describedby="accounting-hint" />
+                </label>
+                <small id="accounting-hint">
+                    <span data-doc-modes="0" hidden="@Model.StockDocumentsEnabled">Първо включете складовите документи.</span>
+                    <span data-doc-modes="1" hidden="@(Model.OriginalMode != OrderDocumentMode.Stock)">Издават се разписки без фактури от Алгара.</span>
+                    <span data-doc-modes="2" hidden="@(!Model.AccountingDocumentsEnabled)">Фактура по избор, проформи, известия и месечен отчет.</span>
+                </small>
+            </div>
+        </fieldset>
+        <div class="cfg-note" role="status" aria-live="polite">
+            <div>
+                <small class="mt-0">Избран режим</small>
+                <strong data-doc-modes="0" hidden="@Model.StockDocumentsEnabled">Само поръчки</strong>
+                <strong data-doc-modes="1" hidden="@(Model.OriginalMode != OrderDocumentMode.Stock)">Със складови документи</strong>
+                <strong data-doc-modes="2" hidden="@(!Model.AccountingDocumentsEnabled)">Със складови и счетоводни документи</strong>
+            </div>
+        </div>
+        @if (Model.Active)
+        {
+            <div class="cfg-foot">
+                <button class="btn btn-primary" type="submit">Запази</button>
+                <small>Промяната важи от следващото действие. Издадените документи и плащанията се запазват.</small>
+            </div>
+        }
+    </form>
+    <details class="cfg-panel">
+        <summary>Как работи наличността?</summary>
+        @if (Model.Active)
+        {
+            <p>Потвърждаването запазва наличните бройки. Първото изпращане или директната доставка освобождава резерва на поръчката и изписва предадените количества.</p>
+            <p>При изключени документи складът продължава да следи наличностите и резервациите. Доставката на вече изпратена поръчка не изписва стоката повторно.</p>
+        }
+        else
+        {
+            <p>До включването на склада наличностите се следят по каталога. При преминаване към складови наличности е нужна сверка на количествата и отворените поръчки.</p>
+        }
+    </details>
+</div>

@@ -232,6 +232,7 @@ public sealed partial class SalesQueries
         CancellationToken ct)
     {
         var entries = await EarlierPayments().Where(p => p.OrderN == receipt.OrderN &&
+                (!receipt.HandoverOn.HasValue || p.PaidOn <= receipt.HandoverOn) &&
                 p.RecordedAtUtc <= (receipt.OriginalCreatedAtUtc ?? receipt.CreatedAtUtc) &&
                 p.SubmissionId != (receipt.OriginalSubmissionId ?? receipt.SubmissionId))
             .OrderBy(p => p.N).Select(p => new EarlierEntry(p.N, p.OrderN, p.PaidOn, p.Kind, p.Amount, p.ReversesN)).ToListAsync(ct);

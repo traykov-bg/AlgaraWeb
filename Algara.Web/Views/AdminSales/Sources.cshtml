@@ -27,7 +27,7 @@
 <p>@(external ? "Изберете стоковата разписка, за която вече сте издали фактура в друга програма." :
     invoice ? "Изберете нефактурирана стокова разписка. Прегледайте получателя и сумите преди издаване." :
     receipts ? "Изберете стоковата разписка, по която връщате стока или намалявате стойността." :
-    "Изберете потвърдена поръчка, за която още няма издадена стокова разписка.")</p>
+    "Изберете потвърдена или вече предадена поръчка без стокова разписка. Преди последващо издаване проверете изписването.")</p>
 <form asp-action="@action" method="get" class="aw-tools" role="search">
     <input type="hidden" name="pageSize" value="@Model.PageSize" />
     <input name="q" type="search" class="form-control" value="@Model.Search" maxlength="120"
@@ -57,14 +57,14 @@
         }
         else
         {
-            <h2>Няма потвърдени поръчки без стокова разписка</h2>
+            <h2>Няма поръчки за издаване на стокова разписка</h2>
             <a staff-permission="Orders.View" asp-controller="Admin" asp-action="Orders">Към поръчките</a>
         }
     </div>
 }
 else
 {
-    <section class="wh-panel" aria-label="@(receipts ? "Стокови разписки" : "Потвърдени поръчки")">
+    <section class="wh-panel" aria-label="@(receipts ? "Стокови разписки" : "Поръчки без разписка")">
         <table class="wh-table">
             <thead>
                 <tr>
@@ -91,6 +91,7 @@ else
                             <a staff-permission="Orders.View" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@row.OrderN">Поръчка №@row.OrderN</a>
                         }
                         <small>@row.Date.ToString("dd.MM.yyyy")</small>
+                        @if (row.Late) { <small>Предадена · последваща разписка</small> }
                     </td>
                     <td data-label="Клиент">
                         @(row.Customer ?? "—")

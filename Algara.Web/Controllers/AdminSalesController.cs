@@ -20,7 +20,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     StaffAccessService access, IDataProtectionProvider protection) : Controller
 {
     private sealed record Ticket(string Actor, SaleInput Input, string Fingerprint, bool SingleReport,
-        bool CheckAdvance, bool ZeroInvoice);
+        bool CheckAdvance, bool ZeroInvoice, bool Late);
     private ITimeLimitedDataProtector Protector => protection.CreateProtector("Algara.Sales.Preview.v1").ToTimeLimitedDataProtector();
 
     [HttpGet("")]
@@ -277,13 +277,15 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
     }
 
     [HttpGet("prepare"), RequirePermission(PermissionCatalog.Sales.Handover)]
-    public async Task<IActionResult> Prepare(int? orderN, int? storeN, CancellationToken ct)
+    public async Task<IActionResult> Prepare(int? orderN, int? storeN, CancellationToken ct, OrderStatus? handover = null)
     {
-        var input = new SaleInput { OrderN = orderN, StoreN = storeN ?? 0 };
+        var input = new SaleInput { OrderN = orderN, StoreN = storeN ?? 0,
+            Status = handover == OrderStatus.Shipped ? OrderStatus.Shipped : OrderStatus.Delivered };
+        if (orderN.HasValue && !await access.HasPermissionAsync(User, PermissionCatalog.Orders.View, ct)) return Forbid();
         if (!orderN.HasValue && !await access.HasPermissionAsync(User, PermissionCatalog.Orders.Create, ct)) return Forbid();
         var page = await queries.FormAsync(input, true, ct);
         if (page == null) return NotFound();
-        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
+        page.CanIssueInvoice = page.AccountingEnabled && !page.IsLate && await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
         if (!page.CanIssueInvoice) input.IssueInvoice = false;
         if (!await access.HasPermissionAsync(User, PermissionCatalog.Payments.Record, ct)) input.Payment = "none";
         return View(page);
@@ -310,6 +312,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
 
     private async Task<bool> CanPostSaleAsync(SaleInput input, CancellationToken ct)
     {
+        if (input.OrderN.HasValue && !await access.HasPermissionAsync(User, PermissionCatalog.Orders.View, ct)) return false;
         foreach (var permission in WarehousePostingService.SalePermissions(input))
             if (!await access.HasPermissionAsync(User, permission, ct)) return false;
         return true;
@@ -328,7 +331,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         if (input.SourceInvoiceN.HasValue && page?.CreditSource == null)
             return CreditProblem("Фактурата или остатъкът за кредитиране са променени. Изберете фактурата отново.", 409);
         if (page == null) return Conflict("Данните са променени. Отворете формуляра отново.");
-        page.CanIssueInvoice = canIssue;
+        page.CanIssueInvoice = page.AccountingEnabled && !page.IsLate && canIssue;
         if (!ModelState.IsValid || !page.SalesActive || page.Error != null) return View(nameof(Prepare), page);
         var (preview, fingerprint, error) = await service.PreviewAsync(input, ct);
         page.Error = error;
@@ -337,7 +340,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
             page.Preview = preview;
             var ticket = new Ticket(User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, fingerprint,
                 preview.SingleReport != null, preview.PairedInvoice?.NeedsAdvanceCheck == true,
-                preview.PairedInvoice?.Totals.Total == 0);
+                preview.PairedInvoice?.Totals.Total == 0, preview.Document.HandoverOn.HasValue);
             page.Token = Protector.Protect(JsonSerializer.Serialize(ticket), TimeSpan.FromMinutes(30));
         }
         return View(nameof(Prepare), page);
@@ -353,7 +356,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         { return BadRequest("Прегледът липсва или е изтекъл. Прегледайте разписката отново."); }
         if (preview == null || preview.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
         if (!await CanPostSaleAsync(preview.Input, ct)) return Forbid();
-        if (!ModelState.IsValid || !confirmed && (preview.Input.IssueCreditNote || preview.Input.IssueInvoice) ||
+        if (!ModelState.IsValid || !confirmed && (preview.Late || preview.Input.IssueCreditNote || preview.Input.IssueInvoice) ||
             preview.CheckAdvance && !noExternalAdvance || preview.ZeroInvoice && !confirmZero) return BadRequest();
         var (n, error) = await service.IssueAsync(preview.Input, preview.Fingerprint, User, ct, noExternalAdvance, confirmZero);
         if (error == null)
@@ -366,7 +369,7 @@ public sealed partial class AdminSalesController(SalesQueries queries, Warehouse
         var page = await queries.FormAsync(preview.Input, false, ct);
         if (preview.Input.SourceInvoiceN.HasValue && page?.CreditSource == null) return CreditProblem(error, 409);
         if (page == null) return Conflict(error);
-        page.CanIssueInvoice = await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
+        page.CanIssueInvoice = page.AccountingEnabled && !page.IsLate && await access.HasPermissionAsync(User, PermissionCatalog.Sales.Issue, ct);
         page.Error = error;
         return View(nameof(Prepare), page);
     }

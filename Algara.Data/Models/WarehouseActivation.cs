@@ -15,4 +15,6 @@ public sealed class WarehouseActivation
     [MaxLength(128)]
     public string ActorId { get; set; } = "";
     public string ReconciliationJson { get; set; } = "";
+    public bool StockDocumentsEnabled { get; set; } = true;
+    public bool AccountingDocumentsEnabled { get; set; } = true;
 }

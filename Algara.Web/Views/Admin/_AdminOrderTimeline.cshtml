@@ -31,6 +31,8 @@
                 "WarehouseReleased" => "Освободена резервация",
                 "WarehouseActivated" => "Прехвърляне на резервите към складовете",
                 "DirectSale" => "Директна продажба", "ReceiptIssued" => "Издадена стокова разписка",
+                "LateReceiptIssued" => "Издадена последваща стокова разписка",
+                "OrderIssue" => "Изписване по поръчка без разписка",
                 "HandoverCancelled" => "Анулирано предаване",
                 "InvoiceReplaced" => "Анулиране и замяна на документ",
                 "InvoiceCancelled" => "Анулирана фактура",
@@ -57,6 +59,14 @@
                 @if (entry.Action is "PaymentException" or "StaffCreated" or "Split" or "OrderEdited")
                 {
                     <p>@details.Text("Reason")</p>
+                }
+                @if (entry.Action == "OrderIssue")
+                {
+                    <p>@details.Field("Quantity") бр. · Склад №@details.Field("StoreN")</p>
+                }
+                @if (entry.Action == "LateReceiptIssued")
+                {
+                    <p staff-permission="Sales.View">Разписка №@details.Text("Number") · @(details.Text("Stock") == "Reserved" ? "Изписване от резерва" : "Без ново изписване")</p>
                 }
                 @if (entry.Action == "HandoverCancelled")
                 {

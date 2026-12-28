@@ -101,17 +101,18 @@ public sealed partial class SalesQueries
                 }).SingleOrDefaultAsync(ct);
             if (order == null) return null;
             var receipts = await Documents(company.N).Where(d => d.OrderN == n && d.DocumentTypeN == DocumentType.Receipt)
-                .Select(d => new { d.N, CreatedAtUtc = d.OriginalCreatedAtUtc ?? d.CreatedAtUtc,
+                .Select(d => new { d.N, d.HandoverOn, Catalogue = d.Items.Any(i => i.IsCatalogueIssue), CreatedAtUtc = d.OriginalCreatedAtUtc ?? d.CreatedAtUtc,
                     SubmissionId = d.OriginalSubmissionId ?? d.SubmissionId }).Take(2).ToListAsync(ct);
             if (receipts.Count > 1) return null;
             var receipt = receipts.SingleOrDefault();
             if (external)
                 payments = payments.Where(p => p.OrderN == n);
-            else if (receipt != null)
+            else if (receipt is { Catalogue: false })
             {
                 // Payments recorded with the sale itself are not advances.
                 payments = db.OrderPayments.Where(p => p.OrderN == n && p.Kind == PaymentEntryKind.Receipt &&
                     p.Amount > 0 && p.CombinedInvoiceN == null &&
+                    (!receipt.HandoverOn.HasValue || p.PaidOn <= receipt.HandoverOn) &&
                     p.SubmissionId != receipt.SubmissionId && p.RecordedAtUtc <= receipt.CreatedAtUtc);
             }
             else if (order.Status is not (OrderStatus.Pending or OrderStatus.Confirmed))

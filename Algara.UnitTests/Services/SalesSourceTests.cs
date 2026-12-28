@@ -23,14 +23,14 @@ public sealed class SalesSourceTests
     }
 
     [Fact]
-    public void OnlyConfirmedOrdersWithoutAnIssuedReceiptCanBeSelected()
+    public void ConfirmedAndHandedOverOrdersWithoutAReceiptCanBeReviewed()
     {
-        var orders = Enum.GetValues<OrderStatus>().Select(s => new Order { N = (int)s + 1, Status = s })
+        var orders = Enum.GetValues<OrderStatus>().Select(s => new Order { N = (int)s + 1, Status = s, DeliveredOn = s == OrderStatus.Delivered ? new DateOnly(2026, 11, 21) : null })
             .Append(new Order { N = 99, Status = OrderStatus.Confirmed }).AsQueryable();
         var documents = new[] { new Document { OrderN = 99, DocumentTypeN = DocumentType.Receipt, Direction = DocumentDirection.Outgoing } };
-        var order = Assert.Single(SalesQueries.OrdersForReceipt(orders, documents.AsQueryable()));
-        Assert.Equal(OrderStatus.Confirmed, order.Status);
-        Assert.NotEqual(99, order.N);
+        var selected = SalesQueries.OrdersForReceipt(orders, documents.AsQueryable()).ToList();
+        Assert.Equal(new[] { OrderStatus.Confirmed, OrderStatus.Shipped, OrderStatus.Delivered }, selected.Select(o => o.Status));
+        Assert.DoesNotContain(selected, o => o.N == 99);
     }
 
     [Theory]

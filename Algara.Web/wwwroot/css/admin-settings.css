@@ -23,7 +23,7 @@
     .algara-settings-section-header { padding: .85rem 1rem; }
 }
 
-/* The four settings tabs share one rhythm, including inline saves and disclosures. */
+/* The settings tabs share one rhythm, including inline saves and disclosures. */
 .cfg {display:grid;gap:18px;min-width:0;font-size:14px}
 .cfg-panel {min-width:0;overflow-wrap:anywhere;padding:clamp(16px,2.1vw,26px);border:1px solid var(--admin-line);border-radius:16px;background:white}
 .cfg h2 {margin:0;font-size:21px;font-weight:600;line-height:1.26;letter-spacing:-.02em}
@@ -46,6 +46,12 @@
 .cfg-switch input:checked {background:#38725d}
 .cfg-switch input:checked:before {left:18px}
 .cfg-switch input:focus-visible {outline:2px solid var(--admin-accent);outline-offset:3px}
+.cfg-documents .cfg-head {flex-wrap:nowrap}
+.cfg-documents .cfg-head i {color:var(--admin-accent)}
+.cfg-doc-option {border-top:1px solid var(--admin-line);margin-top:16px;padding-top:10px}
+.cfg-doc-option .cfg-switch {width:100%;justify-content:space-between;font-size:16px}
+.cfg-doc-option input:disabled {opacity:.55;cursor:not-allowed}
+.cfg-documents .cfg-foot small {flex:1 1 270px;margin:0}
 .cfg-note {display:flex;gap:10px;align-items:flex-start;color:#695647;padding:14px 16px;border-radius:10px;background:var(--admin-soft);margin-top:16px;line-height:1.5}
 .cfg-deposit {justify-content:flex-start}
 .cfg-deposit .input-group {width:130px;max-width:100%}

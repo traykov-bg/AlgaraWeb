@@ -57,6 +57,8 @@ public sealed partial class SalesQueries
             receipt.DocumentTypeN != DocumentType.Receipt || receipt.OrderN != order.N ||
             receipt.StandaloneInvoiceN.HasValue || order.Status is not (OrderStatus.Delivered or OrderStatus.Shipped))
             return "Изберете действаща стокова разписка по предадена поръчка.";
+        if (receipt.HandoverOn.HasValue)
+            return "Последващата разписка не може да отмени вече извършеното предаване.";
         if (receipt.PostedOn > today || receipt.PostedOn.Year != today.Year || receipt.PostedOn.Month != today.Month)
             return "Предаването е извън текущия месец. Проверете периода преди корекция.";
         if (order.CreditedAmount != 0m || order.DebitedAmount != 0m)

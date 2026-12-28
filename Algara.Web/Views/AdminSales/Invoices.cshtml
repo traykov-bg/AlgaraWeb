@@ -38,7 +38,7 @@
             }
         </div>
     }
-    else if (Model.SalesActive)
+    else if (Model.SalesActive && await Algara.Web.Services.Warehouse.OrderDocumentModes.ForRequestAsync(Context) == Algara.Web.Services.Warehouse.OrderDocumentMode.Accounting)
     {
         <div class="aw-actions">
             @if (canIssue || await SalesAccess.HasPermissionAsync(User, "Sales.Correct", Context.RequestAborted))

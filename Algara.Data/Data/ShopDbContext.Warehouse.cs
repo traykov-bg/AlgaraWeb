@@ -71,6 +71,7 @@ public partial class ShopDbContext
             b.Property(d => d.PaidAtIssue).HasPrecision(19, 2);
             b.Property(d => d.DueAtIssue).HasPrecision(19, 2);
             b.Property(d => d.DepositAtIssue).HasPrecision(19, 2);
+            b.HasIndex(d => d.OrderN, "UX_OrderIssue_Order").IsUnique().HasFilter("[DocumentTypeN] = 12");
             b.HasIndex(d => d.OrderN, "UX_Sale_Order").IsUnique()
                 .HasFilter("[DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
             b.HasIndex(d => new { d.OrderN, d.DocumentTypeN });
@@ -84,6 +85,10 @@ public partial class ShopDbContext
             b.HasIndex(d => new { d.DocumentTypeN, d.DueOn, d.N });
             b.ToTable("Documents", t =>
             {
+                t.HasCheckConstraint("CK_Documents_OrderIssue", "[DocumentTypeN] <> 12 OR ([OrderN] IS NOT NULL AND " +
+                    "[Direction] = 2 AND [IsCancelled] = 0 AND [SourceDocumentN] IS NULL AND [PartnerN] IS NULL)");
+                t.HasCheckConstraint("CK_Documents_HandoverOn", "[HandoverOn] IS NULL OR ([DocumentTypeN] = 1 AND " +
+                    "[Direction] = 2 AND [OrderN] IS NOT NULL AND [HandoverOn] <= [DocumentDate])");
                 t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
                 t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] NOT IN (1, 2) OR [Direction] <> 1 OR " +
                     "([PartnerN] IS NOT NULL AND [OrderN] IS NULL AND [StandaloneInvoiceN] IS NULL)");
@@ -127,9 +132,12 @@ public partial class ShopDbContext
                 t.HasTrigger("TR_DocumentItems_Totals");
                 t.UseSqlOutputClause(false);
                 t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] <> 0 AND [Quantity] > -2147483648 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
+                t.HasCheckConstraint("CK_DocumentItems_CatalogueIssue", "[IsCatalogueIssue] = 0 OR " +
+                    "([OrderItemN] IS NOT NULL AND [IsService] = 0 AND [ValueOnly] = 0 AND [OriginalItemN] IS NULL " +
+                    "AND [Quantity] < 0 AND [StockValue] IS NULL AND [CostPrice] IS NULL)");
                 t.HasCheckConstraint("CK_DocumentItems_Stock",
                     "([StockValue] IS NULL AND [CostPrice] IS NULL AND " +
-                    "([IsService] = 1 OR [ValueOnly] = 1 OR [OriginalItemN] IS NOT NULL)) OR " +
+                    "([IsService] = 1 OR [ValueOnly] = 1 OR [OriginalItemN] IS NOT NULL OR [IsCatalogueIssue] = 1)) OR " +
                     "([StockValue] IS NOT NULL AND [CostPrice] IS NOT NULL AND [CostPrice] >= 0 AND " +
                     "[IsService] = 0 AND [ValueOnly] = 0 AND [OriginalItemN] IS NULL AND " +
                     "(([Quantity] < 0 AND [StockValue] <= 0) OR ([Quantity] > 0 AND [StockValue] >= 0)))");

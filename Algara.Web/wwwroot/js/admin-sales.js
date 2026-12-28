@@ -393,10 +393,13 @@
         if (find('[data-sale-lines]')) direct();
         else {
             const status = field('Status');
-            const update = () => show(field('Waybill'), status.value === 'Shipped');
-            status.addEventListener('change', update);
+            const waybill = field('Waybill');
+            if (waybill) {
+                const update = () => show(waybill, status.value === 'Shipped');
+                status.addEventListener('change', update);
+                update();
+            }
             field('PayType')?.addEventListener('change', syncRecipient);
-            update();
         }
         syncRecipient();
     }

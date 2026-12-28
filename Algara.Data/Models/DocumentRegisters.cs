@@ -33,6 +33,8 @@ public sealed class DocumentType
     public const int Scrap = 8;
     public const int Inventory = 9;
     public const int Opening = 11;
+    // Internal issues never consume a customer document number.
+    public const int OrderIssue = 12;
 
     public int N { get; set; }
     public string Name { get; set; } = string.Empty;

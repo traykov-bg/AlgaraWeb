@@ -3,6 +3,7 @@
 @using Algara.Web.Services.Warehouse
 @{
     var warehouse = new WarehouseFilter { StoreN = Model.OperationStoreN };
+    var mode = await OrderDocumentModes.ForRequestAsync(Context);
     Task<bool> Allowed(string key) => SalesAccess.HasPermissionAsync(User, key, Context.RequestAborted);
     var issue = await Allowed(PermissionCatalog.Sales.Issue);
     var external = issue || await Allowed(PermissionCatalog.Sales.Correct);
@@ -47,15 +48,21 @@
     <nav id="document-operations-list" class="dropdown-menu dropdown-menu-end" aria-labelledby="document-operations">
         <section>
             <h2 class="dropdown-header">Продажби</h2>
-            @{ await RenderLinksAsync(sales); }
-            <details name="document-operation-group">
-                <summary class="dropdown-item">
-                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Фактурни документи
-                    <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
-                </summary>
-                @{ await RenderLinksAsync(invoices); }
-            </details>
-            @if (external)
+            @if (!Model.SalesActive || mode != OrderDocumentMode.OrdersOnly)
+            {
+                await RenderLinksAsync(sales);
+            }
+            @if (!Model.SalesActive || mode == OrderDocumentMode.Accounting)
+            {
+                <details name="document-operation-group">
+                    <summary class="dropdown-item">
+                        <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Фактурни документи
+                        <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
+                    </summary>
+                    @{ await RenderLinksAsync(invoices); }
+                </details>
+            }
+            @if (external && (!Model.SalesActive || mode == OrderDocumentMode.Accounting))
             {
                 <details name="document-operation-group">
                     <summary class="dropdown-item">
@@ -69,6 +76,13 @@
             {
                 <a class="dropdown-item sale-activation" asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage">
                     <i class="bi bi-info-circle" aria-hidden="true"></i>Първо сверете наличностите
+                </a>
+            }
+            else if (mode != OrderDocumentMode.Accounting)
+            {
+                <span class="dropdown-item-text text-muted small">@(mode == OrderDocumentMode.Stock ? "Със складови документи" : "Само поръчки")</span>
+                <a class="dropdown-item" asp-controller="AdminOrderDocuments" asp-action="Index" staff-permission="Settings.Manage">
+                    <i class="bi bi-gear" aria-hidden="true"></i>Поръчки и документи
                 </a>
             }
         </section>

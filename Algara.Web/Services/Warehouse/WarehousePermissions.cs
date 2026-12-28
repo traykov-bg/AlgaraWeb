@@ -54,7 +54,7 @@ public sealed record WarehousePermissions
         DocumentType.Receipt when direction == DocumentDirection.Incoming => Deliveries,
         DocumentType.Credit when direction == DocumentDirection.Incoming => Purchase,
         DocumentType.Receipt or DocumentType.Credit when direction == DocumentDirection.Outgoing => Sales,
-        DocumentType.Transfer or DocumentType.Inventory or DocumentType.Production or DocumentType.Scrap or DocumentType.Opening => Stock,
+        DocumentType.Transfer or DocumentType.Inventory or DocumentType.Production or DocumentType.Scrap or DocumentType.Opening or DocumentType.OrderIssue => Stock,
         _ => false
     };
 

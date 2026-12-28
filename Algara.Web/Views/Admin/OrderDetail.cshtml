@@ -81,6 +81,10 @@
                     }
                 </header>
                 <partial name="_AdminOrderItems" model="Model" />
+                @if (Model.StockPreview.Count != 0)
+                {
+                    <div class="mt-3"><partial name="_HandoverStock" model="Model.StockPreview" /></div>
+                }
                 @if (order.InquiryOfferN.HasValue)
                 {
                     <details class="mt-3">
@@ -157,7 +161,7 @@
                 }
                 @if (Model.SalesActive)
                 {
-                    @if (order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
+                    @if (Model.AccountingDocuments && order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
                     {
                         <div><a class="aw-link" asp-controller="AdminSales" asp-action="Proforma" asp-route-orderN="@order.N"
                                 staff-permission="Sales.Issue">
@@ -180,21 +184,39 @@
                         <i class="bi bi-file-earmark-minus" aria-hidden="true"></i>Кредитни известия по поръчката
                     </a></div>
                 }
+                @if (Model.StockIssuedOn is { } issuedOn)
+                {
+                    <p class="small mb-2">Стоката е изписана по поръчката на @issuedOn.ToString("dd.MM.yyyy") г.</p>
+                }
                 @if (order.Status == OrderStatus.Confirmed)
                 {
-                    @if (Model.SalesActive)
+                    @if (Model.StockDocuments)
                     {
                         <p>@(order.OrderItems.Any(item => !item.IsService)
                             ? "Преди предаване съберете всички изделия в един склад. Разписката изписва бройките при издаване."
                             : "Изберете склад за номерацията на разписката. Услугите не променят наличностите.")</p>
-                        <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSales" asp-action="Prepare"
-                           asp-route-orderN="@order.N" staff-permission="Sales.Handover">Преглед и издаване</a>
+                        <div class="d-flex flex-wrap gap-2" staff-permission="Sales.Handover">
+                            <a class="btn btn-sm btn-primary" asp-controller="AdminSales" asp-action="Prepare"
+                               asp-route-orderN="@order.N" asp-route-handover="Shipped">Изпрати</a>
+                            <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSales" asp-action="Prepare"
+                               asp-route-orderN="@order.N" asp-route-handover="Delivered">Достави директно</a>
+                        </div>
+                    }
+                    else if (Model.SalesActive)
+                    {
+                        <p class="mb-1">Само поръчки · Изпращането и директната доставка се записват от „Промяна на статус“.</p>
                     }
                     else
                     {
                         <p class="mb-1">Издаването започва след сверяване на складовите наличности.</p>
                         <a class="aw-link" asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage">Сверяване и резервации</a>
                     }
+                }
+                else if (Model.StockDocuments && Model.Documents.Count == 0 && order.Status is OrderStatus.Delivered or OrderStatus.Shipped)
+                {
+                    <p class="mb-2">Поръчката е предадена без стокова разписка. Проверете изписването и плащанията преди издаване.</p>
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="AdminSales" asp-action="Prepare"
+                       asp-route-orderN="@order.N" staff-permission="Sales.Handover">Издай стокова разписка</a>
                 }
                 else if (Model.Documents.Count == 0)
                 {

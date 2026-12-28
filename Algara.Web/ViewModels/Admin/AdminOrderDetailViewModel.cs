@@ -8,6 +8,10 @@ namespace Algara.Web.ViewModels.Admin
         public List<WarehouseOption> Documents { get; set; } = [];
         public List<WarehouseOption> Invoices { get; set; } = [];
         public bool SalesActive { get; set; }
+        public bool StockDocuments { get; set; }
+        public bool AccountingDocuments { get; set; }
+        public DateOnly? StockIssuedOn { get; set; }
+        public List<HandoverStock> StockPreview { get; set; } = [];
         public Dictionary<OrderStatus, Algara.Web.Services.Payments.OrderStatusPaymentNotice> PaymentNotices { get; set; } = [];
         public bool CanOverridePayment { get; set; }
         public bool CanChange { get; set; }

@@ -408,6 +408,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<DateOnly?>("DueOn")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("HandoverOn")
+                        .HasColumnType("date");
+
                     b.Property<bool>("IsCancelled")
                         .HasColumnType("bit");
 
@@ -537,6 +540,10 @@ namespace Algara.Web.ShopMigrations
 
                     b.HasIndex("StoreN", "PostedOn", "N");
 
+                    b.HasIndex(new[] { "OrderN" }, "UX_OrderIssue_Order")
+                        .IsUnique()
+                        .HasFilter("[DocumentTypeN] = 12");
+
                     b.HasIndex(new[] { "OrderN" }, "UX_Sale_Order")
                         .IsUnique()
                         .HasFilter("[DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NOT NULL AND [IsCancelled] = 0");
@@ -547,9 +554,13 @@ namespace Algara.Web.ShopMigrations
 
                             t.HasCheckConstraint("CK_Documents_Delivery", "[DocumentTypeN] NOT IN (1, 2) OR [Direction] <> 1 OR ([PartnerN] IS NOT NULL AND [OrderN] IS NULL AND [StandaloneInvoiceN] IS NULL)");
 
+                            t.HasCheckConstraint("CK_Documents_HandoverOn", "[HandoverOn] IS NULL OR ([DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NOT NULL AND [HandoverOn] <= [DocumentDate])");
+
                             t.HasCheckConstraint("CK_Documents_InternalDirection", "([DocumentTypeN] NOT IN (7, 11) OR [Direction] = 1) AND ([DocumentTypeN] <> 8 OR [Direction] = 2)");
 
                             t.HasCheckConstraint("CK_Documents_Number", "LEN(LTRIM([Number])) > 0 AND [Direction] IN (1, 2) AND ([IsSupplierNumber] = 0 OR ([Direction] = 1 AND [PartnerN] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_Documents_OrderIssue", "[DocumentTypeN] <> 12 OR ([OrderN] IS NOT NULL AND [Direction] = 2 AND [IsCancelled] = 0 AND [SourceDocumentN] IS NULL AND [PartnerN] IS NULL)");
 
                             t.HasCheckConstraint("CK_Documents_Sale", "([StandaloneInvoiceN] IS NULL AND ([DocumentTypeN] NOT IN (1, 2) OR [Direction] = 1 OR ([Direction] = 2 AND [OrderN] IS NOT NULL AND (([DocumentTypeN] = 1 AND [SourceDocumentN] IS NULL) OR ([DocumentTypeN] = 2 AND [SourceDocumentN] IS NOT NULL))))) OR ([StandaloneInvoiceN] IS NOT NULL AND [DocumentTypeN] = 1 AND [Direction] = 2 AND [OrderN] IS NULL AND [SourceDocumentN] IS NULL AND [PartnerN] IS NOT NULL)");
 
@@ -623,6 +634,9 @@ namespace Algara.Web.ShopMigrations
 
                     b.Property<int>("DocumentN")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsCatalogueIssue")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsService")
                         .HasColumnType("bit");
@@ -705,9 +719,11 @@ namespace Algara.Web.ShopMigrations
                         {
                             t.HasTrigger("TR_DocumentItems_Totals");
 
+                            t.HasCheckConstraint("CK_DocumentItems_CatalogueIssue", "[IsCatalogueIssue] = 0 OR ([OrderItemN] IS NOT NULL AND [IsService] = 0 AND [ValueOnly] = 0 AND [OriginalItemN] IS NULL AND [Quantity] < 0 AND [StockValue] IS NULL AND [CostPrice] IS NULL)");
+
                             t.HasCheckConstraint("CK_DocumentItems_InvoiceSource", "[SourceInvoiceItemN] IS NULL OR ([OrderItemN] IS NULL AND [SourceDocumentItemN] IS NULL AND [ValueOnly] = 0 AND [IsService] = 0)");
 
-                            t.HasCheckConstraint("CK_DocumentItems_Stock", "([StockValue] IS NULL AND [CostPrice] IS NULL AND ([IsService] = 1 OR [ValueOnly] = 1 OR [OriginalItemN] IS NOT NULL)) OR ([StockValue] IS NOT NULL AND [CostPrice] IS NOT NULL AND [CostPrice] >= 0 AND [IsService] = 0 AND [ValueOnly] = 0 AND [OriginalItemN] IS NULL AND (([Quantity] < 0 AND [StockValue] <= 0) OR ([Quantity] > 0 AND [StockValue] >= 0)))");
+                            t.HasCheckConstraint("CK_DocumentItems_Stock", "([StockValue] IS NULL AND [CostPrice] IS NULL AND ([IsService] = 1 OR [ValueOnly] = 1 OR [OriginalItemN] IS NOT NULL OR [IsCatalogueIssue] = 1)) OR ([StockValue] IS NOT NULL AND [CostPrice] IS NOT NULL AND [CostPrice] >= 0 AND [IsService] = 0 AND [ValueOnly] = 0 AND [OriginalItemN] IS NULL AND (([Quantity] < 0 AND [StockValue] <= 0) OR ([Quantity] > 0 AND [StockValue] >= 0)))");
 
                             t.HasCheckConstraint("CK_DocumentItems_Values", "[Quantity] <> 0 AND [Quantity] > -2147483648 AND [UnitPrice] >= 0 AND [Discount] BETWEEN 0 AND 100 AND [VatRate] IN (0,20)");
                         });
@@ -785,6 +801,11 @@ namespace Algara.Web.ShopMigrations
                         {
                             N = 11,
                             Name = "Начални наличности"
+                        },
+                        new
+                        {
+                            N = 12,
+                            Name = "Изписване по поръчка"
                         });
                 });
 
@@ -4313,6 +4334,12 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("CompanyN")
                         .HasColumnType("int");
 
+                    b.Property<bool>("AccountingDocumentsEnabled")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<DateTime>("ActivatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -4325,9 +4352,18 @@ namespace Algara.Web.ShopMigrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("StockDocumentsEnabled")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.HasKey("CompanyN");
 
-                    b.ToTable("WarehouseActivations");
+                    b.ToTable("WarehouseActivations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WarehouseActivations_DocumentMode", "[AccountingDocumentsEnabled] = 0 OR [StockDocumentsEnabled] = 1");
+                        });
                 });
 
             modelBuilder.Entity("Algara.Data.Models.CatalogColor", b =>

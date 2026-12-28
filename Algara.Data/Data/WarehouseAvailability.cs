@@ -21,6 +21,17 @@ public static class WarehouseAvailability
             i.Order.Status == OrderStatus.Pending && (i.Order.ExpiresAtUtc == null || i.Order.ExpiresAtUtc > now ||
                 (i.Order.Payments.Sum(p => (decimal?)p.Amount) ?? 0m) > 0m));
 
+    // In the catalogue, older confirmations already removed some or all of the
+    // reserved units. Count only the part still included in physical stock.
+    public static IQueryable<OrderItem> CatalogueOrders(ShopDbContext db, DateTime now) =>
+        db.OrderItems.Where(i => !i.IsService && !i.IndividualManufacture &&
+            (i.Order.Status == OrderStatus.Confirmed ||
+             i.Order.Status == OrderStatus.Pending && (i.Order.ExpiresAtUtc == null || i.Order.ExpiresAtUtc > now ||
+                 (i.Order.Payments.Sum(p => (decimal?)p.Amount) ?? 0m) > 0m)));
+
+    public static IQueryable<OrderItem> CatalogueReservations(ShopDbContext db, DateTime now, int? exceptOrder = null) =>
+        CatalogueOrders(db, now).Where(i => i.OrderN != exceptOrder && i.ReservedQuantity > i.DeductedQuantity);
+
     public static IQueryable<StoreStock> Included(ShopDbContext db, int companyN) =>
         db.StoreStocks.Where(s => s.Store.IncludeInAvailability && s.Store.Partner.IsActive &&
             s.Store.Partner.CompanyPartnerN == companyN && s.Store.Partner.Company!.IsActive);
@@ -43,8 +54,25 @@ public static class WarehouseAvailability
     // retain the historical StockQuantity fields for reconciliation.
     internal static async Task ApplyToCatalogAsync(ShopDbContext db, IReadOnlyList<Product> products, DateTime now)
     {
-        if (products.Count == 0 || await ActiveCompanyAsync(db, default) is not int companyN) return;
-        var free = await FreeAsync(db, companyN, products.Select(p => p.N).ToArray(), now, default);
+        if (products.Count == 0) return;
+        var ids = products.Select(p => p.N).ToArray();
+        if (await ActiveCompanyAsync(db, default) is not int companyN)
+        {
+            var held = await CatalogueReservations(db, now).Where(i => ids.Contains(i.ProductN))
+                .GroupBy(i => new { i.ProductN, i.VariantN })
+                .Select(g => new { g.Key.ProductN, g.Key.VariantN, Quantity = g.Sum(i => i.ReservedQuantity - i.DeductedQuantity) })
+                .ToDictionaryAsync(r => (r.ProductN, r.VariantN), r => r.Quantity);
+            foreach (var product in products)
+            {
+                if (product.OptionKind == ProductOptionKind.None && product.StockQuantity is int stock)
+                    product.StockQuantity = Math.Max(0, stock - held.GetValueOrDefault((product.N, null)));
+                foreach (var variant in product.Variants)
+                    if (variant.StockQuantity is int quantity)
+                        variant.StockQuantity = Math.Max(0, quantity - held.GetValueOrDefault((product.N, variant.N)));
+            }
+            return;
+        }
+        var free = await FreeAsync(db, companyN, ids, now, default);
         foreach (var product in products)
         {
             if (product.OptionKind == ProductOptionKind.None)

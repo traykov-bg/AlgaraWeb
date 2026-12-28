@@ -9,6 +9,21 @@
         if (initial.has(form)) return;
         initial.set(form, true);
         for (const field of fields(form)) initial.set(field, value(field));
+        if (form.hasAttribute('data-order-documents')) {
+            const stock = form.querySelector('#StockDocumentsEnabled');
+            const accounting = form.querySelector('#AccountingDocumentsEnabled');
+            const update = () => {
+                if (submitting === form) submitting = null;
+                if (!stock.checked) accounting.checked = false;
+                accounting.disabled = !stock.checked;
+                const mode = accounting.checked ? '2' : stock.checked ? '1' : '0';
+                for (const hint of form.querySelectorAll('[data-doc-modes]'))
+                    hint.hidden = !hint.dataset.docModes.split(' ').includes(mode);
+            };
+            form.addEventListener('change', update);
+            window.addEventListener('pageshow', update);
+            update();
+        }
         if (form.hasAttribute('data-smtp-settings')) {
             const check = document.querySelector('[data-smtp-check]');
             const hint = document.querySelector('[data-smtp-hint]');
@@ -46,7 +61,9 @@
         form.addEventListener('submit', event => {
             if (event.defaultPrevented) return;
             submitting = form;
-            setTimeout(() => { submitting = null; }, 0);
+            // This full-page save can start navigating after the next browser task.
+            if (!form.hasAttribute('data-order-documents'))
+                setTimeout(() => { submitting = null; }, 0);
         });
     }
     // A successful inline save replaces only the saved forms. Never reset a neighbouring draft.

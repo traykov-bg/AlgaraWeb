@@ -17,7 +17,7 @@ namespace Algara.Web.Services.Warehouse;
 public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvider clock, DocumentNumberAllocator numbers,
     OrderLifecycleService? lifecycle = null)
 {
-    private sealed class Rejected(string message) : Exception(message);
+    internal sealed class Rejected(string message) : Exception(message);
     private sealed record Posting(Partner Company, string ActorId, string ActorName, DateTime Now, DateOnly Today,
         IdentityDbContext Identity, StaffAccessService Access, ClaimsPrincipal Actor);
     private const string Stale = "Данните са променени. Презаредете и проверете стойностите.";
@@ -156,6 +156,10 @@ public sealed partial class WarehousePostingService(ShopDbContext db, TimeProvid
                 r.CompanyN == companyN && r.Company!.IsActive && r.Company.CompanyPartnerN == companyN)
                 .Select(r => r.Company).SingleOrDefaultAsync(ct)
                 ?? throw new Rejected("Собствената фирма е променена или не е активна. Презаредете страницата.");
+            var minimum = OrderDocumentModes.RequiredForWrite(typeof(T), required);
+            if (minimum != OrderDocumentMode.OrdersOnly &&
+                OrderDocumentModes.BlockReason(await OrderDocumentModes.GetAsync(db, ct), minimum) is string blocked)
+                throw new Rejected(blocked);
             var document = await action(new Posting(company, actorId, actorName, clock.GetUtcNow().UtcDateTime, PaymentRules.Today(clock), identity, permissions, actor));
 
             // The database computes totals from the stored lines. Verify at the same precision

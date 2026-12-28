@@ -74,7 +74,8 @@ public sealed class DocumentRegistersTests
         var rows = catalog.GetSeedData().ToDictionary(
             row => (int)row[nameof(DocumentType.N)]!,
             row => (string)row[nameof(DocumentType.Name)]!);
-        Assert.Equal(new[] { 1, 2, 5, 7, 8, 9, 11 }, rows.Keys.Order());
+        Assert.Equal(new[] { 1, 2, 5, 7, 8, 9, 11, 12 }, rows.Keys.Order());
+        Assert.Equal("Изписване по поръчка", rows[DocumentType.OrderIssue]);
         Assert.Equal("Стокова разписка", rows[DocumentType.Receipt]);
         Assert.Equal("Кредитна разписка", rows[DocumentType.Credit]);
         Assert.Equal("Прехвърляне", rows[DocumentType.Transfer]);

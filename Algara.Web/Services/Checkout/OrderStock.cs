@@ -33,10 +33,7 @@ public sealed class OrderStock
             }
             return result;
         }
-        var rows = await db.OrderItems.AsNoTracking().Where(i => !i.IsService && ids.Contains(i.ProductN) &&
-            (i.Order.Status == OrderStatus.Confirmed ||
-             i.Order.Status == OrderStatus.Pending && (i.Order.ExpiresAtUtc == null || i.Order.ExpiresAtUtc > now ||
-                 (i.Order.Payments.Sum(p => (decimal?)p.Amount) ?? 0m) > 0m)))
+        var rows = await WarehouseAvailability.CatalogueOrders(db, now).Where(i => ids.Contains(i.ProductN))
             .GroupBy(i => new { i.ProductN, i.VariantN })
             .Select(g => new { g.Key.ProductN, g.Key.VariantN, Adjustment = g.Sum(i => i.OrderN == editingOrder
                 ? i.DeductedQuantity : i.ReservedQuantity > i.DeductedQuantity ? i.DeductedQuantity - i.ReservedQuantity : 0) })

@@ -65,7 +65,7 @@ public sealed class CustomerDocumentAccess(ShopDbContext db, int userN, bool can
         // fabrication instructions to the profile or its shared printout.
         var sale = await Receipts().Where(d => d.N == n).Select(d => new Document
         {
-            N = d.N, DocumentTypeN = d.DocumentTypeN, Number = d.Number, DocumentDate = d.DocumentDate,
+            N = d.N, DocumentTypeN = d.DocumentTypeN, Number = d.Number, DocumentDate = d.DocumentDate, HandoverOn = d.HandoverOn,
             OrderN = d.OrderN, IssuerSnapshot = d.IssuerSnapshot, PartnerSnapshot = d.PartnerSnapshot,
             NetAmount = d.NetAmount, VatAmount = d.VatAmount, TotalAmount = d.TotalAmount,
             PaidAtIssue = d.PaidAtIssue, DepositAtIssue = d.DepositAtIssue, DueAtIssue = d.DueAtIssue,

@@ -8,7 +8,10 @@ namespace Algara.Web.Services.Warehouse;
 
 internal sealed record ReportOrder(int N, int? PartnerN, string? ContactName, bool HasPhone, OrderStatus Status,
     bool Direct, decimal Total, bool InvoiceRequested, bool Split);
-internal sealed record ReportHandover(int N, int OrderN, string Number, DateOnly Day, DateTime Created, Guid SubmissionId, int? PartnerN);
+internal sealed record ReportHandover(int N, int OrderN, string Number, DateOnly Day, DateTime Created, Guid SubmissionId, int? PartnerN)
+{
+    internal bool Catalogue { get; init; }
+}
 internal sealed record ReportPayment(long N, int OrderN, PaymentEntryKind Kind, DateOnly Day, DateTime Recorded,
     Guid SubmissionId, decimal Amount, long? ReversesN, string Location);
 internal sealed record DepositResolution(HashSet<long> Errors, HashSet<long> Refunds, DateOnly? RefundDate);
@@ -83,7 +86,7 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
         var row = new SalesReportDocument
         {
             Key = DocumentKey(d.N), DocumentN = d.N > 0 ? d.N : null,
-            Order = d.OrderN ?? 0, No = d.Number, Day = d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate,
+            Order = d.OrderN ?? 0, No = d.Number, Day = d.HandoverOn ?? (d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate),
             Type = sign > 0 ? "sale" : d.Items.All(i => i.ValueOnly) ? "credit" : "return",
             OriginN = original?.N, Origin = original?.Number, OriginalDay = original?.Day,
             Kind = party.Kind, Buyer = string.IsNullOrWhiteSpace(name) ? party.Name : name,
@@ -102,6 +105,8 @@ internal sealed class ReportAccount(DateOnly month, ReportOrder order, ReportBuy
     {
         var ledger = new List<SalesReportDocument>();
         var problem = order.Split ? "Проверете разпределените плащания по поръчката" : null;
+        if (sale?.Catalogue == true)
+            problem = "Историческо предаване преди включване на склада. Проверете предишното отчитане.";
         if (sales.Length > 1) problem = "Повече от една продажба по поръчката";
         if (sale == null && order.Status is OrderStatus.Shipped or OrderStatus.Delivered)
             problem = "Поръчката е предадена без свързана стокова разписка";

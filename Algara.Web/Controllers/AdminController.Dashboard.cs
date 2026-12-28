@@ -92,7 +92,8 @@ public partial class AdminController
             o.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N).Select(i => (int?)i.ProductN).FirstOrDefault(),
             o.CreatedAt, o.TotalAmount,
             !o.OrderItems.Any(i => !i.IsService && (i.IndividualManufacture ? i.ReadyQuantity < i.Quantity :
-                warehouse ? i.ReservedQuantity < i.Quantity : i.DeductedQuantity < i.Quantity)),
+                warehouse ? i.ReservedQuantity < i.Quantity :
+                    i.DeductedQuantity < i.Quantity && (status != OrderStatus.Confirmed || i.ReservedQuantity < i.Quantity))),
             o.OrderItems.Any(i => !i.IsService && i.IndividualManufacture && i.ReadyQuantity < i.Quantity))).ToListAsync(ct);
     }
 }

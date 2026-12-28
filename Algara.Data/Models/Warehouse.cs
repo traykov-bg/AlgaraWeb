@@ -31,6 +31,8 @@ public sealed class StoreReservation
 public sealed class Document
 {
     public bool IsCancelled { get; set; }
+    // Populated only for a receipt issued after the order was handed over.
+    public DateOnly? HandoverOn { get; set; }
     // A replacement is printed today, but handover and the original payment cutoff do not move.
     public DateTime? OriginalCreatedAtUtc { get; set; }
     public Guid? OriginalSubmissionId { get; set; }
@@ -79,7 +81,9 @@ public sealed class Document
 
 public sealed class DocumentItem
 {
-    // Replacement rows reference the original physical issue, even after several replacements.
+    // An old catalogue issue predates the warehouse ledger and has no valuation there.
+    public bool IsCatalogueIssue { get; set; }
+    // Replacements and later receipts can reference the original physical issue.
     public int? OriginalItemN { get; set; }
     public int N { get; set; }
     public int DocumentN { get; set; }

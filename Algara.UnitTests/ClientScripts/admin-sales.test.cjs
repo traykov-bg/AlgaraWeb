@@ -169,6 +169,15 @@ test('switching credit lines excludes hidden values and prevents returning a ser
     assert.equal(ui['[data-sale-review]'].disabled, true);
 });
 
+test('a later receipt retains its status without offering a waybill or a new handover', () => {
+    const status = field('Shipped');
+    const ui = open({ Status: status }, true);
+    ui['[data-sale-edit]'].click();
+    assert.equal(ui['[data-sale-editor]'].hidden, false);
+    assert.equal(status.value, 'Shipped');
+    assert.equal(status.change, undefined);
+});
+
 test('editing a preview removes the issue form and keeps a waybill only for shipments', () => {
     const status = field('Shipped'), waybill = field('WB123');
     const ui = open({ Status: status, Waybill: waybill }, true);

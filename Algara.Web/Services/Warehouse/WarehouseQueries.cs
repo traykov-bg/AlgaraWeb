@@ -596,7 +596,8 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
                 Name = i.Name, Quantity = i.Quantity, Unit = i.Unit,
                 UnitPrice = prices ? i.UnitPrice : 0m, Discount = prices ? i.Discount : 0m,
                 UnitPriceIncludesVat = prices && i.UnitPriceIncludesVat, VatRate = prices ? i.VatRate : 0m,
-                StockValue = prices ? i.StockValue : null
+                StockValue = prices ? i.StockValue : null,
+                CostPrice = access.Cost && x.DocumentTypeN == DocumentType.OrderIssue ? i.CostPrice : null
             }).ToList(),
             History = x.History.Where(h => !delivery || financial || h.Action == "Posted" || h.Action == "SupplierNumber")
                 .OrderByDescending(h => h.N).Select(h => new DocumentHistory

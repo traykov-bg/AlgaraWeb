@@ -332,28 +332,24 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             var variant = key.VariantN.HasValue ? group.FirstOrDefault()?.Variant ?? await db.ProductVariants.SingleOrDefaultAsync(v => v.N == key.VariantN && v.ProductN == key.ProductN, ct) : null;
             if (key.VariantN.HasValue && variant == null) { errors.Add(new("", "UnavailableProduct")); continue; }
             var current = variant == null ? product.StockQuantity : variant.StockQuantity;
-            var released = oldGoods.Where(i => i.ProductN == key.ProductN && i.VariantN == key.VariantN).Sum(i => i.DeductedQuantity);
-            var restored = current.HasValue ? checked(current.Value + released) : (int?)null;
-            if (!restored.HasValue && (released > 0 || group.Count > 0)) { errors.Add(new("", "UnknownStock")); continue; }
-            var reserved = await db.OrderItems.Where(i => i.OrderN != order.N && !i.IsService && i.ProductN == key.ProductN && i.VariantN == key.VariantN &&
-                (i.Order.Status == OrderStatus.Confirmed || i.Order.Status == OrderStatus.Pending && (i.Order.ExpiresAtUtc == null || i.Order.ExpiresAtUtc > now ||
-                    (i.Order.Payments.Sum(p => (decimal?)p.Amount) ?? 0m) > 0m)))
-                .SumAsync(i => i.ReservedQuantity > i.DeductedQuantity ? i.ReservedQuantity - i.DeductedQuantity : 0, ct);
-            var available = Math.Max(0, restored.GetValueOrDefault() - reserved);
-            var deducted = 0;
+            var originals = oldGoods.Where(i => i.ProductN == key.ProductN && i.VariantN == key.VariantN).ToArray();
+            if (current == null)
+            {
+                if (originals.Any(i => i.DeductedQuantity > 0) || group.Count > 0) errors.Add(new("", "UnknownStock"));
+                continue;
+            }
+            var reserved = await WarehouseAvailability.CatalogueReservations(db, now, order.N)
+                .Where(i => i.ProductN == key.ProductN && i.VariantN == key.VariantN)
+                .SumAsync(i => i.ReservedQuantity - i.DeductedQuantity, ct);
+            var updated = CatalogueOrderStock.Edit(originals, group.Select(c => c.Target).ToArray(), current.Value, reserved);
             foreach (var row in group)
             {
-                var allocated = Math.Min(row.Target.Quantity, available);
-                var original = order.OrderItems.SingleOrDefault(i => i.N == row.Target.N);
-                if (allocated < row.Target.Quantity && !product.IsUpholstered && original?.RequiresManufacturing != true)
+                var original = originals.SingleOrDefault(i => i.N == row.Target.N);
+                if (row.Target.RequiresManufacturing && !product.IsUpholstered && original?.RequiresManufacturing != true)
                     errors.Add(new($"Lines[{row.Index}].Quantity", "InsufficientStock"));
-                row.Target.ReservedQuantity = allocated;
-                row.Target.DeductedQuantity = order.Status == OrderStatus.Confirmed ? allocated : 0;
-                row.Target.RequiresManufacturing = allocated < row.Target.Quantity;
-                available -= allocated;
-                deducted += row.Target.DeductedQuantity;
             }
-            result.Add(new(product, variant, restored.HasValue ? restored.Value - deducted : null));
+            if (updated > DeliveryPolicy.MaxStockQuantity) errors.Add(new("", "UnknownStock"));
+            else if (updated != current) result.Add(new(product, variant, updated));
         }
         foreach (var row in candidates.Where(c => c.Target.IndividualManufacture)) row.Target.RequiresManufacturing = true;
         return result;

@@ -58,9 +58,8 @@ public sealed partial class SalesQueries
         // A later standalone handover has already been billed in full, including any services.
         // A reissued receipt has a new document date but belongs to the original handover period.
         var documents = Documents(company.N).Where(d => d.StandaloneInvoiceN == null &&
-            (d.OriginalCreatedAtUtc.HasValue
-                ? d.PostedOn >= month && d.PostedOn <= through
-                : d.DocumentDate >= month && d.DocumentDate <= through));
+            (d.HandoverOn ?? (d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate)) >= month &&
+            (d.HandoverOn ?? (d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate)) <= through);
         var rows = await documents.Include(d => d.Items).Include(d => d.Partner)
             .OrderBy(d => d.N).ToListAsync(ct);
 
@@ -96,8 +95,11 @@ public sealed partial class SalesQueries
             var sales = (await Documents(company.N).Where(d => d.OrderN.HasValue && group.Contains(d.OrderN.Value) &&
                     d.DocumentTypeN == DocumentType.Receipt)
                 .Select(d => new ReportHandover(d.N, d.OrderN!.Value, d.Number,
-                    d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate,
-                    d.OriginalCreatedAtUtc ?? d.CreatedAtUtc, d.OriginalSubmissionId ?? d.SubmissionId, d.PartnerN))
+                    d.HandoverOn ?? (d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate),
+                    d.OriginalCreatedAtUtc ?? d.CreatedAtUtc, d.OriginalSubmissionId ?? d.SubmissionId, d.PartnerN)
+                {
+                    Catalogue = d.Items.Any(i => i.IsCatalogueIssue)
+                })
                 .ToListAsync(ct)).ToLookup(d => d.OrderN);
             var payments = (await ReportPayments(group, through).ToListAsync(ct)).ToLookup(p => p.OrderN);
             var bills = (await db.ActiveInvoiceReceipts.Where(r => group.Contains(r.OrderN) &&

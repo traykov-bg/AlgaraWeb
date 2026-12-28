@@ -4,8 +4,9 @@
     var d = Model.Document;
     var delivery = Model.IsDelivery;
     var inventory = d.DocumentTypeN == DocumentType.Inventory;
+    var orderIssue = d.DocumentTypeN == DocumentType.OrderIssue;
     var quantityLabel = inventory ? "Разлика" : "Брой";
-    var valueLabel = inventory ? "Промяна в стойността" : "Стойност без ДДС";
+    var valueLabel = inventory || orderIssue ? "Промяна в стойността" : "Стойност без ДДС";
     var origin = Model.Origin ?? new WarehouseFilter { Tab = delivery ? "deliveries" : "moves" };
     var routes = Model.Origin?.Routes();
     var title = $"{Model.Type} №{d.Number}";
@@ -16,7 +17,7 @@
     string Signed(decimal amount) => amount.ToString("+#,##0.00####;-#,##0.00####;0.00") + " €";
     string ActionName(string code) => code switch
     {
-        "Posted" => "Заведен документ", "TransferReceived" => "Прието прехвърляне", "TransferReversed" => "Обратно прехвърляне",
+        "OrderIssue" => "Изписване по поръчка", "Posted" => "Заведен документ", "TransferReceived" => "Прието прехвърляне", "TransferReversed" => "Обратно прехвърляне",
         "SupplierRefund" => "Получени пари от доставчика", "SupplierOffsetSource" => "Прихванато вземане",
         "SupplierOffsetTarget" => "Прихванато задължение",
         "SupplierPayment" => "Плащане към доставчик", "SupplierNumber" => "Добавен номер от доставчик", _ => code
@@ -62,7 +63,11 @@
         @if (d.OrderN.HasValue)
         {
             <div staff-permission="Orders.View"><dt>Поръчка</dt><dd>
-                @if (Model.Access.Settings)
+                @if (orderIssue)
+                {
+                    <a asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@d.OrderN">№@d.OrderN</a>
+                }
+                else if (Model.Access.Settings)
                 {
                     <a asp-controller="AdminWarehouseReconciliation" asp-action="Index" asp-route-orderN="@d.OrderN">№@d.OrderN</a>
                 }
@@ -111,11 +116,11 @@
                 @if (prices)
                 {
                     <td data-label="Ед. цена">
-                        @line.UnitPrice.ToString("#,##0.00####") €
+                        @((orderIssue ? line.CostPrice!.Value : line.UnitPrice).ToString("#,##0.00####")) €
                         @if (delivery) { <small>@(line.UnitPriceIncludesVat ? "с ДДС" : "без ДДС")</small> }
                     </td>
                     @if (delivery) { <td data-label="Отстъпка">@line.Discount.ToString("0.##")%</td> }
-                    <td data-label="@valueLabel"><strong>@(inventory ? Signed(line.StockValue!.Value) : Euro(delivery ? line.StockValue!.Value : amounts!.NetByLine[i]))</strong></td>
+                    <td data-label="@valueLabel"><strong>@(inventory || orderIssue ? Signed(line.StockValue!.Value) : Euro(delivery ? line.StockValue!.Value : amounts!.NetByLine[i]))</strong></td>
                 }
             </tr>
         }
@@ -125,6 +130,10 @@
         @if (!prices)
         {
             <strong>@(inventory ? "Обща промяна" : "Общо") @d.Items.Sum(i => inventory ? (long)i.Quantity : i.Units) бр.</strong>
+        }
+        else if (orderIssue)
+        {
+            <strong>Изписани @d.Items.Sum(i => (long)i.Units) бр. · @Signed(d.Items.Sum(i => i.StockValue!.Value))</strong>
         }
         else if (inventory)
         {

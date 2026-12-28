@@ -48,8 +48,22 @@ public sealed record SaleProduct(int ProductN, int? VariantN, string Name, strin
     int Available, bool IsService);
 public sealed record CreditOption(int N, string Name, int Quantity, decimal Amount, bool IsService);
 
+public sealed record HandoverStock(string Product, int Physical, int Reserved, int Own, int Units)
+{
+    public int Other => Reserved - Own;
+    public int After => Physical - Units;
+    public int Free => After - Other;
+}
+
+public sealed record ReceiptPayment(long N, DateOnly PaidOn, string Method, decimal Amount);
+
 public sealed class SalesPage
 {
+    public bool AccountingEnabled { get; set; }
+    public bool IsLate => Order?.Status is OrderStatus.Shipped or OrderStatus.Delivered;
+    public DateOnly? HandoverOn { get; set; }
+    public string? StockEffect { get; set; }
+    public List<ReceiptPayment> Payments { get; set; } = [];
     public SaleInput Input { get; set; } = new();
     public List<WarehouseOption> Stores { get; set; } = [];
     public List<WarehouseOption> Methods { get; set; } = [];
@@ -72,6 +86,7 @@ public sealed class SalesPage
 
 public sealed class SalesDocumentPage
 {
+    public IReadOnlyList<HandoverStock> Stock { get; set; } = [];
     public PaymentSettlement? Settlement { get; set; }
     public InvoicePreview? PairedInvoice { get; set; }
     public SalesReportData? SingleReport { get; set; }
@@ -128,7 +143,10 @@ public sealed record DocumentMethodFilter(string? Selected, List<string> Options
 
 public sealed record SalesSource(int OrderN, DateOnly Date, string? Customer, decimal Total,
     string? Phone = null, bool InProduction = false, int? ReceiptN = null, string? Number = null, string? Store = null,
-    bool HasDeposit = false);
+    bool HasDeposit = false)
+{
+    public bool Late { get; init; }
+}
 
 public enum SaleSourcePurpose { Sale, Credit, Invoice }
 

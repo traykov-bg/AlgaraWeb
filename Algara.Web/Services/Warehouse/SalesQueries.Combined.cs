@@ -28,7 +28,7 @@ public sealed partial class SalesQueries
     {
         var customers = Customers(companyN).Where(p => p.CompanyPartnerN != null);
         return Documents(companyN).Where(d => d.DocumentTypeN == DocumentType.Receipt &&
-            d.OrderN.HasValue &&
+            d.OrderN.HasValue && !d.Items.Any(i => i.IsCatalogueIssue) &&
             customers.Any(p => p.N == d.PartnerN) &&
             db.Orders.Any(o => o.N == d.OrderN && (o.PartnerN == null ||
                 db.Partners.Any(p => p.N == o.PartnerN && p.CompanyPartnerN == null) ||
@@ -150,7 +150,8 @@ public sealed partial class SalesQueries
                 : order.ReportedDeposit ? ReportedDepositConflict
                 : AdvanceConflict(prior, recipient, order.OtherIssuer,
                     order.Transfers && await AllocationConflictAsync(n, prior.Count > 0, ct), false);
-            var unbilled = Unbilled(payments[n].Where(p => p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) &&
+            var unbilled = Unbilled(payments[n].Where(p => (!d.HandoverOn.HasValue || p.Entry.PaidOn <= d.HandoverOn) &&
+                p.RecordedAtUtc <= (d.OriginalCreatedAtUtc ?? d.CreatedAtUtc) &&
                 p.SubmissionId != (d.OriginalSubmissionId ?? d.SubmissionId)).Select(p => p.Entry), prior);
             var deductions = prior.Select(a => a.Deduction).ToArray();
             var method = methods.FirstOrDefault(m => m.N == d.PayType);
