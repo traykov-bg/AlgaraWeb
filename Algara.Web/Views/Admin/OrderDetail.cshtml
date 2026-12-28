@@ -188,7 +188,8 @@
                 {
                     <div class="mb-2"><a class="aw-link" asp-controller="AdminSales" asp-action="HandoverReviews"
                         asp-route-orderN="@order.N" staff-permission="Sales.View,Orders.View">
-                        <i class="bi bi-list-check" aria-hidden="true"></i>Преглед на предаването без разписка
+                        <i class="bi bi-list-check" aria-hidden="true"></i>@(order.Status == OrderStatus.Delivered && order.DeliveredOn == null
+                            ? "Преглед на липсващата дата на доставка" : "Преглед на предаването без разписка")
                     </a></div>
                 }
                 @if (Model.StockIssuedOn is { } issuedOn)
@@ -218,6 +219,10 @@
                         <p class="mb-1">Издаването започва след сверяване на складовите наличности.</p>
                         <a class="aw-link" asp-controller="AdminWarehouseReconciliation" asp-action="Index" staff-permission="Settings.Manage">Сверяване и резервации</a>
                     }
+                }
+                else if (Model.SalesActive && Model.Documents.Count == 0 && order.Status == OrderStatus.Delivered && order.DeliveredOn == null)
+                {
+                    <p class="mb-2">Липсва дата на доставка. Преди да подготвите разписка, проверете кога клиентът е получил стоката.</p>
                 }
                 else if (Model.StockDocuments && Model.Documents.Count == 0 && order.Status is OrderStatus.Delivered or OrderStatus.Shipped)
                 {

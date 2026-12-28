@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Algara.Identity.Authorization;
 using Algara.Web.Authorization;
+using Algara.Web.Services.Warehouse;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
@@ -31,14 +32,44 @@ public sealed partial class AdminSalesController
             HandoverReviewProtector.Protect(JsonSerializer.Serialize(
                 new ReviewTicket(Guid.NewGuid(), actor, company, order, version)), TimeSpan.FromMinutes(30));
 
+        string ProtectDate(int company, int order, string version) =>
+            HandoverDateProtector.Protect(JsonSerializer.Serialize(
+                new ReviewTicket(Guid.NewGuid(), actor, company, order, version)), TimeSpan.FromMinutes(30));
+
+        var canChangeStatus = await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct);
         var model = await queries.HandoverReviewsAsync(done, orderN, page,
             await access.HasPermissionAsync(User, PermissionCatalog.Sales.Handover, ct),
             await access.HasPermissionAsync(User, PermissionCatalog.Warehouse.View, ct),
             await access.HasPermissionAsync(User, PermissionCatalog.Payments.View, ct),
-            await access.HasPermissionAsync(User, PermissionCatalog.Sales.Report, ct), Protect, error, ct);
+            await access.HasPermissionAsync(User, PermissionCatalog.Sales.Report, ct), Protect, error, ct, canChangeStatus ? ProtectDate : null);
         if (model == null) return error == null ? NotFound() : Conflict(error);
         if (error != null) Response.StatusCode = StatusCodes.Status409Conflict;
         return View(nameof(HandoverReviews), model);
+    }
+
+    private ITimeLimitedDataProtector HandoverDateProtector =>
+        protection.CreateProtector("Algara.HandoverDate.v1").ToTimeLimitedDataProtector();
+
+    [HttpPost("handover-reviews/date"), ValidateAntiForgeryToken]
+    [RequirePermission(PermissionCatalog.Orders.View, PermissionCatalog.Sales.Handover, PermissionCatalog.Orders.ChangeStatus)]
+    public async Task<IActionResult> ConfirmHandoverDate([FromForm] string? dateTicket, [FromForm] string? source,
+        [FromForm] string? deliveredOn, [FromForm] string? reason, [FromForm] string? verified, CancellationToken ct)
+    {
+        if (!ModelState.IsValid || string.IsNullOrEmpty(dateTicket) || Request.Form.Any(f => f.Value.Count != 1) ||
+            !HandoverDateRules.TryParse(deliveredOn, out var day) ||
+            !HandoverDateRules.Valid(source, day, reason, verified == "true"))
+            return BadRequest("Изберете дата, посочете основание до 500 знака и потвърдете получаването.");
+        ReviewTicket? input;
+        try { input = JsonSerializer.Deserialize<ReviewTicket>(HandoverDateProtector.Unprotect(dateTicket)); }
+        catch (Exception e) when (e is CryptographicException or JsonException or FormatException)
+        { return BadRequest("Невалиден или изтекъл преглед. Отворете поръчката отново."); }
+        if (input == null || input.Actor != User.FindFirstValue(ClaimTypes.NameIdentifier)) return Forbid();
+
+        var request = new HandoverDateRequest(input.Id, input.CompanyN, input.OrderN, input.Version, source!, day, reason!, true);
+        var (_, error) = await service.ConfirmHandoverDateAsync(request, User, ct);
+        if (error != null) return await ReviewHandoversAsync(false, input.OrderN, 1, error, ct);
+        TempData["Success"] = $"Датата на доставка по поръчка №{input.OrderN} е потвърдена. Разписката се подготвя отделно.";
+        return RedirectToAction(nameof(HandoverReviews), new { orderN = input.OrderN });
     }
 
     [HttpPost("handover-reviews"), ValidateAntiForgeryToken]

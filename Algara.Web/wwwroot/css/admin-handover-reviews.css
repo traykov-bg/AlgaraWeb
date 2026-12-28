@@ -90,6 +90,52 @@
 .hr-choice p { margin-bottom: 12px; }
 .hr-note { white-space: pre-wrap; }
 .handover-reviews .hr-back { display: none; }
+.hr-back-only { display: none; }
+
+#hr-date-review { margin-top: 16px; }
+.hr-date-heading {
+    display: flex; gap: 12px; align-items: flex-start; padding: 14px;
+    background: #fff5e5; color: #774517; border-radius: 10px;
+}
+.hr-date-heading i { flex: none; font-size: 23px; line-height: 1.1; }
+.hr-date-heading p { margin-top: 4px; }
+.hr-date-grid { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 18px; }
+.hr-date-grid > * { min-width: 0; flex: 1 1 228px; }
+.hr-date-grid > form { flex: 1.6 1 350px; }
+.hr-events { list-style: none; margin: 15px 0 0; padding: 0; }
+.hr-events li { position: relative; padding: 0 0 14px 21px; }
+.hr-events li::before {
+    content: ""; position: absolute; top: 6px; left: 0; width: 10px; height: 10px;
+    border-radius: 50%; background: #78a187;
+}
+.hr-events li:last-child::before { background: var(--admin-accent); }
+.hr-events li:not(:last-child)::after {
+    content: ""; position: absolute; left: 4px; top: 18px; bottom: -3px;
+    width: 2px; background: var(--admin-line);
+}
+.hr-events time { display: block; font-size: 13px; color: var(--admin-muted); }
+.hr-date-gap { padding: 11px 13px; border-left: 3px solid #d59a53; color: #774517; background: #fff9f0; }
+#hr-date-form legend { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+#hr-date-form :is(textarea,input[type=date]) { min-width: 0; max-width: 100%; }
+#hr-date-form textarea { resize: vertical; }
+#hr-date-form :is(input[type=radio],input[type=checkbox]) {
+    flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--admin-accent);
+}
+.hr-sources { display: flex; clear: both; flex-wrap: wrap; gap: 8px; }
+.hr-sources label, .hr-verify { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.hr-sources label { flex: 1 1 155px; padding: 10px; border: 1px solid var(--admin-line); border-radius: 10px; }
+.hr-sources label:has(:checked) { background: #fff6ee; border-color: #cb8f71; }
+.hr-date-label { display: block; margin: 15px 0 6px; font-weight: 600; }
+#hr-date-form [aria-invalid=true] { border-color: #ae3429; }
+/* Keep the click target still when blur swaps a hint for its validation error. */
+.hr-date-help { display: grid; grid-template-columns: minmax(0,1fr); margin-top: 3px; }
+#hr-date-form .hr-date-help > * { grid-area: 1 / 1; margin: 0; font-size: 13px; line-height: 1.5; }
+#hr-date-form [aria-invalid=true] + .hr-date-help small { visibility: hidden; }
+#hr-date-form .hr-field-error { color: #9c2c22; }
+.hr-date-change { padding: 12px; margin-top: 13px; background: var(--admin-soft); border-radius: 9px; }
+.hr-date-change span i { margin-inline: 5px; }
+.hr-verify { margin: 14px 0; }
+#hr-date-save i { margin-right: 5px; }
 
 #hr-dialog {
     background: white; color: var(--admin-ink); border: none; border-radius: 16px;
@@ -117,6 +163,7 @@
     .hr-grid { grid-template-columns: minmax(0,1fr); }
     .hr-rows { max-height: 320px; }
     .handover-reviews .hr-back { display: inline-flex; }
+    .hr-back-only { display: block; }
     .hr-mode { flex-wrap: wrap; }
     .hr-mode svg { width: 70px; height: 55px; }
     .hr-mode .btn { width: 100%; }
@@ -131,4 +178,9 @@
     .hr-choice .aw-actions, #hr-form footer { flex-direction: column; align-items: stretch; }
     #hr-form > *:not(input) { padding: 16px; }
     #hr-form textarea { font-size: 16px; }
+    #hr-date-form :is(input[type=date],textarea) { font-size: 16px; }
+    #hr-date-form .btn { width: 100%; min-height: 44px; }
+    .hr-date-heading { padding: 12px; gap: 8px; }
+    .hr-date-heading i { font-size: 19px; }
+    .hr-verify { min-height: 44px; align-items: center; }
 }

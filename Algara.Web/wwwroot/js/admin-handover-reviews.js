@@ -8,6 +8,99 @@
             queue.scrollTop += offset - 8;
     }
 
+    const dateForm = document.getElementById('hr-date-form');
+    if (dateForm) setupDeliveryDate(dateForm);
+
+    function setupDeliveryDate(form) {
+        const get = id => form.querySelector('#hr-' + id);
+        const byEvent = form.querySelector('input[value="Event"]');
+        const other = form.querySelector('input[value="Other"]');
+        const actual = get('actual');
+        const reason = get('date-reason');
+        const verified = get('verified');
+        const submit = get('date-save');
+        const display = iso => iso.split('-').reverse().join('.');
+        let touchedDate = false;
+        let touchedReason = false;
+        let confirmed = null;
+        let pending = false;
+
+        function refresh() {
+            const manual = other.checked;
+            get('custom-date').hidden = !manual;
+            actual.disabled = !manual;
+            actual.required = manual;
+            const day = manual ? actual.value : byEvent?.dataset.day;
+            const validDay = manual !== !!byEvent?.checked && !!day &&
+                day >= actual.min && day <= actual.max && (!manual || actual.validity.valid);
+            const validReason = reason.value.trim().length > 0 && reason.value.length <= reason.maxLength;
+            const badDate = manual && !validDay && (!!day || touchedDate);
+            const message = get('date-error');
+            message.hidden = !badDate;
+            message.textContent = !badDate ? '' : !day ? 'Въведете валидна дата.' :
+                'Изберете дата от ' + display(actual.min) + ' г. до ' + display(actual.max) + ' г.';
+            actual.setAttribute('aria-invalid', String(badDate));
+            const badReason = touchedReason && !validReason;
+            get('date-reason-error').hidden = !badReason;
+            reason.setAttribute('aria-invalid', String(badReason));
+            const preview = validDay ? display(day) : 'Изберете дата';
+            if (get('date-preview').textContent !== preview) get('date-preview').textContent = preview;
+            get('confirm-day').textContent = validDay ? 'на ' + display(day) + ' г.' : 'на избраната дата.';
+            verified.disabled = !validDay;
+            // Autofill and page restoration may change fields without firing an input event.
+            if (!validDay || !confirmed || confirmed.manual !== manual || confirmed.day !== day ||
+                confirmed.reason !== reason.value) verified.checked = false;
+            submit.disabled = pending || !validDay || !validReason || !verified.checked;
+        }
+
+        function edited() {
+            confirmed = null;
+            refresh();
+        }
+        for (const source of [byEvent, other]) {
+            source?.addEventListener('change', () => {
+                actual.value = '';
+                touchedDate = false;
+                edited();
+                if (other.checked) actual.focus();
+            });
+        }
+        for (const input of [actual, reason]) {
+            input.addEventListener('input', edited);
+            input.addEventListener('change', edited);
+            input.addEventListener('blur', () => {
+                if (input === actual) touchedDate = true;
+                else touchedReason = true;
+                refresh();
+            });
+        }
+        verified.addEventListener('change', () => {
+            touchedReason = true;
+            confirmed = verified.checked ? {
+                manual: other.checked, day: other.checked ? actual.value : byEvent?.dataset.day,
+                reason: reason.value
+            } : null;
+            refresh();
+        });
+        form.addEventListener('submit', event => {
+            touchedDate = touchedReason = true;
+            refresh();
+            if (submit.disabled) {
+                event.preventDefault();
+                return;
+            }
+            pending = true;
+            submit.disabled = true;
+        });
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) {
+                pending = false;
+                edited();
+            }
+        });
+        refresh();
+    }
+
     const dialog = document.getElementById('hr-dialog');
     if (!dialog) return;
     const field = id => dialog.querySelector('#hr-' + id);
@@ -50,7 +143,9 @@
             if (!choice) return;
             action.value = key;
             field('title').textContent = choice.title;
-            field('info').textContent = choice.info;
+            field('info').textContent = key === 'Defer' && dateForm
+                ? 'Датата на доставка ще остане празна. Поръчката ще остане в „За преглед“ до уточняване на датата.'
+                : choice.info;
             field('label').textContent = choice.label;
             submit.textContent = choice.button;
             reason.value = key === 'Defer' ? reason.defaultValue : '';

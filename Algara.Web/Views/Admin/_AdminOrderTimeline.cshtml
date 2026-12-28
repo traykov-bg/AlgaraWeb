@@ -1,6 +1,7 @@
 ﻿@model Algara.Web.ViewModels.Admin.AdminOrderDetailViewModel
 @using Algara.Web.Services
 @using System.Text.Json
+@using System.Globalization
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.OrderEditingResources> E
 @{
     var order = Model.Order;
@@ -31,6 +32,7 @@
                 "WarehouseReleased" => "Освободена резервация",
                 "WarehouseActivated" => "Прехвърляне на резервите към складовете",
                 "DirectSale" => "Директна продажба", "ReceiptIssued" => "Издадена стокова разписка",
+                "DeliveryDateConfirmed" => "Потвърдена дата на доставка",
                 "LateReceiptIssued" => "Издадена последваща стокова разписка",
                 "OrderIssue" => "Изписване по поръчка без разписка",
                 "HandoverCancelled" => "Анулирано предаване",
@@ -63,6 +65,13 @@
                 @if (entry.Action == "OrderIssue")
                 {
                     <p>@details.Field("Quantity") бр. · Склад №@details.Field("StoreN")</p>
+                }
+                @if (entry.Action == "DeliveryDateConfirmed" &&
+                    details.Field("DeliveredOn") is { ValueKind: JsonValueKind.String } date &&
+                    DateOnly.TryParseExact(date.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var delivered))
+                {
+                    <p>Получена на @delivered.ToString("dd.MM.yyyy") г.</p>
+                    <p staff-permission="Sales.View,Sales.Handover">@details.Text("Reason")</p>
                 }
                 @if (entry.Action == "LateReceiptIssued")
                 {

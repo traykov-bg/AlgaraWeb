@@ -18,7 +18,8 @@ public sealed partial class SalesQueries
 
     internal sealed record HandoverEvidence(Order Order, HandoverReviewQueue.Entry Entry,
         LateReceiptPlan? Plan, string? Problem, HandoverReviewPayment[] Payments,
-        HandoverReviewStock Stock, string Version);
+        HandoverReviewStock Stock, string Version, HandoverDateReview? DeliveryDate,
+        HandoverDateRules.StatusEvent[] Events, bool CatalogueSale);
 
     // Use the same evidence for the initial display and the locked recheck. The token never
     // contains names, payment details, notes or stock figures.
@@ -67,12 +68,23 @@ public sealed partial class SalesQueries
             movement?.Quantity ?? goods.Sum(i => i.DeductedQuantity);
         var stock = new HandoverReviewStock(deducted, holds.Sum(h => h.Quantity), position?.OnHand, position?.Free,
             OrderTime.Day(activation.ActivatedAtUtc), movement?.Store ?? position?.Store, plan?.Description);
+        var events = await db.Set<OrderEvent>().Where(e => e.OrderN == orderN &&
+                (e.Action == "StatusChanged" || e.Action == "Submitted" || e.Action == "StaffCreated" ||
+                 e.Action == "HandoverCancelled"))
+            .OrderBy(e => e.N).Select(e => new HandoverDateRules.StatusEvent(e.N, e.Action, e.Status, e.OccurredAtUtc))
+            .ToArrayAsync(ct);
+        var deliveryDate = HandoverDateRules.Review(order, entry, payments.Sum(p => p.Amount), events, ReportToday);
+        var catalogueSale = entry.ReceiptN is int receiptN
+            ? await db.DocumentItems.AnyAsync(i => i.DocumentN == receiptN && i.IsCatalogueIssue, ct)
+            : plan?.Kind == LateIssue.Catalogue || deliveryDate != null && entry.Row().Day is DateOnly day &&
+                day < stock.Activated && !entry.HasIssue && holds.Length == 0 &&
+                goods.Length > 0 && goods.All(i => i.DeductedQuantity == i.Quantity);
         var version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            companyN, activation, entry, order.RowVersion, plan, problem, payments, holds, movement,
+            companyN, activation, entry, order.RowVersion, plan, problem, payments, holds, movement, events, deliveryDate,
             Items = goods.Select(i => new { i.N, i.ProductN, i.VariantN, i.Quantity, i.ReservedQuantity, i.DeductedQuantity })
         })));
-        return new(order, entry, plan, problem, payments, stock, version);
+        return new(order, entry, plan, problem, payments, stock, version, deliveryDate, events, catalogueSale);
     }
 
     private async Task<HandoverReviewPeriod[]> ReviewPeriodsAsync(HandoverEvidence data, CancellationToken ct)
@@ -117,18 +129,36 @@ public sealed partial class SalesQueries
         }).ToArray();
     }
 
-    private async Task<HandoverReviewEvent[]> ReviewHistoryAsync(int companyN, HandoverReviewQueue.Entry entry,
+    private async Task<HandoverReviewEvent[]> ReviewHistoryAsync(int companyN, HandoverEvidence data,
         bool showNotes, CancellationToken ct)
     {
+        var entry = data.Entry;
         var history = await HandoverReviewQueue.Decisions(db, companyN, entry.OrderN)
             .Select(r => new HandoverReviewEvent(r.Action, showNotes ? r.Reason : "", r.Created, r.ActorName))
             .ToListAsync(ct);
-        var events = await db.Set<OrderEvent>().Where(e => e.OrderN == entry.OrderN && e.Action == "StatusChanged" &&
-                (e.Status == OrderStatus.Shipped || e.Status == OrderStatus.Delivered))
-            .Select(e => new { e.Status, e.OccurredAtUtc }).ToListAsync(ct);
-        foreach (var e in events)
-            history.Add(new("Handover", e.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена",
-                new DateTimeOffset(e.OccurredAtUtc, TimeSpan.Zero), ""));
+        foreach (var e in data.Events)
+        {
+            var time = new DateTimeOffset(e.OccurredAtUtc, TimeSpan.Zero);
+            if (data.DeliveryDate != null)
+            {
+                var action = e.Action switch
+                {
+                    "Submitted" or "StaffCreated" => "Submitted",
+                    "StatusChanged" when e.Status is OrderStatus.Confirmed or OrderStatus.Shipped or OrderStatus.Delivered
+                        => e.Status.ToString(),
+                    _ => null
+                };
+                if (action != null) history.Add(new(action, "", time, ""));
+            }
+            else if (e.Action == "StatusChanged" && e.Status is OrderStatus.Shipped or OrderStatus.Delivered)
+                history.Add(new("Handover", e.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена", time, ""));
+        }
+        var confirmations = await db.Set<OrderEvent>().Where(e => e.OrderN == entry.OrderN && e.Action == HandoverDateRules.Action)
+            .Select(e => new { e.OccurredAtUtc, e.Details }).ToArrayAsync(ct);
+        foreach (var e in confirmations)
+            if (HandoverDateRules.Confirmation.Read(e.Details) is { } saved && saved.CompanyN == companyN)
+                history.Add(new("DateConfirmed", saved.Summary(showNotes),
+                    new DateTimeOffset(e.OccurredAtUtc, TimeSpan.Zero), saved.ActorName));
         if (entry.ReceiptN is int n)
         {
             var receipt = await Documents(companyN).Where(d => d.N == n)
@@ -142,7 +172,7 @@ public sealed partial class SalesQueries
 
     internal async Task<HandoverReviewPage?> HandoverReviewsAsync(bool done, int? orderN, int page,
         bool manage, bool showStock, bool showPayments, bool showReports, Func<int, int, string, string> protect,
-        string? error, CancellationToken ct)
+        string? error, CancellationToken ct, Func<int, int, string, string>? protectDate = null)
     {
         var company = await CompanyAsync(ct);
         if (company == null || await WarehouseCutover.ActiveCompanyAsync(db, ct) != company.N) return null;
@@ -167,7 +197,7 @@ public sealed partial class SalesQueries
         if (selected is { } data)
         {
             var o = data.Order;
-            var history = await ReviewHistoryAsync(company.N, data.Entry, manage, ct);
+            var history = await ReviewHistoryAsync(company.N, data, manage, ct);
             var ticket = manage && !data.Entry.ReceiptN.HasValue ? protect(company.N, o.N, data.Version) : null;
             var periods = showReports && showPayments && mode == OrderDocumentMode.Accounting
                 ? await ReviewPeriodsAsync(data, ct) : [];
@@ -175,12 +205,24 @@ public sealed partial class SalesQueries
                 data.Problem == null || showStock ? data.Problem : "Преди издаване е нужна допълнителна проверка.";
             var freeDelivery = o.DeliveryAmount == 0 && o.OrderItems.Any(i => i.IsService && i.UnitPrice == 0 &&
                 (OrderServiceLines.IsDelivery(i) || i.ProductName == "Доставка"));
+            var date = data.DeliveryDate;
+            if (date != null)
+            {
+                if (date.Problem == null && protectDate != null && manage)
+                    date = date with { Ticket = protectDate(company.N, o.N, data.Version) };
+                if (date.Problem == HandoverDateRules.FinancialReview && !showPayments)
+                    date = date with { Problem = "Преди потвърждение е нужна допълнителна проверка." };
+            }
             detail = new(data.Entry.Row(), o.OrderItems.Where(i => !i.IsService).Sum(i => i.Quantity),
                 o.OrderItems.Count(i => i.IsService), o.DeliveryAmount, data.Entry.IssuedOn,
                 showStock ? data.Stock : null, showPayments ? data.Payments : null,
                 showPayments ? o.AmountDue - data.Payments.Sum(p => p.Amount) : null,
                 periods, history, manage && data.Plan != null && problem == null,
-                data.Entry.Done ? null : problem, manage && HandoverReviewQueue.MayLeave(data.Plan?.Kind), ticket, freeDelivery);
+                data.Entry.Done ? null : problem, manage && HandoverReviewQueue.MayLeave(data.Plan?.Kind), ticket, freeDelivery)
+            {
+                DeliveryDate = date,
+                CheckInvoice = data.CatalogueSale && !string.IsNullOrWhiteSpace(o.InvoiceDetails)
+            };
         }
         var list = showStock && selected != null && !done
             ? await StockHintsAsync(rows, selected.Stock.Activated, ct)

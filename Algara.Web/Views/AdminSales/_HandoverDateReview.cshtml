@@ -1,0 +1,119 @@
+﻿@model HandoverReviewDetail
+@{
+    var review = Model.DeliveryDate!;
+    var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
+    var events = Model.History.Where(e => e.Action is "Submitted" or "Confirmed" or "Shipped" or "Delivered")
+        .OrderBy(e => e.Created).ToArray();
+    string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    string Day(DateOnly day) => day.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+}
+<section id="hr-date-review" aria-labelledby="hr-date-title">
+    <div class="hr-date-heading">
+        <i class="bi bi-calendar2-event" aria-hidden="true"></i>
+        <div>
+            <h3 id="hr-date-title">Липсва дата на доставка</h3>
+            <p>Поръчката е отбелязана като доставена. За подготовка на разписка е нужна датата, на която клиентът е получил стоката.</p>
+        </div>
+    </div>
+    <div class="hr-date-grid">
+        @if (events.Length > 0)
+        {
+            <section aria-labelledby="hr-events-title">
+                <h3 id="hr-events-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Статуси на поръчката</h3>
+                <small>Местно време · София</small>
+                <ol class="hr-events">
+                    @foreach (var entry in events)
+                    {
+                        var local = TimeZoneInfo.ConvertTime(entry.Created, zone);
+                        <li>
+                            <strong>@(entry.Action switch
+                            {
+                                "Submitted" => "Подадена",
+                                "Confirmed" => "Потвърдена",
+                                "Shipped" => "Изпратена",
+                                _ => "Отбелязана като доставена"
+                            })</strong>
+                            <time datetime="@local.ToString("O", CultureInfo.InvariantCulture)">@local.ToString("dd.MM.yyyy · HH:mm:ss")</time>
+                        </li>
+                    }
+                </ol>
+                @if (review.SecondsAfterShipment is int seconds && seconds is >= 0 and < 60)
+                {
+                    <p class="hr-date-gap">Между статусите „Изпратена“ и „Доставена“ има <strong>@seconds @(seconds == 1 ? "секунда" : "секунди")</strong>. Проверете кога клиентът е получил стоката.</p>
+                }
+            </section>
+        }
+        @if (review.Ticket == null || review.Problem != null)
+        {
+            <p class="hr-warning" id="hr-date-problem">@(review.Problem ?? "Нямате право да потвърдите датата на доставка.")</p>
+        }
+        else
+        {
+            <form asp-action="ConfirmHandoverDate" asp-antiforgery="true" method="post" id="hr-date-form" autocomplete="off">
+                <input type="hidden" name="dateTicket" value="@review.Ticket" />
+                <fieldset>
+                    <legend>Кога клиентът е получил стоката?</legend>
+                    <div class="hr-sources">
+                        @if (review.Proposed is DateOnly proposed)
+                        {
+                            <label>
+                                <input name="source" type="radio" value="Event" required checked data-day="@Iso(proposed)" />
+                                <span><strong>@Day(proposed) г.</strong><small>По статуса „Доставена“@(review.EventN is long n ? $" · събитие №{n}" : "")</small></span>
+                            </label>
+                        }
+                        <label>
+                            <input name="source" type="radio" value="Other" required checked="@(review.Proposed == null)" aria-controls="hr-custom-date" />
+                            <span><strong>@(review.Proposed == null ? "По друг източник" : "Друга дата")</strong><small>Например по подписан протокол</small></span>
+                        </label>
+                    </div>
+                </fieldset>
+                <div id="hr-custom-date" hidden="@review.Proposed.HasValue">
+                    <label class="hr-date-label" for="hr-actual">Реална дата на получаване</label>
+                    <input class="form-control" type="date" id="hr-actual" name="deliveredOn" min="@Iso(review.Earliest)" max="@Iso(review.Today)"
+                           disabled="@review.Proposed.HasValue" required="@(review.Proposed == null)" aria-describedby="hr-date-hint hr-date-error" />
+                    <div class="hr-date-help">
+                        <small id="hr-date-hint">От @Day(review.Earliest) г. до @Day(review.Today) г. включително.</small>
+                        <p class="hr-field-error" id="hr-date-error" role="alert" hidden></p>
+                    </div>
+                </div>
+                <label class="hr-date-label" for="hr-date-reason">Основание за потвърждение</label>
+                <textarea class="form-control" name="reason" id="hr-date-reason" required maxlength="500" rows="2"
+                          aria-describedby="hr-date-reason-hint hr-date-reason-error" placeholder="Посочете откъде знаете датата."></textarea>
+                <div class="hr-date-help">
+                    <small id="hr-date-reason-hint">Задължително · до 500 знака</small>
+                    <p class="hr-field-error" id="hr-date-reason-error" role="alert" hidden>Посочете основание до 500 знака.</p>
+                </div>
+                <div class="hr-date-change">
+                    <div class="hr-spread" aria-live="polite">
+                        <strong>Дата на доставка</strong>
+                        <span>Липсва <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                            <b id="hr-date-preview">@(review.Proposed is DateOnly preview ? Day(preview) : "Изберете дата")</b>
+                        </span>
+                    </div>
+                    <small>
+                        @if (Model.Row.Day is DateOnly handover)
+                        {
+                            <span>Предаването остава на @Day(handover) г.</span>
+                        }
+                        Разписката се подготвя отделно.
+                    </small>
+                </div>
+                <label class="hr-verify">
+                    <input type="checkbox" id="hr-verified" name="verified" value="true" required disabled="@(review.Proposed == null)" />
+                    <span>Проверих, че клиентът е получил стоката <strong id="hr-confirm-day">на избраната дата.</strong></span>
+                </label>
+                <div class="aw-actions">
+                    <button class="btn btn-primary" type="submit" id="hr-date-save" disabled>
+                        <i class="bi bi-check-lg" aria-hidden="true"></i>Потвърди датата
+                    </button>
+                    @if (Model.Ticket != null)
+                    {
+                        <button class="btn btn-outline-secondary" type="button" data-review-action="Defer" aria-haspopup="dialog">
+                            <i class="bi bi-clock" aria-hidden="true"></i>@(Model.Row.State == "Defer" ? "Промени бележката" : "За сверка")
+                        </button>
+                    }
+                </div>
+            </form>
+        }
+    </div>
+</section>

@@ -34,7 +34,7 @@ internal static class HandoverReviewQueue
 
         public HandoverReviewRow Row() => new(OrderN, Status,
             Handover ?? (Shipped.HasValue ? OrderTime.Day(Shipped.Value) : Delivered), Total,
-            ReceiptN.HasValue ? "Receipt" : Decision is "Leave" or "Defer" ? Decision : "Open", ReceiptN, Number);
+            ReceiptN.HasValue ? "Receipt" : Decision is "Leave" or "Defer" ? Decision : "Open", ReceiptN, Number) { DeliveredOn = Delivered };
     }
 
     internal static IQueryable<Entry> Entries(ShopDbContext db, int company)

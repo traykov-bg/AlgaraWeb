@@ -15,8 +15,9 @@
         PaymentEntryKind.Allocation => "Разпределение",
         _ => "Плащане"
     };
-    string Status(HandoverReviewRow row) => (row.Status == OrderStatus.Shipped ? "Изпратена" : "Доставена") +
-        (row.Day is { } day ? $" · {day:dd.MM.yyyy} г." : " · Проверете датата");
+    string Status(HandoverReviewRow row) => row.Status == OrderStatus.Shipped
+        ? row.Day is { } day ? $"Изпратена · {day:dd.MM.yyyy} г." : "Изпратена · Проверете датата"
+        : row.DeliveredOn is { } received ? $"Доставена · {received:dd.MM.yyyy} г." : "Доставена · Липсва дата на доставка";
     string State(HandoverReviewRow row) => row.State switch
     {
         "Receipt" => "Разписка №" + row.Number,
@@ -26,6 +27,11 @@
     };
     string EventName(string action) => action switch
     {
+        "Submitted" => "Подадена поръчка",
+        "Confirmed" => "Потвърдена поръчка",
+        "Shipped" => "Изпратена",
+        "Delivered" => "Отбелязана като доставена",
+        "DateConfirmed" => "Потвърдена дата на доставка",
         "Handover" => "Предаване на поръчката",
         "Issued" => "Издадена стокова разписка",
         "Leave" => "Остава без разписка",
@@ -128,9 +134,12 @@
             else
             {
                 var row = detail.Row;
-                var history = detail.History.OrderByDescending(e => e.Created).ToArray();
+                var history = detail.History.Where(e => detail.DeliveryDate == null ||
+                    e.Action is not ("Submitted" or "Confirmed" or "Shipped" or "Delivered"))
+                    .OrderByDescending(e => e.Created).ToArray();
                 var memo = history.FirstOrDefault(e => e.Action == row.State)?.Reason;
                 var canDecide = detail.Ticket != null && row.State != "Receipt";
+                var dateForm = detail.DeliveryDate is { Ticket: not null, Problem: null };
                 var complete = row.State is "Receipt" or "Leave";
                 var blocked = !complete && detail.IssueProblem != null;
                 <div class="hr-inside">
@@ -142,7 +151,12 @@
                                 </a></h2>
                                 <span class="aw-tag @(complete ? "good" : "")">@State(row)</span>
                             </div>
-                            <small>@Status(row)</small>
+                            <small id="hr-received">@Status(row)</small>
+                            @if (row.Status == OrderStatus.Delivered && row.Day is DateOnly handover &&
+                                (row.Day != row.DeliveredOn || history.Any(e => e.Action == "DateConfirmed")))
+                            {
+                                <small>Предаване за разписката · @handover.ToString("dd.MM.yyyy") г.</small>
+                            }
                         </div>
                         <div class="hr-price">
                             <strong>@Money(row.Total)</strong>
@@ -164,6 +178,10 @@
                             <span> · Доставка @Money(detail.Delivery)</span>
                         }
                     </p>
+                    @if (detail.DeliveryDate != null)
+                    {
+                        <partial name="_HandoverDateReview" model="detail" />
+                    }
                     @if (detail.Stock != null || detail.Payments != null)
                     {
                         <div class="hr-evidence">
@@ -226,12 +244,19 @@
                             }
                         </div>
                     }
-                    @if (blocked)
+                    @if (blocked && detail.DeliveryDate == null)
                     {
                         <div class="hr-box hr-alert">
                             <h3><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Издаването е спряно</h3>
                             <p>@detail.IssueProblem</p>
                         </div>
+                    }
+                    @if (detail.CheckInvoice)
+                    {
+                        <section class="hr-box hr-alert" id="hr-invoice-check">
+                            <h3><i class="bi bi-receipt" aria-hidden="true"></i>Проверете поисканата фактура</h3>
+                            <p>Потърсете в архива дали фактурата е издадена и отчетена. По последващата разписка за тази поръчка не може да се издаде или регистрира фактура.</p>
+                        </section>
                     }
                     @if (accounting && detail.Payments != null && detail.Periods.Length > 0)
                     {
@@ -265,17 +290,17 @@
                                     <li>
                                         <strong>@EventName(entry.Action)</strong>
                                         <small>
-                                            @TimeZoneInfo.ConvertTime(entry.Created, zone).ToString("dd.MM.yyyy HH:mm")
+                                            @TimeZoneInfo.ConvertTime(entry.Created, zone).ToString("dd.MM.yyyy HH:mm:ss")
                                             @if (!string.IsNullOrWhiteSpace(entry.Actor)) { <span> · @entry.Actor</span> }
                                         </small>
-                                        @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p>@entry.Reason</p> }
+                                        @if (!string.IsNullOrWhiteSpace(entry.Reason)) { <p class="hr-note">@entry.Reason</p> }
                                     </li>
                                 }
                             </ol>
                         </details>
                     }
                 </div>
-                <footer class="hr-choice">
+                <footer class="hr-choice @(dateForm && row.State == "Open" ? "hr-back-only" : "")">
                     @if (row.State == "Receipt")
                     {
                         <p><strong>Стокова разписка №@row.Number</strong>
@@ -303,7 +328,7 @@
                                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Подготви разписка
                             </a>
                         }
-                        @if (canDecide)
+                        @if (canDecide && !dateForm)
                         {
                             @if (row.State == "Leave")
                             {
