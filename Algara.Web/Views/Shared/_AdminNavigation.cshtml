@@ -47,7 +47,7 @@
         @if (stock || await NavigationAccess.HasPermissionAsync(User, "Suppliers.View", Context.RequestAborted))
         {
             <a class="admin-item" asp-controller="AdminWarehouse" asp-action="Index" asp-route-tab="@(stock ? null : "deliveries")"
-               aria-current="@Current(controller is "AdminWarehouse" or "AdminWarehouseReconciliation" or "AdminSupplierReturns" or "AdminSupplierSettlements")"
+               aria-current="@Current(controller is "AdminWarehouse" or "AdminInventoryExcel" or "AdminWarehouseReconciliation" or "AdminSupplierReturns" or "AdminSupplierSettlements")"
                title="@(stock ? "Склад" : "Доставки")" data-query="q">
                 <partial name="_AdminIcon" model="@("truck")" /><span>@(stock ? "Склад" : "Доставки")</span>
             </a>

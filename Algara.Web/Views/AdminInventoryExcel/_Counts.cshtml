@@ -1,0 +1,112 @@
+﻿@model Algara.Web.ViewModels.Admin.InventoryExcelPage
+@{
+    var confirm = Model.Confirming;
+    var lines = Model.Review!.Lines;
+    var differences = lines.Where(l => l.Difference is > 0 or < 0).ToArray();
+    var extra = differences.Sum(l => Math.Max(0L, l.Difference!.Value));
+    var shortage = differences.Sum(l => Math.Min(0L, l.Difference!.Value));
+    var matched = lines.Count(l => l.Difference == 0);
+    var skipped = lines.Count(l => l.Counted == null && l.Error == null);
+    var problems = lines.Count(l => l.Error != null);
+}
+@if (confirm)
+{
+    <form method="post" asp-action="Edit" id="ix-edit">
+        <input type="hidden" name="draftId" value="@Model.DraftId" />
+    </form>
+}
+<form id="ix-counts" asp-action="@(confirm ? "Confirm" : "Review")" method="post" data-ix-mode="@(confirm ? "confirm" : "edit")" data-price="@(Model.CanPrice ? "yes" : "no")">
+    <input type="hidden" name="draftId" value="@Model.DraftId" />
+    @if (Model.FileName != null && !confirm)
+    {
+        <p class="ix-note ix-feedback">Сравнявате преброените бройки с текущите наличности в <strong>@Model.StoreName</strong>. Проверете дали е имало движения след преброяването.</p>
+    }
+    @if (!confirm)
+    {
+        <input type="hidden" name="storeN" value="@Model.StoreN" />
+        <div class="ix-warning" data-ix-warning hidden="@(problems == 0)">
+            <span role="status"><i class="bi bi-exclamation-triangle"></i> Редове за проверка &nbsp;<b data-total="error">@problems</b></span>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-ix-problems hidden>Виж проблемите</button>
+        </div>
+    }
+    @if (lines.Count == 0)
+    {
+        <p class="ix-panel ix-placeholder"><i class="bi bi-clipboard-check"></i> Няма добавени артикули. При зареждане на всички с движение се включват и позициите с нулева наличност.</p>
+    }
+    else
+    {
+        <section class="ix-panel">
+            @if (confirm)
+            {
+                <header class="ix-bar">
+                    <h2>Един складов документ</h2>
+                    <div class="ix-totals">
+                        <strong>@differences.Length @(differences.Length == 1 ? "разлика" : "разлики")</strong>
+                        <span class="ix-plus">Излишък +@extra бр.</span>
+                        <span class="ix-minus">Липса @shortage бр.</span>
+                    </div>
+                </header>
+            }
+            else
+            {
+                <header class="ix-bar">
+                    <div class="ix-filename"><i class="bi bi-clipboard-check ix-icon"></i>
+                        <div><strong>@(Model.FileName ?? "Преброяване")</strong><small>Проект · Без запис в склада</small></div>
+                    </div>
+                    <input type="search" class="form-control ix-search" data-ix-search placeholder="Търсене в добавените редове" aria-label="Търсене в добавените редове" />
+                </header>
+                <nav class="ix-filters" aria-label="Филтри на преброяването" hidden>
+                    @foreach (var (key, title, total) in new[] {
+                        ("all", "Всички", lines.Count), ("diff", "Разлики", differences.Length),
+                        ("same", "Съвпадат", matched), ("skip", "Пропуснати", skipped), ("error", "Проблеми", problems) })
+                    {
+                        <button type="button" data-filter="@key" aria-pressed="@(key == "all" ? "true" : "false")">@title <span data-total="@key">@total</span></button>
+                    }
+                </nav>
+            }
+            <div class="ix-grid ix-labels" aria-hidden="true">
+                <span>Артикул</span><span>По система</span><span>Запазени</span><span>Преброено</span><span>Разлика</span><span>Свободни</span>
+            </div>
+            @foreach (var line in confirm ? differences : lines)
+            {
+                <partial name="_Line" model="(line, confirm, Model.CanPrice)" />
+            }
+            @if (confirm)
+            {
+                <div class="ix-bar ix-note">Съвпадат @matched · Пропуснати @skipped. Останалите позиции и всички резервации се запазват.</div>
+            }
+            else
+            {
+                <p class="ix-pad" data-ix-empty hidden>Няма редове по избрания филтър.</p>
+                <div class="ix-bar ix-base">
+                    <div class="ix-totals" role="status">
+                        <strong data-ix-diff>@differences.Length @(differences.Length == 1 ? "разлика" : "разлики")</strong>
+                        <span class="ix-plus">Излишък <b data-total="plus">+@extra</b> бр.</span>
+                        <span class="ix-minus">Липса <b data-total="minus">@shortage</b> бр.</span>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Преглед преди запис <i class="bi bi-arrow-right"></i></button>
+                </div>
+            }
+        </section>
+    }
+    @if (confirm)
+    {
+        <label class="ix-reason" for="ix-reason">Основание</label>
+        <textarea id="ix-reason" name="reason" class="form-control" rows="2" required maxlength="2000">@(Model.Reason ?? $"Контролно преброяване · {Model.StoreName}.")</textarea>
+        @if (Model.FileName != null)
+        {
+            <label class="ix-agree">
+                <input type="checkbox" name="confirmedStoreN" value="@Model.StoreN" required />
+                <span>Потвърждавам, че преброяването от Excel е за склад <strong>„@Model.StoreName“</strong>.</span>
+            </label>
+        }
+        <label class="ix-agree">
+            <input type="checkbox" name="agreement" value="true" required />
+            <span>Проверих преброените количества и потвърждавам показаните разлики.</span>
+        </label>
+        <div class="ix-actions">
+            <button type="submit" form="ix-edit" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Редактирай проекта</button>
+            <button type="submit" class="btn btn-primary" data-ix-save><i class="bi bi-check-lg"></i> Запиши разликите</button>
+        </div>
+    }
+</form>

@@ -28,6 +28,47 @@ namespace Algara.UnitTests.Controllers;
 public class AdminProductVariantTests
 {
     [Fact]
+    public async Task WarehouseEditShowsLiveUnitsAndPreservesLegacyQuantitiesOnPriceChange()
+    {
+        var product = VariantProduct();
+        using var fixture = new Fixture(product);
+        fixture.Db.ActivateWarehouse(6, new StoreStock
+        {
+            ProductN = product.N, VariantN = 101, Quantity = 11, ReservedQuantity = 4,
+            Store = new Store { Partner = new Partner { CompanyPartnerN = 6, Company = new Partner { N = 6 } } }
+        });
+        var form = await EditForm(fixture, product.N);
+        Assert.True(form.WarehouseActive);
+        Assert.True(form.CanOpenInventory);
+        Assert.Equal(new ProductStockDisplay(7, 11, 4), form.Variants[0].WarehouseStock);
+        Assert.Equal(new ProductStockDisplay(0, 0, 0), form.Variants[1].WarehouseStock);
+        Assert.All(form.Variants, v => Assert.Null(v.StockQuantity));
+        form.Price += 1;
+        Redirect(await fixture.Controller.ProductEdit(form));
+        Assert.Equal(new int?[] { 3, 0 }, product.Variants.Select(v => v.StockQuantity));
+        Assert.Equal(76m, product.Price);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WarehouseRejectsStaleOrExplicitVariantStockWrites(bool edit)
+    {
+        var product = VariantProduct();
+        using var fixture = new Fixture(product);
+        var form = edit ? await EditForm(fixture, product.N) : ColorForm();
+        fixture.Db.ActivateWarehouse(6);
+        form.Variants[0].StockQuantity = 24;
+        var result = edit ? await fixture.Controller.ProductEdit(form) : await fixture.Controller.ProductCreate(form);
+        var redisplayed = Assert.IsType<AdminProductFormViewModel>(Assert.IsType<ViewResult>(result).Model);
+        Assert.True(redisplayed.WarehouseActive);
+        Assert.All(redisplayed.Variants, v => Assert.Null(v.StockQuantity));
+        Error(fixture, string.Empty);
+        Assert.Empty(fixture.Saved);
+        Assert.Equal(3, product.Variants.First().StockQuantity);
+    }
+
+    [Fact]
     public async Task CreateColorProductPersistsSeparateStockAndSurcharges()
     {
         using var fixture = new Fixture();

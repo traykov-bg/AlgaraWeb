@@ -1,0 +1,81 @@
+﻿@model Algara.Web.ViewModels.Admin.InventoryExcelPage
+@{
+    Layout = "_AdminLayout";
+    var step = Model.Confirming ? 3 : Model.Review?.Lines.Count > 0 ? 2 : 1;
+    var steps = new[] { "Склад и артикули", "Преброяване", "Потвърждение" };
+    ViewData["Title"] = Model.Confirming ? "Потвърждение на разликите" : "Инвентаризация";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-inventory-excel.css" asp-append-version="true" />
+}
+<div class="ix" data-inventory-excel>
+    <header class="ix-top">
+        <div>
+            <h1 class="admin-title">@ViewData["Title"]</h1>
+            @if (step == 1) { <p>Изберете склад и добавете артикулите за преброяване.</p> }
+            else if (step == 2) { <p>Въведете физическия брой, включително запазените бройки.</p> }
+            else { <p>@Model.StoreName · @(Model.FileName ?? "Инвентаризация")</p> }
+        </div>
+        @if (step != 3 && Model.Stores.Count > 0)
+        {
+            <form method="get" asp-action="Index" class="ix-store">
+                @if (Model.ReturnUrl != null) { <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" /> }
+                @if (Model.ProductN > 0 && Model.StoreN == 0)
+                {
+                    <input type="hidden" name="productN" value="@Model.ProductN" />
+                    @if (Model.VariantN > 0) { <input type="hidden" name="variantN" value="@Model.VariantN" /> }
+                }
+                @if (Model.ExcelOpen) { <input type="hidden" name="excel" value="true" /> }
+                <label for="ix-store"><i class="bi bi-shop"></i> Склад</label>
+                <select id="ix-store" data-selected="@Model.StoreN" name="storeN" required class="form-select">
+                    <option value="">Изберете склад</option>
+                    @foreach (var store in Model.Stores)
+                    {
+                        <option value="@store.N" selected="@(store.N == Model.StoreN)">@store.Name</option>
+                    }
+                </select>
+                <button class="btn btn-outline-primary" type="submit">Избери</button>
+            </form>
+        }
+        else if (step == 3)
+        {
+            <span class="ix-project"><i class="bi bi-clipboard-check"></i> Проект</span>
+        }
+    </header>
+    <ol class="ix-steps" aria-label="Стъпки">
+        @for (int i = 1; i <= steps.Length; i++)
+        {
+            <li class="@(i < step ? "done" : null)" aria-current="@(i == step ? "step" : null)">
+                <span>@(i < step ? "✓" : i.ToString())</span> @steps[i - 1]
+            </li>
+        }
+    </ol>
+    @if (Model.Error != null) { <div class="alert alert-danger" role="alert">@Model.Error</div> }
+    @if (Model.Info != null) { <p class="ix-note ix-feedback" role="status">@Model.Info</p> }
+    @if (Model.Review != null)
+    {
+        @if (!Model.Confirming)
+        {
+            <partial name="_Sources" model="Model" />
+        }
+        <partial name="_Counts" model="Model" />
+    }
+    else if (Model.Error == null)
+    {
+        <p class="ix-panel ix-pad">@(Model.Stores.Count == 0 ? "Изберете собствена фирма и настройте склад." : "Изберете склад от списъка, за да започнете.")</p>
+    }
+    <footer class="ix-footer">
+        @if (step == 1)
+        {
+            <span>Празна клетка пропуска позицията. Въведете 0 само ако сте преброили нула бройки.</span>
+        }
+        else
+        {
+            <span>Проектът се пази до 20 минути. @(step == 2 ? "Прегледът включва всички разлики независимо от филтъра." : "При запис складът се проверява отново.")</span>
+        }
+        <a href="@(Model.ReturnUrl ?? Url.Action("Index", "AdminWarehouse", new { tab = "stock", storeN = Model.StoreN > 0 ? Model.StoreN : (int?)null }))"><i class="bi bi-arrow-left"></i> @(Model.ReturnUrl == null ? "Към склада" : "Назад")</a>
+    </footer>
+</div>
+@section Scripts {
+    <script src="~/js/admin-inventory-excel.js" asp-append-version="true"></script>
+}

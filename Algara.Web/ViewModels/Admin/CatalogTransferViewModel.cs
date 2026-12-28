@@ -5,6 +5,8 @@ namespace Algara.Web.ViewModels.Admin;
 public sealed class CatalogTransferViewModel
 {
     public bool Stock { get; set; }
+    public bool WarehouseActive { get; set; }
+    public bool InventoryExcel { get; set; }
     public string? PreviewId { get; set; }
     public string? Reason { get; set; }
     public bool Agreement { get; set; }

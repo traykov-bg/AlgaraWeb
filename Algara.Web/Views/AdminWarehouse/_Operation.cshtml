@@ -3,22 +3,20 @@
     var input = Model.Draft;
     var operation = input.Operation;
     var delivery = operation == "delivery";
-    var inventory = operation == "inventory";
     var transfer = operation == "transfer";
     var single = operation is "transfer" or "scrap";
-    var reason = inventory || operation == "scrap" || input.SourceDocumentN.HasValue;
+    var reason = operation == "scrap" || input.SourceDocumentN.HasValue;
     var (title, help, button) = operation switch {
         "delivery" => ("Нова доставка", "Въведете данните от документа на доставчика. Задължението се открива при приемане.", "Приеми доставката"),
         "production" => ("Вход от производство", "Въведете себестойността на готовата мебел. При избор на поръчка бройките се запазват за нея.", "Приеми от производство"),
         "transfer" when input.SourceDocumentN.HasValue => ("Обратно прехвърляне", "Складовете и количеството следват първоначалното прехвърляне. Проверете причината.", "Потвърди обратния трансфер"),
         "transfer" => ("Прехвърляне", "Изходът и входът се записват заедно. При преместване на запазени бройки изберете съответната поръчка.", "Прехвърли"),
-        "inventory" => ("Инвентаризация", "Добавете артикули поотделно или заредете всички с движение в склада. Въведете преброените количества. Излишъците и липсите се записват в един документ с изходящ номер.", "Запиши разликите"),
         "scrap" => ("Брак", "Изписват се свободни бройки по средна себестойност. Посочете причината за брака.", "Изпиши брак"),
         _ => ("Начално салдо", "Въведете физическите количества и себестойността към началната дата. Включете и запазените бройки.", "Заведи начално салдо")
     };
     var date = Model.Today.ToString("yyyy-MM-dd");
-    var needPrice = !single && !inventory;
-    var editPrice = needPrice || inventory && Model.Access.Cost || transfer && Model.Access.Revalue;
+    var needPrice = !single;
+    var editPrice = needPrice || transfer && Model.Access.Revalue;
     var showAmount = delivery || Model.Access.Cost;
     object initialLines = editPrice ? input.Lines : input.Lines.Select(l =>
         new { l.ProductN, l.VariantN, l.OrderItemN, l.Quantity, l.Version });
@@ -102,16 +100,6 @@
         }
     </div>
     <section class="wh-items" aria-label="Артикули">
-        @if (inventory)
-        {
-            <input type="hidden" name="InventoryLines" />
-            <div class="wh-actions">
-                <button class="btn btn-outline-primary" type="button" data-wh-load-stock data-url="@Url.Action("InventoryProducts")" disabled="@(input.StoreN <= 0)">
-                    <i class="bi bi-boxes" aria-hidden="true"></i> Зареди всички артикули с движение
-                </button>
-                <small data-wh-load-status role="status">@(input.StoreN <= 0 ? "Първо изберете склад." : "Включват се и артикулите с нулева наличност.")</small>
-            </div>
-        }
         <div class="wh-catalog">
             <div class="wh-picker" data-wh-products data-url="@Url.Action("Products")">
                 <label for="wh-find">@(single ? "Изберете артикул" : "Добави от каталога")</label>
@@ -124,11 +112,6 @@
             </a>
         </div>
         <noscript><p class="alert alert-warning">Включете JavaScript, за да избирате артикули и да преглеждате сумите.</p></noscript>
-        @if (inventory)
-        {
-            <label for="wh-filter-count">Търсене в добавените редове</label>
-            <input id="wh-filter-count" data-wh-filter class="form-control" type="search" placeholder="Име, код или вариант" autocomplete="off" />
-        }
         <div data-wh-lines></div>
         <p data-wh-empty class="wh-hint">Потърсете артикул и изберете конкретния вариант от списъка.</p>
         <p data-wh-preview class="wh-note" role="status" hidden></p>
@@ -144,8 +127,8 @@
                     <button class="wh-text" type="button" data-replace>Смени артикул</button>
                 </div>
                 <label>
-                    @(inventory ? "Преброени" : "Брой")
-                    <input data-key="Quantity" class="form-control" type="number" step="1" min="@(inventory ? 0 : 1)" max="@(inventory ? 1000000 : 9999)" required />
+                    Брой
+                    <input data-key="Quantity" class="form-control" type="number" step="1" min="1" max="9999" required />
                 </label>
                 @if (editPrice)
                 {
@@ -163,7 +146,7 @@
                         <input class="form-control" data-key="Discount" inputmode="decimal" type="text" required maxlength="6" autocomplete="off" />
                     </label>
                 }
-                <div class="wh-amount"><small>@(delivery ? "Сума с ДДС" : showAmount ? "Стойност" : inventory ? "Разлика" : "Изход")</small><strong data-total></strong></div>
+                <div class="wh-amount"><small>@(delivery ? "Сума с ДДС" : showAmount ? "Стойност" : "Изход")</small><strong data-total></strong></div>
                 <button type="button" class="wh-remove" data-remove aria-label="Премахни ред"><i class="bi bi-trash3"></i></button>
                 @if (operation is "production" or "transfer")
                 {

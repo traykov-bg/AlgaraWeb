@@ -1,5 +1,7 @@
 ﻿using Algara.Web.Authorization;
 using Algara.Data.Models;
+using Algara.Data.Data;
+using Algara.Identity.Authorization;
 using Algara.Data.Repositories;
 using Algara.Web.Services;
 using Algara.Web.ViewModels.Admin;
@@ -12,6 +14,7 @@ public partial class AdminController
 {
     private const int MaxProductImages = 20;
     private const long ProductUploadLimit = 110L * 1024 * 1024;
+    private DateTime ProductStockNow => (HttpContext.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow().UtcDateTime;
 
     [HttpGet("products/create")]
     [RequirePermission("Products.View", "Products.Create", "Products.ChangePrice")]
@@ -85,7 +88,12 @@ public partial class AdminController
         vm.FabricSurcharges ??= [];
         vm.ShippingParcels ??= [];
         PrepareServiceProductInput(vm, existing);
-        if (!await ProductFieldPermissionsAsync(vm, existing)) return Forbid();
+        var ct = HttpContext.RequestAborted;
+        var warehouse = await WarehouseAvailability.ActiveCompanyAsync(_shopDb, ct) != null;
+        var stockPosted = vm.StockQuantity.HasValue || vm.Variants.Any(v => v.StockQuantity.HasValue);
+        if (warehouse && stockPosted)
+            ModelState.AddModelError(string.Empty, "При активен склад количествата се променят със складов документ. Прегледайте данните и запишете отново.");
+        if (!await ProductFieldPermissionsAsync(vm, existing, warehouse)) return Forbid();
         vm.Sku = ProductSku.Normalize(vm.Sku);
         vm.Name = vm.Name?.Trim() ?? string.Empty;
         var originalImages = existing == null ? [] : ImageRows(existing);
@@ -99,6 +107,17 @@ public partial class AdminController
             {
                 draft = await DraftStorage.OpenAsync(vm.GalleryDraftId, HttpContext.RequestAborted);
                 originalImages = DraftRows(vm.GalleryDraftId, draft.Images);
+            }
+            // Edits already own the gallery transaction. Take product and warehouse
+            // locks in the same order for creations and edits crossing activation.
+            var guardStock = existing == null ? stockPosted && !warehouse : !warehouse || existing.OptionKind != vm.OptionKind;
+            await using var creation = guardStock
+                ? await _shopDb.BeginCatalogWriteAsync(ct) : null;
+            if (guardStock && _shopDb.Database.CurrentTransaction != null)
+            {
+                await CatalogLockAsync("Algara.Warehouse");
+                if (!warehouse && await WarehouseAvailability.ActiveCompanyAsync(_shopDb, ct) != null)
+                    ModelState.AddModelError(string.Empty, "Складът е активиран. Прегледайте обновените наличности и запишете отново.");
             }
             await ValidateProductFormAsync(vm, existing);
             await ValidateProductVariantsAsync(vm, existing);
@@ -117,10 +136,11 @@ public partial class AdminController
             }
             var product = existing ?? new Product();
             ApplyProductForm(product, vm, savedUrls);
-            ApplyVariantForm(product, vm);
+            ApplyVariantForm(product, vm, writeStock: !warehouse);
             ApplyShippingForm(product, vm);
             if (existing == null) await _productRepo.AddAsync(product);
             else await _productRepo.UpdateAsync(product);
+            if (creation != null) await creation.CommitAsync(ct);
             saved = true;
             if (draft != null)
             {
@@ -143,6 +163,10 @@ public partial class AdminController
         {
             ModelState.AddModelError(string.Empty, "Продуктът е променен от друг потребител. Презаредете страницата и проверете наличностите преди нов запис.");
         }
+        catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number is 1205 or 1222 or 51001 or 51004)
+        {
+            ModelState.AddModelError(string.Empty, "Складът или каталогът се обновява. Проверете наличностите и опитайте отново.");
+        }
         catch (Exception ex) when (ex is DbUpdateException or IOException or UnauthorizedAccessException)
         {
             _logger.LogError(ex, "Could not save product {ProductN}", existing?.N);
@@ -158,7 +182,7 @@ public partial class AdminController
         return View(await PrepareProductFormAsync(vm));
     }
 
-    private async Task<bool> ProductFieldPermissionsAsync(AdminProductFormViewModel vm, Product? existing)
+    private async Task<bool> ProductFieldPermissionsAsync(AdminProductFormViewModel vm, Product? existing, bool warehouse)
     {
         var previousVariants = existing?.Variants.ToDictionary(v => v.N) ?? [];
         var previousFees = existing?.FabricSurcharges.ToDictionary(s => s.FabricN, s => s.Surcharge) ?? [];
@@ -171,7 +195,7 @@ public partial class AdminController
         var effectiveStock = vm.OptionKind == ProductOptionKind.None ? vm.StockQuantity : null;
         var stockChanged = effectiveStock != existing?.StockQuantity ||
             vm.Variants.Any(v => v.StockQuantity != previousVariants.GetValueOrDefault(v.N)?.StockQuantity);
-        if (stockChanged && !await CanAsync("Products.ChangeStock")) return false;
+        if (!warehouse && stockChanged && !await CanAsync("Products.ChangeStock")) return false;
 
         var activityChanged = (vm.IsActive != (existing?.IsActive ?? true) || vm.IsStaffOnly != (existing?.IsStaffOnly ?? false)) || existing != null &&
             (vm.Variants.Any(v => v.IsActive != (previousVariants.GetValueOrDefault(v.N)?.IsActive ?? false)) ||
@@ -277,6 +301,28 @@ public partial class AdminController
     private async Task<AdminProductFormViewModel> PrepareProductFormAsync(AdminProductFormViewModel vm, Product? product = null)
     {
         await PrepareVariantFormAsync(vm);
+        var ct = HttpContext.RequestAborted;
+        if (await WarehouseAvailability.ActiveCompanyAsync(_shopDb, ct) is int companyN)
+        {
+            vm.WarehouseActive = true;
+            var details = await CanAsync(PermissionCatalog.Warehouse.View);
+            vm.CanOpenInventory = details && await CanAsync(PermissionCatalog.Warehouse.Inventory);
+            var positions = vm.N <= 0 ? new Dictionary<int, AdminProductStock.Position>() :
+                await AdminProductStock.Positions(_shopDb, companyN, ProductStockNow)
+                    .Where(s => s.ProductN == vm.N).ToDictionaryAsync(s => s.VariantN ?? 0, ct);
+            ProductStockDisplay Display(int key)
+            {
+                var stock = positions.GetValueOrDefault(key);
+                return new(stock.Free, details ? stock.Physical : null, details ? stock.Reserved : null);
+            }
+            vm.StockQuantity = null;
+            vm.WarehouseStock = Display(0);
+            foreach (var row in vm.Variants)
+            {
+                row.StockQuantity = null;
+                row.WarehouseStock = row.N == 0 ? null : Display(row.N);
+            }
+        }
         vm.Categories = await _shopDb.Categories.Where(c => c.IsActive || c.N == vm.CategoryN)
             .OrderBy(c => c.Name).ToListAsync();
         if (vm.CategoryN.HasValue)

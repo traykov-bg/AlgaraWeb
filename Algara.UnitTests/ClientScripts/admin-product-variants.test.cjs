@@ -92,6 +92,24 @@ function initialize(state = {}, mode = '1', permissions = {}) {
 function enter(input, value) { input.value = value; input.trigger('input'); }
 function fabric(n, extra = {}) { return { n, name: 'Fabric ' + n, code: 'F-' + n, isActive: true, ...extra }; }
 
+test('warehouse quantities are read-only and adding a variant never submits stock', () => {
+    const ui = initialize({
+        warehouse: true, colors: [color(1), color(2), color(3)],
+        variants: [
+            variant(21, 1, { isDefault: true, warehouseStock: { free: 8, physical: 23, reserved: 15 } }),
+            variant(22, 2, { isActive: false, warehouseStock: { free: 3 } })
+        ]
+    });
+    ui.add('3');
+    assert.equal(ui.rows().length, 3);
+    for (let i = 0; i < 3; i++) assert.equal(ui.input(i, 'StockQuantity'), null);
+    assert.equal(ui.rows()[0].children[4].querySelector('strong').textContent, 'Свободни 8');
+    assert.equal(ui.rows()[0].children[4].querySelector('small').textContent, 'Физически 23 · Запазени 15');
+    assert.equal(ui.rows()[1].children[4].querySelector('small'), null);
+    assert.equal(ui.rows()[2].children[4].querySelector('strong').textContent, 'Свободни 0');
+    assert.match(ui.nodes['variant-summary'].textContent, /Свободни 8$/);
+});
+
 test('fabric panels use the fallback tone only when there is no fabric photo', () => {
     const ui = initialize({
         fabrics: [fabric(10, { hexColor: '#123ABC' }), fabric(20, { imageUrl: '/sample.jpg', hexColor: '#999999' })],

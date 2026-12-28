@@ -10,7 +10,20 @@ public sealed partial class WarehousePostingService
 {
     internal static string[] StockPermissions(WarehouseInput form) => WarehousePermissions.Required(form);
 
-    private async Task<Document> PostStockAsync(Posting p, WarehouseInput form, CancellationToken ct)
+    internal static string StockRequest(WarehouseInput form, string? inventoryVersion, bool fromExcel = true)
+    {
+        // Keep existing replay keys and distinguish the new manual review from an import.
+        var request = inventoryVersion switch
+        {
+            null => JsonSerializer.SerializeToUtf8Bytes(form),
+            _ when fromExcel => JsonSerializer.SerializeToUtf8Bytes(new { form, inventoryVersion }),
+            _ => JsonSerializer.SerializeToUtf8Bytes(new { form, inventoryVersion, fromExcel })
+        };
+        return Convert.ToHexString(SHA256.HashData(request));
+    }
+
+    private async Task<Document> PostStockAsync(Posting p, WarehouseInput form, CancellationToken ct,
+        string? inventoryVersion = null, bool fromExcel = true)
     {
         if (form.SubmissionId == Guid.Empty || form.Note?.Length > 2000 || form.Lines.Count == 0)
             throw new Rejected("Проверете формуляра и добавете поне един ред.");
@@ -18,7 +31,7 @@ public sealed partial class WarehousePostingService
             throw new Rejected("За тази операция се допускат до 100 реда на документ.");
 
         // A retry after a lost response must not consume a second number or repeat a movement.
-        var request = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(form)));
+        var request = StockRequest(form, inventoryVersion, fromExcel);
         var prior = await db.Documents.Include(d => d.History).SingleOrDefaultAsync(d => d.SubmissionId == form.SubmissionId, ct);
         if (prior != null)
         {
@@ -38,7 +51,12 @@ public sealed partial class WarehousePostingService
         if ((form.Operation is "inventory" or "scrap" || form.SourceDocumentN.HasValue) && string.IsNullOrWhiteSpace(form.Note))
             throw new Rejected("Въведете основание за операцията.");
         if (form.Operation == "inventory")
+        {
+            if (inventoryVersion != null && !MatchesExcelSnapshot(form, inventoryVersion,
+                    await new InventoryExcelService(db).SnapshotAsync(form.StoreN, ct, allowManual: !fromExcel), fromExcel))
+                throw new Rejected("Данните са променени. Прегледайте отново преброените количества.");
             return await PostInventoryAsync(p, form, source, request, ct);
+        }
         if (form.Operation is "opening" or "delivery" && (form.DocumentDate is not DateOnly date ||
                 date < new DateOnly(2000, 1, 1) || date > p.Today))
             throw new Rejected("Проверете датата на документа. Тя не може да е след днес.");

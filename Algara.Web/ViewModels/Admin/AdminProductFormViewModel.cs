@@ -75,6 +75,12 @@ namespace Algara.Web.ViewModels.Admin
         public ProductOptionKind OptionKind { get; set; }
         [Range(0, 1_000_000)]
         public int? StockQuantity { get; set; }
+        [BindNever]
+        public bool WarehouseActive { get; set; }
+        [BindNever]
+        public bool CanOpenInventory { get; set; }
+        [BindNever]
+        public ProductStockDisplay? WarehouseStock { get; set; }
         public List<AdminProductVariantViewModel> Variants { get; set; } = [];
         public List<AdminProductFabricSurchargeViewModel> FabricSurcharges { get; set; } = [];
         [BindNever]
@@ -128,6 +134,8 @@ namespace Algara.Web.ViewModels.Admin
         public string ImageUrl { get; set; } = string.Empty;
     }
 
+    public sealed record ProductStockDisplay(long Free, long? Physical, long? Reserved);
+
     public class AdminProductVariantViewModel
     {
         public int N { get; set; }
@@ -136,6 +144,8 @@ namespace Algara.Web.ViewModels.Admin
         public string? Sku { get; set; }
         [Range(0, 1_000_000)]
         public int? StockQuantity { get; set; }
+        [BindNever]
+        public ProductStockDisplay? WarehouseStock { get; set; }
         public decimal Surcharge { get; set; }
         public int? ProductImageN { get; set; }
         public string? ProductImageUploadId { get; set; }

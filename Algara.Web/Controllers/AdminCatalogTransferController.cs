@@ -2,6 +2,7 @@
 using System.Data;
 using System.Security.Claims;
 using System.Text.Json;
+using Algara.Data.Data;
 using Algara.Data.Models;
 using Algara.Data.Repositories;
 using Algara.Identity.Authorization;
@@ -35,6 +36,7 @@ public partial class AdminController
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> CatalogTransfer(bool stock = false)
     {
+        if (stock && await WarehouseActiveAsync()) return WarehouseInventory();
         var model = await CatalogViewAsync(new() { Stock = stock });
         return !model.CanImport && !model.CanExport ? Forbid() : View(model);
     }
@@ -44,6 +46,7 @@ public partial class AdminController
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> CatalogExport(bool stock = false, int? category = null, string? search = null, bool template = false)
     {
+        if (stock && await WarehouseActiveAsync()) return WarehouseInventory();
         var query = _shopDb.Products.AsNoTracking().AsQueryable();
         if (category.HasValue) query = query.Where(p => p.CategoryN == category);
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(p => p.Name.Contains(search) || p.Sku.Contains(search));
@@ -71,6 +74,7 @@ public partial class AdminController
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> CatalogPreviewFile(IFormFile? file, bool stock = false)
     {
+        if (stock && await WarehouseActiveAsync()) return WarehouseInventory(true);
         var view = new CatalogTransferViewModel { Stock = stock };
         if (stock && !await CanAsync("Products.ChangeStock")) return Forbid();
         if (file == null || file.Length == 0 || file.Length > 8 * 1024 * 1024 || !string.Equals(Path.GetExtension(file.FileName), ".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -125,6 +129,7 @@ public partial class AdminController
             Stock = preview.Stock, PreviewId = previewId, Reason = reason, Agreement = agreement,
             Changes = preview.View.Changes, Unchanged = preview.View.Unchanged
         };
+        if (preview.Stock && await WarehouseActiveAsync()) return WarehouseInventory(true);
         if (!agreement) ModelState.AddModelError(nameof(view.Agreement), "Потвърдете, че проверихте показаните промени.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Length > 1000)
             ModelState.AddModelError(nameof(view.Reason), "Въведете основание за импорта (до 1000 знака).");
@@ -147,6 +152,8 @@ public partial class AdminController
             foreach (var id in ids.Order()) await CatalogLockAsync($"Algara.ProductGallery.{id}");
             await CatalogLockAsync("Algara:ProductCodes");
             _shopDb.ChangeTracker.Clear();
+            // A catalogue preview may have been opened before the warehouse cutover.
+            if (preview.Stock && await WarehouseActiveAsync()) return WarehouseInventory(true);
             var products = await CatalogProductsAsync(ids);
             var lookups = await CatalogLookupsAsync(preview.Stock);
             var rows = CatalogWorkbook.Parse(preview.Sheets, preview.Stock, products, lookups);
@@ -218,8 +225,20 @@ public partial class AdminController
             IF @r<0 THROW 51004, 'Catalog busy.', 1;
             """, HttpContext.RequestAborted);
 
+    private async Task<bool> WarehouseActiveAsync() =>
+        await WarehouseAvailability.ActiveCompanyAsync(_shopDb, HttpContext.RequestAborted) != null;
+
+    private IActionResult WarehouseInventory(bool oldFile = false)
+    {
+        if (oldFile) TempData["Error"] = "Складът е активен. Старият файл за каталожни количества не е приложен. Изтеглете шаблон за избрания склад.";
+        return RedirectToAction("Index", "AdminInventoryExcel", new { excel = true, returnUrl = Url.Action(nameof(Products), "Admin") });
+    }
+
     private async Task<CatalogTransferViewModel> CatalogViewAsync(CatalogTransferViewModel view)
     {
+        view.WarehouseActive = await WarehouseActiveAsync();
+        view.InventoryExcel = view.WarehouseActive && await CanAsync(PermissionCatalog.Warehouse.View) &&
+            await CanAsync(PermissionCatalog.Warehouse.Inventory);
         view.CanImport = await CanAsync("Products.Import") && (!view.Stock || await CanAsync("Products.ChangeStock"));
         view.CanExport = await CanAsync("Products.Export");
         view.Categories = await _shopDb.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync();

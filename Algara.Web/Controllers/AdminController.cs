@@ -124,19 +124,9 @@ namespace Algara.Web.Controllers
                 }
             }
 
-            var baseQuery = query.Select(p => new AdminProductRow
-            {
-                N = p.N, Sku = p.Sku, Name = p.Name, Price = p.Price,
-                CategoryName = p.Category == null ? null : p.Category.Name,
-                SubCategories = p.ProductSubCategories.Where(s => s.SubCategory.IsActive)
-                    .OrderBy(s => s.SubCategory.Name).Select(s => s.SubCategory.Name).ToList(),
-                IsActive = p.IsActive, IsStaffOnly = p.IsStaffOnly, IsService = p.IsService, IsFeatured = p.IsFeatured,
-                ImageUrl = p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Select(i => i.ImageUrl).FirstOrDefault() ?? p.ImageUrl,
-                VariantCount = p.Variants.Count(v => v.IsActive),
-                Units = p.IsService ? null : p.OptionKind == ProductOptionKind.None ? p.StockQuantity :
-                    p.Variants.Any(v => v.IsActive && !v.StockQuantity.HasValue) ? null :
-                    p.Variants.Where(v => v.IsActive).Sum(v => (long?)v.StockQuantity) ?? 0L
-            });
+            var companyN = await WarehouseAvailability.ActiveCompanyAsync(_shopDb, HttpContext.RequestAborted);
+            var showDetails = companyN.HasValue && await CanAsync(PermissionCatalog.Warehouse.View);
+            var baseQuery = AdminProductStock.List(_shopDb, query, companyN, showDetails, ProductStockNow);
             if (status == "zero") baseQuery = baseQuery.Where(p => p.Units == 0);
 
             // Apply multi-column sort
@@ -200,10 +190,23 @@ namespace Algara.Web.Controllers
             var pages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
             page = Math.Clamp(page, 1, pages);
             var items = await ordered.ThenBy(p => p.N).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            // A grouped warehouse projection has no entity key for a nested collection.
+            // Fetch active subcategories for just the visible products in one query.
+            if (items.Count > 0)
+            {
+                var ids = items.Select(p => p.N).ToArray();
+                var links = await _shopDb.Products.AsNoTracking().Where(p => ids.Contains(p.N))
+                    .SelectMany(p => p.ProductSubCategories.Where(s => s.SubCategory.IsActive)
+                        .Select(s => new { ProductN = p.N, s.SubCategory.Name }))
+                    .OrderBy(s => s.Name).ToListAsync(HttpContext.RequestAborted);
+                var byProduct = links.ToLookup(s => s.ProductN, s => s.Name);
+                foreach (var item in items) item.SubCategories = byProduct[item.N].ToList();
+            }
 
             var vm = new AdminProductListViewModel
             {
                 Products       = items,
+                WarehouseActive = companyN.HasValue,
                 CurrentPage    = page,
                 TotalPages     = pages,
                 TotalCount     = total,

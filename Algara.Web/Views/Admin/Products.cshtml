@@ -7,7 +7,7 @@
     var categories = Model.CategoryFilter.Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
     var statuses = new Dictionary<string, string> {
         [""] = "Всички статуси", ["active"] = "Активни", ["inactive"] = "Неактивни", ["staff"] = "Служебни",
-        ["service"] = "Услуги", ["zero"] = "Изчерпани", ["featured"] = "Препоръчани"
+        ["service"] = "Услуги", ["zero"] = Model.WarehouseActive ? "Без свободни бройки" : "Изчерпани", ["featured"] = "Препоръчани"
     };
     var sorting = new Dictionary<string, string> {
         ["name_asc"] = "Име · А–Я", ["name_desc"] = "Име · Я–А", ["sku_asc"] = "Код", ["price_asc"] = "Най-евтини",
@@ -15,6 +15,11 @@
         ["category_asc,name_asc"] = "Категория и име", ["category_asc,price_asc"] = "Категория и цена",
         ["featured_desc,name_asc"] = "Препоръчани първо", ["status_desc,name_asc"] = "Активни първо", ["n_desc"] = "Най-нови"
     };
+    if (Model.WarehouseActive)
+    {
+        sorting["units_asc"] = "Най-малко свободни";
+        sorting["units_desc"] = "Най-много свободни";
+    }
     string? PageLink(int number) => Url.Action("Products", new { page = number, Model.Sort, cats = Model.CategoryFilter,
         Model.Search, Model.Status, Model.PriceFrom, Model.PriceTo });
 }
@@ -56,9 +61,13 @@
 </form>
 <div data-ac-results>
 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+@if (Model.WarehouseActive)
+{
+    <p class="form-text">Наличностите са от складовете за сайта. Свободните бройки отчитат и резервите на чакащите поръчки. Количествата се променят със складов документ.</p>
+}
 <div class="ac-summary" role="status">Резултати · @Model.TotalCount от @ViewData["CatalogTotal"]</div>
-<section class="ac-panel ac-products" aria-label="Продуктов списък">
-    <div class="ac-item ac-head"><span>Продукт и код</span><span>Категория</span><span>Наличност</span><span>Статус</span><span>Цена</span></div>
+<section class="ac-panel ac-products @(Model.WarehouseActive ? "ac-live-stock" : "")" aria-label="Продуктов списък">
+    <div class="ac-item ac-head"><span>Продукт и код</span><span>Категория</span><span>@(Model.WarehouseActive ? "За сайта" : "Наличност")</span><span>Статус</span><span>Цена</span></div>
     @foreach (var p in Model.Products)
     {
         <article class="ac-item">
@@ -73,7 +82,21 @@
                 </div>
             </div>
             <div>@(p.CategoryName ?? "Без категория")<small>@string.Join(" · ", p.SubCategories)</small></div>
-            <span class="@(p.Units == 0 ? "text-danger" : "")">@(p.IsService ? "—" : p.Units == null ? "Неизвестна" : p.Units == 0 ? "Изчерпан" : $"{p.Units} бр.")</span>
+            @if (Model.WarehouseActive && !p.IsService)
+            {
+                <span class="ac-stock-readout">
+                    <strong class="@(p.Units == 0 ? "text-danger" : "")">Свободни @p.Units</strong>
+                    @if (p.Physical.HasValue)
+                    {
+                        <small>Физически @p.Physical</small>
+                        <small>Запазени @p.Reserved</small>
+                    }
+                </span>
+            }
+            else
+            {
+                <span class="@(p.Units == 0 ? "text-danger" : "")">@(p.IsService ? "—" : p.Units == null ? "Неизвестна" : p.Units == 0 ? "Изчерпан" : $"{p.Units} бр.")</span>
+            }
             <span class="ac-badge @(!p.IsActive ? "off" : p.IsStaffOnly ? "warm" : "")">@(!p.IsActive ? "Неактивен" : p.IsService ? "Услуга" : p.IsStaffOnly ? "Служебен" : "Активен")</span>
             <strong class="ac-price">@p.Price.ToString("N2") €</strong>
             <div class="ac-row-actions">

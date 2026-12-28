@@ -64,56 +64,6 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
         return await ProductRowsAsync(company.N, term, null, cost, ct);
     }
 
-    public async Task<List<WarehouseProduct>?> InventoryProductsAsync(int storeN, bool cost, CancellationToken ct)
-    {
-        var company = await CompanyAsync(ct);
-        if (company == null || !await db.Stores.AnyAsync(s => s.N == storeN && s.Partner.IsActive &&
-                s.Partner.CompanyPartnerN == company.N, ct)) return null;
-        return await InventoryPositionsAsync(company.N, storeN, null, cost, ct);
-    }
-
-    // A previous movement is the eligibility test. A sold-out or archived variant must
-    // still appear during a physical count. Project only this store's balance and version.
-    private async Task<List<WarehouseProduct>> InventoryPositionsAsync(int companyN, int storeN, int[]? ids, bool cost, CancellationToken ct)
-    {
-        var stock = Stock(companyN).Where(s => s.StoreN == storeN && s.Store.Partner.IsActive && !s.Product.IsService &&
-            db.DocumentItems.Any(i => i.StockValue != null && i.Document.StoreN == s.StoreN &&
-                i.ProductN == s.ProductN && i.VariantN == s.VariantN));
-        if (ids != null) stock = stock.Where(s => ids.Contains(s.ProductN));
-        var rows = await stock.OrderBy(s => s.Product.Name).ThenBy(s => s.ProductN)
-            .ThenBy(s => s.Variant!.Color.Name).ThenBy(s => s.VariantN)
-            .Select(s => new
-            {
-                s.ProductN, s.VariantN, s.Product.Name, s.Product.Sku, VariantSku = s.Variant!.Sku,
-                Color = s.Variant!.Color.Name, Fabric = s.Variant!.Color.Fabric!.Name,
-                s.Quantity, s.ReservedQuantity, StockValue = cost ? s.StockValue : (decimal?)null, s.RowVersion
-            }).ToListAsync(ct);
-        return rows.Select(s => new WarehouseProduct(s.ProductN, s.VariantN, s.Name, s.VariantSku ?? s.Sku,
-            s.Fabric == null ? s.Color : s.Fabric + " · " + s.Color)
-        {
-            Stores = [new(storeN, s.ProductN, s.VariantN, s.Quantity, s.ReservedQuantity, s.StockValue,
-                Convert.ToBase64String(s.RowVersion))]
-        }).ToList();
-    }
-
-    private async Task<List<WarehouseProduct>> InventoryDraftAsync(int companyN, WarehouseInput input, bool cost, CancellationToken ct)
-    {
-        var wanted = input.Lines.Select(l => (l.ProductN, l.VariantN)).ToHashSet();
-        var products = new List<WarehouseProduct>();
-        foreach (var ids in wanted.Select(x => x.ProductN).Distinct().Chunk(500))
-        {
-            foreach (var item in await InventoryPositionsAsync(companyN, input.StoreN, ids, cost, ct))
-                if (wanted.Remove((item.ProductN, item.VariantN))) products.Add(item);
-        }
-        // Manually added products may be counted for the first time.
-        foreach (var chunk in input.Lines.Where(l => wanted.Contains((l.ProductN, l.VariantN))).Chunk(100))
-        {
-            foreach (var item in await ProductRowsAsync(companyN, null, chunk.ToList(), cost, ct))
-                if (wanted.Remove((item.ProductN, item.VariantN))) products.Add(item);
-        }
-        return products;
-    }
-
     private async Task<List<WarehouseProduct>> ProductRowsAsync(int companyN, string? term, List<WarehouseLineInput>? draft, bool cost, CancellationToken ct)
     {
         var products = db.Products.Where(p => !p.IsService && p.IsActive);
@@ -183,16 +133,13 @@ public sealed class WarehouseQueries(ShopDbContext db, TimeProvider clock)
             if (draft == null && filter.ProductN.HasValue && filter.Tab == "stock")
                 page.Draft.Lines.Add(new() { ProductN = filter.ProductN.Value, VariantN = filter.VariantN, Quantity = 1 });
             if (page.Draft.Lines.Count > 0)
-                page.Products = filter.Operation == "inventory"
-                    ? await InventoryDraftAsync(company.N, page.Draft, access.Cost, ct)
-                    : await ProductRowsAsync(company.N, null, page.Draft.Lines, access.Cost, ct);
+                page.Products = await ProductRowsAsync(company.N, null, page.Draft.Lines, access.Cost, ct);
             if (draft == null)
                 foreach (var line in page.Draft.Lines)
                 {
                     var balance = page.Products.FirstOrDefault(p => p.ProductN == line.ProductN && p.VariantN == line.VariantN)?
                         .Stores.FirstOrDefault(s => s.StoreN == page.Draft.StoreN);
                     line.Version = balance?.Version;
-                    if (filter.Operation == "inventory") line.Quantity = balance?.Quantity ?? 0;
                 }
             return page;
         }

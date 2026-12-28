@@ -5,9 +5,21 @@
     ("scrap", "Брак", "box-arrow-up")
 })
 {
-    <a class="dropdown-item" asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()"
-       staff-permission="@Algara.Web.Services.Warehouse.WarehousePermissions.Operation(value)"
-       asp-route-operation="@value" aria-current="@(Model.Operation == value ? "true" : null)">
-        <i class="bi bi-@icon" aria-hidden="true"></i>@label
-    </a>
+    if (value == "inventory")
+    {
+        var returnUrl = ViewContext.RouteData.Values["controller"] as string == "AdminSales"
+            ? $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}"
+            : Url.Action("Index", Model.ListController, new Microsoft.AspNetCore.Routing.RouteValueDictionary(Model.Routes(true)));
+        <a class="dropdown-item" asp-controller="AdminInventoryExcel" asp-action="Index" asp-route-storeN="@Model.StoreN"
+           asp-route-returnUrl="@returnUrl"
+           staff-permission="Warehouse.View,Warehouse.Inventory"><i class="bi bi-@icon" aria-hidden="true"></i>@label</a>
+    }
+    else
+    {
+        <a class="dropdown-item" asp-controller="AdminWarehouse" asp-action="Index" asp-all-route-data="@Model.Routes()"
+           staff-permission="@Algara.Web.Services.Warehouse.WarehousePermissions.Operation(value)"
+           asp-route-operation="@value" aria-current="@(Model.Operation == value ? "true" : null)">
+            <i class="bi bi-@icon" aria-hidden="true"></i>@label
+        </a>
+    }
 }

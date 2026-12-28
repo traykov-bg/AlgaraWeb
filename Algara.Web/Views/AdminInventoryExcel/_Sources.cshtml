@@ -1,0 +1,37 @@
+﻿@model Algara.Web.ViewModels.Admin.InventoryExcelPage
+@* A text input must never submit a row-removal or import button by default. *@
+<button type="submit" form="ix-counts" hidden disabled>Преглед</button>
+<section class="ix-panel ix-source">
+    <div class="ix-tools">
+        <h2>Добавяне на артикули</h2>
+        <button type="submit" form="ix-counts" name="selection" value="moved" formaction="@Url.Action("Add")"
+                class="btn btn-outline-primary" data-ix-moved>
+            <i class="bi bi-boxes"></i> Зареди всички артикули с движение
+        </button>
+        @if (Model.CanImport || Model.CanExport)
+        {
+            <button type="button" class="btn btn-outline-primary" data-ix-toggle aria-expanded="@(Model.ExcelOpen ? "true" : "false")" aria-controls="ix-excel" hidden>
+                <i class="bi bi-file-earmark-spreadsheet"></i> Импорт / експорт <i class="bi bi-chevron-down"></i>
+            </button>
+        }
+    </div>
+    @if (Model.CanImport || Model.CanExport)
+    {
+        <div id="ix-excel">
+            <partial name="_File" model="Model" />
+            <small>При добавяне от Excel празните клетки запазват въведените бройки. При различни количества изберете кой ред да остане.</small>
+        </div>
+    }
+    <div class="ix-picker" data-ix-catalog="@Url.Action("Catalog", new { storeN = Model.StoreN })" data-add="@Url.Action("Add")">
+        <label for="ix-find">Добави от каталога</label>
+        <div>
+            <input id="ix-find" type="search" class="form-control" placeholder="Име, код, цвят или дамаска" autocomplete="off" maxlength="120" aria-controls="ix-options" />
+            <a asp-action="ProductCreate" asp-controller="Admin" staff-permission="Products.View,Products.Create,Products.ChangePrice" target="_blank" rel="noopener">
+                Нов артикул <i class="bi bi-box-arrow-up-right"></i>
+            </a>
+        </div>
+        <div id="ix-options" role="group" aria-label="Артикули и варианти" hidden></div>
+        <small role="status"></small>
+    </div>
+    <noscript>Включете JavaScript за търсене в каталога и филтриране на списъка.</noscript>
+</section>

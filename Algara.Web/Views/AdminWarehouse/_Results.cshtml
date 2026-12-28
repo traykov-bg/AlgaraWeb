@@ -10,6 +10,7 @@
     var enabledStores = Model.Stores.Where(s => s.IncludeInAvailability).Select(s => s.N).ToHashSet();
     var canTransfer = access.Transfer && Model.Stores.Count > 1;
     var canAct = canTransfer || access.Inventory;
+    var returnUrl = Url.Action("Index", Model.Filter.ListController, new Microsoft.AspNetCore.Routing.RouteValueDictionary(Model.Filter.Routes(true)));
     <div class="wh-stock-line wh-labels"><span>Артикул и вариант</span><span>Налични</span><span>Запазени</span><span>Свободни</span></div>
     @foreach (var article in Model.Stocks)
     {
@@ -57,8 +58,8 @@
                                         }
                                         @if (access.Inventory)
                                         {
-                                            <a asp-action="Index" asp-all-route-data="@Model.Filter.Routes()" asp-route-operation="inventory" asp-route-productN="@article.ProductN" asp-route-variantN="@article.VariantN"
-                                               asp-route-selectedStoreN="@store.N">Преброй</a>
+                                            <a asp-controller="AdminInventoryExcel" asp-action="Index" asp-route-productN="@article.ProductN" asp-route-variantN="@article.VariantN"
+                                               asp-route-storeN="@store.N" asp-route-returnUrl="@returnUrl">Преброй</a>
                                         }
                                     </span>
                                 </td>

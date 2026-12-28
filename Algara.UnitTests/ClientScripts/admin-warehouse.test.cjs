@@ -118,18 +118,7 @@ function operationFixture(operation, initial = [], options = {}) {
     if (operation === 'transfer')
         nodes['#wh-destination'] = field({ value: '', options: [field({ value: '12' }), field({ value: '7' })] });
     const rows = [];
-    nodes['[data-wh-lines]'] = {
-        append(row) { rows.push(row); },
-        before(element) { nodes.controls = element; },
-        after(element) { nodes.bottomControls = element; },
-        replaceChildren(...items) { rows.splice(0,rows.length,...items); }
-    };
-    if (operation === 'inventory') {
-        nodes['[data-wh-load-stock]'] = field({ dataset: { url: '/stock' } });
-        nodes['[data-wh-load-status]'] = field();
-        nodes['[data-wh-filter]'] = field();
-        nodes['[name="InventoryLines"]'] = field();
-    }
+    nodes['[data-wh-lines]'] = { append(row) { rows.push(row); } };
     function cloneNode() {
         const row = field({ inputs: {}, remove() { rows.splice(rows.indexOf(row), 1); } });
         for (const key of ['name','sku','available','price-label','total','price','replace','remove'])
@@ -153,9 +142,7 @@ function operationFixture(operation, initial = [], options = {}) {
     let callback;
     vm.runInNewContext(fs.readFileSync(script, 'utf8'), {
         document: { createElement: () => field(), querySelector: key => key === '[data-wh-post]' ? form : null },
-        fetch: (url, init) => url.startsWith('/stock') ? options.load(url, init) :
-            options.lookup ? options.lookup(url, init) : { ok: true, json: async () => [product] },
-        Event, window: { confirm: () => options.confirm === true },
+        fetch: options.lookup ?? (() => ({ ok: true, json: async () => [product] })),
         AbortController, setTimeout: fn => { callback = fn; }, clearTimeout() { callback = null; }
     });
     return {
@@ -241,17 +228,13 @@ test('read-only cost shows a transfer preview without a revaluation field', () =
     assert.ok(!nodes['#wh-note'].required);
 });
 
-const inventoryProduct = (n, quantity = 3, version = 'v1', storeN = 12) => ({
-    productN: n, variantN: n === 415 ? 2 : null, sku: 'sku-' + n, name: 'Стол ' + n,
-    stores: [{ storeN, quantity, reserved: 0, value: quantity * 40, version }]
-});
-const ok = rows => ({ ok: true, json: async () => rows });
-
-function inventoryLookup() {
+function productLookup() {
     const calls = [];
-    const screen = operationFixture('inventory', [], {
+    const screen = operationFixture('delivery', [], {
         lookup: (url, init) => new Promise((resolve, reject) => {
-            calls.push({ init, finish: n => resolve(ok([inventoryProduct(n)])), reject });
+            calls.push({ init, reject, finish: n => resolve({ ok: true, json: async () => [
+                { productN: n, variantN: null, sku: 'sku-' + n, name: 'Стол ' + n, stores: [] }
+            ] }) });
         })
     });
     const box = screen.nodes['[data-wh-products]'];
@@ -259,8 +242,8 @@ function inventoryLookup() {
     return { ...screen, box, status, calls };
 }
 
-test('rapid inventory search finishes SQL requests but only the latest occurrence of a query can change the list', async () => {
-    const { type, calls, list, status, rows } = inventoryLookup();
+test('rapid product search finishes SQL requests but only the latest occurrence of a query can change the list', async () => {
+    const { type, calls, list, status, rows } = productLookup();
     const first = type('ст');
     const second = type('сто');
     const last = type('ст');
@@ -279,8 +262,8 @@ test('rapid inventory search finishes SQL requests but only the latest occurrenc
     assert.equal(list.hidden, true);
 });
 
-test('inventory invalidates results before the next debounce and still reports the current failure', async () => {
-    const { type, calls, list, status, nodes } = inventoryLookup();
+test('product lookup invalidates results before the next debounce and still reports the current failure', async () => {
+    const { type, calls, list, status, nodes } = productLookup();
     const first = type('м');
     nodes['#wh-find'].value = 'ма';
     nodes['#wh-find'].input();
@@ -294,8 +277,8 @@ test('inventory invalidates results before the next debounce and still reports t
     assert.match(status.textContent, /Грешка при търсене/);
 });
 
-test('clear, Escape and focusout dismiss pending inventory results without cancelling requests', async () => {
-    const { type, calls, list, box, status, nodes } = inventoryLookup();
+test('clear, Escape and focusout dismiss pending product results without cancelling requests', async () => {
+    const { type, calls, list, box, status, nodes } = productLookup();
     for (const dismiss of [
         () => type(''),
         () => box.keydown({ key: 'Escape', target: nodes['#wh-find'], preventDefault() {} }),
@@ -310,140 +293,4 @@ test('clear, Escape and focusout dismiss pending inventory results without cance
         assert.equal(status.textContent, '');
         assert.notEqual(call.init.signal?.aborted, true);
     }
-});
-
-const count = (row, value) => {
-    row.keys.Quantity.value = String(value);
-    row.keys.Quantity.input();
-};
-function submitInventory({ form, nodes }) {
-    let blocked = false;
-    form.submit({ preventDefault() { blocked = true; } });
-    return blocked ? null : JSON.parse(nodes['[name="InventoryLines"]'].value);
-}
-
-test('inventory without costs accepts adjustments except new stock needing a price', async () => {
-    const data = [inventoryProduct(15, 0), inventoryProduct(16)];
-    for (const product of data) delete product.stores[0].value;
-    const screen = operationFixture('inventory', [], { fixedPrice: true, noCost: true, load: () => ok(data) });
-    const { nodes, rows } = screen;
-    await nodes['[data-wh-load-stock]'].click();
-    count(rows[1], 5);
-    assert.equal(submitInventory(screen)[1].unitPrice, null);
-    assert.equal(rows[1].inputs['[data-total]'].textContent, '+2 бр.');
-    assert.doesNotMatch(rows[1].inputs['[data-available]'].textContent, /Средно|€/);
-    count(rows[0], 4);
-    assert.equal(submitInventory(screen), null);
-    assert.match(rows[0].inputs['[data-available]'].afterElement.textContent, /право за складова себестойност/);
-});
-
-test('inventory loads physical quantities including zero and inactive items and submits all pages once', async () => {
-    const data = Array.from({ length: 205 }, (_, i) => inventoryProduct(i + 1));
-    data[2] = { ...inventoryProduct(3, 0), isActive: false };
-    const screen = operationFixture('inventory', [], { load: url => {
-        assert.equal(url, '/stock?storeN=12');
-        return ok(data);
-    } });
-    const { nodes, rows } = screen;
-    await nodes['[data-wh-load-stock]'].click();
-    assert.equal(rows.length, 50);
-    assert.equal(Number(rows[2].keys.Quantity.value), 0);
-    assert.equal(submitInventory(screen), null);
-    count(rows[0], 5);
-    count(rows[1], 0);
-    assert.match(nodes['[data-wh-preview]'].textContent, /205.*Излишък · 1.*Липса · 1.*в един документ/);
-    nodes.bottomControls.children[2].click();
-    assert.equal(nodes.controls.children[0].textContent, '51–100 от 205');
-    count(rows[3], 12);
-    nodes.controls.children[1].click();
-    assert.equal(Number(rows[0].keys.Quantity.value), 5);
-    const filter = nodes['[data-wh-filter]'];
-    filter.value = 'sku-205';
-    filter.input();
-    assert.equal(rows.length, 1);
-    assert.equal(nodes.bottomControls.hidden, true);
-    count(rows[0], 1000000);
-    const result = submitInventory(screen);
-    assert.equal(result.length, 205);
-    assert.equal(result[0].quantity, 5);
-    assert.equal(result[1].quantity, 0);
-    assert.equal(result[53].quantity, 12);
-    assert.equal(result[204].quantity, 1000000);
-    assert.equal(result[204].version, 'v1');
-    assert.equal(result[204].unitPrice, null);
-    assert.ok(Object.values(rows[0].keys).every(k => !k.name));
-    count(rows[0],1000001);
-    filter.value = 'product-that-does-not-exist';
-    filter.input();
-    assert.equal(rows.length, 0);
-    assert.equal(submitInventory(screen), null);
-});
-
-test('inventory flags stale counts on reload while preserving edits and ordinary repeat additions', async () => {
-    let latest = inventoryProduct(415);
-    const screen = operationFixture('inventory', [], { load: () => ok([latest]) });
-    const { nodes, rows, add } = screen;
-    await add();
-    count(rows[0], 6);
-    await add();
-    assert.equal(rows.length, 1);
-    assert.equal(Number(rows[0].keys.Quantity.value), 6);
-    await nodes['[data-wh-load-stock]'].click();
-    assert.equal(submitInventory(screen)[0].quantity, 6);
-    latest = inventoryProduct(415, 5, 'v2');
-    await nodes['[data-wh-load-stock]'].click();
-    assert.equal(rows.length, 1);
-    assert.equal(Number(rows[0].keys.Quantity.value), 6);
-    assert.equal(submitInventory(screen), null);
-    assert.equal(rows[0].inputs['[data-replace]'].hidden,false);
-    rows[0].inputs['[data-replace]'].click();
-    const [item] = submitInventory(screen);
-    assert.equal(item.version, 'v2');
-    assert.equal(item.quantity, 6);
-    assert.equal(item.variantN, 2);
-});
-
-test('inventory retains old store on declined change and ignores late responses when switching stores', async () => {
-    let respond, initialRequest;
-    const pending = new Promise(done => { respond = done; });
-    const options = { load: (url, init) => { initialRequest = init; return pending; } };
-    const screen = operationFixture('inventory', [], options);
-    const { nodes, rows } = screen;
-    await screen.add();
-    count(rows[0], 9);
-    const store = nodes['#wh-store'];
-    store.value = '7';
-    assert.equal(submitInventory(screen), null);
-    store.change();
-    assert.equal(store.value, '12');
-    assert.equal(submitInventory(screen)[0].quantity, 9);
-    const old = nodes['[data-wh-load-stock]'].click();
-    assert.equal(submitInventory(screen), null);
-    options.confirm = true;
-    store.value = '7';
-    store.change();
-    assert.notEqual(initialRequest.signal?.aborted, true);
-    options.load = () => ok([inventoryProduct(300,8,'z',7)]);
-    await nodes['[data-wh-load-stock]'].click();
-    respond(ok([inventoryProduct(415)]));
-    await old;
-    assert.equal(rows.length, 1);
-    assert.equal(Number(rows[0].keys.Quantity.value), 8);
-    count(rows[0], 7);
-    assert.equal(submitInventory(screen)[0].productN, 300);
-});
-
-test('zero stock requires a cost only for a surplus, posting numeric price with comma decimal', async () => {
-    const screen = operationFixture('inventory', [], { load: () => ok([inventoryProduct(15,0), inventoryProduct(16)]) });
-    const { rows, nodes } = screen;
-    await nodes['[data-wh-load-stock]'].click();
-    count(rows[1], 1);
-    count(rows[0], 4);
-    assert.equal(submitInventory(screen), null);
-    const price = rows[0].inputs['[data-price]'];
-    price.value = '12,125';
-    price.input();
-    assert.equal(submitInventory(screen)[0].unitPrice, 12.125);
-    count(rows[0], 0);
-    assert.equal(submitInventory(screen)[0].unitPrice, null);
 });

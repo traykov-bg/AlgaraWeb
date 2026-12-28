@@ -69,6 +69,7 @@
             summary.hidden = kind.value === '0';
             var stock = active.length && active.every(row => row.stockQuantity != null)
                 ? ' · ' + active.reduce((sum, row) => sum + row.stockQuantity, 0) + ' бр. общо' : '';
+            if (state.warehouse) stock = ' · Свободни ' + active.filter(isAvailable).reduce((sum, row) => sum + (row.warehouseStock?.free ?? 0), 0);
             summary.textContent = 'Включени варианти · ' + active.length + stock;
             var byColor = new Map(rows.map(row => [row.catalogColorN, row]));
             editor.querySelectorAll('[data-variant-total]').forEach(label => {
@@ -176,7 +177,16 @@
             if (!isAvailable(row)) nameCell.appendChild(element('small', 'Неактивен в картотеката', 'd-block text-muted'));
             tr.appendChild(nameCell);
             inputCell(tr, row, i, 'Sku', 'text', 'Артикулен код', { maxlength: '64', placeholder: 'Автоматично' });
-            inputCell(tr, row, i, 'StockQuantity', 'number', 'Налични бройки', { min: '0', max: '1000000', step: '1', placeholder: 'Невъведена' });
+            if (state.warehouse) {
+                var stock = row.warehouseStock;
+                var units = element('td');
+                units.appendChild(element('strong', 'Свободни ' + (stock?.free ?? 0)));
+                if (stock?.physical != null)
+                    units.appendChild(element('small', 'Физически ' + stock.physical + ' · Запазени ' + stock.reserved, 'd-block text-muted'));
+                tr.appendChild(units);
+            } else {
+                inputCell(tr, row, i, 'StockQuantity', 'number', 'Налични бройки', { min: '0', max: '1000000', step: '1', placeholder: 'Невъведена' });
+            }
             if (fabricMode) {
                 row.surcharge = 0; hidden(activeCell, 'Variants[' + i + '].Surcharge', 0);
             } else {
@@ -270,11 +280,14 @@
                 if (visibleRows().length + restoring + additional > 500) { status.textContent = 'Достигнат е лимитът от 500 варианта.'; return; }
                 if (!removedFabrics.has(id)) rows.forEach(function (r) { if (colors.get(r.catalogColorN)?.fabricN === id) r.isActive = Boolean(isAvailable(r)); });
                 selectedFabrics.add(id); ensureFabricRows(id, true);
-                status.textContent = 'Дамаската и цветовете ѝ са добавени. Попълнете надценката и наличностите.';
+                status.textContent = state.warehouse ? 'Дамаската и цветовете ѝ са добавени. Проверете надценката.'
+                    : 'Дамаската и цветовете ѝ са добавени. Попълнете надценката и наличностите.';
             } else {
                 if (rows.some(function (r) { return r.catalogColorN === id; })) return;
                 if (visibleRows().length >= 500) { status.textContent = 'Достигнат е лимитът от 500 варианта.'; return; }
-                rows.push(newRow(id, true)); status.textContent = 'Цветът е добавен. Попълнете наличността и надценката.';
+                rows.push(newRow(id, true));
+                status.textContent = state.warehouse ? 'Цветът е добавен. Проверете надценката.'
+                    : 'Цветът е добавен. Попълнете наличността и надценката.';
             }
             repairDefault(); drawRows(); describeDefault();
         });

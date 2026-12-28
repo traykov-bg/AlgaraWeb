@@ -6,7 +6,6 @@ using Algara.Web.Services.Warehouse;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Text.Json;
 
 namespace Algara.Web.Controllers;
 
@@ -34,9 +33,25 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
         if (!rights.Stock && !Request.Query.ContainsKey("tab")) filter.Tab = "deliveries";
         if (!rights.CanList(filter.Tab) || filter.Operation is { } op &&
             !await CanPostAsync(new WarehouseInput { Operation = op }, ct)) return Forbid();
+        if (filter.Operation == "inventory") return Inventory(filter);
         if (filter.Tab == "reconcile" && filter.Operation == null)
             return RedirectToAction(nameof(Index), filter.ListController, new RouteValueDictionary(filter.Routes(true)));
         return View(await queries.LoadAsync(filter, rights, ct));
+    }
+
+    private IActionResult Inventory(WarehouseFilter filter, int? postedStoreN = null)
+    {
+        // On other tabs the product identifies a list filter, not an item to count.
+        var productN = filter.Tab == "stock" && filter.ProductN > 0 ? filter.ProductN : null;
+        var storeN = postedStoreN > 0 ? postedStoreN :
+            filter.Tab == "stock" && filter.SelectedStoreN > 0 ? filter.SelectedStoreN : filter.StoreN;
+        return RedirectToAction("Index", "AdminInventoryExcel", new
+        {
+            storeN = storeN > 0 ? storeN : null,
+            productN,
+            variantN = productN.HasValue && filter.VariantN > 0 ? filter.VariantN : null,
+            returnUrl = Url.Action(nameof(Index), filter.ListController, new RouteValueDictionary(filter.Routes(true)))
+        });
     }
 
     private WarehouseFilter? ListOrigin(WarehouseFilter filter)
@@ -75,13 +90,6 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
     public async Task<IActionResult> Products(string? q, CancellationToken ct)
         => Json(await queries.ProductsAsync(q, await access.HasPermissionAsync(User, PermissionCatalog.Prices.Cost, ct), ct));
 
-    [HttpGet("inventory-products"), RequirePermission(PermissionCatalog.Warehouse.View, PermissionCatalog.Warehouse.Inventory)]
-    public async Task<IActionResult> InventoryProducts(int storeN, CancellationToken ct)
-    {
-        var products = await queries.InventoryProductsAsync(storeN, await access.HasPermissionAsync(User, PermissionCatalog.Prices.Cost, ct), ct);
-        return products == null ? NotFound() : Json(products);
-    }
-
     [HttpGet("suppliers"), RequirePermission(PermissionCatalog.Suppliers.View)]
     public async Task<IActionResult> Suppliers(string? q, CancellationToken ct)
         => Json(await queries.SuppliersAsync(q, ct));
@@ -94,33 +102,17 @@ public sealed class AdminWarehouseController(WarehouseQueries queries, Warehouse
     [HttpPost("post"), ValidateAntiForgeryToken, RequirePermission(PermissionCatalog.Warehouse.View)]
     public async Task<IActionResult> Post([FromForm] WarehouseInput input, [FromQuery] WarehouseFilter filter, CancellationToken ct)
     {
-        // One JSON form field keeps large counts independent of MVC's form key and collection limits.
-        if (Request.Form.TryGetValue("InventoryLines", out var payload))
-        {
-            if (input.Operation != "inventory" || input.Lines.Count != 0 || payload.Count != 1)
-                return BadRequest();
-            try
-            {
-                var lines = JsonSerializer.Deserialize<List<WarehouseLineInput>>(payload[0] ?? "", JsonSerializerOptions.Web);
-                if (lines == null || lines.Any(line => line == null)) return BadRequest();
-                input.Lines = lines;
-            }
-            catch (JsonException)
-            {
-                ModelState.AddModelError("InventoryLines", "Проверете редовете за инвентаризация и преброените количества.");
-            }
-        }
-        else if (input.Operation == "inventory")
-        {
-            // An omitted quantity on the original indexed form must never count as zero.
-            for (var i = 0; i < input.Lines.Count; i++)
-                if (!Request.Form.ContainsKey($"Lines[{i}].Quantity"))
-                    ModelState.AddModelError($"Lines[{i}].Quantity", "Въведете преброеното количество.");
-        }
-        if (!await CanPostAsync(input, ct)) return Forbid();
+        if (input.Operation != "inventory" && Request.Form.ContainsKey("InventoryLines")) return BadRequest();
         var rights = await WarehousePermissions.ReadAsync(access, User, ct);
         filter.Normalize(PaymentRules.Today(clock));
         if (!rights.CanList(filter.Tab)) return Forbid();
+        if (input.Operation == "inventory")
+        {
+            if (!rights.Inventory) return Forbid();
+            TempData["Error"] = "Старият формуляр не е записан. Въведете и прегледайте количествата отново в „Инвентаризация“.";
+            return Inventory(filter, input.StoreN);
+        }
+        if (!await CanPostAsync(input, ct)) return Forbid();
         var (n, error) = ModelState.IsValid ? await service.PostAsync(input, User, ct) : (0, InvalidForm);
         if (error == null)
         {

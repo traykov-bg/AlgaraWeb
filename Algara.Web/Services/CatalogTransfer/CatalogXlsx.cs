@@ -14,6 +14,8 @@ public sealed record CatalogSheet(string Name, IReadOnlyList<string> Headers, IR
     // Columns are text unless explicitly formatted. Catalog codes must keep their leading zeros.
     public IReadOnlyDictionary<int, XlsxColumnFormat>? ColumnFormats { get; init; }
     public IReadOnlyDictionary<int, int>? ColumnWidths { get; init; }
+    internal IReadOnlyList<string> TitleRows { get; init; } = [];
+    internal (int Index, int Max)? CountColumn { get; init; }
 }
 
 /// <summary>A bounded SpreadsheetML interchange format. Uploaded formulas are never evaluated.</summary>
@@ -41,8 +43,10 @@ public static partial class CatalogXlsx
             ValidateName(sheet.Name);
             if (!names.Add(sheet.Name)) throw Invalid($"Повтарящ се лист: {sheet.Name}.");
             ValidateHeaders(sheet.Name, sheet.Headers);
-            totalRows += sheet.Rows.Count;
-            if (sheet.Rows.Count > MaxRowsPerSheet || totalRows > MaxTotalRows)
+            foreach (var title in sheet.TitleRows) ValidateText(title);
+            var rowCount = sheet.Rows.Count + sheet.TitleRows.Count;
+            totalRows += rowCount;
+            if (rowCount > MaxRowsPerSheet || totalRows > MaxTotalRows)
                 throw Invalid("Експортът надвишава 5000 реда в лист или 10000 реда общо. Стеснете филтрите.");
             foreach (var row in sheet.Rows)
             {
@@ -75,20 +79,29 @@ public static partial class CatalogXlsx
             SaveXml(zip, "xl/_rels/workbook.xml.rels", new XElement(P + "Relationships",
                 sheets.Select((_, i) => Relationship($"rId{i + 1}", "worksheet", $"worksheets/sheet{i + 1}.xml")),
                 Relationship("styles", "styles", "styles.xml")));
-            SaveXml(zip, "xl/styles.xml", Styles(sheets.Any(s => s.ColumnFormats is { Count: > 0 })));
+            var countInput = sheets.Any(s => s.CountColumn.HasValue);
+            SaveXml(zip, "xl/styles.xml", Styles(countInput || sheets.Any(s => s.ColumnFormats is { Count: > 0 }), countInput));
             foreach (var (sheet, index) in sheets.Select((s, i) => (s, i)))
             {
-                var range = $"A1:{ColumnName(sheet.Headers.Count)}{sheet.Rows.Count + 1}";
+                var header = sheet.TitleRows.Count + 1;
+                var lastRow = sheet.Rows.Count + header;
+                var lastColumn = ColumnName(sheet.Headers.Count);
                 SaveXml(zip, $"xl/worksheets/sheet{index + 1}.xml", new XElement(S + "worksheet",
-                    new XElement(S + "dimension", new XAttribute("ref", range)),
+                    new XElement(S + "dimension", new XAttribute("ref", $"A1:{lastColumn}{lastRow}")),
                     new XElement(S + "sheetViews", new XElement(S + "sheetView", new XAttribute("workbookViewId", "0"),
-                        new XElement(S + "pane", new XAttribute("ySplit", "1"), new XAttribute("topLeftCell", "A2"), new XAttribute("activePane", "bottomLeft"), new XAttribute("state", "frozen")))),
+                        new XElement(S + "pane", new XAttribute("ySplit", header), new XAttribute("topLeftCell", $"A{header + 1}"), new XAttribute("activePane", "bottomLeft"), new XAttribute("state", "frozen")))),
                     new XElement(S + "cols", Enumerable.Range(1, sheet.Headers.Count).Select(i => new XElement(S + "col",
                         new XAttribute("min", i), new XAttribute("max", i), new XAttribute("width", ColumnWidth(sheet, i - 1)),
                         new XAttribute("customWidth", "1")))),
-                    new XElement(S + "sheetData", MakeRow(sheet.Headers, 1, true),
-                        sheet.Rows.Select((row, i) => MakeRow(row, i + 2, false, sheet.ColumnFormats))),
-                    new XElement(S + "autoFilter", new XAttribute("ref", range))));
+                    new XElement(S + "sheetData",
+                        sheet.TitleRows.Select((text, i) => MakeRow([text], i + 1, i == 0)),
+                        MakeRow(sheet.Headers, header, true),
+                        sheet.Rows.Select((row, i) => MakeRow(row, header + i + 1, false, sheet.ColumnFormats, sheet.CountColumn?.Index))),
+                    new XElement(S + "autoFilter", new XAttribute("ref", $"A{header}:{lastColumn}{lastRow}")),
+                    header == 1 ? null : new XElement(S + "mergeCells", new XAttribute("count", header - 1),
+                        Enumerable.Range(1, header - 1).Select(i => new XElement(S + "mergeCell", new XAttribute("ref", $"A{i}:{lastColumn}{i}")))),
+                    sheet.CountColumn is { } count && sheet.Rows.Count > 0
+                        ? CountValidation(ColumnName(count.Index + 1), header + 1, lastRow, count.Max) : null));
             }
         }
         if (output.Length > MaxUploadBytes) throw Invalid("Експортът е по-голям от 8 MB. Стеснете филтрите.");
@@ -98,15 +111,17 @@ public static partial class CatalogXlsx
         return bytes;
     }
 
-    public static IReadOnlyList<CatalogSheet> Read(Stream stream)
+    public static IReadOnlyList<CatalogSheet> Read(Stream stream) => Read(stream, null, 0);
+
+    internal static IReadOnlyList<CatalogSheet> Read(Stream stream, string? titledSheet, int titleRows)
     {
-        try { return ReadCore(stream); }
+        try { return ReadCore(stream, titledSheet, titleRows); }
         catch (InvalidDataException) { throw; }
         catch (Exception ex) when (ex is XmlException or ArgumentException or FormatException or OverflowException or NotSupportedException)
         { throw new InvalidDataException("Невалиден Excel файл. Използвайте .xlsx, експортиран от Algara.", ex); }
     }
 
-    private static IReadOnlyList<CatalogSheet> ReadCore(Stream stream)
+    private static IReadOnlyList<CatalogSheet> ReadCore(Stream stream, string? titledSheet, int titleRows)
     {
         using var compressed = ReadBounded(stream, MaxUploadBytes);
         using var zip = new ZipArchive(compressed, ZipArchiveMode.Read);
@@ -164,8 +179,8 @@ public static partial class CatalogXlsx
                 throw Invalid($"Лист „{name}“ не съдържа таблица.");
             var path = ResolvePath(workbookDirectory, rel.Target);
             if (!targets.Add(path)) throw Invalid("Няколко листа сочат към една таблица.");
-            var parsed = ReadSheet(Document(parts, path), name, strings);
-            totalRows += parsed.Rows.Count;
+            var parsed = ReadSheet(Document(parts, path), name, strings, name == titledSheet ? titleRows : 0);
+            totalRows += parsed.Rows.Count + parsed.TitleRows.Count;
             if (totalRows > MaxTotalRows) throw Invalid("Файлът надвишава 10000 реда общо.");
             result.Add(parsed with { Hidden = hidden });
         }
@@ -173,7 +188,7 @@ public static partial class CatalogXlsx
         return result;
     }
 
-    private static CatalogSheet ReadSheet(XDocument document, string name, string[] strings)
+    private static CatalogSheet ReadSheet(XDocument document, string name, string[] strings, int titleRows)
     {
         if (document.Root?.Name != S + "worksheet") throw Invalid($"Лист „{name}“ е невалиден.");
         var dimension = (string?)document.Root.Element(S + "dimension")?.Attribute("ref");
@@ -181,7 +196,6 @@ public static partial class CatalogXlsx
             foreach (var point in dimension.Split(':')) ParseCellReference(point, name);
         if (document.Descendants(S + "f").FirstOrDefault() is { } formula)
             throw Invalid($"Лист „{name}“, клетка {(string?)formula.Parent?.Attribute("r") ?? "?"}: формула. Заменете я със стойност преди импорт.");
-        if (document.Descendants(S + "mergeCell").Any()) throw Invalid($"Лист „{name}“ съдържа слети клетки.");
         var rows = new SortedDictionary<int, Dictionary<int, string>>();
         var lastRow = 0;
         foreach (var row in document.Root.Element(S + "sheetData")?.Elements(S + "row") ?? [])
@@ -216,19 +230,31 @@ public static partial class CatalogXlsx
             }
             rows.Add(rowNumber, cells);
         }
-        if (!rows.TryGetValue(1, out var headerCells) || headerCells.Count == 0) throw Invalid($"Лист „{name}“: липсват заглавия на първия ред.");
+        // A pasted table may start directly with its headers instead of full-width
+        // title lines. Still validate that header, all merges and every data cell.
+        if (titleRows > 0 && rows.TryGetValue(1, out var first) && first.Any(c => c.Key > 1 && c.Value.Length > 0))
+            titleRows = 0;
+        if (rows.TakeWhile(r => r.Key <= titleRows).Any(r => r.Value.Any(c => c.Key > 1 && c.Value.Length > 0)))
+            throw Invalid($"Лист „{name}“ съдържа данни извън заглавието.");
+        var header = titleRows + 1;
+        if (!rows.TryGetValue(header, out var headerCells) || headerCells.Count == 0) throw Invalid($"Лист „{name}“: липсват заглавия на ред {header}.");
         var headerWidth = headerCells.Where(c => !string.IsNullOrWhiteSpace(c.Value)).Select(c => c.Key).DefaultIfEmpty(0).Max();
         var headers = Enumerable.Range(1, headerWidth).Select(i => headerCells.GetValueOrDefault(i, "")).ToArray();
         ValidateHeaders(name, headers);
+        // Only a declared, full-width title may be merged. Never merge the header or data.
+        var titles = Enumerable.Range(1, titleRows).Select(r => rows.GetValueOrDefault(r)?.GetValueOrDefault(1) ?? "").ToArray();
+        var allowed = Enumerable.Range(1, titleRows).Select(i => $"A{i}:{ColumnName(headerWidth)}{i}").ToHashSet();
+        if (document.Descendants(S + "mergeCell").Any(c => !allowed.Remove((string?)c.Attribute("ref") ?? "")))
+            throw Invalid($"Лист „{name}“ съдържа слети клетки.");
         var data = new List<IReadOnlyList<string>>();
-        for (var r = 2; r <= lastRow; r++)
+        for (var r = header + 1; r <= lastRow; r++)
         {
             var cells = rows.GetValueOrDefault(r) ?? [];
             if (cells.Any(c => c.Key > headerWidth && c.Value.Length > 0)) throw Invalid($"Лист „{name}“, ред {r}: данни в колона без заглавие.");
             data.Add(Enumerable.Range(1, headerWidth).Select(c => cells.GetValueOrDefault(c, "")).ToArray());
         }
         while (data.Count > 0 && data[^1].All(string.IsNullOrEmpty)) data.RemoveAt(data.Count - 1);
-        return new CatalogSheet(name, headers, data);
+        return new CatalogSheet(name, headers, data) { TitleRows = titles };
     }
 
     private static Dictionary<string, (string Type, string Target)> ReadRelationships(Dictionary<string, byte[]> parts, string path)
@@ -361,10 +387,20 @@ public static partial class CatalogXlsx
         => sheet.ColumnWidths != null && sheet.ColumnWidths.TryGetValue(column, out var width)
             ? width : Math.Clamp(sheet.Headers[column].Length + 4, 16, 38);
 
+    private static XElement CountValidation(string column, int first, int last, int max)
+        => new(S + "dataValidations", new XAttribute("count", 1),
+            new XElement(S + "dataValidation", new XAttribute("type", "whole"), new XAttribute("operator", "between"),
+                new XAttribute("allowBlank", 1), new XAttribute("showErrorMessage", 1),
+                new XAttribute("error", $"Въведете цяло число от 0 до {max}."),
+                new XAttribute("sqref", $"{column}{first}:{column}{last}"),
+                new XElement(S + "formula1", 0), new XElement(S + "formula2", max)));
+
     private static XElement MakeRow(IReadOnlyList<string> values, int row, bool header,
-        IReadOnlyDictionary<int, XlsxColumnFormat>? columnFormats = null)
+        IReadOnlyDictionary<int, XlsxColumnFormat>? columnFormats = null, int? countColumn = null)
         => new(S + "row", new XAttribute("r", row), values.Select((value, col) =>
-            MakeCell(ColumnName(col + 1) + row, value, header,
+            col == countColumn && value.Length == 0
+                ? new XElement(S + "c", new XAttribute("r", ColumnName(col + 1) + row), new XAttribute("s", 5))
+                : MakeCell(ColumnName(col + 1) + row, value, header,
                 columnFormats != null && columnFormats.TryGetValue(col, out var format) ? format : null)));
 
     private static XElement MakeCell(string address, string value, bool header, XlsxColumnFormat? format)
@@ -399,21 +435,25 @@ public static partial class CatalogXlsx
         new XDocument(new XDeclaration("1.0", "utf-8", "yes"), root).Save(writer);
     }
 
-    private static XElement Styles(bool typed) => new(S + "styleSheet",
+    private static XElement Styles(bool typed, bool countInput) => new(S + "styleSheet",
         typed ? new XElement(S + "numFmts", new XAttribute("count", "1"), new XElement(S + "numFmt",
             new XAttribute("numFmtId", "164"), new XAttribute("formatCode", "yyyy-mm-dd"))) : null,
         new XElement(S + "fonts", new XAttribute("count", "2"), new XElement(S + "font", new XElement(S + "sz", new XAttribute("val", "11")), new XElement(S + "name", new XAttribute("val", "Calibri"))),
             new XElement(S + "font", new XElement(S + "b"), new XElement(S + "color", new XAttribute("rgb", "FFFFFFFF")), new XElement(S + "sz", new XAttribute("val", "11")), new XElement(S + "name", new XAttribute("val", "Calibri")))),
-        new XElement(S + "fills", new XAttribute("count", "3"), new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "none"))),
+        new XElement(S + "fills", new XAttribute("count", countInput ? 4 : 3), new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "none"))),
             new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "gray125"))),
-            new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "solid"), new XElement(S + "fgColor", new XAttribute("rgb", "FF285347")), new XElement(S + "bgColor", new XAttribute("indexed", "64"))))),
+            new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "solid"), new XElement(S + "fgColor", new XAttribute("rgb", "FF285347")), new XElement(S + "bgColor", new XAttribute("indexed", "64")))),
+            countInput ? new XElement(S + "fill", new XElement(S + "patternFill", new XAttribute("patternType", "solid"),
+                new XElement(S + "fgColor", new XAttribute("rgb", "FFFCE5AE")), new XElement(S + "bgColor", new XAttribute("indexed", "64")))) : null),
         new XElement(S + "borders", new XAttribute("count", "1"), new XElement(S + "border", new XElement(S + "left"), new XElement(S + "right"), new XElement(S + "top"), new XElement(S + "bottom"), new XElement(S + "diagonal"))),
         new XElement(S + "cellStyleXfs", new XAttribute("count", "1"), new XElement(S + "xf", new XAttribute("numFmtId", "0"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"))),
-        new XElement(S + "cellXfs", new XAttribute("count", typed ? "5" : "2"), new XElement(S + "xf", new XAttribute("numFmtId", "49"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0"), new XAttribute("applyNumberFormat", "1")),
+        new XElement(S + "cellXfs", new XAttribute("count", countInput ? 6 : typed ? 5 : 2), new XElement(S + "xf", new XAttribute("numFmtId", "49"), new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0"), new XAttribute("applyNumberFormat", "1")),
             new XElement(S + "xf", new XAttribute("numFmtId", "49"), new XAttribute("fontId", "1"), new XAttribute("fillId", "2"), new XAttribute("borderId", "0"), new XAttribute("xfId", "0"), new XAttribute("applyFont", "1"), new XAttribute("applyFill", "1"), new XAttribute("applyNumberFormat", "1")),
             typed ? new[] { 4, 164, 1 }.Select(id => new XElement(S + "xf", new XAttribute("numFmtId", id),
                 new XAttribute("fontId", "0"), new XAttribute("fillId", "0"), new XAttribute("borderId", "0"),
-                new XAttribute("xfId", "0"), new XAttribute("applyNumberFormat", "1"))) : null),
+                new XAttribute("xfId", "0"), new XAttribute("applyNumberFormat", "1"))) : null,
+            countInput ? new XElement(S + "xf", new XAttribute("numFmtId", 1), new XAttribute("fontId", 0), new XAttribute("fillId", 3),
+                new XAttribute("borderId", 0), new XAttribute("xfId", 0), new XAttribute("applyFill", 1), new XAttribute("applyNumberFormat", 1)) : null),
         new XElement(S + "cellStyles", new XAttribute("count", "1"), new XElement(S + "cellStyle", new XAttribute("name", "Normal"), new XAttribute("xfId", "0"), new XAttribute("builtinId", "0"))));
 
     private static InvalidDataException Invalid(string message) => new(message);

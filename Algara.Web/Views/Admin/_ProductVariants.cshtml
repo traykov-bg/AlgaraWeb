@@ -8,6 +8,7 @@
     var canActive = Model.N == 0 || await StaffAccess.HasPermissionAsync(User, "Products.Deactivate");
     var canStructure = canPrice && canStock && canActive;
     var data = new {
+        warehouse = Model.WarehouseActive,
         colors = Model.AvailableColors.Select(c => new { c.N, c.Code, c.Name, c.FabricN, c.IsActive, c.HexColor, c.ImageUrl, FabricName = c.Fabric?.Name, FabricActive = c.Fabric?.IsActive ?? true }),
         fabrics = Model.AvailableFabrics.Select(f => new { f.N, f.Name, f.Code, f.ImageUrl, f.HexColor, f.IsActive }),
         variants = Model.Variants,
@@ -34,12 +35,39 @@
             <span asp-validation-for="OptionKind" class="text-danger small"></span>
         </div>
         <div class="col-md-6" data-simple-stock>
-            <label asp-for="StockQuantity" class="form-label">Налични бройки</label>
-            <input asp-for="StockQuantity" type="number" min="0" max="1000000" step="1" class="form-control" readonly="@(!canStock)" />
-            <span asp-validation-for="StockQuantity" class="text-danger small"></span>
+            @if (Model.WarehouseActive)
+            {
+                <div class="form-label">Наличност за сайта</div>
+                <strong>Свободни @(Model.WarehouseStock?.Free ?? 0)</strong>
+                @if (Model.WarehouseStock?.Physical != null)
+                {
+                    <small class="d-block text-muted">Физически @Model.WarehouseStock.Physical · Запазени @Model.WarehouseStock.Reserved</small>
+                }
+            }
+            else
+            {
+                <label asp-for="StockQuantity" class="form-label">Налични бройки</label>
+                <input asp-for="StockQuantity" type="number" min="0" max="1000000" step="1" class="form-control" readonly="@(!canStock)" />
+                <span asp-validation-for="StockQuantity" class="text-danger small"></span>
+            }
         </div>
     </div>
-    <p class="form-text">Празна наличност означава „невъведена“; 0 означава, че няма готови бройки.</p>
+    @if (Model.WarehouseActive)
+    {
+        <p class="form-text">
+            Включени са складовете за сайта и резервите на чакащите поръчки. Количествата се променят със складов документ.
+            @if (Model.CanOpenInventory)
+            {
+                <a asp-controller="AdminInventoryExcel" asp-action="Index" target="_blank" rel="noopener"
+                   asp-route-productN="@(Model.N > 0 && Model.OptionKind == ProductOptionKind.None ? Model.N : (int?)null)"
+                   asp-route-returnUrl="@Url.Action("Products", "Admin")">Инвентаризация <i class="bi bi-box-arrow-up-right"></i></a>
+            }
+        </p>
+    }
+    else
+    {
+        <p class="form-text">Празна наличност означава „невъведена“. 0 означава, че няма готови бройки.</p>
+    }
     <div data-option-controls>
         <div class="row g-2 mt-2 align-items-end">
             <div class="col-lg-4"><label for="variantSearch" class="form-label" data-variant-search-label>Търси цвят</label><input id="variantSearch" type="search" class="form-control" data-variant-search /></div>

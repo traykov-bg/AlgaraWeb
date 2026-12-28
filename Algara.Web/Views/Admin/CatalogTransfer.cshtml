@@ -11,7 +11,15 @@
 <div class="ac-transfer-body" data-admin-editor="@ViewData["Title"]">
 <nav class="nav nav-pills gap-2 mb-3 ac-transfer" aria-label="Операция">
     <a asp-action="CatalogTransfer" data-admin-open="wide" asp-route-stock="false" class="nav-link @(!Model.Stock ? "active" : "")">Каталог и цени</a>
-    <a asp-action="CatalogTransfer" data-admin-open="wide" asp-route-stock="true" class="nav-link @(Model.Stock ? "active" : "")">Складови количества</a>
+    @if (Model.InventoryExcel)
+    {
+        <a asp-controller="AdminInventoryExcel" asp-action="Index" asp-route-excel="true" asp-route-returnUrl="@Url.Action("Products", "Admin")"
+           class="nav-link" target="_top">Инвентаризация от Excel</a>
+    }
+    else if (!Model.WarehouseActive)
+    {
+        <a asp-action="CatalogTransfer" data-admin-open="wide" asp-route-stock="true" class="nav-link @(Model.Stock ? "active" : "")">Складови количества</a>
+    }
 </nav>
 <div class="alert alert-info">
     @if (Model.Stock)

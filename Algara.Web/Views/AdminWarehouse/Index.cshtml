@@ -23,11 +23,7 @@
 {
     <partial name="_AdminSaveNotice" model="message" />
 }
-@if (Model.Error == WarehousePostingService.InventoryMatches)
-{
-    <p class="alert alert-info" role="status">@Model.Error</p>
-}
-else if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
+@if (Model.Error != null) { <p class="alert alert-danger" role="alert">@Model.Error</p> }
 <div asp-validation-summary="All" class="text-danger" role="alert"></div>
 @if (!active && (Model.CompanyN == 0 || f.Operation != null || f.Tab is not ("debts" or "outgoing")))
 {

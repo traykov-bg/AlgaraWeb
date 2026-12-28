@@ -24,6 +24,52 @@ namespace Algara.UnitTests.Controllers;
 // authorization, database constraints and rendered forms are separate integration checks.
 public sealed class AdminProductControllerTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task WarehouseSimpleProductEditPreservesStockAndRespectsWarehousePermissions(bool view, bool inventory)
+    {
+        var product = Existing();
+        product.StockQuantity = 84;
+        var grants = new List<string> { "Products.View", "Products.Edit" };
+        if (view) grants.Add("Warehouse.View");
+        if (inventory) grants.Add("Warehouse.Inventory");
+        using var fixture = new Fixture(new StaffAccessTestContext(StaffRoles.CatalogEditor, grants), product);
+        fixture.Db.ActivateWarehouse(4, new StoreStock
+        {
+            ProductN = product.N, Quantity = 20, ReservedQuantity = 7,
+            Store = new Store { Partner = new Partner { CompanyPartnerN = 4, Company = new Partner { N = 4 } } }
+        });
+        var form = Model(await fixture.Controller.ProductEdit(product.N));
+        Assert.True(form.WarehouseActive);
+        Assert.Equal(view && inventory, form.CanOpenInventory);
+        Assert.Null(form.StockQuantity);
+        Assert.Equal(new ProductStockDisplay(13, view ? 20 : null, view ? 7 : null), form.WarehouseStock);
+        form.Name = "Edited";
+        Redirect(await fixture.Controller.ProductEdit(form));
+        Assert.Equal("Edited", product.Name);
+        Assert.Equal(84, product.StockQuantity);
+    }
+
+    [Fact]
+    public async Task WarehouseRejectsSimpleStockAndKindChangeThatWouldClearLegacyQuantity()
+    {
+        var product = Existing();
+        product.StockQuantity = 22;
+        using var fixture = new Fixture(product);
+        fixture.Db.ActivateWarehouse(4);
+        var form = Model(await fixture.Controller.ProductEdit(product.N));
+        form.StockQuantity = 33;
+        form.OptionKind = ProductOptionKind.Color;
+        Assert.IsType<ViewResult>(await fixture.Controller.ProductEdit(form));
+        AssertError(fixture, string.Empty);
+        AssertError(fixture, nameof(form.OptionKind));
+        Assert.Equal(22, product.StockQuantity);
+        Assert.Empty(fixture.Updated);
+    }
+
     [Fact]
     public async Task ServiceCreateGetSelectsAdministrativeService()
     {

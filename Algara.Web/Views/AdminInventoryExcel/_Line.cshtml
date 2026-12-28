@@ -1,0 +1,67 @@
+﻿@model (Algara.Web.Services.Warehouse.InventoryExcelLine Line, bool Confirm, bool CanPrice)
+@{
+    var (line, confirm, canPrice) = Model;
+    var d = line.Difference;
+    var unknown = line.CodeError != null;
+    var free = line.Quantity - line.Reserved;
+    var manual = line.Row >= Algara.Web.Services.Warehouse.InventoryDraftRows.FirstManual;
+    var label = manual ? "Проект" : $"Ред {line.Row}";
+}
+<div class="ix-grid ix-row" data-row="@line.Row" data-qty="@line.Quantity" data-reserved="@line.Reserved"
+     data-sku="@line.Sku" data-label="@label" data-invalid="@line.CodeError" data-state="@(line.Error == null ? null : "error")">
+    <div class="ix-name">
+        @if (!unknown && Url.IsLocalUrl(line.ImageUrl))
+        {
+            <img class="ix-photo" loading="lazy" src="@Url.Content(line.ImageUrl)" alt="" />
+        }
+        else
+        {
+            <span class="ix-number" title="@label">
+                @if (manual) { <i class="bi bi-box-seam"></i> } else { @line.Row }
+            </span>
+        }
+        <div>
+            <strong>@(line.Name.Length == 0 ? "Непознат артикул" : line.Name)</strong>
+            <small>@(line.Code != line.Sku ? line.Code + " · " : "")@line.Sku</small>
+            @if (confirm && line.Cost.Length > 0) { <small>Себестойност @line.Cost € без ДДС за бр.</small> }
+        </div>
+    </div>
+    <div><span class="ix-key">По система</span>@(unknown ? "—" : line.Quantity.ToString())</div>
+    <div><span class="ix-key">Запазени</span>@(unknown ? "—" : line.Reserved.ToString())</div>
+    <div>
+        <span class="ix-key">Преброено</span>
+        @if (confirm) { <strong>@line.Counted</strong> }
+        else
+        {
+            <input class="form-control ix-input" name="count-@line.Row" value="@line.Count" inputmode="numeric" maxlength="128"
+                   aria-label="Преброено · @line.Sku · @label" aria-describedby="msg-@line.Row" autocomplete="off" />
+        }
+    </div>
+    <div>
+        <span class="ix-key">Разлика</span>
+        <span class="ix-delta" data-sign="@(d > 0 ? "plus" : d < 0 ? "minus" : null)">@(line.Error != null ? "Проверете" : d == null ? "Пропуснат" : d == 0 ? "Без промяна" : d.Value.ToString("+0;-0"))</span>
+    </div>
+    <div>
+        <span class="ix-key">Свободни</span>
+        <span data-ix-free>@(line.Error != null ? "—" : d is null or 0 ? free.ToString() : $"{free} → {line.Counted - line.Reserved}")</span>
+    </div>
+    @if (!confirm)
+    {
+        <button type="submit" class="ix-remove" name="selection" value="remove:@line.Row" formaction="@Url.Action("Add")"
+                aria-label="Премахни @line.Sku от преброяването" title="Премахни от преброяването"><i class="bi bi-x-lg"></i></button>
+        @if (canPrice && !unknown)
+        {
+            <label class="ix-cost" hidden="@(line.Cost.Length == 0 && (line.Counted is not int count || count <= line.Quantity))">Себестойност за брой без ДДС (€) @(line.Quantity > 0 ? "· празно за средната себестойност" : "")
+                <input name="cost-@line.Row" class="form-control" value="@line.Cost" inputmode="decimal" maxlength="64"
+                       aria-describedby="msg-@line.Row" autocomplete="off" />
+            </label>
+        }
+        <div class="ix-issue" hidden="@(line.Error == null)">
+            <span id="msg-@line.Row" role="status">@label · @line.Error</span>
+            @if (unknown || line.Duplicate)
+            {
+                <label><input type="checkbox" name="exclude-@line.Row" value="true" /> @(manual ? "Изключи този ред" : $"Изключи ред {line.Row}")</label>
+            }
+        </div>
+    }
+</div>

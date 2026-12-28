@@ -49,6 +49,10 @@
     padding: .95rem 1.25rem; overflow-wrap: anywhere; font-size: .9rem;
 }
 .ac-item + .ac-item { border-top: 1px solid var(--admin-line); }
+.ac-stock-readout { font-variant-numeric: tabular-nums; }
+@media (min-width: 1151px) {
+    .ac-live-stock .ac-item { grid-template-columns: minmax(11rem,2fr) minmax(6rem,1fr) minmax(8rem,1fr) minmax(5rem,.75fr) minmax(6rem,.8fr) 4rem; }
+}
 .ac-item:has(.ac-link):hover { background: #fcfaf7; }
 .ac-head { color: var(--admin-muted); font-size: .8rem; }
 .ac-identity { display: flex; align-items: center; gap: .8rem; }
@@ -168,6 +172,7 @@
     .ac-item .ac-badge { grid-column: 2; grid-row: 2; justify-self: end; }
     .ac-item > div:nth-child(2) { grid-row: 3/5; }
     .ac-item > span:nth-child(3) { justify-self: end; }
+    .ac-stock-readout { max-width: 7rem; text-align: right; }
     .ac-tools > [type=search] { flex-basis: 100%; }
     .ac-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .45rem 0; }
     .ac-tabs button { border: 0; min-height: 42px; border-radius: 8px; padding: .3rem; }

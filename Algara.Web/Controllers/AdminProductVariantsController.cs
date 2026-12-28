@@ -1,5 +1,6 @@
 ﻿using Algara.Data.Models;
 using Algara.Web.ViewModels.Admin;
+using Algara.Data.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Controllers;
@@ -52,6 +53,11 @@ public partial class AdminController
             ModelState.AddModelError(string.Empty, "Продуктът е променен в друга редакция. Презаредете страницата преди запис, за да не загубите новите данни.");
         if (!Enum.IsDefined(vm.OptionKind))
             ModelState.AddModelError(nameof(vm.OptionKind), "Изберете валиден вид варианти.");
+        if (existing != null && existing.OptionKind != vm.OptionKind &&
+            await WarehouseAvailability.ActiveCompanyAsync(_shopDb, HttpContext.RequestAborted) is int companyN &&
+            (existing.StockQuantity.HasValue || await _shopDb.StoreStocks.AnyAsync(s => s.ProductN == existing.N &&
+                s.Store.Partner.CompanyPartnerN == companyN && (s.Quantity > 0 || s.ReservedQuantity > 0))))
+            ModelState.AddModelError(nameof(vm.OptionKind), "Видът на вариантите не може да се сменя при записана стара наличност или бройки в склада. Създайте отделен артикул.");
         if (vm.StockQuantity is < 0 or > 1_000_000)
             ModelState.AddModelError(nameof(vm.StockQuantity), "Въведете брой от 0 до 1 000 000 или оставете празно при неизвестна наличност.");
         if (vm.Variants.Count > 500 || vm.FabricSurcharges.Count > 500)
@@ -140,14 +146,14 @@ public partial class AdminController
 
     private static bool ValidSurcharge(decimal value) => value >= 0 && value <= 9_999_999 && decimal.Round(value, 2) == value;
 
-    private static void ApplyVariantForm(Product product, AdminProductFormViewModel vm)
+    private static void ApplyVariantForm(Product product, AdminProductFormViewModel vm, bool writeStock = false)
     {
         // Fabric selection supplies the manufacturing classification. Preserve an
         // existing non-fabric classification until the option kind is changed.
         product.IsUpholstered = !vm.IsService && (vm.OptionKind == ProductOptionKind.Fabric ||
             product.N > 0 && product.OptionKind == vm.OptionKind && product.IsUpholstered);
         product.OptionKind = vm.OptionKind;
-        product.StockQuantity = vm.OptionKind == ProductOptionKind.None ? vm.StockQuantity : null;
+        if (writeStock) product.StockQuantity = vm.OptionKind == ProductOptionKind.None ? vm.StockQuantity : null;
         // Keep stable variant identities even when temporarily removed from the selection.
         foreach (var old in product.Variants) { old.IsActive = false; old.IsDefault = false; }
         foreach (var row in vm.Variants)
@@ -159,7 +165,7 @@ public partial class AdminController
                 product.Variants.Add(variant);
             }
             variant.Sku = row.Sku ?? string.Empty;
-            variant.StockQuantity = row.StockQuantity;
+            if (writeStock) variant.StockQuantity = row.StockQuantity;
             variant.Surcharge = vm.OptionKind == ProductOptionKind.Fabric && row.IsActive ? 0 : row.Surcharge;
             variant.IsActive = row.IsActive;
             variant.IsDefault = row.IsActive && row.IsDefault;

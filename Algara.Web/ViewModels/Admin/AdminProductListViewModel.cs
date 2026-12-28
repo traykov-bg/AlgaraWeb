@@ -17,11 +17,14 @@ namespace Algara.Web.ViewModels.Admin
         public string? ImageUrl { get; set; }
         public int VariantCount { get; set; }
         public long? Units { get; set; }
+        public long? Physical { get; set; }
+        public long? Reserved { get; set; }
     }
 
     public class AdminProductListViewModel
     {
         public IList<AdminProductRow> Products     { get; set; } = [];
+        public bool WarehouseActive { get; set; }
         public int                  CurrentPage    { get; set; }
         public int                  TotalCount     { get; set; }
         public string?              Search         { get; set; }

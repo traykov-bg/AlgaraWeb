@@ -37,6 +37,16 @@ internal sealed class ProductAdminTestContext : ShopDbContext
         => _save is null
             ? throw new InvalidOperationException("Product controller tests must save through the mocked repository.")
             : Task.FromResult(_save());
+    public override Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?> BeginCatalogWriteAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction?>(null);
+
+    public void ActivateWarehouse(int companyN, params StoreStock[] stocks)
+    {
+        OwnCompanyRegisters = CreateSet<OwnCompanyRegister>([new() { CompanyN = companyN }]);
+        WarehouseActivations = CreateSet<WarehouseActivation>([new() { CompanyN = companyN }]);
+        StoreStocks = CreateSet(stocks);
+    }
+
     private DbSet<TEntity> CreateSet<TEntity>(IEnumerable<TEntity> rows) where TEntity : class
     {
         var query = new AsyncEnumerable<TEntity>(rows);

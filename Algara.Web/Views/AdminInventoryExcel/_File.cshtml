@@ -1,0 +1,48 @@
+﻿@model Algara.Web.ViewModels.Admin.InventoryExcelPage
+<div class="ix-files">
+    @if (Model.CanExport)
+    {
+        <section class="ix-panel ix-pad">
+            <i class="bi bi-file-earmark-spreadsheet ix-icon" aria-hidden="true"></i>
+            <h2>Подгответе преброяването</h2>
+            <p>Свалете списъка с кодовете и имената на артикулите. В колона D „Преброено“ въведете физическия брой. Шаблонът не съдържа наличности или резервации.</p>
+            @if (Model.Parts == 0)
+            {
+                <p>В този склад няма артикули за преброяване.</p>
+            }
+            else
+            {
+                <form method="get" asp-action="TemplateFile">
+                    <input type="hidden" name="storeN" value="@Model.StoreN" />
+                    @if (Model.Parts > 1)
+                    {
+                        <label for="ix-part">Можете да добавите няколко части към едно преброяване.</label>
+                        <select id="ix-part" class="form-select mb-2" name="part">
+                            @for (int i = 1; i <= Model.Parts; i++)
+                            {
+                                <option value="@i">Част @i от @Model.Parts</option>
+                            }
+                        </select>
+                    }
+                    <button class="btn btn-outline-primary" type="submit"><i class="bi bi-download"></i> Свали шаблон .xlsx</button>
+                </form>
+            }
+        </section>
+    }
+    @if (Model.CanImport)
+    {
+        <section class="ix-panel ix-pad">
+            <h2>Заредете попълнения файл</h2>
+            <div data-ix-upload>
+                <label class="ix-drop">
+                    <input type="file" name="file" accept=".xlsx" form="ix-counts" aria-label="Изберете файл .xlsx" />
+                    <i class="bi bi-upload" aria-hidden="true"></i>
+                    <strong data-ix-file>Пуснете Excel файла тук</strong>
+                    <small>Избран склад · @Model.StoreName · .xlsx до 8 MB</small>
+                    <span class="btn btn-primary" data-ix-pick>Избери файл</span>
+                </label>
+                <button class="btn btn-primary mt-2" type="submit" form="ix-counts" formaction="@Url.Action("Upload")" formenctype="multipart/form-data">Добави от файла</button>
+            </div>
+        </section>
+    }
+</div>

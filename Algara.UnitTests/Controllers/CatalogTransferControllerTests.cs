@@ -102,6 +102,33 @@ public class CatalogTransferControllerTests
     }
 
     [Fact]
+    public async Task ActiveWarehouseKeepsCatalogTransferAndRedirectsOldStockRequestsToExcel()
+    {
+        var product = Product();
+        using var f = new Fixture(product);
+        Assert.False(Model(await f.Controller.CatalogTransfer(true)).InventoryExcel);
+        f.ActivateWarehouse();
+        var catalog = Model(await f.Controller.CatalogTransfer());
+        Assert.False(catalog.Stock);
+        Assert.True(catalog.InventoryExcel);
+        foreach (var result in new[]
+        {
+            await f.Controller.CatalogTransfer(true),
+            await f.Controller.CatalogExport(true),
+            await f.Controller.CatalogPreviewFile(null, true)
+        })
+        {
+            var redirect = Assert.IsType<RedirectToActionResult>(result);
+            Assert.Equal("AdminInventoryExcel", redirect.ControllerName);
+            Assert.Equal("Index", redirect.ActionName);
+            Assert.True(Assert.IsType<bool>(redirect.RouteValues!["excel"]));
+        }
+        Assert.Contains("не е приложен", Assert.IsType<string>(f.Controller.TempData["Error"]));
+        Assert.Equal(10, product.StockQuantity);
+        f.Repository.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task StockImportRequiresSeparateStockPermissionBeforeReadingFile()
     {
         using var f = new Fixture(new StaffAccessTestContext(StaffRoles.CatalogEditor,
@@ -200,6 +227,7 @@ public class CatalogTransferControllerTests
         private readonly ProductAdminTestContext _shop;
         public Mock<IProductRepository> Repository { get; } = new(MockBehavior.Strict);
         public AdminController Controller { get; }
+        public void ActivateWarehouse() => _shop.ActivateWarehouse(4);
         public Fixture(params Product[] products) : this(new StaffAccessTestContext(), products) { }
         public Fixture(Product product, Category[] categories, SubCategory[] subcategories)
             : this(new StaffAccessTestContext(), [product], categories, subcategories) { }
