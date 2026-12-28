@@ -35,6 +35,11 @@
                 <i class="bi bi-calendar3" aria-hidden="true"></i>Отчет за продажбите №@Model.ReportNumber
             </a>
         }
+        @if (!cancelled && !credit && d.HandoverOn.HasValue && d.OrderN.HasValue && d.Items.Any(i => i.IsCatalogueIssue))
+        {
+            <a asp-action="HistoricalInvoice" asp-route-n="@d.N" class="btn btn-outline-primary"
+               staff-permission="Sales.Issue,Orders.View,Payments.View">Сверка на фактура</a>
+        }
         @if (Model.Invoice is { } invoice)
         {
             <a asp-action="IssuedInvoice" asp-route-n="@invoice.N" class="btn btn-outline-primary">

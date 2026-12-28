@@ -255,7 +255,7 @@
                     {
                         <section class="hr-box hr-alert" id="hr-invoice-check">
                             <h3><i class="bi bi-receipt" aria-hidden="true"></i>Проверете поисканата фактура</h3>
-                            <p>Потърсете в архива дали фактурата е издадена и отчетена. По последващата разписка за тази поръчка не може да се издаде или регистрира фактура.</p>
+                            <p>Проверете дали продажбата е фактурирана и отчетена. След издаване на разписката отворете „Сверка на фактура“ при включени счетоводни документи.</p>
                         </section>
                     }
                     @if (accounting && detail.Payments != null && detail.Periods.Length > 0)
@@ -321,6 +321,11 @@
                             <a class="btn btn-primary" id="hr-copy" asp-action="Document" asp-route-n="@receiptN">
                                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>Отвори разписката
                             </a>
+                            @if (accounting && detail.HistoricalInvoice)
+                            {
+                                <a class="btn btn-outline-primary" asp-action="HistoricalInvoice" asp-route-n="@receiptN"
+                                   staff-permission="Sales.Issue,Orders.View,Payments.View">Сверка на фактура</a>
+                            }
                         }
                         @if (!complete && stockEnabled && detail.CanIssue && !blocked)
                         {

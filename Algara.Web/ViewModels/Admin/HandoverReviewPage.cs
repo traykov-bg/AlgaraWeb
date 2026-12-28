@@ -24,6 +24,7 @@ public sealed record HandoverReviewDetail(HandoverReviewRow Row, int Quantity, i
     bool CanLeave, string? Ticket, bool FreeDelivery)
 {
     public HandoverDateReview? DeliveryDate { get; init; }
+    public bool HistoricalInvoice { get; init; }
     public bool CheckInvoice { get; init; }
 }
 

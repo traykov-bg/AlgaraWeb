@@ -664,13 +664,22 @@ namespace Algara.Web.Controllers
                     .Select(d => (DateOnly?)d.PostedOn).SingleOrDefaultAsync(HttpContext.RequestAborted);
             if (await CanAsync("Sales.View"))
             {
-                vm.Documents = await (from document in OrderIssueService.Sales(shop.ActiveDocuments)
+                var salesDocuments = await (from document in OrderIssueService.Sales(shop.ActiveDocuments)
                     join type in shop.DocumentTypes on document.DocumentTypeN equals type.N
                     where document.OrderN == n && shop.OwnCompanyRegisters.Any(r => r.CompanyN != null &&
                         r.CompanyN == document.Store.Partner.CompanyPartnerN)
                     orderby document.CreatedAtUtc, document.N
-                    select new WarehouseOption(document.N, DocumentType.DisplayName(type.N, document.Direction, type.Name) + " №" + document.Number + " · " +
-                        document.Store.Partner.SiteName)).ToListAsync(HttpContext.RequestAborted);
+                    select new
+                    {
+                        Link = new WarehouseOption(document.N, DocumentType.DisplayName(type.N, document.Direction, type.Name) +
+                            " №" + document.Number + " · " + document.Store.Partner.SiteName),
+                        Historical = document.DocumentTypeN == DocumentType.Receipt && document.HandoverOn.HasValue &&
+                            document.Items.Any(i => i.IsCatalogueIssue)
+                    }).ToListAsync(HttpContext.RequestAborted);
+                vm.Documents = salesDocuments.Select(d => d.Link).ToList();
+                if (vm.SalesActive && vm.AccountingDocuments && canViewPayments &&
+                    order.Status is OrderStatus.Shipped or OrderStatus.Delivered)
+                    vm.HistoricalReceiptN = salesDocuments.SingleOrDefault(d => d.Historical)?.Link.N;
                 vm.SingleReport = await shop.SalesReportSources.Where(s => s.OrderN == n && s.DocumentN != null &&
                         s.Kind == "Sale" && s.Report.IsSingle && shop.OwnCompanyRegisters.Any(c => c.CompanyN == s.Report.CompanyN))
                     .Select(s => new WarehouseOption(s.DocumentN!.Value, s.Report.Invoice.Number))

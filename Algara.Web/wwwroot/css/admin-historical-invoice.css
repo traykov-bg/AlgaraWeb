@@ -1,0 +1,87 @@
+﻿.historical-invoice {
+    container-type: inline-size;
+    color: var(--admin-ink);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.historical-invoice :is(h2,h3,strong,summary,legend) { font-weight: 600; }
+.historical-invoice h2 { font-size: 19px; letter-spacing: -.02em; }
+.historical-invoice h3 { font-size: 15px; margin-bottom: 5px; }
+.historical-invoice :is(.btn,.aw-link) { max-width: 100%; white-space: normal; }
+.historical-invoice .btn i { flex: none; }
+.historical-invoice :focus-visible { outline: 3px solid #337c75; outline-offset: 3px; }
+.historical-invoice :is(section[id],form[id]) { scroll-margin-top: 85px; }
+.historical-invoice :is(.hi-grid,#hi-confirm-form) small {
+    display: block; color: var(--admin-muted); font-size: 13px; margin-top: 4px;
+}
+.historical-invoice :is(.hi-grid,.hi-original) .aw-labels > div { flex-wrap: wrap; gap: 3px 12px; }
+.historical-invoice :is(.hi-grid,.hi-original) .aw-labels dd { margin-left: auto; max-width: 100%; }
+.hi-grid { display: grid; grid-template-columns: minmax(285px, .8fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
+.hi-context .aw-head i { color: var(--admin-accent); margin-right: 7px; }
+.hi-total { font-size: 21px; }
+.hi-context .hi-settled :is(dt,dd) { font-weight: 600; color: #266443; }
+.hi-info { background: #edf5f8; color: #244e61; border-radius: 10px; padding: 12px 14px; margin: 15px 0; }
+.hi-context :is(details,section), #hi-defer-form, .hi-checks { border-top: 1px solid var(--admin-line); margin-top: 16px; padding-top: 14px; }
+.hi-grid summary { cursor: pointer; color: var(--admin-accent); padding: 4px 0; }
+.hi-month { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.hi-month > strong { margin-left: auto; }
+.hi-month > small { flex: 1 0 100%; }
+#hi-periods p { margin: 10px 0 0; }
+.hi-tabs {
+    display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px;
+    border-bottom: 1px solid var(--admin-line); padding-bottom: 13px; margin-bottom: 19px;
+}
+.hi-tabs a {
+    display: flex; align-items: center; justify-content: center;
+    flex: 1 1 125px; padding: 9px 10px; text-decoration: none; font-weight: 500;
+    color: var(--admin-ink); background: var(--admin-soft); border: 1px solid transparent;
+    border-radius: 9px; text-align: center;
+}
+.hi-tabs a:hover { color: var(--admin-accent); border-color: #dbbdaa; }
+.hi-tabs a[aria-current] { color: #83462c; background: #fff6ee; border-color: #d7ac94; font-weight: 600; }
+.hi-steps { padding-left: 1.4rem; margin: 12px 0; }
+.hi-steps li { padding-left: 5px; }
+.hi-steps li + li { margin-top: 10px; }
+.hi-steps li::marker { font-weight: 600; color: var(--admin-accent); }
+.hi-defer-link { margin-top: 12px; }
+.hi-note { white-space: pre-wrap; }
+.hi-review .invoice-recipient { border-top: 1px solid var(--admin-line); padding-top: 10px; }
+.hi-review .invoice-recipient .aw-tools { margin: 10px 0; }
+.hi-parties, .hi-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,165px),1fr)); gap: 13px; }
+.hi-parties { background: var(--admin-soft); border-radius: 10px; padding: 11px 14px; margin: 12px 0; }
+.hi-parties strong { display: block; margin: 3px 0; }
+.hi-fields, #hi-editor > label { margin-top: 14px; }
+.hi-review :is(label,legend) { display: block; font-size: 14px; font-weight: 500; }
+.hi-review :is(.form-control,.form-select) { min-width: 0; max-width: 100%; }
+.hi-review :is(.hi-fields,#hi-editor,#hi-defer-form) :is(.form-control,.form-select) { margin-top: 5px; }
+.hi-review textarea { resize: vertical; }
+.hi-checks legend { margin-bottom: 0; }
+.hi-checks label, #hi-confirm-form .hi-confirm {
+    display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 0; clear: both;
+    font-weight: 400; cursor: pointer;
+}
+.historical-invoice .form-check-input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; cursor: pointer; }
+.historical-invoice .form-check-input:checked { background-color: var(--admin-accent); border-color: var(--admin-accent); }
+.historical-invoice [data-hi-status] { color: #9c2c22; margin: 13px 0; }
+.historical-invoice [aria-invalid=true] { border-color: #ae3429; }
+#hi-draft, #hi-confirm-form { margin-top: 18px; }
+.hi-original .wh-table :is(td,th):not(:first-child) { text-align: right; }
+.hi-original dl { max-width: 380px; margin: 15px 0 0 auto; }
+#hi-confirm-form .external-file { margin-top: 12px; }
+#hi-confirm-form .external-file .aw-actions { min-width: 0; }
+@container (max-width: 820px) {
+    .hi-grid { grid-template-columns: minmax(0,1fr); gap: 13px; }
+}
+@container (max-width: 470px) {
+    .historical-invoice .aw-panel { padding: 15px; }
+    .hi-tabs { gap: 5px; }
+    .hi-tabs a { flex-basis: 100%; min-height: 44px; }
+    .hi-review :is(.form-control,.form-select) { font-size: 16px; }
+    .historical-invoice .btn { width: 100%; min-height: 44px; }
+    #hi-confirm-form .external-file .btn { width: auto; }
+    .hi-checks label, #hi-confirm-form .hi-confirm { min-height: 44px; }
+    .hi-review .invoice-recipient summary span { display: block; margin-left: 0; }
+}
+@media print {
+    .historical-invoice > :not(#hi-draft), .hi-original { display: none !important; }
+}

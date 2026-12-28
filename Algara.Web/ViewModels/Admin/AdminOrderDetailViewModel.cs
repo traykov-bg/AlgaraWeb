@@ -4,6 +4,7 @@ namespace Algara.Web.ViewModels.Admin
 {
     public class AdminOrderDetailViewModel
     {
+        public int? HistoricalReceiptN { get; set; }
         public WarehouseOption? SingleReport { get; set; }
         public List<WarehouseOption> Documents { get; set; } = [];
         public List<WarehouseOption> Invoices { get; set; } = [];

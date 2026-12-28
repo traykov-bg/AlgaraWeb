@@ -179,6 +179,7 @@ public static class InvoiceIssuance
                 invoice.Receipts.Add(new InvoiceReceipt
                 {
                     DocumentN = source.N, OrderN = source.OrderN, Number = source.Number, Store = part.Store,
+                    // A non-null link date identifies a part of a combined invoice in credit calculations.
                     DocumentDate = sale.Combined ? source.DocumentDate : null,
                     CreditNumbers = JsonSerializer.Serialize(part.CreditNumbers), DepositAtIssue = source.DepositAtIssue
                 });
@@ -254,6 +255,9 @@ public static class InvoiceIssuance
         var sources = invoice.Receipts.OrderBy(r => r.DocumentDate).ThenBy(r => CombinedInvoice.NumberOrder(r.Number))
             .ThenBy(r => r.DocumentN).ToArray();
         var source = sources.First();
+        // A late receipt can postdate both the tax event and the original external invoice.
+        // Use the exact linked header even after cancellation, never the order's current receipt.
+        var lateReceipt = sources.Length == 1 && source.Document is { HandoverOn: not null };
         var grouped = invoice.Items.Where(i => i.LineType == InvoiceLineType.Sale)
             .OrderBy(i => i.DocumentItemN).ToLookup(i => i.ReceiptDocumentN);
         var deductions = invoice.Items.Where(i => i.LineType == InvoiceLineType.AdvanceDeduction)
@@ -266,7 +270,8 @@ public static class InvoiceIssuance
         var parts = sources.Select(r =>
         {
             int? key = sources.Length == 1 ? null : r.DocumentN;
-            return new InvoicePart(new(r.DocumentN, r.OrderN, r.Number, r.DocumentDate ?? invoice.TaxDate, r.DepositAtIssue),
+            var date = lateReceipt ? r.Document.DocumentDate : r.DocumentDate ?? invoice.TaxDate;
+            return new InvoicePart(new(r.DocumentN, r.OrderN, r.Number, date, r.DepositAtIssue),
                 r.Store, JsonSerializer.Deserialize<string[]>(r.CreditNumbers)!, grouped[key].Select(ReadLine).ToArray(),
                 deductions[key].Select(ReadDeduction).ToArray());
         }).ToArray();
@@ -279,6 +284,7 @@ public static class InvoiceIssuance
             IssuedBy = invoice.ActorName, Store = source.Store, MethodN = invoice.PayType,
             PaymentMethod = invoice.PaymentMethod, DueOn = invoice.DueOn,
             Receipt = parts[0].Receipt, Parts = parts.Length > 1 ? parts : [],
+            HistoricalTaxDate = lateReceipt ? invoice.TaxDate : null,
             CreditNumbers = parts.Length > 1 ? [] : parts[0].CreditNumbers,
             Deductions = parts.SelectMany(p => p.Deductions).ToArray(),
             Issuer = JsonSerializer.Deserialize<InvoiceParty>(invoice.IssuerSnapshot)!,

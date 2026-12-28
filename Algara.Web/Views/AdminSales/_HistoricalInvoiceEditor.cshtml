@@ -1,0 +1,118 @@
+﻿@model HistoricalInvoicePage
+@{
+    var draft = Model.Draft;
+    var input = Model.Input;
+    var external = Model.Mode == "External";
+    var searching = !string.IsNullOrEmpty(draft.RecipientSearch);
+    var chosen = draft.Recipient != null && !searching;
+    var methodN = input.MethodN ?? draft.MethodN;
+    var first = Model.HandoverOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    var last = Model.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+<h2>@(external ? "Свързване на външна фактура" : "Подготовка на нова фактура")</h2>
+<p>@(external ? "Въведете данните от оригинала. Прикачете го след прегледа, преди свързването."
+    : "Първо сверете дали тази продажба вече е фактурирана. Номер се определя едва при издаване.")</p>
+<details class="invoice-recipient" open="@(!chosen)">
+    <summary><strong>Получател на фактурата</strong><span>@(draft.Recipient?.Name ?? "Изберете контрагент")</span></summary>
+    <form method="get" class="aw-tools" asp-action="HistoricalInvoice" asp-route-n="@draft.Receipt.N" asp-fragment="hi-review" role="search" id="hi-search">
+        <input type="hidden" name="mode" value="@Model.Mode" />
+        @if (draft.RecipientN.HasValue) { <input type="hidden" name="recipientN" value="@draft.RecipientN" /> }
+        <input type="search" class="form-control" name="recipientSearch" id="hi-recipientSearch" maxlength="120" required
+               placeholder="Име, код или ЕИК" aria-label="Търсене на получател" value="@draft.RecipientSearch" />
+        <button class="btn btn-outline-primary" type="submit"><i class="bi bi-search" aria-hidden="true"></i>Търси</button>
+    </form>
+    @if (searching)
+    {
+        @if (draft.Matches.Count == 0) { <p role="status">Няма активен контрагент по това търсене.</p> }
+        @foreach (var choice in draft.Matches)
+        {
+            <a asp-action="HistoricalInvoice" asp-route-n="@draft.Receipt.N" asp-route-mode="@Model.Mode"
+               asp-route-recipientN="@choice.N" asp-fragment="hi-review" class="invoice-choice">
+                <span>@choice.Name</span><strong>Избери</strong>
+            </a>
+        }
+        @if (draft.RecipientN.HasValue)
+        {
+            <a asp-action="HistoricalInvoice" asp-route-n="@draft.Receipt.N" asp-route-mode="@Model.Mode"
+               asp-route-recipientN="@draft.RecipientN" asp-fragment="hi-review" class="aw-link">Запази текущия получател</a>
+        }
+    }
+    <small>Изборът не променя поръчката. При ново търсене попълнете данните за прегледа отново.</small>
+</details>
+@if (chosen)
+{
+    <div class="hi-parties">
+        <div><small>Доставчик</small><partial name="_InvoiceParty" model="draft.Issuer" /></div>
+        <div><small>Получател</small><partial name="_InvoiceParty" model="draft.Recipient" /></div>
+    </div>
+}
+@if (chosen && Model.Ticket != null)
+{
+    <form id="hi-editor" asp-action="PreviewHistoricalInvoice" asp-route-n="@draft.Receipt.N" method="post" asp-antiforgery="true"
+          data-cents="@((Model.Sale * 100).ToString("0", CultureInfo.InvariantCulture))" autocomplete="off">
+        <input type="hidden" name="ticket" value="@Model.Ticket" />
+        <input type="hidden" name="mode" value="@Model.Mode" />
+        @if (external)
+        {
+            <div class="hi-fields">
+                <label for="hi-number">Номер на оригинала
+                    <input type="text" name="number" id="hi-number" class="form-control" required maxlength="10" inputmode="numeric"
+                           pattern="[0-9]{10}" value="@input.Number" placeholder="10 цифри с водещите нули" />
+                </label>
+                <label for="hi-invoiceDate">Дата на оригинала
+                    <input type="date" name="invoiceDate" id="hi-invoiceDate" class="form-control" min="@first" max="@last" required value="@input.InvoiceDate" />
+                </label>
+                <label for="hi-amount">Общо с ДДС (€)
+                    <input type="text" name="amount" id="hi-amount" class="form-control" inputmode="decimal" required maxlength="18"
+                           pattern="[0-9]+([,.][0-9]{1,2})?" value="@input.Amount" />
+                </label>
+            </div>
+        }
+        <label for="hi-methodN">Начин на плащане</label>
+        <select class="form-select" name="methodN" id="hi-methodN" required>
+            <option value="" selected="@(!draft.Methods.Any(m => m.N == methodN))" disabled>Изберете начин на плащане</option>
+            @foreach (var method in draft.Methods)
+            {
+                <option value="@method.N" selected="@(method.N == methodN)">@method.Name</option>
+            }
+        </select>
+        <div class="hi-fields">
+            <label for="hi-taxDate">Дата на данъчното събитие
+                <input type="date" name="taxDate" id="hi-taxDate" class="form-control" required min="@first" max="@last" value="@input.TaxDate"
+                       aria-describedby="hi-date-hint" />
+            </label>
+            <label for="hi-period">Период за отчитане
+                <input type="month" name="period" id="hi-period" class="form-control" required min="@first.Substring(0, 7)" max="@last.Substring(0, 7)"
+                       placeholder="ГГГГ-ММ" pattern="[0-9]{4}-[0-9]{2}" value="@input.Period" aria-describedby="hi-date-hint" />
+            </label>
+        </div>
+        <small id="hi-date-hint">
+            От @Model.HandoverOn.ToString("dd.MM.yyyy") г. до @Model.Today.ToString("dd.MM.yyyy") г.
+            @(external ? "Посочете периода на оригинала, включително ако е приключен." : "За нова фактура изберете отворен период.")
+            Приключените отчети остават непроменени.
+        </small>
+        <label for="hi-note">Основание за избрания период</label>
+        <textarea class="form-control" name="note" id="hi-note" maxlength="400" rows="3" required aria-describedby="hi-note-hint"
+                  placeholder="Как проверихте отчитането на продажбата?">@input.Note</textarea>
+        <small id="hi-note-hint">Вътрешна бележка до 400 знака. Не се отпечатва на фактурата.</small>
+        <fieldset class="hi-checks">
+            <legend>Потвърдете двете проверки</legend>
+            <label>
+                <input type="checkbox" class="form-check-input" name="proof" id="hi-proof" value="true" required />
+                <span>
+                    @(external ? "Сверих номера, датите, получателя, редовете и сумата с оригинала. Проверих за дублиране."
+                        : "Сверих получателя и редовете. Проверих в Алгара, „Фактурник“ и счетоводния архив, че няма издадена фактура.")
+                    Няма външна авансова фактура за приспадане.
+                </span>
+            </label>
+            <label>
+                <input type="checkbox" class="form-check-input" name="terms" id="hi-terms" value="true" required />
+                <span>Уточних със счетоводството датата на данъчното събитие, периода и начина на отчитане на продажбата.</span>
+            </label>
+        </fieldset>
+        <p data-hi-status role="status"></p>
+        <button id="hi-preview" type="submit" class="btn btn-primary">
+            <i class="bi bi-file-earmark-text" aria-hidden="true"></i>@(external ? "Преглед на свързването" : "Преглед на проекта")
+        </button>
+    </form>
+}

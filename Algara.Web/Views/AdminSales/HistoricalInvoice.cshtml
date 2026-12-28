@@ -1,0 +1,212 @@
+﻿@model HistoricalInvoicePage
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Фактура по стара продажба";
+    var draft = Model.Draft;
+    var receipt = draft.Receipt;
+    var balance = Model.Sale - Model.Paid;
+    var external = Model.Mode == "External";
+    var unknown = Model.Mode == "Unknown";
+    var bg = CultureInfo.GetCultureInfo("bg-BG");
+    var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Sofia");
+    string Euro(decimal amount) => amount.ToString("N2", bg) + " €";
+    string Day(DateOnly date) => date.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+    string PaymentName(PaymentEntryKind kind) => kind switch
+    {
+        PaymentEntryKind.Refund => "Връщане",
+        PaymentEntryKind.Correction => "Корекция",
+        PaymentEntryKind.Allocation => "Разпределение",
+        _ => "Плащане"
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-warehouse.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-sales.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin-historical-invoice.css" asp-append-version="true" />
+}
+<div class="historical-invoice">
+    <header class="aw-heading">
+        <div>
+            <h1 class="admin-title">@ViewData["Title"]</h1>
+            <div class="aw-actions">
+                <a class="aw-link" asp-controller="Admin" asp-action="OrderDetail" asp-route-n="@draft.OrderN">Поръчка №@draft.OrderN</a>
+                <a class="aw-link" asp-action="Document" asp-route-n="@receipt.N">Стокова разписка №@receipt.Number</a>
+            </div>
+        </div>
+        <a class="aw-link" asp-action="HandoverReviews" asp-route-orderN="@draft.OrderN" asp-fragment="hr-detail">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>Към прегледа на предаването
+        </a>
+    </header>
+    @if (Model.Error != null)
+    {
+        <p id="hi-error" role="alert" class="alert alert-danger">@Model.Error</p>
+    }
+    @if (Model.Existing is { } existing)
+    {
+        <section class="aw-panel" id="hi-existing">
+            <h2>Продажбата вече е фактурирана</h2>
+            <a class="aw-link" asp-action="IssuedInvoice" asp-route-n="@existing.N">
+                <i class="bi bi-receipt" aria-hidden="true"></i>Отвори фактура №@existing.Name
+            </a>
+        </section>
+    }
+    else
+    {
+        <div class="hi-grid">
+            <aside class="aw-panel hi-context" aria-labelledby="hi-sale-title">
+                <div class="aw-head">
+                    <h2 id="hi-sale-title"><i class="bi bi-bag-check" aria-hidden="true"></i>Продажбата</h2>
+                    <strong class="hi-total">@Euro(Model.Sale)</strong>
+                </div>
+                <dl class="aw-labels">
+                    <div><dt>Предаване</dt><dd>@Day(Model.HandoverOn) г.</dd></div>
+                    @if (Model.DeliveredOn is DateOnly delivered)
+                    {
+                        <div><dt>Получаване от клиента</dt><dd>@Day(delivered) г.</dd></div>
+                    }
+                    <div><dt>Дата на разписката</dt><dd>@Day(receipt.DocumentDate) г.</dd></div>
+                    @foreach (var payment in Model.Payments)
+                    {
+                        <div>
+                            <dt>@PaymentName(payment.Kind) №@payment.N<small>@Day(payment.Day) г. · @payment.Method</small></dt>
+                            <dd>@Euro(payment.Amount)</dd>
+                        </div>
+                    }
+                    <div><dt>Платено общо</dt><dd>@Euro(Model.Paid)</dd></div>
+                    <div class="@(balance == 0 ? "hi-settled" : "")">
+                        <dt>@(balance < 0 ? "Надплатено" : "Остатък за плащане")</dt><dd>@Euro(Math.Abs(balance))</dd>
+                    </div>
+                </dl>
+                <p class="hi-info">Плащанията остават по същата поръчка. Няма ново вземане или повторно изписване на стоката.</p>
+                @if (!Model.IsPreview)
+                {
+                    <details class="hi-lines">
+                        <summary>Редове по разписката</summary>
+                        <dl class="aw-labels">
+                            @foreach (var line in draft.Totals.Lines)
+                            {
+                                <div>
+                                    <dt>@line.Item.Name<small>@line.Quantity @line.Item.Unit@(line.Item.Sku == null ? "" : " · " + line.Item.Sku)</small></dt>
+                                    <dd>@Euro(line.Total)</dd>
+                                </div>
+                            }
+                        </dl>
+                    </details>
+                }
+                @if (Model.Periods.Length > 0)
+                {
+                    <section id="hi-periods">
+                        <h3>Месечни отчети</h3>
+                        @foreach (var period in Model.Periods)
+                        {
+                            <div class="hi-month">
+                                <a class="aw-link" asp-action="SalesReport" asp-route-month="@(period.Month.ToString("yyyy-MM", CultureInfo.InvariantCulture))">
+                                    @period.Month.ToString("MMMM yyyy", bg) · @(period.Number == null ? "Проект" : "Отчет №" + period.Number)
+                                </a>
+                                <strong>@Euro(period.Total)</strong>
+                                <small>@(period.Included ? "Продажбата е включена." : "Продажбата не е включена.")</small>
+                            </div>
+                        }
+                        <p>Проверете отделно как е отчетена продажбата. Приключените отчети се запазват.</p>
+                    </section>
+                }
+            </aside>
+            <section id="hi-review" class="aw-panel hi-review" aria-label="Сверка на фактурата">
+                <nav aria-label="Има ли издадена фактура?" class="hi-tabs">
+                    @foreach (var (key, label) in new[] { ("External", "Има външна фактура"), ("New", "Няма издадена фактура"), ("Unknown", "Неизяснено") })
+                    {
+                        <a asp-action="HistoricalInvoice" asp-route-n="@receipt.N" asp-route-mode="@key" asp-route-recipientN="@draft.RecipientN"
+                           asp-fragment="hi-review" data-hi-mode="@key" aria-current="@(Model.Mode == key ? "page" : null)">@label</a>
+                    }
+                </nav>
+                @if (Model.Problem != null)
+                {
+                    <p class="aw-warn" id="hi-problem" role="alert">@Model.Problem</p>
+                }
+                @if (unknown)
+                {
+                    <h2>Проверете дали има фактура</h2>
+                    <ol class="hi-steps">
+                        <li>Проверете регистъра в Алгара, включително анулираните, заменените и самостоятелните фактури.</li>
+                        <li>Потърсете оригинала във „Фактурник“, при клиента и в счетоводния архив за периода.</li>
+                        <li>Сравнете ЕИК, получател, артикули, количества и стойност. Само съвпадение на сумата не е достатъчно.</li>
+                    </ol>
+                    <a class="aw-link" asp-action="Invoices" target="_blank" rel="noopener">
+                        Регистър на фактурите <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                    </a>
+                    @if (Model.Ticket != null)
+                    {
+                        <form asp-action="DeferHistoricalInvoice" asp-route-n="@receipt.N" method="post" asp-antiforgery="true" id="hi-defer-form">
+                            <input type="hidden" name="ticket" value="@Model.Ticket" />
+                            <label for="hi-reason">Какво остава да се провери?</label>
+                            <textarea class="form-control" id="hi-reason" name="reason" rows="3" maxlength="400" required aria-describedby="hi-defer-hint">@Model.Input.Note</textarea>
+                            <small id="hi-defer-hint">Вътрешна бележка до 400 знака. Не се издава и не се свързва фактура.</small>
+                            <p data-hi-status role="status"></p>
+                            <button type="submit" class="btn btn-primary" id="hi-defer">
+                                <i class="bi bi-clock" aria-hidden="true"></i>Запази за сверка
+                            </button>
+                        </form>
+                    }
+                }
+                else if (Model.IsPreview && Model.Problem == null)
+                {
+                    <h2>@(external ? "Преглед на свързването" : "Преглед на новата фактура")</h2>
+                    <p class="hi-info">@(external
+                        ? "Сверете данните с оригинала. При свързване се запазват неговият номер и датите."
+                        : "Проектът няма номер. Алгара определя номера при потвърдено издаване.")</p>
+                    <dl class="aw-labels">
+                        <div><dt>Получател</dt><dd>@draft.Recipient?.Name</dd></div>
+                        <div><dt>Дата на издаване</dt><dd>@Day(draft.InvoiceDate) г.</dd></div>
+                        <div><dt>Данъчно събитие</dt><dd>@Day(draft.TaxDate) г.</dd></div>
+                        <div><dt>Период за отчитане</dt><dd>@Model.Input.Period</dd></div>
+                        <div><dt>Начин на плащане</dt><dd>@draft.PaymentMethod</dd></div>
+                    </dl>
+                    <h3>Основание за периода</h3>
+                    <p class="hi-note">@Model.Input.Note</p>
+                    <a href="#hi-draft" class="aw-link">Към данните за потвърждение <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+                }
+                else if (Model.Problem == null)
+                {
+                    <partial name="_HistoricalInvoiceEditor" model="Model" />
+                }
+                @if (!unknown)
+                {
+                    <a class="aw-link hi-defer-link" asp-action="HistoricalInvoice" asp-route-n="@receipt.N" asp-route-mode="Unknown"
+                       asp-route-recipientN="@draft.RecipientN" asp-fragment="hi-defer-form">
+                        <i class="bi bi-clock" aria-hidden="true"></i>Остави за сверка
+                    </a>
+                }
+            </section>
+        </div>
+        @if (Model.IsPreview && Model.Problem == null && !unknown)
+        {
+            <partial name="_HistoricalInvoiceConfirmation" model="Model" />
+        }
+    }
+    @if (Model.History.Length > 0)
+    {
+        <details class="aw-panel mt-3" id="hi-history" open="@(Model.Existing != null)">
+            <summary>История на сверката · @Model.History.Length</summary>
+            <ol class="aw-history">
+                @foreach (var entry in Model.History.OrderByDescending(e => e.Created))
+                {
+                    <li>
+                        <strong>@(entry.Action switch
+                        {
+                            "External" => "Свързана външна фактура",
+                            "New" => "Издадена нова фактура",
+                            _ => "Оставена за сверка"
+                        })</strong>
+                        <small>@TimeZoneInfo.ConvertTime(entry.Created, zone).ToString("dd.MM.yyyy HH:mm")
+                            @if (!string.IsNullOrEmpty(entry.Actor)) { <span> · @entry.Actor</span> }
+                        </small>
+                        <p>@entry.Reason</p>
+                    </li>
+                }
+            </ol>
+        </details>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/admin-historical-invoice.js" asp-append-version="true" defer></script>
+}

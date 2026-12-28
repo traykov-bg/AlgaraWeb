@@ -1,0 +1,73 @@
+﻿@model HistoricalInvoicePage
+@{
+    var draft = Model.Draft;
+    var external = Model.Mode == "External";
+    var bg = CultureInfo.GetCultureInfo("bg-BG");
+    string Euro(decimal amount) => amount.ToString("N2", bg) + " €";
+}
+<section id="hi-draft" aria-label="@(external ? "Сверка с оригинала" : "Проект на нова фактура")">
+    @if (external)
+    {
+        <article class="aw-panel hi-original">
+            <header class="aw-head">
+                <h2>Външна фактура №@Model.Input.Number от @draft.InvoiceDate.ToString("dd.MM.yyyy") г.</h2>
+                <span class="aw-tag muted">Данни за сверка</span>
+            </header>
+            <div class="hi-parties">
+                <div><small>Доставчик</small><partial name="_InvoiceParty" model="draft.Issuer" /></div>
+                <div><small>Получател</small><partial name="_InvoiceParty" model="draft.Recipient" /></div>
+            </div>
+            <table class="wh-table" aria-label="Редове за сверка с оригинала">
+                <thead>
+                    <tr>
+                        <th>Артикул или услуга</th><th>Количество</th><th>Ед. цена без ДДС</th>
+                        <th>Отстъпка</th><th>Основа</th><th>С ДДС</th>
+                    </tr>
+                </thead>
+                <tbody><partial name="_InvoiceLines" model="draft.Totals.Lines" /></tbody>
+            </table>
+            <dl class="aw-labels">
+                <div><dt>Данъчна основа</dt><dd>@Euro(draft.Totals.Net)</dd></div>
+                <div><dt>ДДС</dt><dd>@Euro(draft.Totals.Vat)</dd></div>
+                <div><dt>Общо с ДДС</dt><dd><strong>@Euro(draft.Totals.Total)</strong></dd></div>
+            </dl>
+        </article>
+    }
+    else
+    {
+        <partial name="_InvoicePaper" model="draft" />
+    }
+</section>
+<form class="aw-panel" asp-action="ConfirmHistoricalInvoice" asp-route-n="@draft.Receipt.N" asp-antiforgery="true"
+      method="post" id="hi-confirm-form" enctype="@(external ? "multipart/form-data" : "application/x-www-form-urlencoded")" autocomplete="off">
+    <input type="hidden" name="token" value="@Model.IssueToken" />
+    <h2>@(external ? "Свързване с оригинала" : "Издаване на фактурата")</h2>
+    @if (external)
+    {
+        <p>Оригиналът се съхранява при свързването. Не се издава втора фактура.</p>
+        <partial name="_ExternalFileField" model='@("Оригинал на фактурата")' />
+        @if (draft.LastNumber is long last && long.TryParse(Model.Input.Number, out var number) && number > last)
+        {
+            <p class="aw-warn">Номерът на оригинала е по-висок от последния номер на фирмата. При свързване броячът ще се промени от @last.ToString("D10") на @Model.Input.Number.</p>
+        }
+    }
+    else if (draft.LastNumber == 0)
+    {
+        <p class="aw-warn">Номерацията започва от 0000000001. Ако продължавате от друга програма, първо сверете последния използван номер в „Служебни регистри“.</p>
+    }
+    <label class="hi-confirm">
+        <input type="checkbox" class="form-check-input" id="hi-confirmed" name="confirmed" value="true" required />
+        <span>
+            @(external ? "Сверих оригинала и потвърждавам свързването му" : "Проверих проекта и потвърждавам издаването на фактура")
+            за <strong>@Euro(draft.Totals.Total)</strong> по стокова разписка №@draft.Receipt.Number.
+        </span>
+    </label>
+    <p data-hi-status role="status"></p>
+    <div class="aw-actions">
+        <button id="hi-confirm" type="submit" class="btn btn-primary">
+            <i class="bi @(external ? "bi-link-45deg" : "bi-receipt")" aria-hidden="true"></i>@(external ? "Свържи с разписката" : "Издай фактура")
+        </button>
+        <a asp-action="HistoricalInvoice" asp-route-n="@draft.Receipt.N" asp-route-mode="@Model.Mode"
+           asp-route-recipientN="@draft.RecipientN" asp-fragment="hi-review" class="btn btn-outline-secondary">Към сверката</a>
+    </div>
+</form>

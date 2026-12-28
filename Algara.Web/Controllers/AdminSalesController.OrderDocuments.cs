@@ -16,7 +16,8 @@ public sealed partial class AdminSalesController
         nameof(Customers) or nameof(Preview) or nameof(Issue) or nameof(Handover) or nameof(IssueHandover) or
         nameof(CancelHandover) or nameof(ConfirmCancelHandover) => OrderDocumentMode.Stock,
 
-        nameof(InvoiceReceipts) or nameof(Invoice) or nameof(IssueInvoice) or nameof(Advances) or
+        nameof(HistoricalInvoice) or nameof(PreviewHistoricalInvoice) or nameof(ConfirmHistoricalInvoice) or
+        nameof(DeferHistoricalInvoice) or nameof(InvoiceReceipts) or nameof(Invoice) or nameof(IssueInvoice) or nameof(Advances) or
         nameof(Advance) or nameof(IssueAdvance) or nameof(CreditFromInvoice) or nameof(CreditNotes) or
         nameof(CreditNote) or nameof(IssueCreditNote) or nameof(DebitNote) or nameof(PreviewDebitNote) or
         nameof(IssueDebitNote) or nameof(CombinedInvoice) or nameof(PreviewCombinedInvoice) or

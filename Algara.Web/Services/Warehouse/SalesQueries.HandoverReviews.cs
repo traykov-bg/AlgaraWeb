@@ -221,7 +221,9 @@ public sealed partial class SalesQueries
                 data.Entry.Done ? null : problem, manage && HandoverReviewQueue.MayLeave(data.Plan?.Kind), ticket, freeDelivery)
             {
                 DeliveryDate = date,
-                CheckInvoice = data.CatalogueSale && !string.IsNullOrWhiteSpace(o.InvoiceDetails)
+                HistoricalInvoice = data.CatalogueSale && data.Entry.ReceiptN.HasValue,
+                CheckInvoice = data.CatalogueSale && !string.IsNullOrWhiteSpace(o.InvoiceDetails) &&
+                    (data.Entry.ReceiptN is not int n || await InvoiceLinkAsync(n, company.N, ct) == null)
             };
         }
         var list = showStock && selected != null && !done

@@ -81,7 +81,7 @@ public sealed class CustomerDocumentAccess(ShopDbContext db, int userN, bool can
 
     public async Task<InvoicePreview?> InvoiceAsync(int n, CancellationToken ct)
     {
-        var invoice = await Invoices().Include(i => i.Receipts)
+        var invoice = await Invoices().Include(i => i.Receipts).ThenInclude(r => r.Document)
             .Include(i => i.Items).ThenInclude(l => l.Details)
             .Include(i => i.Items).ThenInclude(l => l.SourceInvoiceItem).ThenInclude(l => l!.Invoice)
             .AsSplitQuery().SingleOrDefaultAsync(i => i.N == n, ct);

@@ -112,7 +112,9 @@ public sealed record InvoicePreview : InvoicePage
     public required string Store { get; init; }
     public required string[] CreditNumbers { get; init; }
     public override int OrderN => Receipt.OrderN;
-    public override DateOnly TaxDate => Combined ? Parts.Max(p => p.Receipt.DocumentDate) : Receipt.DocumentDate;
+    public DateOnly? HistoricalTaxDate { get; init; }
+    public override DateOnly TaxDate => Combined ? Parts.Max(p => p.Receipt.DocumentDate)
+        : HistoricalTaxDate ?? Receipt.DocumentDate;
     public AdvanceDeduction[] Deductions { get; init; } = [];
     public AdvancePayment[] UnbilledPayments { get; init; } = [];
     // Historic deposits were covered by the original invoices even if refunded later.
