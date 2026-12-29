@@ -11,6 +11,7 @@
     if (Model.Search != null) filters["search"] = Model.Search;
     if (Model.Delivery.HasValue) filters["delivery"] = Model.Delivery.Value.ToString();
     if (Model.StatusFilter.HasValue) filters["status"] = Model.StatusFilter.Value.ToString();
+    if (Model.SplitRequested) filters["splitRequested"] = "true";
     var pager = new Algara.Web.ViewModels.Admin.ReportPager("Orders", Model.Page, Model.Pages, Model.Count, Model.PageSize, filters);
 }
 @section Styles { <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" /> }
@@ -25,6 +26,7 @@
 </header>
 <form method="get" asp-action="Orders" class="aw-tools" data-work-filters>
     <input type="hidden" name="status" value="@Model.StatusFilter" />
+    @if (Model.SplitRequested) { <input type="hidden" name="splitRequested" value="true" /> }
     <input type="hidden" name="pageSize" value="@Model.PageSize" />
     <input name="search" value="@Model.Search" class="form-control" type="search" maxlength="200" aria-label="Търсене на поръчки"
            placeholder="Номер, име, град или телефон" title="Търсене по номер, име, град, телефон, имейл или товарителница" />
@@ -40,7 +42,9 @@
 </form>
 <div data-work-results>
     <nav class="op-tabs" aria-label="Статус на поръчката">
-        <a asp-action="Orders" asp-route-search="@Model.Search" asp-route-delivery="@Model.Delivery" asp-route-pageSize="@Model.PageSize" aria-current="@(Model.StatusFilter == null ? "page" : null)">Всички · @Model.Counts.Values.Sum()</a>
+        <a asp-action="Orders" asp-route-search="@Model.Search" asp-route-delivery="@Model.Delivery" asp-route-pageSize="@Model.PageSize" aria-current="@(Model.StatusFilter == null && !Model.SplitRequested ? "page" : null)">Всички · @Model.Counts.Values.Sum()</a>
+        <a asp-action="Orders" asp-route-splitRequested="true" asp-route-search="@Model.Search" asp-route-delivery="@Model.Delivery"
+           asp-route-pageSize="@Model.PageSize" aria-current="@(Model.SplitRequested ? "page" : null)">Заявки за разделяне · @Model.SplitRequestCount</a>
         @foreach (var s in Enum.GetValues<OrderStatus>())
         {
             <a asp-action="Orders" asp-route-status="@s" asp-route-search="@Model.Search" asp-route-delivery="@Model.Delivery" asp-route-pageSize="@Model.PageSize"
@@ -50,7 +54,16 @@
     <section class="aw-list" aria-label="Поръчки">
         @if (Model.Count == 0)
         {
-            <div class="p-4 text-center text-muted">Няма поръчки за избраните филтри.
+            <div class="p-4 text-center text-muted">
+                @if (Model.SplitRequested)
+                {
+                    <p>Няма чакащи заявки за разделяне при тези филтри.</p>
+                    <p>Тук се показват заявките на клиентите от подаването на поръчката до разделяне, оттегляне или отпадане на нуждата от разделяне. Разделянето е възможно след потвърждение и преди издаване на товарителница.</p>
+                }
+                else
+                {
+                    <span>Няма поръчки за избраните филтри.</span>
+                }
                 <a class="aw-link" asp-action="Orders">Изчисти филтрите</a>
             </div>
         }
@@ -90,6 +103,11 @@
                     <span>@AdminOrderRead.Label(delivery.Method())<small>@location</small></span>
                     <span>
                         <span class="aw-tag @AdminOrderRead.Tone(order.Status)">@AdminOrderRead.Status(order.Status)</span>
+                        @if (row.SplitRequested)
+                        {
+                            <small><strong>Заявено разделяне</strong></small>
+                            @if (order.Status == OrderStatus.Pending) { <small>След потвърждение</small> }
+                        }
                         @if (order.CreationChannel == "DirectSale") { <small>Директна продажба</small> }
                         <small staff-permission="Sales.View">
                             <i class="bi bi-file-earmark-text" aria-hidden="true"></i> Документи · @row.DocumentCount

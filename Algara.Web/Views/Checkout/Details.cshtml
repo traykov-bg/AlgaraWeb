@@ -37,6 +37,7 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/store-received.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/store-order-payment.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/order-lead-times.css" asp-append-version="true" />
 }
 <div id="receipt" class="store-wrap">
     <section class="rxHero">
@@ -62,6 +63,7 @@
     <div class="rxColumns">
         <partial name="_ReceiptBill" model="Model" />
         <div>
+            <partial name="_OrderLeadTimes" model="order" />
             <partial name="_ReceiptDelivery" model="Model" />
             <div class="rxNeed">
                 <partial name="_ReceiptIcon" model='"chat"' /> @C["Questions"]

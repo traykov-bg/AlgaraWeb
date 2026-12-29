@@ -30,7 +30,7 @@ function fixture({ guest = true, hash = '', site = false } = {}) {
         'checkout-review-button', 'checkout-submit', 'checkout-lines', 'invoice-fields', 'order-heading',
         'order-delivery-step', 'order-review-step', 'payment-note', 'quote-status', 'quote-retry', 'quote-address',
         'quote-google', 'quote-count', 'quote-before', 'quote-discount', 'quote-goods', 'quote-delivery', 'quote-total',
-        'review-name', 'review-email', 'review-phone', 'review-method', 'review-address', 'review-registration',
+        'review-name', 'review-email', 'review-phone', 'review-method', 'review-address', 'review-registration', 'review-split',
         'review-Note', 'review-Invoice', 'review-payment', 'review-bank', 'payment-pending', 'payment-plan',
         'payment-choices', 'payment-deposit', 'payment-deposit-label', 'payment-deposit-help', 'payment-deposit-reason', 'payment-timing',
         'pay-split', 'pay-full', 'pay-split-amount', 'pay-full-amount', 'payment-title', 'payment-help', 'pay-bank',
@@ -40,7 +40,7 @@ function fixture({ guest = true, hash = '', site = false } = {}) {
     for (const name of [
         'Method', 'City', 'Address', 'AddressDetails', 'PostalCode', 'OfficeCode', 'SubmissionToken', 'QuoteToken',
         'Payment', ...(site ? ['SiteN'] : []),
-        '__RequestVerificationToken', 'TermsAccepted', 'Comment', 'InvoiceRequested', 'InvoiceDetails',
+        '__RequestVerificationToken', 'TermsAccepted', 'Comment', 'InvoiceRequested', 'InvoiceDetails', 'RequestSplit',
         'FirstName', 'LastName', 'Email', 'Phone', ...(guest ? ['CreateAccount', 'Password', 'ConfirmPassword'] : [])
     ]) fields[name] = Object.assign(node(), { name });
     if (guest) nodes['account-fields'] = node();
@@ -159,6 +159,31 @@ test('quote sends only delivery, payment and tokens, omitting contacts, password
     assert.equal(ui.fields.QuoteToken.value, 'quote');
     assert.equal(ui.next.disabled, false);
     assert.equal(ui.submit.disabled, true);
+});
+
+test('earlier receipt is an optional order request, never a price change or a new quote', async () => {
+    const ui = fixture();
+    const request = ui.fields.RequestSplit;
+    request.checked = true;
+    ui.change(request);
+    ui.tick();
+    assert.equal(ui.calls[0].options.body.has('RequestSplit'), false);
+    await ui.respond(0, quote());
+    ui.next.fire('click');
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.nodes['review-split'].hidden, false);
+    ui.fields.TermsAccepted.checked = true;
+    request.checked = false;
+    ui.form.fire('input', { target: request });
+    ui.change(request);
+    assert.equal(ui.review.hidden, false);
+    assert.equal(ui.fields.TermsAccepted.checked, false);
+    assert.equal(ui.nodes['review-split'].hidden, true);
+    assert.equal(ui.post().prevented, true);
+    ui.tick();
+    assert.equal(ui.calls.length, 1);
+    assert.equal(ui.nodes['quote-total'].textContent, '34.90 €');
+    assert.equal(ui.fields.QuoteToken.value, 'quote');
 });
 
 test('server quote refreshes products, totals, discount, shipping, cart badge and payment schedule', async () => {

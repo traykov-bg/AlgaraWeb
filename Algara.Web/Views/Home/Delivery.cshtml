@@ -1,9 +1,12 @@
 ﻿@using Algara.Web.Services.Shipping
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
+@using Algara.Web.ViewModels
+@inject Algara.Web.Services.Checkout.LeadTimes LeadTimes
 @{
     ViewData["FullWidth"] = true;
     ViewData["Title"] = Info["DeliveryTitle"].Value;
+    var timing = await LeadTimes.SettingsAsync(Context.RequestAborted);
 }
 
 @section Styles {
@@ -99,16 +102,24 @@
         <section class="ixTimings" aria-labelledby="timingTitle">
             <div>
                 <h2 id="timingTitle">@T["DeliveryTimeframesTitle"]</h2>
-                <p>@T["DeliveryConfirmationStart"]</p>
+                <p>@T["DeliveryConfirmationStart"] @T[timing.Saturday ? "TimingSaturday" : "TimingWeekdays"]</p>
             </div>
             <dl>
                 <div>
-                    <dt>@T["AvailabilityInStock"]</dt>
-                    <dd>@T["DeliveryInStock", DeliveryPolicy.DeliveryWorkingDays]</dd>
+                    <dt>@T["DeliveryOwnTransportTitle"]</dt>
+                    <dd>@T["DeliveryInStock", StoreTiming.Days(T, timing.TransportDays)]</dd>
+                </div>
+                <div>
+                    <dt>@T["DeliveryCourier"]</dt>
+                    <dd>@T["DeliveryInStock", StoreTiming.Days(T, timing.CourierDays)]</dd>
+                </div>
+                <div>
+                    <dt>@T["DeliveryPickupTitle"]</dt>
+                    <dd>@T["TimingPrep", StoreTiming.Days(T, timing.PickupDays)].</dd>
                 </div>
                 <div>
                     <dt>@T["DeliveryManufacturingTitle"]</dt>
-                    <dd>@T["DeliveryManufacturing", DeliveryPolicy.ManufacturingWorkingDays, DeliveryPolicy.DeliveryWorkingDays]</dd>
+                    <dd>@T["DeliveryManufacturing", StoreTiming.Days(T, timing.ManufacturingDays)]</dd>
                 </div>
                 <div>
                     <dt>@T["AvailabilityInquiry"]</dt>

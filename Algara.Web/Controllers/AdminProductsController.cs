@@ -44,6 +44,7 @@ public partial class AdminController
             EnglishMaterials = english?.Materials,
             WidthCm = product.WidthCm, HeightCm = product.HeightCm, DepthCm = product.DepthCm,
             Price = product.Price, IsCustomizable = product.IsCustomizable, OrderMode = product.OrderMode,
+            ManufacturingDays = product.ManufacturingDays,
             IsFeatured = product.IsFeatured, IsActive = product.IsActive, IsStaffOnly = product.IsStaffOnly, IsService = product.IsService, CategoryN = product.CategoryN,
             SelectedSubCategoryNs = product.ProductSubCategories.Select(s => s.SubCategoryN).ToList(),
             Images = ImageRows(product)
@@ -90,6 +91,8 @@ public partial class AdminController
         // A form opened before this field existed must not reset how the product is sold.
         if (existing != null && Request.HasFormContentType && !ModelState.ContainsKey(nameof(vm.OrderMode)))
             vm.OrderMode = existing.OrderMode;
+        if (existing != null && Request.HasFormContentType && !ModelState.ContainsKey(nameof(vm.ManufacturingDays)))
+            vm.ManufacturingDays = existing.ManufacturingDays;
         PrepareServiceProductInput(vm, existing);
         var ct = HttpContext.RequestAborted;
         var warehouse = await WarehouseAvailability.ActiveCompanyAsync(_shopDb, ct) != null;
@@ -199,7 +202,8 @@ public partial class AdminController
         var stockChanged = effectiveStock != existing?.StockQuantity ||
             vm.Variants.Any(v => v.StockQuantity != previousVariants.GetValueOrDefault(v.N)?.StockQuantity);
         var orderModeChanged = vm.OrderMode != (existing?.OrderMode ?? ProductOrderMode.StockOnly);
-        if ((orderModeChanged || !warehouse && stockChanged) && !await CanAsync("Products.ChangeStock")) return false;
+        var leadTimeChanged = vm.ManufacturingDays != existing?.ManufacturingDays;
+        if ((orderModeChanged || leadTimeChanged || !warehouse && stockChanged) && !await CanAsync("Products.ChangeStock")) return false;
 
         var activityChanged = (vm.IsActive != (existing?.IsActive ?? true) || vm.IsStaffOnly != (existing?.IsStaffOnly ?? false)) || existing != null &&
             (vm.Variants.Any(v => v.IsActive != (previousVariants.GetValueOrDefault(v.N)?.IsActive ?? false)) ||
@@ -267,6 +271,7 @@ public partial class AdminController
         product.DepthCm = vm.DepthCm;
         product.Price = vm.Price;
         product.OrderMode = vm.OrderMode;
+        product.ManufacturingDays = vm.ManufacturingDays;
         product.IsCustomizable = vm.IsCustomizable;
         product.IsFeatured = vm.IsFeatured;
         product.IsActive = vm.IsActive;

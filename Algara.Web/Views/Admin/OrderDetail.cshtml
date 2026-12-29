@@ -68,6 +68,47 @@
             }
         </div>
     </div>
+    @if (OrderSplitRequests.Pending(order, Model.History))
+    {
+        <div class="alert alert-info" role="status">
+            <strong>Клиентът иска да получи наличните артикули по-рано.</strong>
+            @if (order.Status == OrderStatus.Pending)
+            {
+                <span>Първо потвърдете поръчката според условията за плащане. При потвърждение ще проверим отново кои артикули са налични.</span>
+            }
+            else if (OrderSplitService.CanSplit(order))
+            {
+                <span>Преди разделяне уточнете с него количествата, сроковете, разходите за всяка доставка и разпределението на капарото.</span>
+                <a asp-action="OrderSplit" asp-route-n="@order.N" class="alert-link" data-admin-open="wide"
+                   staff-permission="Orders.View,Orders.Split">Прегледай разделянето</a>
+            }
+        </div>
+    }
+    @if (order.Status is OrderStatus.Pending or OrderStatus.Confirmed or OrderStatus.Shipped &&
+        LeadTimes.Read(order) is { } timing)
+    {
+        <section class="aw-panel">
+            <header class="aw-head"><h2>Срокове за изпълнение</h2></header>
+            <div class="p-3 text-break">
+                @if (timing.OfferTerms != null)
+                {
+                    <b>По приетата оферта</b> @timing.OfferTerms
+                }
+                else
+                {
+                    <strong>@(timing.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "Готовност за вземане" : "Очаквана доставка")</strong>
+                    @(timing.ExpectedBy?.ToString("dd.MM.yyyy") ?? $"до {timing.TotalDays} раб. дни след потвърждение")
+                    @foreach (var line in timing.Lines.Where(l => l.ManufacturingDays > 0))
+                    {
+                        var item = order.OrderItems.FirstOrDefault(i => !i.IsService && (line.ItemN > 0 ? i.N == line.ItemN :
+                            i.ProductN == line.ProductN && i.VariantN == line.VariantN));
+                        <div>@item?.ProductName @item?.VariantName · @(line.Quantity - line.ReadyQuantity) бр. за изработка ·
+                            @(line.ReadyBy?.ToString("dd.MM.yyyy") ?? $"до {line.ManufacturingDays} раб. дни")</div>
+                    }
+                }
+            </div>
+        </section>
+    }
     <div class="aw-columns">
         <div class="aw-stack">
             <section class="aw-panel">

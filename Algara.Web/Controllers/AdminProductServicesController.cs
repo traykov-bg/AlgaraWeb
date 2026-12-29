@@ -22,6 +22,7 @@ public partial class AdminController
         vm.WidthCm = vm.HeightCm = vm.DepthCm = null;
         vm.StockQuantity = null;
         vm.OrderMode = ProductOrderMode.StockOnly;
+        vm.ManufacturingDays = null;
         vm.OptionKind = ProductOptionKind.None;
         vm.Variants = [];
         vm.FabricSurcharges = [];
@@ -30,7 +31,7 @@ public partial class AdminController
         vm.IsCustomizable = vm.IsFeatured = false;
         vm.IsStaffOnly = existing?.IsStaffOnly ?? false;
         string[] ignored = [nameof(vm.Materials), nameof(vm.EnglishMaterials), nameof(vm.WidthCm), nameof(vm.HeightCm), nameof(vm.DepthCm),
-            nameof(vm.StockQuantity), nameof(vm.OrderMode), nameof(vm.OptionKind), nameof(vm.Variants), nameof(vm.FabricSurcharges), nameof(vm.ShippingParcels),
+            nameof(vm.StockQuantity), nameof(vm.OrderMode), nameof(vm.ManufacturingDays), nameof(vm.OptionKind), nameof(vm.Variants), nameof(vm.FabricSurcharges), nameof(vm.ShippingParcels),
             nameof(vm.AllowsCourier), nameof(vm.UseCatalogDimensionsForShipping), nameof(vm.IsCustomizable), nameof(vm.IsFeatured), nameof(vm.IsStaffOnly)];
         foreach (var key in ModelState.Keys.Where(key => ignored.Any(field => key == field || key.StartsWith(field + "[", StringComparison.Ordinal) || key.StartsWith(field + ".", StringComparison.Ordinal))).ToArray())
             ModelState.Remove(key);

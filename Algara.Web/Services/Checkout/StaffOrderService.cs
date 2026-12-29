@@ -268,6 +268,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
                 AtUtc=now,ActorId=order.CreatedByStaffId! };
             db.Add(finalized);await db.SaveChangesAsync(ct);order.InquiryOfferN=finalized.N;
         }
+        await new LeadTimes(db).CaptureAsync(order, ct);
         await RegisterStaffOrderAsync(order, new { form.Channel,form.Reason,form.InquiryN,order.InquiryOfferN,form.CopiedFromOrderN,form.PartnerN,form.CustomerUserN,result.Quote.IsTest,CustomerAgreedAtUtc=now }, ct);
         // Only the first successful storefront submission consumes the staff member's cart.
         // Duplicate submissions return above, and failures roll this change back with the order.
@@ -283,7 +284,8 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         {
             identity.EmailOutboxMessages.Add(outbox.Create(email,(result.Quote.IsTest?"[TEST] ":"")+"Algara / Алгара — #"+order.N,
                 (result.Quote.IsTest?"TEST — Тестова куриерска цена. / Test courier quote. ":"")+"Поръчката е записана от наш служител и очаква потвърждение. / Your order was recorded by our staff and awaits confirmation." +
-                (await OrderPaymentPlan.LoadAsync(db,order,ct))?.EmailText(),site+"/Checkout/Access#"+ticket.GuestSecret,null,null));
+                LeadTimes.Read(order)?.EmailText(order) + (await OrderPaymentPlan.LoadAsync(db,order,ct))?.EmailText(),
+                site+"/Checkout/Access#"+ticket.GuestSecret,null,null));
             await identity.SaveChangesAsync(ct);
         }
         await tx.CommitAsync(ct);

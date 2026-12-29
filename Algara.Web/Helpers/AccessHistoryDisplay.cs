@@ -14,6 +14,7 @@ public static class AccessHistoryDisplay
         "RolePermissionsChanged" => "Променени права",
         "AccountDeactivated" => "Изтрит профил",
         "AdminBootstrapped" => "Начален администратор",
+        "DeliveryTimingSaved" => "Променени срокове за изработка и доставка",
         _ => action
     };
 
@@ -44,6 +45,19 @@ public static class AccessHistoryDisplay
         {
             var status = active.GetBoolean() ? "Активен профил" : "Изтрит профил";
             return element.TryGetProperty("Roles", out var roles) ? $"{status}. Роли: {Describe(roles)}" : status;
+        }
+        if (element.ValueKind == JsonValueKind.Object &&
+            element.TryGetProperty("ManufacturingDays", out var make) && make.ValueKind == JsonValueKind.Number &&
+            element.TryGetProperty("TransportDays", out var transport) && transport.ValueKind == JsonValueKind.Number &&
+            element.TryGetProperty("CourierDays", out var courier) && courier.ValueKind == JsonValueKind.Number &&
+            element.TryGetProperty("PickupDays", out var pickup) && pickup.ValueKind == JsonValueKind.Number &&
+            element.TryGetProperty("Saturday", out var saturday) && saturday.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+            element.TryGetProperty("ClosedDates", out var days) && days.ValueKind == JsonValueKind.String)
+        {
+            var week = saturday.GetBoolean() ? "понеделник – събота" : "понеделник – петък";
+            var closed = days.GetString();
+            return $"Работни дни за изработка {make}, транспорт {transport}, куриер {courier}, вземане {pickup}. " +
+                $"Работна седмица {week}. Почивни дати {(string.IsNullOrEmpty(closed) ? "няма" : closed.Replace(",", ", "))}.";
         }
         return "—";
     }

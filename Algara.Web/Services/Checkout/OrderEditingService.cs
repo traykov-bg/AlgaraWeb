@@ -240,6 +240,20 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             DeliverySnapshot = deliverySnapshot, OrderItems = targets };
         preview.DepositRequired = PaymentRules.RequiresDeposit(preview);
         form.PreviewTotal = total;
+        var savedTiming = LeadTimes.Read(order);
+        var changedTiming = savedTiming != null && (savedTiming.Method != destination.Method ||
+            !order.OrderItems.Where(i => !i.IsService).OrderBy(i => i.N)
+                .Select(i => (i.N, i.ProductN, i.VariantN, i.Quantity, i.IndividualManufacture))
+                .SequenceEqual(targets.Where(i => !i.IsService).OrderBy(i => i.N)
+                    .Select(i => (i.N, i.ProductN, i.VariantN, i.Quantity, i.IndividualManufacture))));
+        if (changedTiming)
+        {
+            preview.ConfirmedAtUtc = order.ConfirmedAtUtc;
+            preview.InquiryN = order.InquiryN;
+            preview.InquiryOfferN = order.InquiryOfferN;
+            await new LeadTimes(db).CaptureAsync(preview, ct, savedTiming, OrderTime.Day(now));
+            form.PreviewTiming = LeadTimes.Read(preview);
+        }
         form.Paid = paid;
         form.DepositShortfall = order.Status == OrderStatus.Confirmed ? Math.Max(0m, PaymentRules.Deposit(preview, preview.DepositExempt == true) - paid) : 0m;
         var fingerprint = Fingerprint(n, form, actor, targets, quote);
@@ -298,6 +312,13 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
                 Reason = form.Reason.Trim(), CustomerAgreedAtUtc = now, order.InquiryOfferN, order.DepositRecheckRequired }, JsonOptions) });
         await db.SaveChangesAsync(ct);
         if (order.TotalAmount != total) throw new InvalidOperationException("The saved order total differs from the agreed line total.");
+        if (changedTiming)
+        {
+            // New item identifiers are available only after the first save.
+            await new LeadTimes(db).CaptureAsync(order, ct, savedTiming, OrderTime.Day(now));
+            await OrderSplitRequests.ReconcileAsync(db, order, actorId, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
         if (companyN.HasValue && order.Status == OrderStatus.Confirmed)
         {
             if (!await WarehouseReservations.AllocateAsync(db, companyN.Value, order, false,
@@ -436,6 +457,6 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         {
             n, form.Version, form.Details, Reason = form.Reason.Trim(), Actor = actor.FindFirstValue(ClaimTypes.NameIdentifier),
             Session = actor.FindFirstValue("SessionId"), Stamp = actor.FindFirstValue("SecurityStamp"), Lines = Snapshot(targets),
-            quote?.Office, quote?.IsTest, quote?.DistanceKm, quote?.ResolvedAddress
+            quote?.Office, quote?.IsTest, quote?.DistanceKm, quote?.ResolvedAddress, form.PreviewTiming
         }))));
 }

@@ -77,6 +77,10 @@ namespace Algara.Web.ViewModels.Admin
         [EnumDataType(typeof(ProductOrderMode), ErrorMessage = "Изберете валиден начин на поръчване.")]
         public ProductOrderMode OrderMode { get; set; } = ProductOrderMode.StockOnly;
 
+        [Display(Name = "Срок за изработка на този модел в работни дни")]
+        [Range(1, 180, ErrorMessage = "Въведете от 1 до 180 работни дни или оставете полето празно.")]
+        public int? ManufacturingDays { get; set; }
+
         public ProductOptionKind OptionKind { get; set; }
         [Range(0, 1_000_000)]
         public int? StockQuantity { get; set; }

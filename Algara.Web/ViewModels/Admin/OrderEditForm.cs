@@ -16,6 +16,7 @@ public sealed class OrderEditForm
     public bool CustomerAgreed { get; set; }
     [BindNever, ValidateNever] public Order Order { get; set; } = null!;
     [BindNever, ValidateNever] public decimal? PreviewTotal { get; set; }
+    [BindNever, ValidateNever] public Services.Checkout.LeadEstimate? PreviewTiming { get; set; }
     [BindNever, ValidateNever] public decimal Paid { get; set; }
     [BindNever, ValidateNever] public decimal DepositShortfall { get; set; }
     [BindNever, ValidateNever] public bool CanViewPayments { get; set; }

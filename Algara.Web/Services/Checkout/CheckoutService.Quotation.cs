@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Algara.Web.Services.Checkout;
 
 internal sealed record CheckoutPreview(DeliveryQuote? Quote = null, CheckoutPaymentPolicy? Policy = null,
-    string? Fingerprint = null, string? ErrorKey = null);
+    string? Fingerprint = null, string? ErrorKey = null, LeadEstimate? Estimate = null);
 
 public sealed partial class CheckoutService
 {
@@ -49,6 +49,8 @@ public sealed partial class CheckoutService
         var effective = policy.Normalize(selected, result.Quote.Total);
         if (submitting && effective != form.Payment) return new(ErrorKey: "Changed");
         form.Payment = effective;
-        return new(result.Quote, policy, CheckoutTokens.Fingerprint(snapshot, form, result.Quote, JsonSerializer.Serialize(policy)));
+        var estimate = await new LeadTimes(db).EstimateAsync(snapshot, form.Method, ct);
+        return new(result.Quote, policy, CheckoutTokens.Fingerprint(snapshot, form, result.Quote,
+            JsonSerializer.Serialize(new { policy, estimate })), Estimate: estimate);
     }
 }

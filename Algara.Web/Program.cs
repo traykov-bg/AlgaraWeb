@@ -115,6 +115,9 @@ try
     builder.Services.AddScoped<Algara.Web.Services.Checkout.CheckoutService>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.OrderLifecycleService>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.OrderSplitService>();
+    builder.Services.AddScoped<Algara.Web.Services.Checkout.LeadTimes>();
+    builder.Services.AddScoped<Algara.Web.Services.Checkout.OrderSplitRequests>();
+    builder.Services.AddScoped<Algara.Web.Services.Shipping.DeliveryTimingSettingsService>();
     builder.Services.AddScoped<Algara.Web.Services.Checkout.OrderEditingService>();
     builder.Services.AddScoped<Algara.Web.Services.Scheduling.VisitSchedulingService>();
     builder.Services.AddScoped<Algara.Web.Services.Scheduling.ScheduleRosterService>();

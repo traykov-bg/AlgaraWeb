@@ -35,6 +35,20 @@ namespace Algara.Data.Data
             ConfigureOrderLines(modelBuilder);
             ConfigureScheduling(modelBuilder);
             ConfigureCustomerDossiers(modelBuilder);
+            modelBuilder.Entity<DeliveryTimingSettings>(b =>
+            {
+                b.ToTable("DeliveryTimingSettings", table =>
+                {
+                    table.HasCheckConstraint("CK_DeliveryTimingSettings_Limits",
+                        "[N] = 1 AND [ManufacturingDays] BETWEEN 1 AND 180 AND [TransportDays] BETWEEN 1 AND 60 AND [CourierDays] BETWEEN 1 AND 60 AND [PickupDays] BETWEEN 0 AND 60");
+                });
+                b.HasKey(x => x.N);
+                b.Property(x => x.N).ValueGeneratedNever();
+                b.Property(x => x.ClosedDates).HasMaxLength(1320).IsRequired();
+                b.Property(x => x.RowVersion).IsRowVersion();
+            });
+            modelBuilder.Entity<Product>().ToTable("Products", t => t.HasCheckConstraint("CK_Products_ManufacturingDays",
+                "[ManufacturingDays] IS NULL OR ([IsService] = 0 AND [ManufacturingDays] BETWEEN 1 AND 180)"));
             modelBuilder.HasSequence<long>("ProductSkuNumbers").StartsAt(1).IncrementsBy(1);
             modelBuilder.HasSequence<long>("ProductVariantSkuNumbers").StartsAt(1).IncrementsBy(1);
 

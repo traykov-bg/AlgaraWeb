@@ -6,6 +6,9 @@
     var errors = !ViewData.ModelState.IsValid;
 }
 <form class="cfg" asp-action="Index" method="post" autocomplete="off">
+    <a asp-controller="AdminDeliveryTiming" asp-action="Index" class="d-inline-flex align-items-center gap-2">
+        <i class="bi bi-calendar3" aria-hidden="true"></i>Срокове за изработка и доставка
+    </a>
     <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
     <details class="cfg-panel cfg-ship" open>
         <summary>

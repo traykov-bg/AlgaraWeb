@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="~/css/delivery-quote.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/store-checkout.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/checkout-choice.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-timing.css" asp-append-version="true" />
 }
 <div class="store-wrap store-order">
     <partial name="_OrderHead" model="Model.Cart" />
@@ -143,6 +144,7 @@
                                 <small id="plan-final-when" data-breakdown="@C["PayCourierBreakdown"]"></small>
                             </div>
                         </div>
+                        @await Component.InvokeAsync("StoreTiming", new { cart = Model.Cart, couriers = Model.EnabledCouriers, requestSplit = Model.RequestSplit })
                         <button id="checkout-review-button" type="button" class="order-primary" disabled>
                             @C["ReviewTitle"]<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
                         </button>
@@ -167,4 +169,5 @@
     <script src="~/js/checkout-delivery.js" asp-append-version="true"></script>
     <script src="~/js/delivery-quote.js" asp-append-version="true"></script>
     <script src="~/js/checkout.js" asp-append-version="true"></script>
+    <script src="~/js/store-timing.js" asp-append-version="true"></script>
 }

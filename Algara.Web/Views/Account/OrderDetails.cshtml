@@ -22,6 +22,7 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/store-profile.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/store-order-payment.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/order-lead-times.css" asp-append-version="true" />
 }
 <div class="store-wrap prAccount">
     <div class="prLayout">
@@ -139,7 +140,10 @@
                 }
                 else
                 {
-                    @await Html.PartialAsync("_ProfileDelivery", (order, delivery, Model.Payment != null))
+                    <div class="prReceiving">
+                        <partial name="_OrderLeadTimes" model="order" />
+                        @await Html.PartialAsync("_ProfileDelivery", (order, delivery, Model.Payment != null))
+                    </div>
                 }
             </div>
         </section>

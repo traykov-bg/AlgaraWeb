@@ -63,6 +63,10 @@
                 <div>
                     <h2>@T["Receiving"]</h2>
                     <p>@T[Model.AllowsCourier ? "PickupOrCourier" : "PickupOrOwn"]</p>
+                    @if (Model.OrderMode != ProductOrderMode.InquiryOnly)
+                    {
+                        <p>@ViewData["PickupLead"].</p>
+                    }
                 </div>
             }
         </section>

@@ -1,0 +1,100 @@
+﻿.store-timing {
+    margin: 20px 0;
+    padding-block: 16px;
+    border-block: 1px solid var(--order-rule);
+    font-size: 14px;
+    line-height: 1.45;
+}
+.store-timing h2, .timing-only-method, .timing-mode {
+    display: block;
+    margin: 0 0 6px;
+    color: var(--store-dim);
+    font: 600 13px/1.35 "Segoe UI", Arial, sans-serif;
+    letter-spacing: .01em;
+}
+.timing-mode { margin-bottom: 12px; }
+.timing-mode select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-top: 6px;
+    padding: 8px;
+    min-height: 44px;
+    font-size: 15px;
+    font-weight: 400;
+    background: var(--store-cream);
+    color: var(--store-ink);
+    border: 1px solid #c9bfb1;
+    border-radius: 9px;
+}
+.timing-switch {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 0 15px;
+    border-bottom: 1px solid var(--order-rule);
+    gap: 5px;
+}
+.timing-switch .timing-compare { flex-basis: 100%; color: var(--store-dim); font-size: 13px; }
+.store-timing p.timing-request { font-weight: 600; color: var(--store-ink); }
+.timing-opt-in {
+    margin-top: 15px;
+    border: 1px solid var(--order-rule);
+    border-radius: 11px;
+    background: var(--store-cream);
+    padding: 0 13px 12px;
+}
+.timing-opt-in:has(input:checked) { border-color: var(--store-accent); }
+.timing-opt-in .checkout-check {
+    margin: 0;
+    padding: 11px 0 6px;
+    min-height: 44px;
+    font-weight: 600;
+}
+.timing-opt-in p { margin: 0; }
+#review-split { color: var(--store-accent); font-weight: 600; }
+.timing-switch button {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    color: var(--store-dim);
+    border-bottom: 2px solid transparent;
+    padding-block: 4px 8px;
+    font-size: 13px;
+    font-weight: 500;
+    text-wrap: balance;
+}
+.timing-switch button[aria-pressed=true] {
+    border-color: var(--store-accent);
+    color: var(--store-accent);
+    font-weight: 650;
+}
+.timing-total, .timing-parcel strong {
+    display: block;
+    text-wrap: balance;
+    font: 400 clamp(25px, 2vw, 33px)/1.14 var(--order-serif);
+    letter-spacing: -.025em;
+}
+.timing-total::first-letter, .timing-parcel strong::first-letter { text-transform: uppercase; }
+.timing-leg { margin-top: 6px; }
+.timing-leg::before { content: "•"; color: var(--store-accent); margin-right: 7px; }
+.store-timing p { margin: 10px 0 0; color: var(--store-dim); font-size: 13px; }
+.timing-start { display: flex; align-items: flex-start; gap: 7px; }
+.timing-start svg { width: 17px; height: 17px; margin-top: 2px; }
+.timing-parcel {
+    border-radius: 10px;
+    margin-top: 8px;
+    padding: 10px 13px;
+    background: var(--store-cream);
+    font-size: 13px;
+}
+.timing-parcel strong { margin-top: 4px; font-size: 21px; }
+.cart-manufacture strong { font-weight: 600; }
+.cart-page:has(.cart-line.is-editing) .store-timing { visibility: hidden; }
+/* The combined timing and payment panels can exceed the viewport. */
+#delivery-quote-form .order-aside:has(.store-timing) { position: static; }
+@media (max-height: 940px) {
+    .cart-page .order-aside:has(.store-timing) { position: static; }
+}
+@media (pointer: coarse) {
+    .timing-mode select { font-size: 16px; }
+}

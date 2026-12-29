@@ -5,6 +5,7 @@ using Algara.Identity.Data;
 using Algara.Identity.Authorization;
 using Algara.Web.Helpers;
 using Algara.Web.Services.Payments;
+using Algara.Web.Services.Checkout;
 using Algara.Web.Services;
 using Algara.Web.Services.Scheduling;
 using Algara.Web.Services.Shipping;
@@ -513,7 +514,7 @@ namespace Algara.Web.Controllers
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [RequirePermission("Orders.View")]
         public async Task<IActionResult> Orders(OrderStatus? status = null, string? search = null,
-            int page = 1, int pageSize = ReportPager.DefaultSize, DeliveryMethod? delivery = null)
+            int page = 1, int pageSize = ReportPager.DefaultSize, DeliveryMethod? delivery = null, bool splitRequested = false)
         {
             var ct = HttpContext.RequestAborted;
             var query = _shopDb.Orders.AsNoTracking();
@@ -535,8 +536,18 @@ namespace Algara.Web.Controllers
             }
             var counts = await query.GroupBy(o => o.Status)
                 .Select(g => new { Status = g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Status, g => g.Count, ct);
+            var requests = OrderSplitRequests.PendingOrders(_shopDb.Set<OrderEvent>());
+            var pendingSplits = query.Where(o => (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed) && o.SubmissionId != null &&
+                (o.WaybillNumber == null || o.WaybillNumber == "") && requests.Contains(o.N));
+            var splitCount = counts.ContainsKey(OrderStatus.Pending) || counts.ContainsKey(OrderStatus.Confirmed)
+                ? await pendingSplits.CountAsync(ct) : 0;
+            if (splitRequested)
+            {
+                status = null;
+                query = pendingSplits;
+            }
             if (status.HasValue) query = query.Where(o => o.Status == status);
-            var count = status.HasValue ? counts.GetValueOrDefault(status.Value) : counts.Values.Sum();
+            var count = splitRequested ? splitCount : status.HasValue ? counts.GetValueOrDefault(status.Value) : counts.Values.Sum();
             pageSize = ReportPager.Normalize(pageSize);
             var pages = ReportPager.PageCount(count, pageSize);
             page = Math.Clamp(page, 1, pages);
@@ -549,6 +560,8 @@ namespace Algara.Web.Controllers
 
             var previews = await AdminOrderRead.PreviewsAsync(_shopDb, orders, ct);
             var ids = orders.Select(o => o.N).ToArray();
+            HashSet<int> requestedIds = splitRequested ? ids.ToHashSet() : splitCount == 0 ? [] :
+                await pendingSplits.Where(o => ids.Contains(o.N)).Select(o => o.N).ToHashSetAsync(ct);
             Dictionary<int, decimal>? paid = null;
             if (ids.Length > 0 && await CanAsync("Payments.View"))
                 paid = await _shopDb.OrderPayments.AsNoTracking().Where(p => ids.Contains(p.OrderN))
@@ -586,6 +599,7 @@ namespace Algara.Web.Controllers
             var rows = orders.Select(o => new AdminOrderRowViewModel
             {
                 Order           = o,
+                SplitRequested  = requestedIds.Contains(o.N),
                 DocumentCount   = countsByOrder.GetValueOrDefault(o.N),
                 ReadyInStore    = readyInStore.Contains(o.N),
                 NeedsTransfer   = needsTransfer.Contains(o.N),
@@ -599,6 +613,7 @@ namespace Algara.Web.Controllers
             return View(new AdminOrderListViewModel
             {
                 Rows = rows, StatusFilter = status, Search = search, Counts = counts, Delivery = delivery, SalesActive = salesActive,
+                SplitRequested = splitRequested, SplitRequestCount = splitCount,
                 Page = page, Pages = pages, PageSize = pageSize, Count = count
             });
         }

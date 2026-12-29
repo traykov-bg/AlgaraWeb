@@ -80,19 +80,19 @@
   <data name="DeliveryPickupDescription" xml:space="preserve"><value>Можеш да вземеш поръчката си от магазина, включително големите мебели. Уговори с нас кога да дойдеш, за да е готово всичко.</value></data>
   <data name="DeliveryStoreContact" xml:space="preserve"><value>Адрес и контакти</value></data>
   <data name="DeliveryTimeframesTitle" xml:space="preserve"><value>Кога ще пристигне?</value></data>
-  <data name="DeliveryConfirmationStart" xml:space="preserve"><value>Сроковете започват от момента, в който наш служител потвърди поръчката.</value></data>
-  <data name="DeliveryInStock" xml:space="preserve"><value>До {0} работни дни за доставка.</value></data>
+  <data name="DeliveryConfirmationStart" xml:space="preserve"><value>Срокът започва от потвърждението на поръчката от наш служител. Ако е необходимо капаро или пълно предплащане, първо отчитаме превода.</value></data>
+  <data name="DeliveryInStock" xml:space="preserve"><value>Доставка {0} за налични или вече изработени артикули.</value></data>
   <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Модели с изработка по поръчка</value></data>
-  <data name="DeliveryManufacturing" xml:space="preserve"><value>До {0} работни дни за изработка и още до {1} за доставка.</value></data>
+  <data name="DeliveryManufacturing" xml:space="preserve"><value>Стандартна изработка {0}. За отделни модели срокът е различен. Към най-дългия срок за изработка добавяме времето за доставка или подготовка за вземане.</value></data>
   <data name="DeliveryInquiry" xml:space="preserve"><value>Изпрати запитване за модела. Ще уточним цената и срока в оферта. Поръчка се създава след твоето одобрение.</value></data>
   <data name="DeliveryFaq" xml:space="preserve"><value>Чести въпроси</value></data>
   <data name="DeliveryMixedQuestion" xml:space="preserve"><value>Ако част от мебелите още се изработват?</value></data>
-  <data name="DeliveryMixedOrder" xml:space="preserve"><value>Изпращаме артикулите заедно, когато цялата поръчка е готова. Ако искаш да получиш наличните по-рано, обади ни се, за да ги отделим в друга поръчка.</value></data>
+  <data name="DeliveryMixedOrder" xml:space="preserve"><value>Обикновено изпращаме всичко заедно. Когато част от мебелите са налични, можеш да поискаш да ги получиш по-рано. При оформяне на поръчката постави отметка „Искам да получа наличните по-рано“. Можеш да заявиш разделяне и от самата поръчка преди издаването на товарителница. Разделяме я само след уговорка с теб.</value></data>
   <data name="DeliverySplitCharges" xml:space="preserve"><value>При разделяне преизчисляваме цената на доставката за всяка поръчка и я съгласуваме с теб.</value></data>
   <data name="DeliveryAdditionalServicesTitle" xml:space="preserve"><value>Мога ли да заявя качване и монтаж?</value></data>
   <data name="DeliveryAdditionalServicesDescription" xml:space="preserve"><value>При транспорт от Алгара посочи в коментара към поръчката етажа, дали има асансьор и какъв е достъпът. Уточняваме цената на тези услуги отделно от транспорта. Плащаш ги при доставката.</value></data>
-  <data name="DeliveryPaymentQuestion" xml:space="preserve"><value>Как се плаща при получаване?</value></data>
-  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>Плащаш в магазина, на екипа на Алгара при доставка или с наложен платеж на куриера според избрания начин на получаване.</value></data>
+  <data name="DeliveryPaymentQuestion" xml:space="preserve"><value>Как мога да платя?</value></data>
+  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>Според възможностите при поръчка можеш да платиш по банков път или при получаване на каса, на екипа на Алгара или с наложен платеж на куриера. При изработка или транспорт от Алгара обичайно се изисква капаро по банков път преди потвърждение. Ако избереш и остатъкът да е по банка, ще ти пишем при готовност, за да го преведеш преди получаване или изпращане. Можеш да преведеш и цялата сума предварително.</value></data>
   <data name="DeliveryVariantQuestion" xml:space="preserve"><value>Важи ли срокът за всички цветове?</value></data>
   <data name="DeliveryVariantStock" xml:space="preserve"><value>Наличността е за избрания цвят или съчетание от дамаска и цвят. Когато няма посочена наличност, попитай ни за срока на конкретния вариант.</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>Наличността не е уточнена</value></data>
@@ -169,8 +169,34 @@
   <data name="FinalPrice" xml:space="preserve"><value>Крайна цена</value></data>
   <data name="DecreaseQuantity" xml:space="preserve"><value>Намали количеството</value></data>
   <data name="IncreaseQuantity" xml:space="preserve"><value>Увеличи количеството</value></data>
-  <data name="LeadInStock" xml:space="preserve"><value>Доставка до {0} работни дни</value></data>
-  <data name="LeadMadeToOrder" xml:space="preserve"><value>Изработка до {0} работни дни и доставка до {1} работни дни</value></data>
+  <data name="LeadInStock" xml:space="preserve"><value>Доставка {0}</value></data>
+  <data name="LeadMadeToOrder" xml:space="preserve"><value>Изработка {0} и доставка {1}</value></data>
+  <data name="LeadPartial" xml:space="preserve"><value>Доставка {0} за наличните бройки. При недостиг добавяме време за изработка {1}</value></data>
+  <data name="TimingImmediate" xml:space="preserve"><value>в същия ден</value></data>
+  <data name="TimingSingle" xml:space="preserve"><value>до 1 работен ден</value></data>
+  <data name="TimingMultiple" xml:space="preserve"><value>до {0} работни дни</value></data>
+  <data name="TimingStart" xml:space="preserve"><value>След потвърждение от служител. Ако се изисква авансово плащане, първо отчитаме превода.</value></data>
+  <data name="TimingProduction" xml:space="preserve"><value>Изработка {0}</value></data>
+  <data name="TimingPrep" xml:space="preserve"><value>Подготовка за вземане {0}</value></data>
+  <data name="TimingShipping" xml:space="preserve"><value>Доставка {0}</value></data>
+  <data name="TimingPreview" xml:space="preserve"><value>Срок според начина на получаване</value></data>
+  <data name="TimingComparison" xml:space="preserve"><value>Варианти за получаване</value></data>
+  <data name="TimingDelivery" xml:space="preserve"><value>Очаквана доставка</value></data>
+  <data name="TimingPickup" xml:space="preserve"><value>Готовност за вземане</value></data>
+  <data name="TimingParallel" xml:space="preserve"><value>Изработваме моделите едновременно. За общо получаване важи най-дългият срок за изработка.</value></data>
+  <data name="TimingWait" xml:space="preserve"><value>При общо получаване пазим наличните артикули, докато изработим останалите.</value></data>
+  <data name="TimingTogether" xml:space="preserve"><value>Всичко заедно</value></data>
+  <data name="TimingEarlier" xml:space="preserve"><value>Наличните по-рано</value></data>
+  <data name="TimingSeparate" xml:space="preserve"><value>На два пъти</value></data>
+  <data name="TimingReady" xml:space="preserve"><value>Налични · {0} бр. · {1}</value></data>
+  <data name="TimingLater" xml:space="preserve"><value>За изработка · {0} бр. · {1}</value></data>
+  <data name="TimingCompareOnly" xml:space="preserve"><value>Сравни сроковете</value></data>
+  <data name="TimingPreviewOnly" xml:space="preserve"><value>Тук само сравняваш сроковете. На следващата стъпка можеш да отбележиш „Искам да получа наличните по-рано“.</value></data>
+  <data name="TimingPendingSplit" xml:space="preserve"><value>Поръчката е обща. За получаване на два пъти избери „{0}“ и натисни „Заяви разделяне“.</value></data>
+  <data name="TimingSplitPickup" xml:space="preserve"><value>Ще уточним с теб датите за вземане и разпределението на капарото.</value></data>
+  <data name="TimingSplitShipping" xml:space="preserve"><value>Всяка доставка се изчислява отделно. Ще съгласуваме с теб цените и разпределението на капарото.</value></data>
+  <data name="TimingWeekdays" xml:space="preserve"><value>Броим от следващия работен ден, от понеделник до петък, без почивните дати на Алгара.</value></data>
+  <data name="TimingSaturday" xml:space="preserve"><value>Броим от следващия работен ден, от понеделник до събота, без почивните дати на Алгара.</value></data>
   <data name="LeadInquiry" xml:space="preserve"><value>Ще получиш оферта с цена и срок. Поръчката се създава след твоето одобрение</value></data>
   <data name="LeadOutOfStock" xml:space="preserve"><value>Този артикул може да се поръча само при наличност</value></data>
   <data name="LeadUnknown" xml:space="preserve"><value>Потвърждаваме наличността и срока при запитване</value></data>

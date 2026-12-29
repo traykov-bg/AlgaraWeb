@@ -19,6 +19,7 @@
         public ProductOptionKind OptionKind { get; set; }
         public bool IsUpholstered { get; set; }
         public ProductOrderMode OrderMode { get; set; }
+        public int? ManufacturingDays { get; set; }
         public int? StockQuantity { get; set; }
         public byte[] RowVersion { get; set; } = [];
         public bool IsFeatured { get; set; } = false;

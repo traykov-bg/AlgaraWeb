@@ -4,6 +4,7 @@ namespace Algara.Web.ViewModels.Admin
 {
     public class AdminOrderRowViewModel
     {
+        public bool SplitRequested { get; set; }
         public int DocumentCount { get; set; }
         public bool ReadyInStore { get; set; }
         public bool NeedsTransfer { get; set; }
@@ -19,6 +20,8 @@ namespace Algara.Web.ViewModels.Admin
 
     public class AdminOrderListViewModel
     {
+        public bool SplitRequested { get; set; }
+        public int SplitRequestCount { get; set; }
         public bool SalesActive { get; set; }
         public Services.Shipping.DeliveryMethod? Delivery { get; set; }
         public Dictionary<OrderStatus, int> Counts { get; set; } = [];

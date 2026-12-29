@@ -7,7 +7,8 @@ namespace Algara.Web.Services.Checkout;
 
 public static class OrderStatusEmail
 {
-    public static EmailOutboxMessage? Create(EmailOutboxFactory outbox, Order order, bool expired = false, OrderPaymentPlan? payment = null)
+    public static EmailOutboxMessage? Create(EmailOutboxFactory outbox, Order order, bool expired = false,
+        OrderPaymentPlan? payment = null, bool splitRequested = false)
     {
         if (!EmailOutboxFactory.IsMailbox(order.ContactEmail)) return null;
         var text = order.Status switch
@@ -21,6 +22,8 @@ public static class OrderStatusEmail
         if (text != null && order.Status == OrderStatus.Shipped && !string.IsNullOrEmpty(order.WaybillNumber))
             text += " Товарителница / Waybill: " + order.WaybillNumber;
         if (text == null) return null;
+        if (order.Status == OrderStatus.Confirmed)
+            text += LeadTimes.Read(order)?.EmailText(order, splitRequested);
         if (payment != null && order.Status is OrderStatus.Confirmed or OrderStatus.Shipped)
             text += payment.EmailText();
         var test = false;

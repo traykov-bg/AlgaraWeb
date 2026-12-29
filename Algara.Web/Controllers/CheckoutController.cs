@@ -50,13 +50,15 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         var input = new CheckoutForm { Method = form.Method, City = form.City, PostalCode = form.PostalCode,
             Address = form.Address, OfficeCode = form.OfficeCode, SiteN = form.SiteN, Payment = form.Payment };
         var result = await checkout.PreviewAsync(snapshot, input, User, false, HttpContext.RequestAborted);
-        if (result.Quote == null || result.Policy is not { } policy || result.Fingerprint is not { } fingerprint)
+        if (result.Quote == null || result.Policy is not { } policy || result.Fingerprint is not { } fingerprint ||
+            result.Estimate is not { } estimate)
         {
             var key = result.ErrorKey ?? "InvalidCart";
             return Json(new { error = text[key].ResourceNotFound ? shipping[key].Value : text[key].Value });
         }
         var quote = result.Quote;
         var minimum = policy.Deposit(quote.Total);
+        var timing = StoreTiming.From(estimate, catalog);
         return Json(new
         {
             token = quote.IsTest || !policy.Available ? null : tokens.Quote(ticket, fingerprint),
@@ -73,6 +75,7 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
             beforeDiscount = snapshot.GoodsBeforeDiscount.ToString("N2"),
             discount = snapshot.Discount > 0 ? snapshot.Discount.ToString("N2") : null,
             itemCount = snapshot.ItemCount,
+            timing,
             freeDelivery = quote.DeliveryAmount == 0,
             paymentNotice = text[minimum > 0m ? "DepositNotice" : "ReceiptNotice"].Value,
             lines = snapshot.Lines.Select(l => new
@@ -81,7 +84,10 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
                 image = StorefrontLink.Resolve(l.ImageUrl, Request.PathBase),
                 price = l.UnitPrice!.Value.ToString("N2"), total = l.LineTotal!.Value.ToString("N2"),
                 availability = catalog["Availability" + l.Availability].Value,
-                manufacture = l.ManufactureNotice(cartText)
+                manufacture = l.ManufactureNotice(cartText),
+                production = l.ManufactureQuantity > 0
+                    ? StoreTiming.ProductionTime(catalog, estimate.Lines.First(e => e.ProductN == l.Entry.ProductN && e.VariantN == l.Entry.VariantN).ManufacturingDays)
+                    : null
             }),
             address = quote.ResolvedAddress ?? (quote.Office == null ? "" : quote.Office.Name + " — " + quote.Office.Address),
             google = quote.DistanceKm.HasValue,

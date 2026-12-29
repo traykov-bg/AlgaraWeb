@@ -5,6 +5,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CartResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> Catalog
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@inject Algara.Web.Services.Checkout.LeadTimes LeadTimes
 @{
     var entry = Model.Entry;
     var active = Model.Product is { IsActive: true, IsStaffOnly: false, IsService: false };
@@ -140,9 +141,10 @@
     }
     else if (manufacture != null)
     {
+        var days = Model.Product?.ManufacturingDays ?? (await LeadTimes.SettingsAsync(Context.RequestAborted)).ManufacturingDays;
         <p id="@noticeId" class="cart-manufacture" data-cart-manufacture>
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.5" /></svg>
-            <span>@manufacture</span>
+            <span>@manufacture <strong>@StoreTiming.ProductionTime(Catalog, days)</strong></span>
         </p>
     }
 </article>

@@ -79,8 +79,10 @@ public sealed class AdminProductControllerTests
         form.Name = "Standard";
         form.Price = 80;
         form.OrderMode = ProductOrderMode.AllowManufacture;
+        form.ManufacturingDays = 15;
         Redirect(await fixture.Controller.ProductCreate(form));
         var saved = Assert.Single(fixture.Added);
+        Assert.Equal(15, saved.ManufacturingDays);
         Assert.Equal(ProductOrderMode.AllowManufacture, saved.OrderMode);
         Assert.False(saved.IsUpholstered || saved.IsCustomizable);
     }
@@ -146,11 +148,41 @@ public sealed class AdminProductControllerTests
     {
         var product = Existing();
         product.OrderMode = ProductOrderMode.AllowManufacture;
+        product.ManufacturingDays = 12;
         using var fixture = new Fixture(product);
         fixture.Controller.Request.ContentType = "application/x-www-form-urlencoded";
         var form = Form(product.N);
         Redirect(await fixture.Controller.ProductEdit(form));
         Assert.Equal(ProductOrderMode.AllowManufacture, product.OrderMode);
+        Assert.Equal(12, product.ManufacturingDays);
+    }
+
+    [Fact]
+    public async Task ManufacturingOverrideCanReturnToTheDefault()
+    {
+        var product = Existing();
+        product.OrderMode = ProductOrderMode.AllowManufacture;
+        product.ManufacturingDays = 25;
+        using var fixture = new Fixture(product);
+        var form = Model(await fixture.Controller.ProductEdit(product.N));
+        Assert.Equal(25, form.ManufacturingDays);
+        form.ManufacturingDays = null;
+        Redirect(await fixture.Controller.ProductEdit(form));
+        Assert.Null(product.ManufacturingDays);
+    }
+
+    [Fact]
+    public async Task ChangingOnlyManufacturingDurationStillRequiresStockPermission()
+    {
+        var product = Existing();
+        product.OrderMode = ProductOrderMode.AllowManufacture;
+        using var fixture = new Fixture(new StaffAccessTestContext(StaffRoles.CatalogEditor,
+            ["Products.View", "Products.Edit", "Products.Create", "Products.ChangePrice"]), product);
+        var form = Model(await fixture.Controller.ProductEdit(product.N));
+        form.ManufacturingDays = 25;
+        Assert.IsType<ForbidResult>(await fixture.Controller.ProductEdit(form));
+        Assert.Null(product.ManufacturingDays);
+        Assert.Empty(fixture.Updated);
     }
 
     [Fact]
@@ -170,6 +202,7 @@ public sealed class AdminProductControllerTests
         form.Price = 0;
         form.StockQuantity = 100;
         form.OrderMode = ProductOrderMode.AllowManufacture;
+        form.ManufacturingDays = 25;
         form.OptionKind = ProductOptionKind.Fabric;
         form.WidthCm = 42;
         form.Materials = "Irrelevant";
@@ -180,6 +213,7 @@ public sealed class AdminProductControllerTests
         form.FabricSurcharges = [new() { FabricN = -1, Surcharge = 100 }];
         fixture.Controller.ModelState.AddModelError(nameof(form.WidthCm), "Invalid posted dimension");
         fixture.Controller.ModelState.AddModelError(nameof(form.OrderMode), "Unexpected service order mode");
+        fixture.Controller.ModelState.AddModelError(nameof(form.ManufacturingDays), "Unexpected service duration");
         fixture.Controller.ModelState.AddModelError("ShippingParcels[0].WeightKg", "Invalid posted parcel");
 
         Redirect(await fixture.Controller.ProductCreate(form));
@@ -187,6 +221,7 @@ public sealed class AdminProductControllerTests
         var saved = Assert.Single(fixture.Added);
         Assert.True(saved.IsService);
         Assert.Equal(0, saved.Price);
+        Assert.Null(saved.ManufacturingDays);
         Assert.Null(saved.StockQuantity);
         Assert.Null(saved.WidthCm);
         Assert.Null(saved.Materials);

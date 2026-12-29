@@ -112,6 +112,7 @@
             }
             cart.replaceWith(snapshot);
             cart = snapshot;
+            page.dispatchEvent(new CustomEvent('cart:refreshed'));
             cart.inert = locked;
             const badgeParent = document.querySelector('.algara-cart-btn');
             if (badgeParent) {

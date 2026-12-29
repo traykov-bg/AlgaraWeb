@@ -247,4 +247,18 @@
   <data name="PayCourierTotal" xml:space="preserve"><value>Total due to courier</value></data>
   <data name="PayCourierBreakdown" xml:space="preserve"><value>Cash on delivery {0} and shipping {1}</value></data>
   <data name="TransportDeposit" xml:space="preserve"><value>A deposit is required for delivery by Algara.</value></data>
+  <data name="TimingHeading" xml:space="preserve"><value>Order lead times</value></data>
+  <data name="TimingBy" xml:space="preserve"><value>by {0}</value></data>
+  <data name="TimingConfirmed" xml:space="preserve"><value>Confirmed on {0}</value></data>
+  <data name="TimingStarts" xml:space="preserve"><value>The lead time starts when our team confirms the order.</value></data>
+  <data name="TimingStock" xml:space="preserve"><value>In stock × {0}</value></data>
+  <data name="TimingMake" xml:space="preserve"><value>To be made × {0}</value></data>
+  <data name="TimingVisit" xml:space="preserve"><value>We will arrange the visit date and time separately.</value></data>
+  <data name="TimingAgreed" xml:space="preserve"><value>Terms of your accepted offer</value></data>
+  <data name="TimingSplitToday" xml:space="preserve"><value>Estimates if we split your order today.</value></data>
+  <data name="TimingPriceReview" xml:space="preserve"><value>Each delivery is priced separately. We will agree the charges and deposit allocation with you before splitting your order.</value></data>
+  <data name="TimingPickupReview" xml:space="preserve"><value>We will agree collection dates and deposit allocation with you before splitting your order.</value></data>
+  <data name="SplitRequestLabel" xml:space="preserve"><value>I’d like to receive in-stock items sooner</value></data>
+  <data name="SplitRequestHelp" xml:space="preserve"><value>Tick this box to include a request with your order. Our team will only split it with your agreement.</value></data>
+  <data name="ReviewSplitRequest" xml:space="preserve"><value>You’re requesting earlier receipt of in-stock items. The total is for one combined order.</value></data>
 </root>

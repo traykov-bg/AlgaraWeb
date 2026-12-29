@@ -1,0 +1,30 @@
+﻿.timing {container-type:inline-size}
+.timing-columns {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(18px,3cqw,36px);align-items:start;margin-top:24px}
+.timing-columns :is(aside,form)>h3:first-of-type {margin-top:0}
+.timing-columns form>h3:not(:first-of-type) {border-top:1px solid var(--admin-line);padding-top:18px}
+.timing-columns .cfg-grid {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));align-items:end;gap:14px}
+.timing-columns form .cfg-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+.timing .timing-columns textarea.form-control {height:auto}
+.timing-link {display:inline-flex;align-items:center;gap:6px;margin-top:8px}
+.timing-add {display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.timing-add input {flex:1 1 144px}
+#timing-days {display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#timing-days button {background:var(--admin-soft);color:var(--admin-ink);padding:6px 10px;font-size:13px;border:1px solid transparent;border-radius:10px}
+#timing-days button:hover {border-color:var(--admin-accent)}
+.timing-preview {background:var(--admin-soft);padding:clamp(15px,2.4cqw,26px);border-radius:14px}
+.timing-preview .cfg-grid {grid-template-columns:minmax(0,1fr)}
+.timing-preview .timing-model {display:flex;align-items:center;gap:10px;justify-content:space-between}
+.timing-model input {flex:0 0 106px}
+#timing-result {border-top:1px solid var(--admin-line);margin-top:18px;padding-top:18px;font-variant-numeric:tabular-nums}
+#timing-title {text-transform:uppercase;letter-spacing:.07em;color:var(--admin-muted);font-weight:600;font-size:12px}
+#timing-estimate {font:normal clamp(27px,4cqw,38px)/1.2 Georgia,serif;display:block;margin:6px 0}
+#timing-result dl {display:grid;gap:10px;margin:18px 0 0}
+#timing-result dl>div {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 12px}
+#timing-result dd {margin:0}
+@container (max-width:760px) {
+    .timing-columns {grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:370px) {
+    .timing-columns form .cfg-grid {grid-template-columns:minmax(0,1fr)}
+    .timing-preview .timing-model {display:block}
+}

@@ -168,6 +168,18 @@
         <p class="form-text mb-0">За редакция е нужно право за промяна на наличности.</p>
     }
     <span asp-validation-for="OrderMode" class="text-danger small d-block"></span>
+    <div class="mt-3 pt-3 border-top">
+        <label asp-for="ManufacturingDays" class="form-label fw-semibold"></label>
+        <input asp-for="ManufacturingDays" type="number" min="1" max="180" inputmode="numeric"
+               class="form-control algara-settings-short-input" placeholder="Стандартен"
+               readonly="@(!canChangeMode)" aria-describedby="manufacturing-hint" />
+        <div class="form-text" id="manufacturing-hint">
+            Важи при „Възможност за изработка“ за всички варианти на модела.
+            Празно поле използва стандартния срок от „Настройки → Срокове“.
+            При запитване важи приетата оферта.
+        </div>
+        <span asp-validation-for="ManufacturingDays" class="text-danger small"></span>
+    </div>
 </fieldset>
 
 <div class="ac-flags">

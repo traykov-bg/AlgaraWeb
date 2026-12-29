@@ -167,6 +167,10 @@
                 <dl class="aw-labels">
                     <div><dt>@E["CurrentTotal"]</dt><dd>@Model.Order.TotalAmount.ToString("N2") €</dd></div>
                     <div><dt>@E["NewTotal"]</dt><dd>@Model.PreviewTotal.Value.ToString("N2") €</dd></div>
+                    @if (Model.PreviewTiming is { } timing)
+                    {
+                        <div><dt>Срок за получаване</dt><dd>@(timing.OfferTerms ?? timing.ExpectedBy?.ToString("dd.MM.yyyy") ?? $"до {timing.TotalDays} раб. дни след потвърждение")</dd></div>
+                    }
                 </dl>
                 @if (Model.CanViewPayments && Model.DepositShortfall > 0)
                 { <div class="alert alert-warning">@E["DepositShortfall", Model.DepositShortfall.ToString("N2")]</div> }

@@ -91,8 +91,12 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
             // Recheck all quote inputs inside the inventory transaction, without network waits under locks.
             if (!snapshot.CanQuote || snapshot.Lines.Any(l => l.IndividualManufacture)) return new(ErrorKey: "Changed");
             var policy = await CheckoutPayment.PolicyAsync(db, snapshot, form.Method, partner, ct);
+            var estimate = await new LeadTimes(db).EstimateAsync(snapshot, form.Method, ct);
+            // This preference doesn't change pricing. Check eligibility against the
+            // same quantities that must match the signed quote at submission.
+            if (form.RequestSplit && !estimate.CanSplit) return new(ErrorKey: "Changed");
             if (policy != result.Policy || fingerprint != CheckoutTokens.Fingerprint(snapshot, form, result.Quote,
-                System.Text.Json.JsonSerializer.Serialize(policy))) return new(ErrorKey: "Changed");
+                System.Text.Json.JsonSerializer.Serialize(new { policy, estimate }))) return new(ErrorKey: "Changed");
             if (form.CreateAccount)
             {
                 var account = await new AccountEmailService(db, outbox, readiness, clock).RegisterCheckoutAsync(identity,
@@ -140,12 +144,20 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
             await Algara.Web.Services.Payments.PaymentRules.InitializeAsync(db,order,ct);
             if (order.DepositRequired != policy.Required || order.DepositPercent != policy.Percent ||
                 order.DeliverySnapshot.Length > 4000) return new(ErrorKey: "Changed");
+            order.TimingSnapshot = System.Text.Json.JsonSerializer.Serialize(estimate);
             db.Orders.Add(order);
             db.Set<OrderEvent>().Add(new OrderEvent { Order = order, Action = "Submitted", ActorId = actorId, Status = OrderStatus.Pending, OccurredAtUtc = now });
+            if (form.RequestSplit)
+                db.Set<OrderEvent>().Add(new OrderEvent
+                {
+                    Order = order, Action = OrderSplitRequests.Requested, ActorId = actorId,
+                    Status = OrderStatus.Pending, OccurredAtUtc = now
+                });
             await db.SaveChangesAsync(ct);
             var plan = await OrderPaymentPlan.LoadAsync(db, order, ct);
             identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, "Algara / Алгара — #" + order.N,
-                "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation." + plan?.EmailText(),
+                "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation." +
+                estimate.EmailText(order, form.RequestSplit) + plan?.EmailText(),
                 site + "/Checkout/Access#" + ticket.GuestSecret, null, null));
             await identity.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

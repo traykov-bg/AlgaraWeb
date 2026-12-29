@@ -1,0 +1,124 @@
+﻿@model Algara.Web.ViewModels.Admin.DeliveryTimingForm
+@using Algara.Web.Services
+@using Algara.Web.Services.Shipping
+@using System.Globalization
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Срокове за изработка и доставка";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-delivery-timing.css" asp-append-version="true" />
+}
+<div class="cfg timing">
+    <div class="cfg-panel">
+        <h2>Срокове за изработка и доставка</h2>
+        <p>В работни дни, считано от първия работен ден след потвърждението от служител.</p>
+        <div class="timing-columns">
+            <form method="post" asp-action="Index" id="timing-form" autocomplete="off">
+                <input type="hidden" asp-for="ExpectedVersion" />
+                <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+                <h3>Стандартни срокове</h3>
+                <div class="cfg-grid">
+                    <div>
+                        <label asp-for="ManufacturingDays"></label>
+                        <input asp-for="ManufacturingDays" class="form-control" type="number" min="1" max="180" inputmode="numeric" required />
+                    </div>
+                    <div>
+                        <label asp-for="TransportDays"></label>
+                        <input asp-for="TransportDays" class="form-control" type="number" min="1" max="60" inputmode="numeric" required />
+                    </div>
+                    <div>
+                        <label asp-for="CourierDays"></label>
+                        <input asp-for="CourierDays" class="form-control" type="number" min="1" max="60" inputmode="numeric" required />
+                    </div>
+                    <div>
+                        <label asp-for="PickupDays"></label>
+                        <input asp-for="PickupDays" class="form-control" type="number" min="0" max="60" inputmode="numeric" required />
+                    </div>
+                </div>
+                <h3>Изработка по модел</h3>
+                <p>За различен срок попълнете „Срок за изработка“ в основните данни на продукта. При индивидуално запитване важи приетата оферта.</p>
+                <a asp-controller="Admin" asp-action="Products" staff-permission="Products.View,Products.Edit,Products.ChangeStock" class="timing-link">
+                    Към продуктите <i aria-hidden="true" class="bi bi-arrow-right"></i>
+                </a>
+                <h3>Работен календар</h3>
+                <p>Работни дни от понеделник до петък. Добавете ръчно официалните празници и другите почивни дни.</p>
+                <label class="cfg-switch mt-2">
+                    <input asp-for="Saturday" role="switch" />
+                    <span>@Html.DisplayNameFor(m => m.Saturday)</span>
+                </label>
+                <div class="mt-2">
+                    <div id="timing-raw">
+                        <label asp-for="ClosedDates"></label>
+                        <textarea asp-for="ClosedDates" class="form-control" rows="3" maxlength="2000" aria-describedby="timing-format"></textarea>
+                        <small id="timing-format">Въведете датите във формат ГГГГ-ММ-ДД, разделени със запетая.</small>
+                    </div>
+                    <div id="timing-calendar" data-limit="@DeliveryTimingSettingsService.MaxClosedDates" hidden>
+                        <label for="timing-new">Допълнителен почивен ден</label>
+                        <div class="timing-add">
+                            <input type="date" class="form-control" id="timing-new" min="0001-01-01" max="9999-12-31" />
+                            <button type="button" class="btn btn-outline-secondary" id="timing-add">Добави</button>
+                        </div>
+                        <div class="text-danger" role="alert" id="timing-error"></div>
+                        <div id="timing-days" aria-live="polite"></div>
+                    </div>
+                </div>
+                <div class="cfg-foot">
+                    <button class="btn btn-primary" type="submit">Запази сроковете</button>
+                    <a asp-action="Index">Отказ от промените</a>
+                </div>
+                <p>Новите срокове важат за новите поръчки. Вече подадените запазват условията си, включително докато чакат потвърждение.</p>
+            </form>
+            <aside class="timing-preview" id="timing-preview" aria-label="Пробна поръчка" hidden>
+                <h3><i aria-hidden="true" class="bi bi-calendar3 me-2"></i>Пробна поръчка</h3>
+                <p>4 стола и 1 маса. Три стола са налични. Последният стол и масата се изработват едновременно.</p>
+                <div class="cfg-grid">
+                    <div>
+                        <label for="timing-base">Потвърждение от служител</label>
+                        <input type="date" id="timing-base" value="@Model.PreviewDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                               min="0001-01-01" max="9998-12-31" class="form-control" required />
+                    </div>
+                    <div>
+                        <label for="timing-method">Начин на получаване</label>
+                        <select id="timing-method" class="form-select">
+                            <option value="TransportDays">Транспорт от Алгара</option>
+                            <option value="CourierDays">Доставка с куриер</option>
+                            <option value="PickupDays">Вземане от магазина</option>
+                        </select>
+                    </div>
+                    <div class="timing-model">
+                        <label for="timing-chair">Примерен срок за стола</label>
+                        <input type="number" id="timing-chair" class="form-control" min="1" max="180" inputmode="numeric" value="15" placeholder="Стандартен" />
+                    </div>
+                </div>
+                <small>Масата използва стандартния срок. Данните за пробната поръчка не се записват.</small>
+                <div id="timing-result" aria-live="polite">
+                    <div id="timing-invalid" class="text-danger" hidden>Проверете датата и броя работни дни.</div>
+                    <div id="timing-valid">
+                        <div id="timing-title"></div>
+                        <strong id="timing-estimate"></strong>
+                        <small id="timing-total"></small>
+                        <dl>
+                            <div><dt>Стол</dt><dd id="timing-chair-day"></dd></div>
+                            <div><dt>Маса</dt><dd id="timing-table-day"></dd></div>
+                            <div><dt id="timing-leg"></dt><dd id="timing-travel"></dd></div>
+                        </dl>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+    @if (Model.History.Count > 0)
+    {
+        <details class="cfg-panel cfg-history">
+            <summary><span>Последни промени</span><i class="bi bi-chevron-right" aria-hidden="true"></i></summary>
+            @foreach (var entry in Model.History)
+            {
+                <p><time>@OrderTime.InSofia(entry.AtUtc).ToString("dd.MM.yyyy HH:mm")</time> <strong>@entry.Actor</strong></p>
+            }
+        </details>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/admin-delivery-timing.js" asp-append-version="true"></script>
+}

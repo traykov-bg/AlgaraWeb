@@ -212,10 +212,16 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
             await Scheduling.OrderVisitChanges.ReconcileAsync(db, order, actorId, now, null, ct);
         if (recheckDeposit || status == OrderStatus.Cancelled) order.DepositRecheckRequired = false;
         order.RecordUpdate(actorId, now);
-        if (!trackingOnly && status == OrderStatus.Confirmed) order.ConfirmedAtUtc = now;
+        var splitRequested = false;
+        if (!trackingOnly && status == OrderStatus.Confirmed)
+        {
+            order.ConfirmedAtUtc = now;
+            await new LeadTimes(db).CaptureAsync(order, ct);
+            splitRequested = await OrderSplitRequests.ReconcileAsync(db, order, actorId, now, ct);
+        }
         var instructions = !trackingOnly && status is OrderStatus.Confirmed or OrderStatus.Shipped
             ? await OrderPaymentPlan.LoadAsync(db, order, ct) : null;
-        var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order, payment: instructions);
+        var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order, payment: instructions, splitRequested: splitRequested);
         if (message != null) identity.EmailOutboxMessages.Add(message);
         return true;
     }

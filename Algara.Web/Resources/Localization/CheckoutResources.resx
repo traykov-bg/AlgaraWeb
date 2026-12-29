@@ -247,4 +247,18 @@
   <data name="PayCourierTotal" xml:space="preserve"><value>Общо на куриера</value></data>
   <data name="PayCourierBreakdown" xml:space="preserve"><value>Наложен платеж {0} и доставка {1}</value></data>
   <data name="TransportDeposit" xml:space="preserve"><value>За доставка с транспорт на Алгара е необходимо капаро.</value></data>
+  <data name="TimingHeading" xml:space="preserve"><value>Срокове за изпълнение</value></data>
+  <data name="TimingBy" xml:space="preserve"><value>до {0}</value></data>
+  <data name="TimingConfirmed" xml:space="preserve"><value>Потвърдена на {0}</value></data>
+  <data name="TimingStarts" xml:space="preserve"><value>Срокът започва при потвърждение от служител.</value></data>
+  <data name="TimingStock" xml:space="preserve"><value>{0} бр. в наличност</value></data>
+  <data name="TimingMake" xml:space="preserve"><value>{0} бр. за изработка</value></data>
+  <data name="TimingVisit" xml:space="preserve"><value>Точният ден и час за посещение се уговарят отделно.</value></data>
+  <data name="TimingAgreed" xml:space="preserve"><value>Срок според приетата оферта</value></data>
+  <data name="TimingSplitToday" xml:space="preserve"><value>Ориентировъчни срокове, ако разделим поръчката днес.</value></data>
+  <data name="TimingPriceReview" xml:space="preserve"><value>Всяка доставка се изчислява отделно. Ще уточним с теб цените и разпределението на капарото, преди да разделим поръчката.</value></data>
+  <data name="TimingPickupReview" xml:space="preserve"><value>Ще уточним с теб кога да вземеш мебелите и как да разделим капарото.</value></data>
+  <data name="SplitRequestLabel" xml:space="preserve"><value>Искам да получа наличните по-рано</value></data>
+  <data name="SplitRequestHelp" xml:space="preserve"><value>С отметката изпращаш заявка с поръчката. Разделяме я само след уговорка с наш служител.</value></data>
+  <data name="ReviewSplitRequest" xml:space="preserve"><value>Ще поискаш по-ранно получаване на наличните. Сумата е за една обща поръчка.</value></data>
 </root>

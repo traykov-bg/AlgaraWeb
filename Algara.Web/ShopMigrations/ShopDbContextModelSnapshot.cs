@@ -280,6 +280,45 @@ namespace Algara.Web.ShopMigrations
                     b.ToTable("CustomerDossierEvents");
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.DeliveryTimingSettings", b =>
+                {
+                    b.Property<int>("N")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ClosedDates")
+                        .IsRequired()
+                        .HasMaxLength(1320)
+                        .HasColumnType("nvarchar(1320)");
+
+                    b.Property<int>("CourierDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ManufacturingDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PickupDays")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<bool>("Saturday")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("TransportDays")
+                        .HasColumnType("int");
+
+                    b.HasKey("N");
+
+                    b.ToTable("DeliveryTimingSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryTimingSettings_Limits", "[N] = 1 AND [ManufacturingDays] BETWEEN 1 AND 180 AND [TransportDays] BETWEEN 1 AND 60 AND [CourierDays] BETWEEN 1 AND 60 AND [PickupDays] BETWEEN 0 AND 60");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.DepositReview", b =>
                 {
                     b.Property<int>("N")
@@ -2189,6 +2228,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<DateTime?>("TermsAcceptedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("TimingSnapshot")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<decimal>("TotalAmount")
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("decimal(18,2)")
@@ -3026,6 +3068,9 @@ namespace Algara.Web.ShopMigrations
                     b.Property<bool>("IsUpholstered")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("ManufacturingDays")
+                        .HasColumnType("int");
+
                     b.Property<string>("Materials")
                         .HasColumnType("nvarchar(max)");
 
@@ -3081,6 +3126,8 @@ namespace Algara.Web.ShopMigrations
                             t.HasCheckConstraint("CK_Products_DepthCm", "[DepthCm] IS NULL OR ([DepthCm] > 0 AND [DepthCm] <= 100000)");
 
                             t.HasCheckConstraint("CK_Products_HeightCm", "[HeightCm] IS NULL OR ([HeightCm] > 0 AND [HeightCm] <= 100000)");
+
+                            t.HasCheckConstraint("CK_Products_ManufacturingDays", "[ManufacturingDays] IS NULL OR ([IsService] = 0 AND [ManufacturingDays] BETWEEN 1 AND 180)");
 
                             t.HasCheckConstraint("CK_Products_OptionKind", "[OptionKind] IN (0, 1, 2)");
 

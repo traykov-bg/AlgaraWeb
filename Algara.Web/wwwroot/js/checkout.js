@@ -134,12 +134,13 @@
         if (!line.manufacture) append(description, 'small', line.availability);
         row.append(description);
         append(row, 'strong', euro(line.total));
-        if (line.manufacture) append(row, 'small', line.manufacture).className = 'order-make-notice';
+        if (line.manufacture) append(row, 'small', [line.manufacture, line.production].filter(Boolean).join(' ')).className = 'order-make-notice';
         return row;
     }
 
     function showQuote(data) {
         byId('checkout-lines').replaceChildren(...data.lines.map(lineView));
+        if (data.timing) form.dispatchEvent(new CustomEvent('checkout:timing', { detail: data.timing }));
         byId('quote-count').textContent = data.itemCount;
         byId('quote-before').textContent = data.beforeDiscount;
         byId('quote-goods').textContent = data.goods;
@@ -263,12 +264,18 @@
         return ['City', 'PostalCode', 'Address', 'AddressDetails'].map(value).filter(Boolean).join(', ');
     }
 
+    function showSplitRequest() {
+        const request = field('RequestSplit');
+        byId('review-split').hidden = !request?.checked || request.disabled;
+    }
+
     function displayReview() {
         byId('review-name').textContent = value('FirstName') + ' ' + value('LastName');
         byId('review-email').textContent = value('Email');
         byId('review-phone').textContent = value('Phone');
         byId('review-method').textContent = method.dataset.label;
         byId('review-address').textContent = reviewAddress();
+        showSplitRequest();
         if (byId('review-site')) {
             byId('review-site').textContent = byId('checkout-site-name')?.textContent ||
                 field('SiteN').selectedOptions[0].textContent;
@@ -353,6 +360,13 @@
                     payment.value = name === 'PaymentChoice' && e.target.value === 'BankTransfer' && splitAvailable
                         ? 'BankSplit' : e.target.value;
                     schedule(true);
+                }
+            }
+            else if (name === 'RequestSplit') {
+                // This preference is submitted with the order only. It never requests a new quote.
+                if (!review.hidden) {
+                    showSplitRequest();
+                    terms.checked = false;
                 }
             }
             else if (!review.hidden && e.target !== terms) edit();

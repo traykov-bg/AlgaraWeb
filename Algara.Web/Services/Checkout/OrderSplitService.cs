@@ -123,9 +123,17 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   var testQuote = left.Quote!.IsTest || right.Quote!.IsTest;
   if(testQuote && !AllowsSandbox(environment?.EnvironmentName)) return Fail("Тестова куриерска калкулация може да се използва за разделяне само в среда Development.");
   form.RemainingQuote=left.Quote;form.SeparatedQuote=right.Quote;
+  var now=clock.GetUtcNow().UtcDateTime;
+  var splitOn=OrderTime.Day(now);
+  var originalTiming=LeadTimes.Read(order);
+  if(originalTiming!=null)
+  {
+   form.RemainingBy=LeadTimes.SplitDeadline(originalTiming,goods,form.Quantities,form.Remaining.Method,false,splitOn);
+   form.SeparatedBy=LeadTimes.SplitDeadline(originalTiming,goods,form.Quantities,form.Separated.Method,true,splitOn);
+  }
   var fingerprint=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
    n,form.Version,Actor=actor.FindFirstValue(ClaimTypes.NameIdentifier),Session=actor.FindFirstValue("SessionId"),Stamp=actor.FindFirstValue("SecurityStamp"),form.Reason,
-   PaymentAmount=paymentAmount,Paid=paid,form.PaymentException,
+   PaymentAmount=paymentAmount,Paid=paid,form.PaymentException,form.RemainingBy,form.SeparatedBy,
    Quantities=form.Quantities.OrderBy(p=>p.Key),Services=form.ServiceAmounts.OrderBy(p=>p.Key),ZeroServices=form.ZeroServiceItems.Order(),
    LeftDelivery=leftDelivery==null?null:new {leftDelivery.ProductN,leftDelivery.ProductName,leftDelivery.Sku,leftDelivery.ServiceRole,leftDelivery.UnitPrice,leftDelivery.CatalogUnitPrice},
    RightDelivery=rightDelivery==null?null:new {rightDelivery.ProductN,rightDelivery.ProductName,rightDelivery.Sku,rightDelivery.ServiceRole,rightDelivery.UnitPrice,rightDelivery.CatalogUnitPrice},
@@ -142,7 +150,7 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    form.Error=form.FieldErrors[nameof(form.CustomerAgreed)];
    return null;
   }
-  var guest=AccountEmailRules.Issue();var now=clock.GetUtcNow().UtcDateTime;
+  var guest=AccountEmailRules.Issue();
   var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
   var child=new Order{CreateById=actorId,InquiryN=order.InquiryN,InquiryOfferN=order.InquiryOfferN,SplitFromN=order.N,UserN=order.UserN,PartnerN=order.PartnerN,PartnerSnapshot=order.PartnerSnapshot,CreationChannel=SplitChannel(order.CreationChannel),CreatedByStaffId=order.CreatedByStaffId,SubmissionId=guest.Id,GuestTokenHash=guest.Hash,ContactName=order.ContactName,
    ContactEmail=order.ContactEmail,ContactPhone=order.ContactPhone,Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
@@ -184,6 +192,14 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   // Both resulting deposits were checked above, or explicitly waived for this split.
   order.DepositRecheckRequired=false;child.DepositRecheckRequired=false;
   db.Orders.Add(child);await db.SaveChangesAsync(ct);
+  if(originalTiming!=null)
+  {
+   var timing=new LeadTimes(db);
+   await timing.CaptureAsync(order,ct,originalTiming,splitOn);
+   await timing.CaptureAsync(child,ct,originalTiming,splitOn);
+   if(LeadTimes.Read(order)?.ExpectedBy!=form.RemainingBy || LeadTimes.Read(child)?.ExpectedBy!=form.SeparatedBy)
+    return Fail("Сроковете са променени. Прегледайте и съгласувайте разделянето отново.");
+  }
   if(order.TotalAmount!=left.Quote.Total || child.TotalAmount!=right.Quote.Total)
    return Fail("Сумите са променени. Прегледайте и съгласувайте разделянето отново.");
   if(paymentAmount>0) {
@@ -192,9 +208,13 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   var details=JsonSerializer.Serialize(new { Parent=order.N,Child=child.N,BeforeTotal=beforeTotal,RemainingTotal=order.TotalAmount,SeparatedTotal=child.TotalAmount,IsTest=testQuote,Services=form.ServiceAmounts,ZeroServices=form.ZeroServiceItems,PaymentAllocation=paymentAmount,PaymentException=insufficient?form.PaymentException:null,form.Reason });
   foreach(var target in new[]{order,child}) db.Set<OrderEvent>().Add(new OrderEvent{OrderN=target.N,Action="Split",Status=target.Status,ActorId=actorId,OccurredAtUtc=now,Details=details});
   if(email != null) identity.EmailOutboxMessages.Add(outbox.Create(email,(testQuote ? "[TEST] " : "")+"Algara / Алгара — разделяне на поръчка #"+order.N,
-   (testQuote ? "Тестова куриерска калкулация. / Test courier quote. " : "") + $"По съгласуване с Вас поръчка #{order.N} е разделена. Оставаща поръчка: {order.TotalAmount:N2} EUR. Нова поръчка #{child.N}: {child.TotalAmount:N2} EUR. / Your order was split as agreed. Remaining order: {order.TotalAmount:N2} EUR. New order #{child.N}: {child.TotalAmount:N2} EUR.",site+"/Checkout/Access#"+guest.LinkValue,null,null));
+   (testQuote ? "Тестова куриерска калкулация. / Test courier quote. " : "") + $"По съгласуване с Вас поръчка #{order.N} е разделена. Оставаща поръчка: {order.TotalAmount:N2} EUR. Нова поръчка #{child.N}: {child.TotalAmount:N2} EUR. / Your order was split as agreed. Remaining order: {order.TotalAmount:N2} EUR. New order #{child.N}: {child.TotalAmount:N2} EUR." +
+   SplitTiming(order) + SplitTiming(child),site+"/Checkout/Access#"+guest.LinkValue,null,null));
   await db.SaveChangesAsync(ct);await identity.SaveChangesAsync(ct);await tx.CommitAsync(ct);return child.N;
  }
+ private static string SplitTiming(Order order) => LeadTimes.Read(order) is { } timing
+  ? $"\n\n#{order.N}" + timing.EmailText(order) : "";
+
  internal static string RevisedDestination(Order order, SplitDestination destination, DeliveryQuote quote)
  {
   var snapshot = DestinationSnapshot(destination, quote);

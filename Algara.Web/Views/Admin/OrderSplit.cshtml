@@ -125,10 +125,14 @@
                 @if (remaining.IsTest || separated.IsTest)
                 { <div class="alert alert-warning">Тестова куриерска калкулация (Development). Разделянето ще бъде записано в текущата база и ще подготви имейл с обозначение TEST.</div> }
                 <div class="oe-fields">
-                    @foreach (var part in new[] { (Name: "Отделена поръчка", Quote: separated, Paid: paid), (Name: "Оставаща поръчка", Quote: remaining, Paid: Model.Paid - paid) })
+                    @foreach (var part in new[] { (Name: "Отделена поръчка", Quote: separated, Paid: paid, By: Model.SeparatedBy), (Name: "Оставаща поръчка", Quote: remaining, Paid: Model.Paid - paid, By: Model.RemainingBy) })
                     {
                         <section class="oe-builder">
                             <h2>@part.Name</h2>
+                            @if (part.By is DateOnly date)
+                            {
+                                <p>Очаквано получаване до <strong>@date.ToString("dd.MM.yyyy")</strong></p>
+                            }
                             <p class="oe-hint">@part.Quote.ResolvedAddress @part.Quote.Office?.Name @part.Quote.Office?.Address</p>
                             <dl class="aw-labels">
                                 <div><dt>Стоки</dt><dd>@part.Quote.GoodsAmount.ToString("N2") €</dd></div>

@@ -35,5 +35,7 @@ public sealed class OrderSplitForm
  [BindNever, ValidateNever] public Order Order { get; set; } = null!;
  [BindNever, ValidateNever] public DeliveryQuote? RemainingQuote { get; set; }
  [BindNever, ValidateNever] public DeliveryQuote? SeparatedQuote { get; set; }
+ [BindNever, ValidateNever] public DateOnly? RemainingBy { get; set; }
+ [BindNever, ValidateNever] public DateOnly? SeparatedBy { get; set; }
  [BindNever, ValidateNever] public string? Error { get; set; }
 }

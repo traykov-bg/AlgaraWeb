@@ -1,5 +1,7 @@
 ﻿@model Product
 @using Algara.Web.Helpers
+@using Algara.Web.ViewModels
+@inject Algara.Web.Services.Checkout.LeadTimes LeadTimes
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CartResources> Cart
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
@@ -34,13 +36,20 @@
     string Money(decimal amount) => amount.ToString("N2") + " €";
     var cartUrl = Model.OrderMode == ProductOrderMode.InquiryOnly ? null : Url.Action("Add", "Order");
     var inquiryUrl = Url.Action("ProductEntry", "Inquiries");
+    var timing = await LeadTimes.SettingsAsync(Context.RequestAborted);
+    var shippingTime = StoreTiming.Days(T, Model.AllowsCourier ? timing.CourierDays : timing.TransportDays);
+    var productionTime = StoreTiming.Days(T, Model.ManufacturingDays ?? timing.ManufacturingDays);
+    var stockLead = Model.OrderMode == ProductOrderMode.AllowManufacture
+        ? T["LeadPartial", shippingTime, productionTime] : T["LeadInStock", shippingTime];
+    var madeLead = T["LeadMadeToOrder", productionTime, shippingTime];
     var lead = availability switch
     {
-        ProductAvailability.InStock => T["LeadInStock", DeliveryPolicy.DeliveryWorkingDays],
-        ProductAvailability.MadeToOrder => T["LeadMadeToOrder", DeliveryPolicy.ManufacturingWorkingDays, DeliveryPolicy.DeliveryWorkingDays],
+        ProductAvailability.InStock => stockLead,
+        ProductAvailability.MadeToOrder => madeLead,
         _ => T["Lead" + availability]
     };
     ViewData["ProductLead"] = lead.Value;
+    ViewData["PickupLead"] = T["TimingPrep", StoreTiming.Days(T, timing.PickupDays)].Value;
     ViewData["ProductUnavailable"] = unavailable;
 }
 @section Styles {
@@ -162,8 +171,8 @@
                     </form>
                 }
                 <a class="detail-lead" href="#detail-delivery" data-delivery-link
-                   data-instock="@T["LeadInStock", DeliveryPolicy.DeliveryWorkingDays]"
-                   data-madetoorder="@T["LeadMadeToOrder", DeliveryPolicy.ManufacturingWorkingDays, DeliveryPolicy.DeliveryWorkingDays]"
+                   data-instock="@stockLead"
+                   data-madetoorder="@madeLead"
                    data-outofstock="@T["LeadOutOfStock"]" data-unknown="@T["LeadUnknown"]" data-inquiry="@T["LeadInquiry"]">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M2 5h12v12H9m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm11 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z"/>

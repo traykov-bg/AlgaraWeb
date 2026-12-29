@@ -17,7 +17,7 @@
     var counts = await Workload.GetAsync(User, Context.RequestAborted);
     var today = counts.Today.ToDateTime(TimeOnly.MinValue);
     var settingsController = ViewContext.RouteData.Values["controller"]?.ToString();
-    var settingsPage = settingsController is "AdminPaymentSettings" or "AdminServiceProducts" or "AdminEmailSettings" or "AdminDeliverySettings" or "AdminOrderDocuments";
+    var settingsPage = settingsController is "AdminPaymentSettings" or "AdminServiceProducts" or "AdminEmailSettings" or "AdminDeliverySettings" or "AdminDeliveryTiming" or "AdminOrderDocuments";
     var culture = CultureInfo.GetCultureInfo("bg-BG");
     var viewPath = ViewContext.View.Path;
     var dashboard = viewPath == "/Views/Admin/Index.cshtml";

@@ -1,0 +1,65 @@
+﻿@model Order
+@using Algara.Web.Services.Checkout
+@using Algara.Web.Services.Shipping
+@using Algara.Web.ViewModels
+@using Algara.Web.Localization
+@using System.Globalization
+@inject LeadTimes Timing
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
+@{
+    var estimate = await Timing.ForDisplayAsync(Model, Context.RequestAborted);
+    if (estimate == null) { return; }
+    var summary = StoreTiming.From(estimate, Catalog);
+    var culture = CultureInfo.CurrentUICulture;
+    string Day(DateOnly date) => date.ToString("d MMMM yyyy", culture);
+    string By(DateOnly? date, int days) => date.HasValue
+        ? C["TimingBy", Day(date.Value)].Value : StoreTiming.Days(Catalog, days);
+}
+<section class="lt-order" aria-label="@C["TimingHeading"]">
+    @if (OrderSplitRequests.CanRequest(Model))
+    {
+        <partial name="_CustomerSplitRequest" model="Model" />
+    }
+    <div class="lt-main">
+    @if (estimate.OfferTerms != null)
+    {
+        <h2>@C["TimingAgreed"]</h2>
+        <div class="lt-terms">@estimate.OfferTerms</div>
+    }
+    else
+    {
+        <h2>@summary.Heading</h2>
+        <strong class="lt-date">@By(estimate.ExpectedBy, estimate.TotalDays)</strong>
+        @if (estimate.ConfirmedOn is DateOnly day)
+        {
+            <p>@C["TimingConfirmed", Day(day)]</p>
+        }
+        else
+        {
+            <p>@C["TimingStarts"]</p>
+        }
+        <ul class="lt-lines">
+            @foreach (var line in estimate.Lines)
+            {
+                var item = Model.OrderItems.FirstOrDefault(i => !i.IsService && (line.ItemN > 0 ? i.N == line.ItemN :
+                    i.ProductN == line.ProductN && i.VariantN == line.VariantN));
+                <li>
+                    <b>@item?.ProductName @item?.VariantName</b>
+                    @if (line.ReadyQuantity > 0)
+                    {
+                        <span class="lt-stock">@C["TimingStock", line.ReadyQuantity]</span>
+                    }
+                    @if (line.ManufacturingDays > 0)
+                    {
+                        <span class="lt-make">@C["TimingMake", line.Quantity - line.ReadyQuantity] · @By(line.ReadyBy, line.ManufacturingDays)</span>
+                    }
+                </li>
+            }
+        </ul>
+        <div class="lt-leg"><b>@summary.Method</b> @StoreTiming.Days(Catalog, estimate.DeliveryDays)</div>
+        @if (summary.Description.Length > 0) { <p>@summary.Description</p> }
+        @if (estimate.Method == DeliveryMethod.OwnTransport) { <p>@C["TimingVisit"]</p> }
+    }
+    </div>
+</section>

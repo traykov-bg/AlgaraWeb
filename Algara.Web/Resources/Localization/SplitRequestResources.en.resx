@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+<resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+<resheader name="version"><value>2.0</value></resheader>
+<data name="Request" xml:space="preserve"><value>Request a split</value></data>
+<data name="Withdraw" xml:space="preserve"><value>Withdraw request</value></data>
+<data name="BeforeConfirmation" xml:space="preserve"><value>Lead times start after our team confirms your order. You can already request a split.</value></data>
+<data name="PendingBeforeConfirmation" xml:space="preserve"><value>We received your split request. We will agree on the details with you once we confirm your order. Until then your order stays together.</value></data>
+<data name="Pending" xml:space="preserve"><value>Your split request is awaiting agreement. Your order stays together until then.</value></data>
+<data name="Withdrawn" xml:space="preserve"><value>Your split request has been withdrawn.</value></data>
+<data name="Changed" xml:space="preserve"><value>Your request was not changed. Please check the current status of your order.</value></data>
+</root>

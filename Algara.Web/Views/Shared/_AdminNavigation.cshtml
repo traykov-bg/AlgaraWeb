@@ -9,7 +9,7 @@
         action.StartsWith("Fabric") || action.StartsWith("Color") || action.StartsWith("Promotion") || action.StartsWith("HeroSlide"));
     var clients = controller is "AdminCustomers" or "AdminPartnerInvitations" or "AdminPartnerPaymentTerms" ||
         controller == "Admin" && (action.StartsWith("User") || action.StartsWith("Partner"));
-    var settings = controller is "AdminPaymentSettings" or "AdminServiceProducts" or "AdminEmailSettings" or "AdminDeliverySettings" or "AdminOrderDocuments";
+    var settings = controller is "AdminPaymentSettings" or "AdminServiceProducts" or "AdminEmailSettings" or "AdminDeliverySettings" or "AdminDeliveryTiming" or "AdminOrderDocuments";
     string? Current(bool selected) => selected ? "page" : null;
 }
 <nav id="admin-nav" aria-label="Основна навигация">
@@ -108,6 +108,7 @@
                 <a asp-controller="AdminPaymentSettings" asp-action="Index" aria-current="@Current(controller == "AdminPaymentSettings")">Настройки за плащания</a>
                 <a asp-controller="AdminOrderDocuments" asp-action="Index" aria-current="@Current(controller == "AdminOrderDocuments")">Поръчки и документи</a>
                 <a asp-controller="AdminDeliverySettings" asp-action="Index" aria-current="@Current(controller == "AdminDeliverySettings")">Доставка и куриери</a>
+                <a asp-controller="AdminDeliveryTiming" asp-action="Index" aria-current="@Current(controller == "AdminDeliveryTiming")">Срокове</a>
                 <a asp-controller="AdminServiceProducts" asp-action="Index" aria-current="@Current(controller == "AdminServiceProducts")"
                    title="@ServiceProductText["Title"]">Служебни регистри</a>
                 <a asp-controller="AdminEmailSettings" asp-action="Index" aria-current="@Current(controller == "AdminEmailSettings")">Имейл настройки</a>

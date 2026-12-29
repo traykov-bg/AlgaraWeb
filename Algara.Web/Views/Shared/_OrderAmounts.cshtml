@@ -4,6 +4,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
 @inject Microsoft.Extensions.Localization.IStringLocalizer<CartResources> CartText
+@inject Algara.Web.Services.Checkout.LeadTimes LeadTimes
 @{
     var inCart = ViewData["CartStep"] is 1;
     var discount = Model.Discount;
@@ -33,7 +34,11 @@
                     @if (manufacture == null) { <small>@Catalog["Availability" + line.Availability]</small> }
                 </div>
                 <strong>@line.LineTotal?.ToString("N2") €</strong>
-                @if (manufacture != null) { <small class="order-make-notice">@manufacture</small> }
+                @if (manufacture != null)
+                {
+                    var days = line.Product?.ManufacturingDays ?? (await LeadTimes.SettingsAsync(Context.RequestAborted)).ManufacturingDays;
+                    <small class="order-make-notice">@manufacture @Algara.Web.ViewModels.StoreTiming.ProductionTime(Catalog, days)</small>
+                }
             </div>
         }
     </div>

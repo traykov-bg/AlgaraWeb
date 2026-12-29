@@ -22,6 +22,7 @@ public sealed class CheckoutForm
     [StringLength(200)] public string? AddressDetails { get; set; }
     [StringLength(40)] public string? OfficeCode { get; set; }
     [StringLength(2000)] public string? Comment { get; set; }
+    public bool RequestSplit { get; set; }
     public bool InvoiceRequested { get; set; }
     [StringLength(1000)] public string? InvoiceDetails { get; set; }
     public bool CreateAccount { get; set; }

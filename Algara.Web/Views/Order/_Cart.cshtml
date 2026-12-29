@@ -62,6 +62,7 @@
                     <partial name="_OrderAmounts" model="Model" />
                     @if (Model.CanQuote)
                     {
+                        @await Component.InvokeAsync("StoreTiming", new { cart = Model })
                         <div class="cart-proceed" data-cart-proceed>
                             <div>
                                 <span aria-hidden="true">@T["CartSubtotal"]<b>@subtotal</b></span>

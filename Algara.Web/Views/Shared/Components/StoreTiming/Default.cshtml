@@ -1,0 +1,73 @@
+﻿@model (bool InCart, List<Algara.Web.ViewModels.StoreTiming> Options, bool RequestSplit)
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@{
+    var preview = Model.InCart ? Model.Options.First() : Model.Options.Last();
+}
+<section class="store-timing" aria-label="@T["TimingPreview"]"
+         data-store-timing="@System.Text.Json.JsonSerializer.Serialize(Model.Options, System.Text.Json.JsonSerializerOptions.Web)">
+    @if (Model.InCart && Model.Options.Count > 1)
+    {
+        <label class="timing-mode" hidden>
+            @T["TimingPreview"]
+            <select data-timing-mode>
+                @foreach (var option in Model.Options)
+                {
+                    <option value="@option.Mode">@option.Method</option>
+                }
+            </select>
+        </label>
+    }
+    @if (Model.InCart)
+    {
+        <span class="timing-only-method" hidden="@(Model.Options.Count > 1)">@preview.Method</span>
+    }
+    <div class="timing-switch" data-timing-switch hidden role="group" aria-label="@T["TimingComparison"]">
+        <span class="timing-compare">@T["TimingCompareOnly"]</span>
+        <button type="button" aria-pressed="true" data-timing-split="no">@T["TimingTogether"]</button>
+        <button type="button" aria-pressed="false" data-timing-split="yes" data-timing-text="splitLabel">@preview.SplitLabel</button>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+        <div data-timing-common>
+            <h2 data-timing-text="heading">@preview.Heading</h2>
+            <strong class="timing-total" data-timing-text="total">@preview.Total</strong>
+            <div class="timing-leg" data-timing-text="production" hidden="@(preview.Production.Length == 0)">@preview.Production</div>
+            <div class="timing-leg" data-timing-text="transport" hidden="@(preview.Transport.Length == 0)">@preview.Transport</div>
+            <p data-timing-text="description" hidden="@(preview.Description.Length == 0)">@preview.Description</p>
+        </div>
+        <div data-timing-parcels hidden>
+            <h2>@T["TimingSeparate"]</h2>
+            <div class="timing-parcel">
+                <span data-timing-text="first">@preview.First</span>
+                <strong data-timing-text="firstDuration">@preview.FirstDuration</strong>
+            </div>
+            <div class="timing-parcel">
+                <span data-timing-text="second">@preview.Second</span>
+                <strong data-timing-text="secondDuration">@preview.SecondDuration</strong>
+            </div>
+            @if (Model.InCart)
+            {
+                <p class="timing-request">@T["TimingPreviewOnly"]</p>
+                <p data-timing-text="splitNote">@preview.SplitNote</p>
+            }
+        </div>
+    </div>
+    <p class="timing-start">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+        @T["TimingStart"]
+    </p>
+    @if (!Model.InCart)
+    {
+        <div class="timing-opt-in" data-timing-request hidden="@(!preview.CanRequestSplit)">
+            <label class="checkout-check" for="RequestSplit">
+                <input type="checkbox" id="RequestSplit" name="RequestSplit" value="true" autocomplete="off"
+                       checked="@(preview.CanRequestSplit && Model.RequestSplit)" disabled="@(!preview.CanRequestSplit)"
+                       aria-describedby="split-request-help" />
+                <span>@C["SplitRequestLabel"]</span>
+            </label>
+            <p id="split-request-help">
+                @C["SplitRequestHelp"] <span data-timing-text="splitNote">@preview.SplitNote</span>
+            </p>
+        </div>
+    }
+</section>

@@ -1,0 +1,94 @@
+﻿@model Algara.Data.Models.Order
+@using Algara.Web.Services.Checkout
+@using Algara.Web.ViewModels
+@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject TimeProvider Clock
+@inject OrderSplitRequests SplitRequests
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.SplitRequestResources> SplitText
+@{
+    var state = await SplitRequests.ForCustomerAsync(Model, User, Context.Request.Cookies, Context.RequestAborted);
+    var pending = state == SplitRequestState.Pending;
+    var beforeConfirmation = Model.Status == OrderStatus.Pending;
+    var fromProfile = Equals(ViewContext.RouteData.Values["controller"], "Account");
+    var stale = Equals(TempData["SplitRequestStale"], Model.N);
+    var withdrawn = Equals(TempData["SplitRequestWithdrawn"], Model.N);
+}
+@if (state != SplitRequestState.Unavailable || stale || withdrawn)
+{
+    <div class="lead-request @(pending ? "lt-pending" : null)" id="split-request">
+        @if (stale)
+        {
+            <p class="lead-request-status" role="alert">@SplitText["Changed"]</p>
+        }
+        else if (withdrawn && !pending)
+        {
+            <p class="lead-request-status" role="status">@SplitText["Withdrawn"]</p>
+        }
+        @if (state != SplitRequestState.Unavailable)
+        {
+            @if (pending)
+            {
+                <p class="lead-request-status" role="status">@SplitText[beforeConfirmation ? "PendingBeforeConfirmation" : "Pending"]</p>
+            }
+            else
+            {
+                @if (LeadTimes.Read(Model) is { CanSplit: true } timing)
+                {
+                    var plan = StoreTiming.From(timing, Catalog);
+                    var splitLabel = plan.SplitLabel;
+                    var firstDeadline = plan.FirstDuration;
+                    var secondDeadline = plan.SecondDuration;
+                    if (!beforeConfirmation && timing.ConfirmedOn is { } confirmed && timing.ReadyBy is { } ready)
+                    {
+                        var today = Algara.Web.Services.OrderTime.Day(Clock.GetUtcNow().UtcDateTime);
+                        var start = today > confirmed ? today : confirmed;
+                        var early = timing.Calendar.Add(start, timing.EarlyDays);
+                        var later = timing.Calendar.Add(ready > start ? ready : start, timing.LaterDeliveryDays);
+                        if (early >= timing.ExpectedBy) splitLabel = Catalog["TimingSeparate"].Value;
+                        var culture = System.Globalization.CultureInfo.CurrentUICulture;
+                        firstDeadline = C["TimingBy", early.ToString("d MMMM yyyy", culture)].Value;
+                        secondDeadline = C["TimingBy", later.ToString("d MMMM yyyy", culture)].Value;
+                    }
+                    <div class="lt-choices" role="group" aria-label="@Catalog["TimingComparison"]">
+                        <label><input type="radio" name="leadView" value="common" checked /> @Catalog["TimingTogether"]</label>
+                        <label><input type="radio" name="leadView" value="split" /> @splitLabel</label>
+                    </div>
+                    @if (beforeConfirmation)
+                    {
+                        <p class="lt-split-help">@Catalog["TimingPendingSplit", splitLabel]</p>
+                    }
+                    <div class="lt-separated">
+                        @foreach (var first in new[] { true, false })
+                        {
+                            <div class="lt-parcel">
+                                <b>@(first ? plan.First : plan.Second)</b>
+                                <strong>@(first ? firstDeadline : secondDeadline)</strong>
+                                @foreach (var line in timing.Lines)
+                                {
+                                    var units = first ? line.ReadyQuantity : line.Quantity - line.ReadyQuantity;
+                                    if (units <= 0) { continue; }
+                                    var item = Model.OrderItems.FirstOrDefault(i => !i.IsService && (line.ItemN > 0 ? i.N == line.ItemN :
+                                        i.ProductN == line.ProductN && i.VariantN == line.VariantN));
+                                    <span>@item?.ProductName @item?.VariantName × @units</span>
+                                }
+                            </div>
+                        }
+                        @if (beforeConfirmation) { <p>@SplitText["BeforeConfirmation"]</p> }
+                        else { <p>@C["TimingSplitToday"]</p> }
+                        <p>@C[timing.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "TimingPickupReview" : "TimingPriceReview"]</p>
+                    </div>
+                }
+            }
+            <form asp-controller="OrderSplitRequest" asp-action="Change" method="post">
+                <input type="hidden" name="n" value="@Model.N" />
+                <input type="hidden" name="version" value="@Convert.ToBase64String(Model.RowVersion)" />
+                <input type="hidden" name="fromProfile" value="@(fromProfile ? "true" : "false")" />
+                <button type="submit" class="lead-request-action" name="command" value="@(pending ? "withdraw" : "request")">
+                    @SplitText[pending ? "Withdraw" : "Request"]
+                </button>
+            </form>
+        }
+    </div>
+}
