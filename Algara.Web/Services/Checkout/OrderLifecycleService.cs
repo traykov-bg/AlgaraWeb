@@ -56,7 +56,42 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         catch(DbUpdateException) { db.ChangeTracker.Clear();return false; }
         catch(SqlException ex) when(ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear();return false; }
     }
-    private async Task<bool> ChangeCoreAsync(int n, OrderStatus status, string? version, ClaimsPrincipal actor, CancellationToken ct, string? waybill = null,int? readyItem=null,int readyQuantity=0,string? readyNote=null,string? paymentException=null,DateOnly? deliveredOn=null)
+    public async Task<bool> RequestBalanceAsync(int n, string version, long expected, ClaimsPrincipal actor, CancellationToken ct)
+    {
+        if (expected <= 0) return false;
+        try { return await ChangeCoreAsync(n, OrderStatus.Confirmed, version, actor, ct, requestBalance: expected); }
+        catch (DbUpdateException) { db.ChangeTracker.Clear(); return false; }
+        catch (SqlException ex) when (ex.Number is 1205 or 1222 or 51004) { db.ChangeTracker.Clear(); return false; }
+    }
+
+    private async Task<bool> NotifyBalanceAsync(IdentityDbContext identity, int n, string? version, long expected,
+        ClaimsPrincipal actor, CancellationToken ct)
+    {
+        var access = new StaffAccessService(identity);
+        foreach (var permission in new[] { PermissionCatalog.Orders.View, PermissionCatalog.Orders.ChangeStatus, PermissionCatalog.Payments.View })
+            if (!await access.HasPermissionAsync(actor, permission, ct)) return false;
+        var order = await db.Orders.Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == n, ct);
+        if (order == null || order.Status != OrderStatus.Confirmed || Convert.ToBase64String(order.RowVersion) != version ||
+            WaitingForManufacture(order) || !EmailOutboxFactory.IsMailbox(order.ContactEmail)) return false;
+        var plan = await OrderPaymentPlan.LoadAsync(db, order, ct);
+        if (plan is not { WaitingForReadiness: true } || expected != plan.Remaining * 100m) return false;
+
+        order.DeliverySnapshot = OrderPaymentPlan.MarkRequested(order.DeliverySnapshot!);
+        if (order.DeliverySnapshot.Length > 4000) return false;
+        var updated = await OrderPaymentPlan.LoadAsync(db, order, ct);
+        if (updated?.Iban == null || updated.BankDue != plan.Remaining) return false;
+        var now = clock.GetUtcNow().UtcDateTime;
+        var actorId = actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        order.RecordUpdate(actorId, now);
+        db.Add(new OrderEvent { OrderN = n, Action = "BalanceRequested", Status = order.Status,
+            OccurredAtUtc = now, ActorId = actorId });
+        identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, $"Алгара / Algara — #{n}",
+            "Поръчката е готова. Моля, преведете остатъка преди изпращане или вземане. / " +
+            "Your order is ready. Please transfer the balance before dispatch or collection." + updated.EmailText(), null, null, null));
+        return true;
+    }
+
+    private async Task<bool> ChangeCoreAsync(int n, OrderStatus status, string? version, ClaimsPrincipal actor, CancellationToken ct, string? waybill = null,int? readyItem=null,int readyQuantity=0,string? readyNote=null,string? paymentException=null,DateOnly? deliveredOn=null,long? requestBalance=null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await db.Database.ExecuteSqlRawAsync("""
@@ -73,8 +108,10 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         await using var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(db.Database.GetDbConnection()).Options);
         await identity.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
         db.ChangeTracker.Clear();
-        if (!await ApplyAsync(identity, false, n, status, version, actor, ct, waybill, readyItem, readyQuantity, readyNote, paymentException, deliveredOn))
-            return false;
+        var changed = requestBalance.HasValue
+            ? await NotifyBalanceAsync(identity, n, version, requestBalance.Value, actor, ct)
+            : await ApplyAsync(identity, false, n, status, version, actor, ct, waybill, readyItem, readyQuantity, readyNote, paymentException, deliveredOn);
+        if (!changed) return false;
         await db.SaveChangesAsync(ct);
         await identity.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -122,13 +159,15 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         var paid=await db.OrderPayments.Where(p=>p.OrderN==n).SumAsync(p=>(decimal?)p.Amount,ct)??0m;
         if (order.Status == OrderStatus.Pending && order.ExpiresAtUtc <= now && paid<=0) return false;
         var recheckDeposit = !trackingOnly && RechecksDeposit(order, status);
-        if (recheckDeposit && paid < Algara.Web.Services.Payments.PaymentRules.Deposit(order, order.DepositExempt == true))
+        var bankBeforeDispatch = !trackingOnly && status == OrderStatus.Shipped &&
+            CheckoutPayment.Bank(CheckoutPayment.Choice(order)) && paid < order.AmountDue;
+        if (bankBeforeDispatch || recheckDeposit && paid < Algara.Web.Services.Payments.PaymentRules.Deposit(order, order.DepositExempt == true))
         {
             if (string.IsNullOrWhiteSpace(paymentException) || paymentException.Length > 1000 ||
                 !await access.HasPermissionAsync(actor, PermissionCatalog.Payments.Override, ct)) return false;
             db.Add(new OrderEvent { OrderN = n, Action = "PaymentException", Status = status,
                 ActorId = actorId, OccurredAtUtc = now,
-                Details = System.Text.Json.JsonSerializer.Serialize(new { Reason = paymentException.Trim(), Stage = "RevisedOrderDispatchDeposit" }) });
+                Details = System.Text.Json.JsonSerializer.Serialize(new { Reason = paymentException.Trim(), Stage = bankBeforeDispatch ? "BankTransferDispatch" : "RevisedOrderDispatchDeposit" }) });
         }
         if(!trackingOnly && status is OrderStatus.Confirmed or OrderStatus.Delivered)
         {
@@ -140,8 +179,9 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
                 db.Add(new OrderEvent{OrderN=n,Action="PaymentTermsConfirmed",Status=status,ActorId=actorId,OccurredAtUtc=now,Details=System.Text.Json.JsonSerializer.Serialize(new { PartnerN=partner?.N,PartnerCode=partner?.Code,PartnerName=partner?.SiteName,order.DepositPercent,order.DepositRequired,order.DepositExempt,order.DeferredPaymentDays })});
             }
             var insufficient=status==OrderStatus.Confirmed
-                ? paid<Algara.Web.Services.Payments.PaymentRules.Deposit(order,order.DepositExempt==true)
-                : paid<order.AmountDue && order.DeferredPaymentDays.GetValueOrDefault()==0;
+                ? paid < (CheckoutPayment.Choice(order) == CheckoutPayment.Transfer ? order.AmountDue :
+                    Algara.Web.Services.Payments.PaymentRules.Deposit(order,order.DepositExempt==true))
+                : paid < order.AmountDue && (CheckoutPayment.Bank(CheckoutPayment.Choice(order)) || order.DeferredPaymentDays.GetValueOrDefault()==0);
             if(insufficient) {
                 if(string.IsNullOrWhiteSpace(paymentException) || paymentException.Length>1000 || !await access.HasPermissionAsync(actor,PermissionCatalog.Payments.Override,ct)) return false;
                 db.Add(new OrderEvent{OrderN=n,Action="PaymentException",Status=status,ActorId=actorId,OccurredAtUtc=now,Details=System.Text.Json.JsonSerializer.Serialize(new { Reason=paymentException.Trim(),Stage=status.ToString() })});
@@ -173,7 +213,9 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         if (recheckDeposit || status == OrderStatus.Cancelled) order.DepositRecheckRequired = false;
         order.RecordUpdate(actorId, now);
         if (!trackingOnly && status == OrderStatus.Confirmed) order.ConfirmedAtUtc = now;
-        var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order);
+        var instructions = !trackingOnly && status is OrderStatus.Confirmed or OrderStatus.Shipped
+            ? await OrderPaymentPlan.LoadAsync(db, order, ct) : null;
+        var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order, payment: instructions);
         if (message != null) identity.EmailOutboxMessages.Add(message);
         return true;
     }

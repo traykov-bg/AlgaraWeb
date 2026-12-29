@@ -24,14 +24,15 @@
     var hasOptions = Model.OptionKind != ProductOptionKind.None;
     var availableChoice = !hasOptions || variant != null;
     var availability = Model.GetAvailability(variant);
-    var inquire = availability != ProductAvailability.InStock;
+    var inquire = CatalogAvailability.RequiresInquiry(availability);
+    var unavailable = availability == ProductAvailability.OutOfStock;
     var promo = Model.GetActivePromotion(now);
     var price = variant == null ? Model.GetDiscountedPrice(now) : Model.GetVariantPrice(variant, now);
     var original = variant == null ? promo?.OriginalPrice ?? Model.Price : Model.GetVariantOriginalPrice(variant, now);
     var optionName = Model.OptionKind == ProductOptionKind.Fabric && variant != null
         ? variant.Color.Fabric!.GetName() + " · " + variant.Color.GetName() : variant?.Color.GetName();
     string Money(decimal amount) => amount.ToString("N2") + " €";
-    var cartUrl = Url.Action("Add", "Order");
+    var cartUrl = Model.OrderMode == ProductOrderMode.InquiryOnly ? null : Url.Action("Add", "Order");
     var inquiryUrl = Url.Action("ProductEntry", "Inquiries");
     var lead = availability switch
     {
@@ -40,6 +41,7 @@
         _ => T["Lead" + availability]
     };
     ViewData["ProductLead"] = lead.Value;
+    ViewData["ProductUnavailable"] = unavailable;
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/product-detail.css" asp-append-version="true" />
@@ -131,33 +133,38 @@
             @if (availableChoice)
             {
                 <p class="detail-stock" data-variant-status data-availability="@availability" aria-live="polite">@T["Availability" + availability]</p>
-                <form asp-controller="Order" asp-action="Add" method="post" class="detail-order"
-                      data-product-action data-cart-action="@cartUrl" data-inquiry-action="@inquiryUrl"
-                      data-cart-label="@Cart["Add"]" data-inquiry-label="@Store["Enquiry"]">
-                    <input type="hidden" name="productN" value="@Model.N" />
-                    <input type="hidden" name="variantN" value="@variant?.N" data-cart-variant />
-                    <div class="detail-quantity">
-                        <button type="button" data-step="-1" aria-label="@T["DecreaseQuantity"]" hidden>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+                @if (!unavailable || hasOptions)
+                {
+                    <form asp-controller="@(inquire ? "Inquiries" : "Order")" asp-action="@(inquire ? "ProductEntry" : "Add")"
+                          method="post" class="detail-order" hidden="@unavailable"
+                          data-product-action data-cart-action="@cartUrl" data-inquiry-action="@inquiryUrl"
+                          data-cart-label="@Cart["Add"]" data-inquiry-label="@Store["Enquiry"]">
+                        <input type="hidden" name="productN" value="@Model.N" />
+                        <input type="hidden" name="variantN" value="@variant?.N" data-cart-variant />
+                        <div class="detail-quantity">
+                            <button type="button" data-step="-1" aria-label="@T["DecreaseQuantity"]" hidden>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+                            </button>
+                            <input type="number" name="quantity" value="@(ViewData["SelectedQuantity"] ?? 1)" min="1" max="99" step="1" required
+                                   inputmode="numeric" aria-label="@Cart["Quantity"]" disabled="@unavailable" />
+                            <button type="button" data-step="1" aria-label="@T["IncreaseQuantity"]" hidden>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+                            </button>
+                        </div>
+                        <button type="submit" class="detail-submit" formaction="@(unavailable ? null : inquire ? inquiryUrl : cartUrl)"
+                                disabled="@unavailable" data-product-submit>
+                            <span class="@(inquire ? "is-inquiry" : "")" data-product-action-icon aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7zm4 2V6a4 4 0 0 1 8 0v3"/></svg>
+                                <svg viewBox="0 0 24 24"><path d="M21 11a9 8 0 0 1-9 8 10 10 0 0 1-4-.8L3 20l1.5-4A9 8 0 1 1 21 11ZM8 10h8m-8 3h5"/></svg>
+                            </span>
+                            <span data-product-action-label>@(inquire ? Store["Enquiry"] : Cart["Add"])</span>
                         </button>
-                        <input type="number" name="quantity" value="@(ViewData["SelectedQuantity"] ?? 1)" min="1" max="99" step="1" required
-                               inputmode="numeric" aria-label="@Cart["Quantity"]" />
-                        <button type="button" data-step="1" aria-label="@T["IncreaseQuantity"]" hidden>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
-                        </button>
-                    </div>
-                    <button type="submit" class="detail-submit" formaction="@(inquire ? inquiryUrl : cartUrl)" data-product-submit>
-                        <span class="@(inquire ? "is-inquiry" : "")" data-product-action-icon aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7zm4 2V6a4 4 0 0 1 8 0v3"/></svg>
-                            <svg viewBox="0 0 24 24"><path d="M21 11a9 8 0 0 1-9 8 10 10 0 0 1-4-.8L3 20l1.5-4A9 8 0 1 1 21 11ZM8 10h8m-8 3h5"/></svg>
-                        </span>
-                        <span data-product-action-label>@(inquire ? Store["Enquiry"] : Cart["Add"])</span>
-                    </button>
-                </form>
+                    </form>
+                }
                 <a class="detail-lead" href="#detail-delivery" data-delivery-link
                    data-instock="@T["LeadInStock", DeliveryPolicy.DeliveryWorkingDays]"
                    data-madetoorder="@T["LeadMadeToOrder", DeliveryPolicy.ManufacturingWorkingDays, DeliveryPolicy.DeliveryWorkingDays]"
-                   data-unknown="@T["LeadUnknown"]" data-inquiry="@T["LeadInquiry"]">
+                   data-outofstock="@T["LeadOutOfStock"]" data-unknown="@T["LeadUnknown"]" data-inquiry="@T["LeadInquiry"]">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M2 5h12v12H9m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm11 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z"/>
                     </svg>

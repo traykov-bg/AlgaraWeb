@@ -301,6 +301,10 @@
 .home-product strong { display: block; font-size: 18px; font-weight: 600; }
 .home-product:hover strong { color: var(--store-accent); }
 .home-product small { display: block; font-size: 14px; color: var(--store-dim); }
+.home-product [data-status="InStock"] { color: #386449; }
+.home-product [data-status="MadeToOrder"] { color: #865522; }
+.home-product [data-status="Inquiry"] { color: #735849; }
+.home-product [data-status="OutOfStock"] { color: #923514; }
 .home-product .home-product-meta { display: flex; flex-wrap: wrap; gap: 0 12px; justify-content: space-between; }
 .home-price {
     display: flex;

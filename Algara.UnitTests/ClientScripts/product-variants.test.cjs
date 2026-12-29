@@ -26,7 +26,7 @@ function fixture(options = {}) {
     const events = [];
     const choices = [
         node({ 'data-variant-id': '1', 'data-fabric': '10', 'data-name': 'Linen / Beige', 'data-price': '900.00 €', 'data-original': '1000.00 €', 'data-status': 'In stock', 'data-image': '/exact.jpg', 'data-exact-image': 'true' }),
-        node({ 'data-variant-id': '2', 'data-fabric': '10', 'data-name': 'Linen / Blue', 'data-price': '900.00 €', 'data-original': '1000.00 €', 'data-inquiry': 'true', 'data-status': 'Made to order', 'data-image': '/base.jpg', 'data-exact-image': 'false' }),
+        node({ 'data-variant-id': '2', 'data-fabric': '10', 'data-name': 'Linen / Blue', 'data-price': '900.00 €', 'data-original': '1000.00 €', 'data-inquiry': 'false', 'data-status': 'Made to order', 'data-image': '/base.jpg', 'data-exact-image': 'false' }),
         node({ 'data-variant-id': '3', 'data-fabric': '11', 'data-name': 'Velvet / Rose', 'data-price': '980.13 €', 'data-original': '1080.13 €', 'data-status': 'Availability not specified', 'data-image': '/base.jpg', 'data-exact-image': 'false' })
     ];
     Object.assign(choices[0].attrs, { 'data-color': 'Beige', 'data-swatch-image': '/beige.jpg', 'data-availability': 'InStock' });
@@ -42,6 +42,7 @@ function fixture(options = {}) {
     const output = Object.fromEntries(['price', 'original', 'name', 'status'].map(name => ['[data-variant-' + name + ']', node()]));
     output['[data-selected-color]'] = node();
     output['[data-cart-variant]'] = node();
+    output['.detail-quantity input'] = node();
     output['[data-product-action]'] = node({ 'data-cart-action': '/Order/Add', 'data-inquiry-action': '/inquiries/product', 'data-cart-label': 'Add', 'data-inquiry-label': 'Inquire' });
     output['[data-product-submit]'] = node();
     output['[data-product-action-label]'] = node();
@@ -241,14 +242,52 @@ test('deep-linked choice selects its fabric and modified clicks keep normal link
 });
 
 
-test('stock-dependent action changes with exact variant and returns to cart for stocked selection', () => {
+test('standard made-to-order variants can go straight to the cart', () => {
     const ui = fixture();
     assert.equal(ui.output['[data-product-submit]'].attrs.formaction, '/Order/Add');
     ui.choices[1].fire('click');
+    assert.equal(ui.output['[data-product-submit]'].attrs.formaction, '/Order/Add');
+    assert.equal(ui.output['[data-product-action]'].attrs.action, '/Order/Add');
+    assert.equal(ui.output['[data-product-action-label]'].textContent, 'Add');
+    assert.equal(ui.output['[data-cart-variant]'].value, '2');
+});
+
+test('an enquiry keeps the selected variant and form target even for keyboard submission', () => {
+    const ui = fixture();
+    Object.assign(ui.choices[1].attrs, { 'data-availability': 'Inquiry', 'data-inquiry': 'true', 'data-status': 'By inquiry' });
+    ui.choices[1].fire('click');
+    assert.equal(ui.output['[data-product-action]'].attrs.action, '/inquiries/product');
     assert.equal(ui.output['[data-product-submit]'].attrs.formaction, '/inquiries/product');
     assert.equal(ui.output['[data-product-action-label]'].textContent, 'Inquire');
     assert.equal(ui.output['[data-cart-variant]'].value, '2');
     ui.choices[0].fire('click');
     assert.equal(ui.output['[data-product-submit]'].attrs.formaction, '/Order/Add');
     assert.equal(ui.output['[data-product-action-label]'].textContent, 'Add');
+    assert.equal(ui.output['[data-product-action]'].attrs.action, '/Order/Add');
+});
+
+test('a sold-out stock-only variant hides and disables ordering until a stocked variant is selected', () => {
+    const ui = fixture();
+    Object.assign(ui.choices[1].attrs, { 'data-availability': 'OutOfStock', 'data-status': 'Out of stock' });
+    const form = ui.output['[data-product-action]'];
+    const button = ui.output['[data-product-submit]'];
+    const quantity = ui.output['.detail-quantity input'];
+    quantity.value = '4';
+    ui.choices[1].fire('click');
+    assert.equal(ui.output['[data-variant-status]'].textContent, 'Out of stock');
+    assert.equal(ui.output['[data-cart-variant]'].value, '2');
+    assert.equal(form.hidden, true);
+    assert.equal(button.disabled, true);
+    assert.equal(quantity.disabled, true);
+    assert.equal(form.attrs.action, undefined);
+    assert.equal(button.attrs.formaction, undefined);
+
+    ui.choices[0].fire('click');
+    assert.equal(form.hidden, false);
+    assert.equal(button.disabled, false);
+    assert.equal(quantity.disabled, false);
+    assert.equal(quantity.value, '4');
+    assert.equal(form.attrs.action, '/Order/Add');
+    assert.equal(button.attrs.formaction, '/Order/Add');
+    assert.equal(ui.output['[data-cart-variant]'].value, '1');
 });

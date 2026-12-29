@@ -34,6 +34,95 @@ public class DeliveryQuoteTests
         Assert.Equal(goods + expected, result.Quote.Total);
         Assert.Equal(goods, request!.GoodsAmount);
         Assert.Equal(senderPays, request.SenderPays);
+        Assert.Equal(!senderPays, result.Quote!.RecipientPaysShipping);
+        Assert.Equal(goods, request.CashOnDelivery);
+        Assert.Equal(goods, result.Quote.CashOnDelivery);
+    }
+
+    [Theory]
+    [InlineData(true, 0, 100, 0, 875)]
+    [InlineData(true, 50, 80, 0, 875)]
+    [InlineData(true, 50, 360, 0, 0)]
+    [InlineData(false, 100, 80, 0, 875)]
+    [InlineData(false, 50, 360, 18000, 0)]
+    public async Task PrepaidAndFreeDeliveryOrdersUseOnlyTheRemainingCollection(bool prepaid,
+        int percent, int goods, int collectionCents, int deliveryCents)
+    {
+        var fixture = new Fixture(); fixture.ConfigureCourier();
+        var requests = new List<CourierQuoteRequest>();
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CourierConnection, CourierQuoteRequest, CancellationToken>((_, request, _) => requests.Add(request))
+            .ReturnsAsync(new CourierQuoteResult(true, 8.75m));
+        var result = await fixture.Service.CalculateAsync(Cart(Product(goods)), DeliveryMethod.SpeedyAddress,
+            "Plovdiv", "4000", "Street 1", null, payment: new(prepaid, percent));
+        var request = Assert.Single(requests);
+        Assert.True(request.SenderPays);
+        Assert.Equal((decimal)goods, request.GoodsAmount);
+        Assert.Equal(collectionCents / 100m, request.CashOnDelivery);
+        Assert.Equal(request.CashOnDelivery, result.Quote!.CashOnDelivery);
+        Assert.Equal(deliveryCents / 100m, result.Quote.DeliveryAmount);
+        Assert.Equal(goods + deliveryCents / 100m, result.Quote.Total);
+    }
+
+    [Theory]
+    [InlineData(DeliveryMethod.EcontOffice)]
+    [InlineData(DeliveryMethod.SpeedyOffice)]
+    public async Task PaidDeliveryDepositIncludesTransportOnceAndUsesFinalCarrierSurcharge(DeliveryMethod method)
+    {
+        var fixture = new Fixture(); fixture.ConfigureCourier();
+        var office = new CourierOffice("7", "Verified", "Plovdiv", "Street 1");
+        var requests = new List<CourierQuoteRequest>();
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CourierConnection _, CourierQuoteRequest request, CancellationToken _) =>
+            {
+                requests.Add(request);
+                var price = request.CashOnDelivery == 40m ? 8.75m : 8.79m;
+                return new CourierQuoteResult(true, price, Office: office);
+            });
+        var result = await fixture.Service.CalculateAsync(Cart(Product(80m)), method,
+            "Plovdiv", null, null, "7", payment: new(false, 50));
+        Assert.Equal(new[] { 40m, 44.37m, 44.39m }, requests.Select(r => r.CashOnDelivery));
+        Assert.All(requests, r => Assert.True(r.SenderPays));
+        Assert.Equal(88.79m, result.Quote!.Total);
+        Assert.Equal(44.39m, result.Quote.CashOnDelivery);
+        Assert.False(result.Quote.RecipientPaysShipping);
+        Assert.Equal(result.Quote.Total, 44.40m + result.Quote.CashOnDelivery);
+        Assert.Same(office, result.Quote.Office);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InconsistentOrFailedRequotesNeverReturnAnEarlierPrice(bool fail)
+    {
+        var fixture = new Fixture(); fixture.ConfigureCourier();
+        var calls = 0;
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => ++calls == 2 && fail
+                ? CourierQuoteResult.Failure(CourierErrorCode.Unavailable)
+                : new CourierQuoteResult(true, calls % 2 == 0 ? 8m : 10m));
+        var result = await fixture.Service.CalculateAsync(Cart(Product(80m)), DeliveryMethod.SpeedyAddress,
+            "Plovdiv", "4000", "Street 1", null, payment: new(false, 50));
+        Assert.Null(result.Quote);
+        Assert.Equal("CourierFailed", result.ErrorKey);
+        Assert.InRange(calls, 2, 4);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public async Task InvalidDepositRateCannotIssueCourierRequest(int percent)
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.CalculateAsync(Cart(Product(80m)), DeliveryMethod.SpeedyAddress,
+            "Plovdiv", "4000", "Street 1", null, payment: new(false, percent));
+        Assert.Null(result.Quote);
+        Assert.Equal("InvalidMethod", result.ErrorKey);
+        fixture.Settings.VerifyNoOtherCalls();
+        fixture.Couriers.VerifyNoOtherCalls();
     }
 
     [Fact]

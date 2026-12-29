@@ -40,21 +40,33 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
     }
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("DeliveryQuotes")]
-    public async Task<IActionResult> Quote(DeliveryQuoteForm form, string? submissionToken)
+    public async Task<IActionResult> Quote(DeliveryQuoteForm form, string? submissionToken,
+        [FromServices] IStringLocalizer<CartResources> cartText)
     {
         var ticket = tokens.Read(submissionToken, CheckoutService.Owner(User));
         if (ticket == null) return BadRequest(new { error = text["Expired"].Value });
         if (!ModelState.IsValid) return BadRequest(new { error = text["InvalidDetails"].Value });
         var snapshot = await cart.GetAsync();
-        var result = await delivery.CalculateAsync(snapshot, form.Method, form.City, form.PostalCode, form.Address, form.OfficeCode, HttpContext.RequestAborted);
-        if (result.Quote == null) return Json(new { error = shipping[result.ErrorKey ?? "InvalidCart"].Value });
+        var input = new CheckoutForm { Method = form.Method, City = form.City, PostalCode = form.PostalCode,
+            Address = form.Address, OfficeCode = form.OfficeCode, SiteN = form.SiteN, Payment = form.Payment };
+        var result = await checkout.PreviewAsync(snapshot, input, User, false, HttpContext.RequestAborted);
+        if (result.Quote == null || result.Policy is not { } policy || result.Fingerprint is not { } fingerprint)
+        {
+            var key = result.ErrorKey ?? "InvalidCart";
+            return Json(new { error = text[key].ResourceNotFound ? shipping[key].Value : text[key].Value });
+        }
         var quote = result.Quote;
-        var fingerprint = CheckoutTokens.Fingerprint(snapshot, new CheckoutForm { Method = form.Method, City = form.City, PostalCode = form.PostalCode, Address = form.Address, OfficeCode = form.OfficeCode }, quote);
-        var deposit = form.Method == DeliveryMethod.OwnTransport ||
-            snapshot.Lines.Any(l => l.IndividualManufacture || l.Availability == Algara.Data.Models.ProductAvailability.MadeToOrder);
+        var minimum = policy.Deposit(quote.Total);
         return Json(new
         {
-            token = quote.IsTest ? null : tokens.Quote(ticket, fingerprint),
+            token = quote.IsTest || !policy.Available ? null : tokens.Quote(ticket, fingerprint),
+            payment = new
+            {
+                choice = input.Payment, percent = policy.Rate.ToString("0.##"),
+                deposit = minimum > 0m ? minimum.ToString("N2") : null,
+                rest = quote.Total > minimum ? (quote.Total - minimum).ToString("N2") : null,
+                exempt = policy.Exempt, bankAvailable = policy.BankAvailable, receiptAvailable = policy.ReceiptAvailable
+            },
             goods = quote.GoodsAmount.ToString("N2"),
             delivery = quote.DeliveryAmount.ToString("N2"),
             total = quote.Total.ToString("N2"),
@@ -62,13 +74,14 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
             discount = snapshot.Discount > 0 ? snapshot.Discount.ToString("N2") : null,
             itemCount = snapshot.ItemCount,
             freeDelivery = quote.DeliveryAmount == 0,
-            paymentNotice = text[deposit ? "DepositNotice" : "ReceiptNotice"].Value,
+            paymentNotice = text[minimum > 0m ? "DepositNotice" : "ReceiptNotice"].Value,
             lines = snapshot.Lines.Select(l => new
             {
                 name = l.Name, variant = l.VariantName, quantity = l.Entry.Quantity,
                 image = StorefrontLink.Resolve(l.ImageUrl, Request.PathBase),
                 price = l.UnitPrice!.Value.ToString("N2"), total = l.LineTotal!.Value.ToString("N2"),
-                availability = catalog["Availability" + l.Availability].Value
+                availability = catalog["Availability" + l.Availability].Value,
+                manufacture = l.ManufactureNotice(cartText)
             }),
             address = quote.ResolvedAddress ?? (quote.Office == null ? "" : quote.Office.Name + " — " + quote.Office.Address),
             google = quote.DistanceKm.HasValue,

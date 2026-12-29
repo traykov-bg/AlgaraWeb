@@ -202,9 +202,13 @@
                                        value="true" checked="@(specification?.IndividualManufacture == true)" /> Изработка
                             </label>
                             <input type="hidden" name="Specifications[@i].IndividualManufacture" value="false" />
-                            @if (line?.Issue is CartLineIssue.None or CartLineIssue.InquiryRequired or CartLineIssue.InsufficientStock or CartLineIssue.UnknownStock)
+                            @if (line?.Issue == CartLineIssue.InquiryRequired)
                             {
-                                <div class="oe-hint" data-line-stock data-available="@available" data-backorder="@(line.Product?.IsUpholstered == true ? "true" : "false")">
+                                <div class="oe-hint oe-short">@OrderStock.Describe(line.Issue, available)</div>
+                            }
+                            else if (line?.Issue is CartLineIssue.None or CartLineIssue.InsufficientStock or CartLineIssue.UnknownStock)
+                            {
+                                <div class="oe-hint" data-line-stock data-available="@available" data-backorder="@(line.Product?.OrderMode == Algara.Data.Models.ProductOrderMode.AllowManufacture ? "true" : "false")">
                                     @OrderStock.Describe(line.Issue, available)
                                 </div>
                             }

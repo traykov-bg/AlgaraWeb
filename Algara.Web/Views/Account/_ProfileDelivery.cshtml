@@ -1,9 +1,9 @@
-﻿@model (Algara.Data.Models.Order Order, Algara.Web.ViewModels.ProfileOrderDelivery? Delivery)
+﻿@model (Algara.Data.Models.Order Order, Algara.Web.ViewModels.ProfileOrderDelivery? Delivery, bool HasPayment)
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ShippingResources> Shipping
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
 @{
-    var (order, delivery) = Model;
+    var (order, delivery, hasPayment) = Model;
 }
 <aside class="prSummary">
     <h2>
@@ -42,29 +42,32 @@
         <p>@T["ReceivedDate"] @order.DeliveredOn.Value.ToString("dd.MM.yyyy")</p>
     }
     @if (!string.IsNullOrWhiteSpace(order.Comment)) { <p><strong>@Checkout["Comment"]</strong><br />@order.Comment</p> }
-    <h2>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg>
-        @T["Payment"]
-    </h2>
-    @if (order.DepositRequired && order.DepositPercent.HasValue)
+    @if (!hasPayment && order.Status != OrderStatus.Cancelled)
     {
-        <p>@Shipping["DepositPercentLabel"] @order.DepositPercent.Value.ToString("0.##")%
-            @if (order.DepositExempt == true) { <span>— @Shipping["DepositExemptLabel"]</span> }
-        </p>
+        <h2>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg>
+            @T["Payment"]
+        </h2>
+        @if (order.DepositRequired && order.DepositPercent.HasValue)
+        {
+            <p>@Shipping["DepositPercentLabel"] @order.DepositPercent.Value.ToString("0.##")%
+                @if (order.DepositExempt == true) { <span>— @Shipping["DepositExemptLabel"]</span> }
+            </p>
+        }
+        @if (order.DeferredPaymentDays > 0)
+        {
+            <p>@Shipping["DeferredDaysLabel"] — @order.DeferredPaymentDays</p>
+        }
+        @if (order.PaymentDueOn.HasValue)
+        {
+            <p>@Shipping["PaymentDueLabel"] @order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</p>
+        }
+        @if (delivery != null && !order.DepositRequired && order.DeferredPaymentDays is null or 0 && !order.PaymentDueOn.HasValue)
+        {
+            <p>@T["OnReceipt"]</p>
+        }
+        <details class="prNote"><summary>@T["PaymentInfo"]</summary><p>@Shipping["PaymentNotice"]</p></details>
     }
-    @if (order.DeferredPaymentDays > 0)
-    {
-        <p>@Shipping["DeferredDaysLabel"] — @order.DeferredPaymentDays</p>
-    }
-    @if (order.PaymentDueOn.HasValue)
-    {
-        <p>@Shipping["PaymentDueLabel"] @order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</p>
-    }
-    @if (delivery != null && !order.DepositRequired && order.DeferredPaymentDays is null or 0 && !order.PaymentDueOn.HasValue)
-    {
-        <p>@T["OnReceipt"]</p>
-    }
-    <details class="prNote"><summary>@T["PaymentInfo"]</summary><p>@Shipping["PaymentNotice"]</p></details>
     @if (!string.IsNullOrWhiteSpace(order.InvoiceDetails))
     {
         <p><strong>@Checkout["Invoice"]</strong><br />@order.InvoiceDetails</p>

@@ -1,5 +1,7 @@
 ﻿using System.Text.Json.Serialization;
 using Algara.Data.Models;
+using Algara.Web.Localization;
+using Microsoft.Extensions.Localization;
 
 namespace Algara.Web.Services.Cart;
 
@@ -30,12 +32,24 @@ public sealed class CartLine
     public decimal? OriginalUnitPrice { get; init; }
     public decimal? LineTotal => UnitPrice * Entry.Quantity;
     public ProductAvailability Availability { get; init; }
+    // Only the part of this line we can fulfil from stock, never the full warehouse balance.
+    public int AvailableQuantity { get; init; }
+    public int ManufactureQuantity => Issue == CartLineIssue.None && !IndividualManufacture &&
+        Availability == ProductAvailability.MadeToOrder ? Entry.Quantity - AvailableQuantity : 0;
     public CartLineIssue Issue { get; init; }
     public string Name => Product?.GetName() ?? string.Empty;
     public string VariantName => Variant?.Color is not { } color ? string.Empty :
         color.Fabric is { } fabric ? fabric.GetName() + " / " + color.GetName() : color.GetName();
     public string Sku => Variant?.Sku ?? Product?.Sku ?? string.Empty;
     public string? ImageUrl => Product?.GetVariantImageUrl(Variant);
+
+    public string? ManufactureNotice(IStringLocalizer<CartResources> text)
+    {
+        if (ManufactureQuantity <= 0) return null;
+        return AvailableQuantity == 0
+            ? text["ManufactureAll", Entry.Quantity].Value
+            : text["ManufactureSome", Entry.Quantity, AvailableQuantity, ManufactureQuantity].Value;
+    }
 }
 
 public sealed class CartSnapshot

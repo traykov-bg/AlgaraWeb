@@ -70,21 +70,23 @@ public sealed partial class CourierGateway
             };
         if(string.IsNullOrWhiteSpace(request.Destination.PostalCode) && recipient["addressLocation"] is JsonObject location) location.Remove("postCode");
         payload["recipient"] = recipient;
-        payload["service"] = new JsonObject
+        var service = new JsonObject
         {
             ["serviceIds"] = new JsonArray(JsonValue.Create(connection.ServiceId!.Value)),
-            ["autoAdjustPickupDate"] = true,
-            ["additionalServices"] = new JsonObject
+            ["autoAdjustPickupDate"] = true
+        };
+        if (request.CashOnDelivery > 0)
+            service["additionalServices"] = new JsonObject
             {
                 ["cod"] = new JsonObject
                 {
-                    ["amount"] = request.GoodsAmount,
+                    ["amount"] = request.CashOnDelivery,
                     ["currencyCode"] = "EUR",
                     ["processingType"] = "CASH",
                     ["includeShippingPrice"] = false
                 }
-            }
-        };
+            };
+        payload["service"] = service;
         payload["content"] = new JsonObject
         {
             ["parcelsCount"] = request.Parcels.Count,

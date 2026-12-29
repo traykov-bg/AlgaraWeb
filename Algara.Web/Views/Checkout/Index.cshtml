@@ -85,6 +85,7 @@
                         </div>
                     </section>
                     <partial name="_DeliveryChoice" model="Model" />
+                    <partial name="_PaymentChoice" model="Model" />
                     <section class="checkout-section" id="checkout-options">
                         <label class="order-field">@C["NoteOptional"]
                             <textarea asp-for="Comment" maxlength="2000" rows="2"></textarea>
@@ -126,9 +127,21 @@
                         </div>
                         <p id="quote-status" role="status"></p>
                         <button id="quote-retry" type="button" class="order-link" hidden>@C["RetryQuote"]</button>
-                        <div class="checkout-payment">
+                        <div class="checkout-payment" id="payment-pending">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Zm-10 4v-5m0-3v.1"/></svg>
                             <span id="payment-note" data-default="@C["DeliveryPending"]">@C["DeliveryPending"]</span>
+                        </div>
+                        <div class="checkout-plan" id="payment-plan" hidden aria-live="polite">
+                            <div id="plan-first">
+                                <b id="plan-first-label" data-full="@C["PayFull"]" data-deposit="@C["PayDeposit"]"></b>
+                                <strong id="plan-first-amount"></strong>
+                                <small id="plan-first-when">@C["BeforeApproval"]</small>
+                            </div>
+                            <div id="plan-final">
+                                <b id="plan-final-label" data-bank="@C["PayBalance"]" data-combined="@C["PayCourierTotal"]"></b>
+                                <strong id="plan-final-amount"></strong>
+                                <small id="plan-final-when" data-breakdown="@C["PayCourierBreakdown"]"></small>
+                            </div>
                         </div>
                         <button id="checkout-review-button" type="button" class="order-primary" disabled>
                             @C["ReviewTitle"]<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>

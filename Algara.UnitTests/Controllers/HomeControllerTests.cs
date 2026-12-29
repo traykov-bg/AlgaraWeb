@@ -20,7 +20,7 @@ public class HomeControllerTests
         products[1].StockQuantity = 1;
         products[3].StockQuantity = 0;
         products[4].StockQuantity = 0;
-        products[4].IsUpholstered = true;
+        products[4].OrderMode = ProductOrderMode.AllowManufacture;
         await using var db = new ProductAdminTestContext(products, [], []);
 
         var model = await Index(db);

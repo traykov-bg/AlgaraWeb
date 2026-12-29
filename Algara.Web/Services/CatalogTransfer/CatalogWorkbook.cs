@@ -37,7 +37,8 @@ public static class CatalogWorkbook
             EnglishDescription = en?.Description, EnglishMaterials = en?.Materials,
             WidthCm = p.WidthCm, HeightCm = p.HeightCm, DepthCm = p.DepthCm, Price = p.Price,
             CategoryN = p.CategoryN, SelectedSubCategoryNs = p.ProductSubCategories.Select(s => s.SubCategoryN).Order().ToList(),
-            OptionKind = p.OptionKind, StockQuantity = p.StockQuantity, IsService = p.IsService,
+            // The workbook has no order-mode column. Keep the saved mode on import.
+            OrderMode = p.OrderMode, OptionKind = p.OptionKind, StockQuantity = p.StockQuantity, IsService = p.IsService,
             IsCustomizable = p.IsCustomizable, IsFeatured = p.IsFeatured, IsStaffOnly = p.IsStaffOnly, IsActive = p.IsActive,
             AllowsCourier = p.AllowsCourier, UseCatalogDimensionsForShipping = p.UseCatalogDimensionsForShipping,
             Images = p.Images.OrderBy(i => i.DisplayOrder).ThenBy(i => i.N).Select(i => new AdminProductImageViewModel

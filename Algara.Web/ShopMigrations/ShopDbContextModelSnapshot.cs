@@ -2696,6 +2696,22 @@ namespace Algara.Web.ShopMigrations
                         .HasColumnType("nvarchar(400)")
                         .HasColumnName("Name");
 
+                    b.Property<string>("TransferBank")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("TransferBic")
+                        .HasMaxLength(11)
+                        .HasColumnType("nvarchar(11)");
+
+                    b.Property<string>("TransferIban")
+                        .HasMaxLength(34)
+                        .HasColumnType("nvarchar(34)");
+
+                    b.Property<string>("TransferRecipient")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<string>("VatNumber")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -3021,6 +3037,11 @@ namespace Algara.Web.ShopMigrations
                     b.Property<int>("OptionKind")
                         .HasColumnType("int");
 
+                    b.Property<int>("OrderMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(18,2)");
 
@@ -3062,6 +3083,8 @@ namespace Algara.Web.ShopMigrations
                             t.HasCheckConstraint("CK_Products_HeightCm", "[HeightCm] IS NULL OR ([HeightCm] > 0 AND [HeightCm] <= 100000)");
 
                             t.HasCheckConstraint("CK_Products_OptionKind", "[OptionKind] IN (0, 1, 2)");
+
+                            t.HasCheckConstraint("CK_Products_OrderMode", "[OrderMode] IN (0, 1, 2) AND ([IsService] = 0 OR [OrderMode] = 0)");
 
                             t.HasCheckConstraint("CK_Products_Service", "[IsService] = 0 OR ([StockQuantity] IS NULL AND [OptionKind] = 0 AND [IsUpholstered] = 0 AND [AllowsCourier] = 0 AND [UseCatalogDimensionsForShipping] = 0)");
 

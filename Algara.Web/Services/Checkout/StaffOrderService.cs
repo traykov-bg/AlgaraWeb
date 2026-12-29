@@ -238,6 +238,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             DeliverySnapshot = DeliverySnapshotJson.Serialize(new
             {
                 d.Method, Currency = "EUR", Payment = "OnReceipt",
+                MerchantN = acceptedOffer == null ? null : (await TransferAccount.MerchantAsync(db, ct))?.N,
                 City = d.Method == DeliveryMethod.Pickup ? null : d.City,
                 PostalCode = d.Method == DeliveryMethod.Pickup ? null : d.PostalCode,
                 Address = d.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(d.Method) ? null : d.Address,
@@ -281,7 +282,8 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         if(email!=null)
         {
             identity.EmailOutboxMessages.Add(outbox.Create(email,(result.Quote.IsTest?"[TEST] ":"")+"Algara / Алгара — #"+order.N,
-                (result.Quote.IsTest?"TEST — Тестова куриерска цена. / Test courier quote. ":"")+"Поръчката е записана от наш служител и очаква потвърждение. / Your order was recorded by our staff and awaits confirmation.",site+"/Checkout/Access#"+ticket.GuestSecret,null,null));
+                (result.Quote.IsTest?"TEST — Тестова куриерска цена. / Test courier quote. ":"")+"Поръчката е записана от наш служител и очаква потвърждение. / Your order was recorded by our staff and awaits confirmation." +
+                (await OrderPaymentPlan.LoadAsync(db,order,ct))?.EmailText(),site+"/Checkout/Access#"+ticket.GuestSecret,null,null));
             await identity.SaveChangesAsync(ct);
         }
         await tx.CommitAsync(ct);

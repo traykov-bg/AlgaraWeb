@@ -84,7 +84,13 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
         if (initial) {
             form.Dimensions = InquiryProductSelection.Dimensions(product, language);
             form.Materials = product.GetMaterials(language);
-            form.Description = language == "en" ? "Please advise availability and delivery timeframe for the selected item." : "Моля за информация за наличност и срок за доставка на избрания артикул.";
+            form.Description = (product.OrderMode, language) switch
+            {
+                (ProductOrderMode.InquiryOnly, "en") => "Please send a quote with the price and delivery time for the selected item.",
+                (ProductOrderMode.InquiryOnly, _) => "Моля за оферта с цена и срок за доставка на избрания артикул.",
+                (_, "en") => "Please advise availability and delivery timeframe for the selected item.",
+                _ => "Моля за информация за наличност и срок за доставка на избрания артикул."
+            };
         }
         return true;
     }

@@ -43,7 +43,7 @@ public partial class AdminController
             EnglishName = english?.Name, EnglishDescription = english?.Description,
             EnglishMaterials = english?.Materials,
             WidthCm = product.WidthCm, HeightCm = product.HeightCm, DepthCm = product.DepthCm,
-            Price = product.Price, IsCustomizable = product.IsCustomizable,
+            Price = product.Price, IsCustomizable = product.IsCustomizable, OrderMode = product.OrderMode,
             IsFeatured = product.IsFeatured, IsActive = product.IsActive, IsStaffOnly = product.IsStaffOnly, IsService = product.IsService, CategoryN = product.CategoryN,
             SelectedSubCategoryNs = product.ProductSubCategories.Select(s => s.SubCategoryN).ToList(),
             Images = ImageRows(product)
@@ -87,6 +87,9 @@ public partial class AdminController
         vm.Variants ??= [];
         vm.FabricSurcharges ??= [];
         vm.ShippingParcels ??= [];
+        // A form opened before this field existed must not reset how the product is sold.
+        if (existing != null && Request.HasFormContentType && !ModelState.ContainsKey(nameof(vm.OrderMode)))
+            vm.OrderMode = existing.OrderMode;
         PrepareServiceProductInput(vm, existing);
         var ct = HttpContext.RequestAborted;
         var warehouse = await WarehouseAvailability.ActiveCompanyAsync(_shopDb, ct) != null;
@@ -195,7 +198,8 @@ public partial class AdminController
         var effectiveStock = vm.OptionKind == ProductOptionKind.None ? vm.StockQuantity : null;
         var stockChanged = effectiveStock != existing?.StockQuantity ||
             vm.Variants.Any(v => v.StockQuantity != previousVariants.GetValueOrDefault(v.N)?.StockQuantity);
-        if (!warehouse && stockChanged && !await CanAsync("Products.ChangeStock")) return false;
+        var orderModeChanged = vm.OrderMode != (existing?.OrderMode ?? ProductOrderMode.StockOnly);
+        if ((orderModeChanged || !warehouse && stockChanged) && !await CanAsync("Products.ChangeStock")) return false;
 
         var activityChanged = (vm.IsActive != (existing?.IsActive ?? true) || vm.IsStaffOnly != (existing?.IsStaffOnly ?? false)) || existing != null &&
             (vm.Variants.Any(v => v.IsActive != (previousVariants.GetValueOrDefault(v.N)?.IsActive ?? false)) ||
@@ -218,6 +222,8 @@ public partial class AdminController
 
     private async Task ValidateProductFormAsync(AdminProductFormViewModel vm, Product? existing)
     {
+        if (!Enum.IsDefined(vm.OrderMode))
+            ModelState.AddModelError(nameof(vm.OrderMode), "Изберете валиден начин на поръчване.");
         if (string.IsNullOrWhiteSpace(vm.Name))
             ModelState.AddModelError(nameof(vm.Name), "Името е задължително.");
         if (vm.Price < (vm.IsService ? 0m : 0.01m) || vm.Price > 9_999_999m || decimal.Round(vm.Price, 2) != vm.Price)
@@ -260,6 +266,7 @@ public partial class AdminController
         product.HeightCm = vm.HeightCm;
         product.DepthCm = vm.DepthCm;
         product.Price = vm.Price;
+        product.OrderMode = vm.OrderMode;
         product.IsCustomizable = vm.IsCustomizable;
         product.IsFeatured = vm.IsFeatured;
         product.IsActive = vm.IsActive;

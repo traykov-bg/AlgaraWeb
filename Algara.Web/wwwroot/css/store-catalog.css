@@ -493,6 +493,7 @@
 .store-listing .catalog-stock[data-status="InStock"] { color: #386449; }
 .store-listing .catalog-stock[data-status="MadeToOrder"] { color: #865522; }
 .store-listing .catalog-stock[data-status="Inquiry"] { color: #735849; }
+.store-listing .catalog-stock[data-status="OutOfStock"] { color: #923514; }
 
 .store-listing .catalog-stock::before {
     content: "";

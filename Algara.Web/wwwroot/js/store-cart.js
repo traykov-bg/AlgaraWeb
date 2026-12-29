@@ -31,6 +31,16 @@
         return { rows: removed, position: rows.indexOf(removed[0]) };
     }
 
+    // Stock notices describe the last quantity confirmed by the server, never a draft.
+    function syncAvailability(row, input) {
+        const current = input.validity.valid && input.valueAsNumber === Number(row.dataset.quantity);
+        row.classList.toggle('is-editing', !current);
+        const notice = row.querySelector('[data-cart-manufacture]');
+        if (!notice) return;
+        if (current) input.setAttribute('aria-describedby', notice.id);
+        else input.removeAttribute('aria-describedby');
+    }
+
     function mount(page) {
         let cart = page.querySelector('[data-store-cart]');
         const status = page.querySelector('[data-cart-status]');
@@ -90,6 +100,7 @@
                 if (!fresh) continue;
                 if (queue.pending.has(rowKey) || !current.validity.valid) {
                     field(fresh).value = current.value;
+                    syncAvailability(fresh, field(fresh));
                     updateButtons(field(fresh));
                 } else {
                     // A different row's successful save must not erase a rejected quantity.
@@ -166,6 +177,10 @@
                 }
             }
             refresh(snapshot);
+            if (saved && !row.classList.contains('is-editing')) {
+                const notice = row.querySelector('[data-cart-manufacture]');
+                if (notice) status.textContent += ' ' + row.dataset.label + '. ' + notice.textContent.trim();
+            }
             warning?.scrollIntoView({ block: 'nearest' });
             return saved;
         }
@@ -180,6 +195,7 @@
             const row = input.closest('[data-cart-line]');
             const key = row.dataset.cartLine;
             row.querySelector('[data-cart-message]')?.remove();
+            syncAvailability(row, input);
             updateButtons(input);
             if (!input.validity.valid) {
                 queue.pending.delete(key);
@@ -274,7 +290,7 @@
         dock();
     }
 
-    if (typeof module !== 'undefined') module.exports = { edits, undoFor };
+    if (typeof module !== 'undefined') module.exports = { edits, undoFor, syncAvailability };
     if (typeof document !== 'undefined' && window.fetch && window.HTMLDialogElement) {
         const page = document.querySelector('[data-cart-page]');
         if (page) mount(page);

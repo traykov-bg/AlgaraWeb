@@ -134,6 +134,7 @@ body:has(.product-detail dialog[open]) { overflow: hidden; }
 .detail-stock[data-availability=InStock] { color: #386449; }
 .detail-stock[data-availability=MadeToOrder] { color: #865522; }
 .detail-stock[data-availability=Inquiry] { color: #735849; }
+.detail-stock[data-availability=OutOfStock] { color: #923514; margin-bottom: 5px; }
 .detail-order { gap: 13px; margin: 17px 0 9px; align-items: stretch; }
 .detail-order .detail-submit {
     flex: 1;

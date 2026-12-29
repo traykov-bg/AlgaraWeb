@@ -10,7 +10,9 @@ public sealed class CatalogWorkbookTests
     [InlineData(true)]
     public void ExcelRoundTripPreservesHiddenIdentityAndUnrelatedProductData(bool stock)
     {
-        var p = Product(); var sheets = CatalogWorkbook.Export([p], stock);
+        var p = Product();
+        p.OrderMode = ProductOrderMode.InquiryOnly;
+        var sheets = CatalogWorkbook.Export([p], stock);
         Assert.Equal(stock ? "Наличности" : "Продукти", sheets[0].Name);
         Assert.True(sheets.Single(s => s.Name == "Служебни данни").Hidden);
         using var file = new MemoryStream(CatalogXlsx.Write(sheets));
@@ -18,6 +20,7 @@ public sealed class CatalogWorkbookTests
         Assert.True(reopened.Single(s => s.Name == "Служебни данни").Hidden);
         Assert.Equal(new[] { p.N }, CatalogWorkbook.GetProductIds(reopened));
         var f = Assert.Single(Parse(reopened, p, stock)).Form;
+        Assert.Equal(ProductOrderMode.InquiryOnly, f.OrderMode);
         Assert.Equal(p.N, f.N); Assert.Equal(p.Sku, f.Sku); Assert.Equal("AQIDBAUGBwg=", f.RowVersion);
         Assert.Equal(3, Assert.Single(f.Variants).StockQuantity);
         Assert.Equal(7, Assert.Single(f.Images).N); Assert.Equal(12.5m, Assert.Single(f.ShippingParcels).WeightKg);
@@ -105,12 +108,15 @@ public sealed class CatalogWorkbookTests
     [Fact]
     public void NewProductAndVariantNeedOnlyNewCodesAndReadableNames()
     {
-        var p=Product();var sheets=CatalogWorkbook.Export([p],false);
+        var p=Product();
+        p.OrderMode=ProductOrderMode.AllowManufacture;
+        var sheets=CatalogWorkbook.Export([p],false);
         sheets=Edit(sheets,"Продукти","Артикулен код","NEW");sheets=Edit(sheets,"Варианти","Код на продукта","NEW");
         sheets=Edit(sheets,"Варианти","Артикулен код","NEW-V");sheets=Edit(sheets,"Доплащания","Код на продукта","NEW");
         Assert.Empty(CatalogWorkbook.GetProductIds(sheets));
         var f=Assert.Single(CatalogWorkbook.Parse(sheets,false,new Dictionary<int,Product>(),Lookups(p))).Form;
         Assert.Equal(0,f.N);Assert.Null(f.RowVersion);Assert.Null(f.StockQuantity);Assert.Empty(f.Images);Assert.Empty(f.ShippingParcels);
+        Assert.Equal(ProductOrderMode.StockOnly, f.OrderMode);
         Assert.Equal(0,Assert.Single(f.Variants).N);Assert.Null(f.Variants.Single().StockQuantity);
     }
 

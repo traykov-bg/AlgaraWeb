@@ -151,18 +151,21 @@ public class ProductVariantTests
     }
 
     [Theory]
-    [InlineData(null, false, ProductAvailability.Unknown)]
-    [InlineData(null, true, ProductAvailability.Unknown)]
-    [InlineData(1, false, ProductAvailability.InStock)]
-    [InlineData(2, true, ProductAvailability.InStock)]
-    [InlineData(0, false, ProductAvailability.Inquiry)]
-    [InlineData(0, true, ProductAvailability.MadeToOrder)]
-    public void AvailabilityUsesStockAndExplicitFurnitureType(int? stock, bool upholstered, ProductAvailability expected)
+    [InlineData(null, ProductOrderMode.StockOnly, ProductAvailability.Unknown)]
+    [InlineData(null, ProductOrderMode.AllowManufacture, ProductAvailability.Unknown)]
+    [InlineData(1, ProductOrderMode.StockOnly, ProductAvailability.InStock)]
+    [InlineData(2, ProductOrderMode.AllowManufacture, ProductAvailability.InStock)]
+    [InlineData(0, ProductOrderMode.StockOnly, ProductAvailability.OutOfStock)]
+    [InlineData(0, ProductOrderMode.AllowManufacture, ProductAvailability.MadeToOrder)]
+    [InlineData(null, ProductOrderMode.InquiryOnly, ProductAvailability.Inquiry)]
+    [InlineData(0, ProductOrderMode.InquiryOnly, ProductAvailability.Inquiry)]
+    [InlineData(9, ProductOrderMode.InquiryOnly, ProductAvailability.Inquiry)]
+    public void AvailabilityUsesStockAndExplicitProductOrderMode(int? stock, ProductOrderMode mode, ProductAvailability expected)
     {
-        var product = new Product { StockQuantity = stock, IsUpholstered = upholstered, IsCustomizable = !upholstered };
+        var product = new Product { StockQuantity = stock, OrderMode = mode, IsUpholstered = mode == ProductOrderMode.StockOnly };
         Assert.Equal(expected, product.GetAvailability());
         var (variantProduct, variant) = ColorProduct();
-        variantProduct.IsUpholstered = upholstered;
+        variantProduct.OrderMode = mode;
         variant.StockQuantity = stock;
         Assert.Equal(expected, variantProduct.GetAvailability(variant));
         Assert.Equal(ProductAvailability.Unknown, variantProduct.GetAvailability());
@@ -176,7 +179,7 @@ public class ProductVariantTests
         Assert.Equal(ProductAvailability.Unknown, new Product { IsUpholstered = true }.GetAvailability());
         Assert.Equal(5, DeliveryPolicy.DeliveryWorkingDays);
         Assert.Equal(30, DeliveryPolicy.ManufacturingWorkingDays);
-        Assert.Throws<ArgumentOutOfRangeException>(() => DeliveryPolicy.GetAvailability(-1, true));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DeliveryPolicy.GetAvailability(-1, ProductOrderMode.AllowManufacture));
     }
 
     [Theory]

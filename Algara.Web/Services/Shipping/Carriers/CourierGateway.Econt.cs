@@ -72,14 +72,15 @@ public sealed partial class CourierGateway
             ["paymentSenderMethod"] = "cash",
             ["paymentReceiverMethod"] = "cash",
             ["paymentReceiverAmountIsPercent"] = true,
-            ["paymentReceiverAmount"] = request.SenderPays ? 0 : 100,
-            ["services"] = new JsonObject
+            ["paymentReceiverAmount"] = request.SenderPays ? 0 : 100
+        };
+        if (request.CashOnDelivery > 0)
+            label["services"] = new JsonObject
             {
-                ["cdAmount"] = request.GoodsAmount,
+                ["cdAmount"] = request.CashOnDelivery,
                 ["cdType"] = "get",
                 ["cdCurrency"] = "EUR"
-            }
-        };
+            };
         if (!string.IsNullOrEmpty(request.Destination.OfficeCode))
             label["receiverOfficeCode"] = request.Destination.OfficeCode;
         else

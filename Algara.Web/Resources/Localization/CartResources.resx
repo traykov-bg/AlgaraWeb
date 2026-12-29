@@ -30,7 +30,8 @@
   <data name="IssueInactiveProduct" xml:space="preserve"><value>Този продукт вече не се предлага. Премахнете го от количката.</value></data>
   <data name="IssueInvalidVariant" xml:space="preserve"><value>Избраният вариант вече не се предлага. Отворете продукта и изберете друг вариант.</value></data>
   <data name="IssueUnknownStock" xml:space="preserve"><value>Наличността не е уточнена. Свържете се с нас.</value></data>
-  <data name="IssueInquiryRequired" xml:space="preserve"><value>Артикулът е по запитване. Свържете се с нас за наличност.</value></data>
+  <data name="IssueInquiryRequired" xml:space="preserve"><value>Този модел се поръчва само след запитване и одобрена оферта.</value></data>
+  <data name="SendInquiry" xml:space="preserve"><value>Изпрати запитване</value></data>
   <data name="IssueInsufficientStock" xml:space="preserve"><value>Няма достатъчно налични бройки. Намалете количеството или се свържете с нас.</value></data>
   <data name="IssueInvalidPrice" xml:space="preserve"><value>Цената не може да бъде потвърдена. Свържете се с нас.</value></data>
   <data name="IssueInvalidQuantity" xml:space="preserve"><value>Въведете цяло количество от 1 до 99 броя за един артикул.</value></data>
@@ -53,4 +54,7 @@
   <data name="Cleared" xml:space="preserve"><value>Количката е изпразнена.</value></data>
   <data name="UpdateFailed" xml:space="preserve"><value>Не успяхме да потвърдим промените. Презареди количката, за да провериш съдържанието ѝ.</value></data>
   <data name="Reload" xml:space="preserve"><value>Презареди количката</value></data>
+  <data name="ManufactureSome" xml:space="preserve"><value>Избрали сте {0} бр. В наличност има {1} бр. Още {2} бр. ще изработим за вас.</value></data>
+  <data name="ManufactureAll" xml:space="preserve"><value>Избрали сте {0} бр. В момента няма наличност. Ще изработим цялото количество за вас.</value></data>
+  <data name="PartlyInStock" xml:space="preserve"><value>Частично в наличност</value></data>
 </root>

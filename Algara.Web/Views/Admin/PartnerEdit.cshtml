@@ -175,6 +175,38 @@
                 <div><label asp-for="City">Населено място</label><input asp-for="City" class="form-control" maxlength="150" /></div>
                 <div><label asp-for="Address">Адрес</label><input asp-for="Address" class="form-control" maxlength="1500" /></div>
             </div>
+            @if (!Model.IsOwnCompany || await StaffAccess.HasPermissionAsync(User, "Settings.Manage"))
+            {
+                <fieldset class="partner-legal partner-wide">
+                    <legend class="partner-wide">Банкови данни</legend>
+                    <input type="hidden" name="TransferFieldsPresent" value="true" />
+                    @if (Model.IsOwnCompany)
+                    {
+                        <small class="partner-wide">Сметка в евро за плащания от сайта. Проверете титуляря и IBAN преди запис. Данните се показват в инструкциите за превод и капаро.</small>
+                    }
+                    <div class="partner-wide">
+                        <label asp-for="TransferRecipient">Титуляр на сметката</label>
+                        <input asp-for="TransferRecipient" maxlength="160" class="form-control" />
+                        <span asp-validation-for="TransferRecipient" class="text-danger"></span>
+                    </div>
+                    <div class="partner-wide">
+                        <label asp-for="TransferIban">IBAN</label>
+                        <input asp-for="TransferIban" maxlength="64" class="form-control" spellcheck="false" autocomplete="off" />
+                        <span asp-validation-for="TransferIban" class="text-danger"></span>
+                    </div>
+                    <div>
+                        <label asp-for="TransferBank">Банка</label>
+                        <input asp-for="TransferBank" maxlength="120" class="form-control" />
+                        <span asp-validation-for="TransferBank" class="text-danger"></span>
+                    </div>
+                    <div>
+                        <label asp-for="TransferBic">BIC / SWIFT</label>
+                        <input asp-for="TransferBic" maxlength="11" class="form-control" spellcheck="false" />
+                        <span asp-validation-for="TransferBic" class="text-danger"></span>
+                    </div>
+                    <small class="partner-wide">При попълване посочете титуляр и IBAN. Банката и BIC са по избор.</small>
+                </fieldset>
+            }
             <div class="partner-wide"><label asp-for="Notes">Служебни бележки</label><textarea asp-for="Notes" class="form-control" maxlength="4000" rows="2"></textarea></div>
             @if (!canChangeActive) { <input type="hidden" name="IsActive" value="@Model.IsActive.ToString().ToLowerInvariant()" /> }
             else if (!canDeactivateCompany && canBeCompany)

@@ -22,7 +22,7 @@ public sealed record CheckoutResult(Order? Order = null, string? GuestSecret = n
     public override string ToString() => $"CheckoutResult: {Order?.N}, {ErrorKey}";
 }
 
-public sealed class CheckoutService(ShopDbContext db, CartService cart, DeliveryQuoteService delivery,
+public sealed partial class CheckoutService(ShopDbContext db, CartService cart, DeliveryQuoteService delivery,
     CheckoutTokens tokens, EmailDeliveryReadiness readiness, EmailOutboxFactory outbox, TimeProvider clock)
 {
     public static string Owner(ClaimsPrincipal actor) => actor.Identity?.IsAuthenticated == true ? actor.FindFirstValue(ClaimTypes.NameIdentifier) ?? "invalid" : "guest";
@@ -37,6 +37,7 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
     {
         var ticket = tokens.Read(form.SubmissionToken, Owner(actor));
         if (ticket == null) return new(ErrorKey: "Expired");
+        if (!CheckoutPayment.Supported(form.Payment)) return new(ErrorKey: "InvalidDetails");
         if (!Validator.TryValidateObject(form, new ValidationContext(form), null, true) || !form.TermsAccepted || AccountEmailRules.NormalizeEmail(form.Email) == null ||
             string.IsNullOrWhiteSpace(form.FirstName) || string.IsNullOrWhiteSpace(form.LastName) || string.IsNullOrWhiteSpace(form.Phone) ||
             (form.InvoiceRequested && string.IsNullOrWhiteSpace(form.InvoiceDetails))) return new(ErrorKey: "InvalidDetails");
@@ -49,10 +50,9 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
         var site = await readiness.GetPublicSiteUrlAsync(ct);
         if (site == null) return new(ErrorKey: "EmailUnavailable");
         var preview = await cart.GetAsync();
-        var result = await delivery.CalculateAsync(preview, form.Method, form.City, form.PostalCode, form.Address, form.OfficeCode, ct);
-        if (result.Quote == null) return new(ErrorKey: result.ErrorKey);
+        var result = await PreviewAsync(preview, form, actor, true, ct);
+        if (result.Quote == null || result.Fingerprint is not { } fingerprint) return new(ErrorKey: result.ErrorKey);
         if (result.Quote.IsTest) return new(ErrorKey: "TestNotOrder");
-        var fingerprint = CheckoutTokens.Fingerprint(preview, form, result.Quote);
         if (!tokens.Matches(form.QuoteToken, ticket, fingerprint)) return new(ErrorKey: "Changed");
         try
         {
@@ -89,7 +89,10 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
             else if (form.SiteN.HasValue) return new(ErrorKey: "SelectCompanySite");
             var snapshot = await cart.GetAsync();
             // Recheck all quote inputs inside the inventory transaction, without network waits under locks.
-            if (!snapshot.CanQuote || fingerprint != CheckoutTokens.Fingerprint(snapshot, form, result.Quote)) return new(ErrorKey: "Changed");
+            if (!snapshot.CanQuote || snapshot.Lines.Any(l => l.IndividualManufacture)) return new(ErrorKey: "Changed");
+            var policy = await CheckoutPayment.PolicyAsync(db, snapshot, form.Method, partner, ct);
+            if (policy != result.Policy || fingerprint != CheckoutTokens.Fingerprint(snapshot, form, result.Quote,
+                System.Text.Json.JsonSerializer.Serialize(policy))) return new(ErrorKey: "Changed");
             if (form.CreateAccount)
             {
                 var account = await new AccountEmailService(db, outbox, readiness, clock).RegisterCheckoutAsync(identity,
@@ -112,18 +115,19 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
                 DeliveryAmount = result.Quote.DeliveryAmount, TotalAmount = result.Quote.Total,
                 DeliverySnapshot = DeliverySnapshotJson.Serialize(new
                 {
-                    form.Method, Currency = "EUR", Payment = "OnReceipt", TermsPolicyVersion = "1.0",
+                    form.Method, Currency = "EUR", form.Payment, PaymentPlan = "v1", MerchantN = policy.MerchantN, TermsPolicyVersion = "1.0",
                     City = form.Method == DeliveryMethod.Pickup ? null : form.City?.Trim(),
                     PostalCode = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.PostalCode?.Trim(),
                     Address = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.Address?.Trim(),
                     AddressDetails = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.AddressDetails?.Trim(),
-                    result.Quote.Office, result.Quote.ResolvedAddress, result.Quote.DistanceKm
+                    result.Quote.Office, result.Quote.ResolvedAddress, result.Quote.DistanceKm, result.Quote.RecipientPaysShipping
                 })
             };
             foreach (var line in snapshot.Lines)
             {
                 var stock = await new StockReservationReader(db, clock).ReadAsync(line.Entry.ProductN, line.Entry.VariantN);
                 var quantity = Math.Min(line.Entry.Quantity, stock.Free(line.Variant == null ? line.Product!.StockQuantity : line.Variant.StockQuantity));
+                if (line.Entry.Quantity - quantity != line.ManufactureQuantity) return new(ErrorKey: "Changed");
                 order.OrderItems.Add(new OrderItem { ProductN = line.Entry.ProductN, VariantN = line.Entry.VariantN, Quantity = line.Entry.Quantity,
                     UnitPrice = line.UnitPrice!.Value, ProductName = line.Name, VariantName = line.VariantName, Sku = line.Sku,
                     ReservedQuantity = quantity, RequiresManufacturing = quantity < line.Entry.Quantity });
@@ -134,11 +138,14 @@ public sealed class CheckoutService(ShopDbContext db, CartService cart, Delivery
                 order.OrderItems.Add(OrderServiceLines.Create(registry,ServiceProductRoles.Delivery,null,result.Quote.DeliveryAmount));
             }
             await Algara.Web.Services.Payments.PaymentRules.InitializeAsync(db,order,ct);
+            if (order.DepositRequired != policy.Required || order.DepositPercent != policy.Percent ||
+                order.DeliverySnapshot.Length > 4000) return new(ErrorKey: "Changed");
             db.Orders.Add(order);
             db.Set<OrderEvent>().Add(new OrderEvent { Order = order, Action = "Submitted", ActorId = actorId, Status = OrderStatus.Pending, OccurredAtUtc = now });
             await db.SaveChangesAsync(ct);
+            var plan = await OrderPaymentPlan.LoadAsync(db, order, ct);
             identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, "Algara / Алгара — #" + order.N,
-                "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation.",
+                "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation." + plan?.EmailText(),
                 site + "/Checkout/Access#" + ticket.GuestSecret, null, null));
             await identity.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

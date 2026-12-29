@@ -89,16 +89,16 @@ public class CheckoutTests
 
     [Theory]
     [InlineData(false, 4, 3, 2, CartLineIssue.InsufficientStock)]
-    [InlineData(false, 4, 4, 1, CartLineIssue.InquiryRequired)]
+    [InlineData(false, 4, 4, 1, CartLineIssue.InsufficientStock)]
     [InlineData(false, 4, 2, 2, CartLineIssue.None)]
     [InlineData(true, 4, 4, 2, CartLineIssue.None)]
-    public void ReservationsReduceSellableStockWithoutMutatingPhysicalStock(bool upholstered, int physical, int reserved, int quantity, CartLineIssue expected)
+    public void ReservationsReduceSellableStockWithoutMutatingPhysicalStock(bool manufacture, int physical, int reserved, int quantity, CartLineIssue expected)
     {
-        var product = new Product { N = 1, Name = "Chair", Price = 20, IsActive = true, StockQuantity = physical, IsUpholstered = upholstered };
+        var product = new Product { N = 1, Name = "Chair", Price = 20, IsActive = true, StockQuantity = physical, OrderMode = manufacture ? ProductOrderMode.AllowManufacture : ProductOrderMode.StockOnly };
         var line = CartService.Evaluate(new(1, null, quantity), product, DateTime.Now, reserved);
         Assert.Equal(expected, line.Issue);
         Assert.Equal(physical, product.StockQuantity);
-        if (upholstered) Assert.Equal(ProductAvailability.MadeToOrder, line.Availability);
+        if (manufacture) Assert.Equal(ProductAvailability.MadeToOrder, line.Availability);
     }
 
     [Theory]

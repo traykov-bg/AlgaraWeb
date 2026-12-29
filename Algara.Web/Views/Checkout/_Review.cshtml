@@ -22,6 +22,14 @@
         </div>
         <p id="review-address"></p>
     </section>
+    <section class="checkout-section">
+        <div class="checkout-section-title">
+            <h2>@C["PaymentMethod"]</h2>
+            <button type="button" class="order-link" data-edit-checkout="checkout-payment">@C["EditOrder"]</button>
+        </div>
+        <p id="review-payment"></p>
+        <p id="review-bank" class="checkout-small" hidden>@C["BankInstructions"]</p>
+    </section>
     @foreach (var key in new[] { "Note", "Invoice" })
     {
         <section class="checkout-section" id="review-@key" hidden>

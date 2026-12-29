@@ -1,0 +1,53 @@
+﻿/* Shared by the private order link and the account owner's order details. */
+.orderPay {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: clamp(20px, 3vw, 46px);
+    padding: clamp(18px, 2vw, 30px);
+    margin-bottom: clamp(24px, 3vw, 42px);
+    background: #f4efe7;
+    border-radius: 18px;
+    align-items: start;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
+}
+.orderPay h2 {
+    font: 400 clamp(24px, 2vw, 32px)/1.15 Georgia, "Times New Roman", serif;
+    letter-spacing: -.03em;
+}
+.orderPay dl { display: grid; margin: 12px 0 0; gap: 7px; }
+.orderPay dl > div, .orderPay h3, .orderPayLater {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 2px 12px;
+}
+.orderPay dt { font-weight: 400; }
+.orderPay dd, .orderPay strong { margin: 0; font-weight: 600; }
+.orderPay .orderPayTotal { border-top: 1px solid #dcd3c6; padding-top: 8px; font-size: 17px; }
+.orderPayTotal dt { font-weight: 600; }
+.orderPayNext { background: #fffdf9; border-radius: 12px; padding: 17px; }
+.orderPay .orderPayNext h3 {
+    font: 600 18px/1.35 "Segoe UI", Arial, sans-serif;
+    letter-spacing: -.01em;
+    color: #285d4b;
+    margin: 0;
+}
+.orderPay p { margin: 9px 0 0; font-size: 14px; color: #5e554d; }
+.orderPay a { color: #873e27; text-decoration: underline; text-underline-offset: 3px; }
+.orderPayLater { margin-top: 12px; border-top: 1px solid #e4dcd0; padding-top: 12px; }
+.orderPayLater small { display: block; color: #5e554d; }
+.orderPayLater strong, .orderPay h3 strong, .orderPayTotal dd { white-space: nowrap; }
+@media (max-width: 1000px) {
+    .prAccount .orderPay { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+@media (max-width: 750px) {
+    .orderPay { grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 14px; }
+    .orderPayNext { padding: 14px; }
+}
+@media print {
+    .orderPay { padding: 10px 0; margin-bottom: 15px; break-inside: avoid; font-size: 13px; }
+    .orderPayNext { padding: 0; }
+}

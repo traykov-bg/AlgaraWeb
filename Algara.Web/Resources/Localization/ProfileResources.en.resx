@@ -90,4 +90,26 @@
 <data name="Основният адрес не е променен. Презаредете страницата и опитайте отново." xml:space="preserve"><value>The default address was not changed. Reload the page and try again.</value></data>
 <data name="Адресът не е изтрит. Презаредете страницата и опитайте отново." xml:space="preserve"><value>The address was not deleted. Reload the page and try again.</value></data>
 <data name="Външният вход е свързан с профила." xml:space="preserve"><value>Sign-in provider linked to your account.</value></data>
+<data name="BalanceReceived" xml:space="preserve"><value>Payments received</value></data>
+<data name="BalanceRemaining" xml:space="preserve"><value>Outstanding balance</value></data>
+<data name="BalanceSettled" xml:space="preserve"><value>Paid in full</value></data>
+<data name="BalanceOverpaid" xml:space="preserve"><value>Overpayment</value></data>
+<data name="BalanceOverpaidHelp" xml:space="preserve"><value>We have received more than the order total. Please contact us to check the balance.</value></data>
+<data name="BalanceAwaitsReadiness" xml:space="preserve"><value>Waiting for the order to be ready</value></data>
+<data name="BalanceReadinessHelp" xml:space="preserve"><value>We will let you know when your order is ready and you can transfer the balance.</value></data>
+<data name="BalanceAwaitsConfirmation" xml:space="preserve"><value>Awaiting confirmation from our team</value></data>
+<data name="BalanceDeferred" xml:space="preserve"><value>Payment on agreed terms</value></data>
+<data name="BalanceAfterDelivery" xml:space="preserve"><value>Please check with our team</value></data>
+<data name="BalanceAfterDeliveryHelp" xml:space="preserve"><value>The order has been delivered. Contact us if you have already paid the balance.</value></data>
+<data name="TransferRecipient" xml:space="preserve"><value>Beneficiary</value></data>
+<data name="TransferBank" xml:space="preserve"><value>Bank</value></data>
+<data name="TransferReference" xml:space="preserve"><value>Payment reference</value></data>
+<data name="TransferBeforeConfirmation" xml:space="preserve"><value>Use this reference. We will confirm your order after checking the incoming payment.</value></data>
+<data name="TransferBeforeHandover" xml:space="preserve"><value>Use this reference and transfer the balance before dispatch or collection.</value></data>
+<data name="TransferContact" xml:space="preserve"><value>Please contact our team for bank details before making the transfer.</value></data>
+<data name="LeadTimeAfterConfirmation" xml:space="preserve"><value>Lead times start when our team confirms your order.</value></data>
+<data name="BalanceDueOnReceipt" xml:space="preserve"><value>Balance on receipt</value></data>
+<data name="BalanceSplitBank" xml:space="preserve"><value>Deposit and balance by bank transfer</value></data>
+<data name="TransferAfterReadiness" xml:space="preserve"><value>Once we notify you that the order is ready</value></data>
+<data name="ExpiresIfUnpaid" xml:space="preserve"><value>If no payment has been recorded and the order is still unconfirmed, it will be cancelled automatically on</value></data>
 </root>

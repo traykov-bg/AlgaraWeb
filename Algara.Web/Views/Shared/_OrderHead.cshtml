@@ -8,8 +8,8 @@
 }
 <div class="order-head">
     <div class="order-title">
-        <h1 id="order-heading" tabindex="-1" data-edit-title="@Shipping["Delivery"]" data-review-title="@C["ReviewTitle"]">
-            @(inCart ? Cart["Title"] : Shipping["Delivery"])
+        <h1 id="order-heading" tabindex="-1" data-edit-title="@C["DeliveryAndPayment"]" data-review-title="@C["ReviewTitle"]">
+            @(inCart ? Cart["Title"] : C["DeliveryAndPayment"])
         </h1>
         @if (inCart && Model.Lines.Count > 0)
         {

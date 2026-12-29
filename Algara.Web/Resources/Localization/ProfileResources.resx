@@ -90,4 +90,26 @@
 <data name="Основният адрес не е променен. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Основният адрес не е променен. Презаредете страницата и опитайте отново.</value></data>
 <data name="Адресът не е изтрит. Презаредете страницата и опитайте отново." xml:space="preserve"><value>Адресът не е изтрит. Презаредете страницата и опитайте отново.</value></data>
 <data name="Външният вход е свързан с профила." xml:space="preserve"><value>Външният вход е свързан с профила.</value></data>
+<data name="BalanceReceived" xml:space="preserve"><value>Получени плащания</value></data>
+<data name="BalanceRemaining" xml:space="preserve"><value>Остава за плащане</value></data>
+<data name="BalanceSettled" xml:space="preserve"><value>Платено изцяло</value></data>
+<data name="BalanceOverpaid" xml:space="preserve"><value>Надплатена сума</value></data>
+<data name="BalanceOverpaidHelp" xml:space="preserve"><value>Получената сума надвишава стойността на поръчката. Свържи се с нас за уточнение.</value></data>
+<data name="BalanceAwaitsReadiness" xml:space="preserve"><value>Очаквай известие за готовност</value></data>
+<data name="BalanceReadinessHelp" xml:space="preserve"><value>Ще ти пишем, когато поръчката е готова и можеш да преведеш остатъка.</value></data>
+<data name="BalanceAwaitsConfirmation" xml:space="preserve"><value>Очаквай потвърждение от екипа ни</value></data>
+<data name="BalanceDeferred" xml:space="preserve"><value>Плащане в договорения срок</value></data>
+<data name="BalanceAfterDelivery" xml:space="preserve"><value>За уточняване с екипа ни</value></data>
+<data name="BalanceAfterDeliveryHelp" xml:space="preserve"><value>Поръчката е получена. Свържи се с нас, ако вече си платил остатъка.</value></data>
+<data name="TransferRecipient" xml:space="preserve"><value>Получател</value></data>
+<data name="TransferBank" xml:space="preserve"><value>Банка</value></data>
+<data name="TransferReference" xml:space="preserve"><value>Основание</value></data>
+<data name="TransferBeforeConfirmation" xml:space="preserve"><value>Използвай посоченото основание. Ще потвърдим поръчката след проверка на постъпилата сума.</value></data>
+<data name="TransferBeforeHandover" xml:space="preserve"><value>Използвай посоченото основание и преведи остатъка преди изпращане или вземане на място.</value></data>
+<data name="TransferContact" xml:space="preserve"><value>Свържи се с екипа ни за банковите данни, преди да преведеш сумата.</value></data>
+<data name="LeadTimeAfterConfirmation" xml:space="preserve"><value>Срокът за изпълнение започва от потвърждението на поръчката от екипа ни.</value></data>
+<data name="BalanceDueOnReceipt" xml:space="preserve"><value>Остатък при получаване</value></data>
+<data name="BalanceSplitBank" xml:space="preserve"><value>Капаро и доплащане по банка</value></data>
+<data name="TransferAfterReadiness" xml:space="preserve"><value>След известие за готовност</value></data>
+<data name="ExpiresIfUnpaid" xml:space="preserve"><value>Ако няма отчетено плащане и поръчката остане непотвърдена, тя ще се анулира автоматично на</value></data>
 </root>

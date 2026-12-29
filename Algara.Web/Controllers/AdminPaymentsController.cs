@@ -98,7 +98,25 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
    if (!f.SelectSettlement(settlementDocumentN)) return NotFound();
   }
   else f.SelectSettlement(null);
-  if (!Request.Query.ContainsKey(nameof(refundPaymentN))) return View(f);
+  if (!Request.Query.ContainsKey(nameof(refundPaymentN)))
+  {
+   if (f.Kind == PaymentEntryKind.Receipt && f.ReceiptLimit > 0m &&
+       await Algara.Web.Services.Checkout.OrderPaymentPlan.LoadAsync(db, f.Order, HttpContext.RequestAborted) is { Remaining: > 0m } plan)
+   {
+    bool courier = Algara.Web.Services.Shipping.DeliveryQuoteService.Provider(plan.Method).HasValue;
+    int method = plan.IsBank || plan.BankDue > 0m ? 2 : courier ? 4 : 1;
+    if (f.Methods.Any(m => m.N == method))
+    {
+     f.MethodN = method;
+     f.Location = method == 2 ? "Банкова сметка" : courier ? "Куриер" :
+        plan.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "Каса в магазина" : "При доставка";
+     if (!plan.WaitingForReadiness)
+      f.Amount = Math.Min(f.ReceiptLimit, plan.BankDue > 0m ? plan.BankDue : plan.Remaining)
+          .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    }
+   }
+   return View(f);
+  }
   if (refundPaymentN is not long paymentN || paymentN <= 0 ||
       Request.Query[nameof(refundPaymentN)].Count != 1) return BadRequest();
 

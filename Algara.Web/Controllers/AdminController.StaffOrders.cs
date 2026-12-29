@@ -226,13 +226,13 @@ public partial class AdminController
                 label = p.Code + " — " + p.SiteName + (p.CompanyName == null ? "" : " · " + p.CompanyName) }));
         }
         if(kind!="products")return BadRequest();
-        var ids=await _shopDb.Products.AsNoTracking().Where(p=>p.IsActive&&!p.IsStaffOnly&&!p.IsService&&(p.Name.Contains(q)||p.Sku.Contains(q)||p.Variants.Any(v=>v.Sku.Contains(q))))
+        var ids=await _shopDb.Products.AsNoTracking().Where(p=>p.IsActive&&!p.IsStaffOnly&&!p.IsService&&p.OrderMode!=ProductOrderMode.InquiryOnly&&(p.Name.Contains(q)||p.Sku.Contains(q)||p.Variants.Any(v=>v.Sku.Contains(q))))
             .OrderBy(p=>p.Name).Select(p=>p.N).Take(20).ToListAsync(ct);
         var choices=new List<object>();var repo=new ProductRepository(_shopDb);
         var stock = await OrderStock.LoadAsync(_shopDb, ids, null, HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, ct);
         foreach(var id in ids)
         {
-            var p=await repo.GetByNAsync(id);if(p==null || !p.IsActive || p.IsStaffOnly || p.IsService)continue;
+            var p=await repo.GetByNAsync(id);if(p==null || !p.IsActive || p.IsStaffOnly || p.IsService || p.OrderMode==ProductOrderMode.InquiryOnly)continue;
             if(p.OptionKind==ProductOptionKind.None)choices.Add(new {command=$"add:{p.N}:0",label=p.Name+" — "+p.Sku,stock=stock.Available(p, null)?.ToString()??"неизвестна"});
             else foreach(var v in p.GetSelectableVariants().OrderByDescending(v=>v.Sku.Contains(q,StringComparison.OrdinalIgnoreCase)))
                 choices.Add(new {command=$"add:{p.N}:{v.N}",label=p.Name+" — "+v.Color?.Fabric?.GetName()+" / "+v.Color?.GetName()+" — "+v.Sku,stock=stock.Available(p, v.N)?.ToString()??"неизвестна"});

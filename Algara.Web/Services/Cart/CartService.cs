@@ -112,22 +112,22 @@ public sealed class CartService(IProductRepository products, ICartStore store, T
         if (price <= 0 || price > 99_999_999m) return Invalid(CartLineIssue.InvalidPrice);
         var catalog = variant == null ? product.StockQuantity : variant.StockQuantity;
         var stock = warehouseFree ?? (catalog.HasValue ? Math.Max(0, catalog.Value - reserved) : (int?)null);
-        var issue = stock switch
+        var availability = DeliveryPolicy.GetAvailability(stock is < 0 ? null : stock, product.OrderMode, entry.Quantity);
+        var issue = availability switch
         {
-            null or < 0 => CartLineIssue.UnknownStock,
-            0 when !product.IsUpholstered => CartLineIssue.InquiryRequired,
-            _ when stock < entry.Quantity && !product.IsUpholstered => CartLineIssue.InsufficientStock,
+            ProductAvailability.Inquiry => CartLineIssue.InquiryRequired,
+            ProductAvailability.Unknown => CartLineIssue.UnknownStock,
+            ProductAvailability.OutOfStock => CartLineIssue.InsufficientStock,
+            ProductAvailability.InStock when stock < entry.Quantity => CartLineIssue.InsufficientStock,
             _ => CartLineIssue.None
         };
-        var availability = stock == null || stock < 0 ? ProductAvailability.Unknown :
-            stock < entry.Quantity && product.IsUpholstered ? ProductAvailability.MadeToOrder :
-            DeliveryPolicy.GetAvailability(stock, product.IsUpholstered);
         return new CartLine
         {
             Entry = entry, Product = product, Variant = variant, UnitPrice = price,
             OriginalUnitPrice = product.GetActivePromotion(now) is { DiscountAmount: > 0 } promo
                 ? price + promo.DiscountAmount : null,
-            Availability = availability, Issue = issue
+            Availability = availability, Issue = issue,
+            AvailableQuantity = issue == CartLineIssue.None ? Math.Min(entry.Quantity, stock.GetValueOrDefault()) : 0
         };
     }
 }

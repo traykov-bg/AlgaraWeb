@@ -60,11 +60,11 @@ public sealed class WarehouseCutoverTests
     }
 
     [Theory]
-    [InlineData(99, 0, CartLineIssue.InquiryRequired)]
+    [InlineData(99, 0, CartLineIssue.InsufficientStock)]
     [InlineData(99, 1, CartLineIssue.InsufficientStock)]
     [InlineData(null, 2, CartLineIssue.None)]
     [InlineData(0, 2, CartLineIssue.None)]
-    [InlineData(0, null, CartLineIssue.InquiryRequired)]
+    [InlineData(0, null, CartLineIssue.InsufficientStock)]
     [InlineData(null, null, CartLineIssue.UnknownStock)]
     public void CartUsesWarehouseQuantityEvenForUnknownLegacyStock(int? catalog, int? warehouse, CartLineIssue issue)
     {

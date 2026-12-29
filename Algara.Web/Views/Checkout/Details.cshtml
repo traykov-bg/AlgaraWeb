@@ -36,6 +36,7 @@
 }
 @section Styles {
     <link rel="stylesheet" href="~/css/store-received.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-order-payment.css" asp-append-version="true" />
 }
 <div id="receipt" class="store-wrap">
     <section class="rxHero">
@@ -54,6 +55,10 @@
         </div>
         <partial name="_ReceiptScene" />
     </section>
+    @if (Model.Payment is { } payment)
+    {
+        <partial name="_CustomerOrderPayment" model="payment" />
+    }
     <div class="rxColumns">
         <partial name="_ReceiptBill" model="Model" />
         <div>

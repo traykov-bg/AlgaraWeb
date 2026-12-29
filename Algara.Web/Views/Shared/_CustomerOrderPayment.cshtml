@@ -1,0 +1,108 @@
+﻿@using Algara.Web.Localization
+@model Algara.Web.ViewModels.CustomerPaymentSummary
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ProfileResources> P
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> S
+@{
+    var plan = Model.Plan;
+    var collect = plan.Remaining > 0;
+    var transfer = Model.ShowTransfer;
+    var deferred = Model.DeferredDays > 0;
+    var heading = !collect ? P[plan.Paid > plan.Due ? "BalanceOverpaid" : "BalanceSettled"] :
+        Model.Delivered ? P[deferred ? "BalanceDeferred" : "BalanceAfterDelivery"] :
+        transfer ? C[Model.TransferKey] :
+        plan.WaitingForReadiness ? P["BalanceAwaitsReadiness"] :
+        Model.Pending ? P["BalanceAwaitsConfirmation"] :
+        P[deferred ? "BalanceDeferred" : "BalanceDueOnReceipt"];
+}
+<section class="orderPay" aria-label="@P["Payment"]">
+    <div>
+        <h2>@P["Payment"]</h2>
+        <dl>
+            @if (!collect || deferred)
+            {
+                <div>
+                    <dt>@C["PaymentMethod"]</dt>
+                    <dd>@(Model.SplitTransfer ? P["BalanceSplitBank"] : C[plan.IsBank ? "BankTransfer" : Model.CollectionKey])</dd>
+                </div>
+            }
+            @if (plan.Deposit > 0)
+            {
+                <div>
+                    <dt>@S["DepositPercentLabel"] @if (Model.DepositPercent.HasValue) { <span>@Model.DepositPercent.Value.ToString("0.##")%</span> }</dt>
+                    <dd>@plan.Deposit.ToString("N2") €</dd>
+                </div>
+            }
+            else if (plan.Exempt && Model.DepositPercent.HasValue)
+            {
+                <div><dt>@S["DepositExemptLabel"]</dt></div>
+            }
+            <div><dt>@P["BalanceReceived"]</dt><dd>@plan.Paid.ToString("N2") €</dd></div>
+            <div class="orderPayTotal"><dt>@P["BalanceRemaining"]</dt><dd>@plan.Remaining.ToString("N2") €</dd></div>
+        </dl>
+        @if (Model.DeferredDays > 0)
+        {
+            <p>@S["DeferredDaysLabel"] · @Model.DeferredDays</p>
+        }
+        @if (Model.DueOn.HasValue)
+        {
+            <p>@S["PaymentDueLabel"] @Model.DueOn.Value.ToString("dd.MM.yyyy")</p>
+        }
+    </div>
+    <div class="orderPayNext">
+        <h3>@heading @if (transfer) { <strong>@plan.BankDue.ToString("N2") €</strong> }</h3>
+        @if (transfer)
+        {
+            @if (Model.HasBankDetails)
+            {
+                <dl>
+                    <div><dt>@P["TransferRecipient"]</dt><dd>@plan.Recipient</dd></div>
+                    <div><dt>IBAN</dt><dd dir="ltr">@plan.Iban</dd></div>
+                    @if (!string.IsNullOrWhiteSpace(plan.Bank))
+                    {
+                        <div><dt>@P["TransferBank"]</dt><dd>@plan.Bank</dd></div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(plan.Bic))
+                    {
+                        <div><dt>BIC</dt><dd dir="ltr">@plan.Bic</dd></div>
+                    }
+                    <div><dt>@P["TransferReference"]</dt><dd>@plan.Reference</dd></div>
+                </dl>
+                <p>@P[plan.UpfrontDue > 0 ? "TransferBeforeConfirmation" : "TransferBeforeHandover"]</p>
+            }
+            else
+            {
+                <p>@P["TransferContact"] <a asp-controller="Home" asp-action="Contact">@C["ContactUs"]</a></p>
+            }
+        }
+        else if (plan.Paid > plan.Due)
+        {
+            <p>@P["BalanceOverpaidHelp"] <a asp-controller="Home" asp-action="Contact">@C["ContactUs"]</a></p>
+        }
+        else if (collect && Model.Delivered && !deferred)
+        {
+            <p>@P["BalanceAfterDeliveryHelp"] <a asp-controller="Home" asp-action="Contact">@C["ContactUs"]</a></p>
+        }
+        else if (collect && (plan.WaitingForReadiness || Model.Pending && Model.SplitTransfer))
+        {
+            <p>@P["BalanceReadinessHelp"]</p>
+        }
+        else if (Model.Pending && !collect)
+        {
+            <p>@P["BalanceAwaitsConfirmation"]</p>
+        }
+        @if (Model.ShowCollection)
+        {
+            <div class="orderPayLater">
+                <span>
+                    @C[Model.CollectionKey]
+                    @if (transfer && Model.SplitTransfer)
+                    {
+                        <small>@P["TransferAfterReadiness"]</small>
+                    }
+                </span>
+                <strong>@Model.LaterAmount.ToString("N2") €</strong>
+            </div>
+        }
+    </div>
+</section>

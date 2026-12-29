@@ -86,7 +86,9 @@ public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
         if (request.Parcels is not { Count: > 0 and <= MaxQuoteParcels } ||
             request.Parcels.Any(p => p.WeightKg is <= 0 or > 100000 ||
                 p.WidthCm is <= 0 or > 100000 || p.HeightCm is <= 0 or > 100000 || p.DepthCm is <= 0 or > 100000) ||
-            request.GoodsAmount is <= 0 or > 1_000_000_000m)
+            request.GoodsAmount is <= 0 or > 1_000_000_000m ||
+            request.CashOnDelivery is < 0 or > 1_000_000_000m ||
+            decimal.Round(request.CashOnDelivery, 2) != request.CashOnDelivery)
             return CourierQuoteResult.Failure(CourierErrorCode.InvalidParcels);
 
         // Econt documents per-pack dimensions explicitly for pallets, but PACK

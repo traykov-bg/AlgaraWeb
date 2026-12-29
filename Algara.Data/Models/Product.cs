@@ -18,6 +18,7 @@
         public bool IsCustomizable { get; set; }
         public ProductOptionKind OptionKind { get; set; }
         public bool IsUpholstered { get; set; }
+        public ProductOrderMode OrderMode { get; set; }
         public int? StockQuantity { get; set; }
         public byte[] RowVersion { get; set; } = [];
         public bool IsFeatured { get; set; } = false;
@@ -107,10 +108,10 @@
         {
             if (IsService) return ProductAvailability.Unknown;
             if (OptionKind == ProductOptionKind.None)
-                return variant == null ? DeliveryPolicy.GetAvailability(StockQuantity, IsUpholstered) : ProductAvailability.Unknown;
+                return variant == null ? DeliveryPolicy.GetAvailability(StockQuantity, OrderMode) : ProductAvailability.Unknown;
 
             return IsSelectableVariant(variant)
-                ? DeliveryPolicy.GetAvailability(variant!.StockQuantity, IsUpholstered)
+                ? DeliveryPolicy.GetAvailability(variant!.StockQuantity, OrderMode)
                 : ProductAvailability.Unknown;
         }
 

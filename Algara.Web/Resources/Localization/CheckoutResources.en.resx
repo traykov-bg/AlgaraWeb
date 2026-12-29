@@ -213,4 +213,38 @@
   <data name="InAccountHelp" xml:space="preserve"><value>You can also follow this order in My orders.</value></data>
   <data name="VerifyEmail" xml:space="preserve"><value>Verify your email</value></data>
   <data name="VerifyEmailHelp" xml:space="preserve"><value>This order is already in your new account. Verify your email before your first sign-in.</value></data>
+  <data name="DeliveryAndPayment" xml:space="preserve"><value>Delivery and payment</value></data>
+  <data name="PaymentMethod" xml:space="preserve"><value>Payment method</value></data>
+  <data name="PaymentBalance" xml:space="preserve"><value>How will you pay the balance?</value></data>
+  <data name="DepositAmount" xml:space="preserve"><value>Deposit {0}% · {1}</value></data>
+  <data name="DepositExempt" xml:space="preserve"><value>You are exempt from the deposit</value></data>
+  <data name="DepositByBank" xml:space="preserve"><value>Transfer the deposit before confirmation. It counts towards your order total.</value></data>
+  <data name="DepositIncluded" xml:space="preserve"><value>Transfer the full amount before confirmation. The deposit is included.</value></data>
+  <data name="CashDesk" xml:space="preserve"><value>Cash at the till</value></data>
+  <data name="CashTeam" xml:space="preserve"><value>Cash to the delivery team</value></data>
+  <data name="PayCourier" xml:space="preserve"><value>Cash on delivery</value></data>
+  <data name="AtPickup" xml:space="preserve"><value>When you collect your order</value></data>
+  <data name="AtAddress" xml:space="preserve"><value>When the team delivers your order</value></data>
+  <data name="AtCourier" xml:space="preserve"><value>Pay the courier on receipt</value></data>
+  <data name="BankTransfer" xml:space="preserve"><value>Bank transfer</value></data>
+  <data name="PayInAdvance" xml:space="preserve"><value>Pay in advance</value></data>
+  <data name="BeforePickup" xml:space="preserve"><value>When ready, before collection</value></data>
+  <data name="BeforeDelivery" xml:space="preserve"><value>When ready, before delivery</value></data>
+  <data name="BeforeShipping" xml:space="preserve"><value>When ready, before dispatch</value></data>
+  <data name="FirstTransfer" xml:space="preserve"><value>First transfer amount</value></data>
+  <data name="DepositFirst" xml:space="preserve"><value>Deposit first</value></data>
+  <data name="EntireAmount" xml:space="preserve"><value>Full amount</value></data>
+  <data name="BankInstructions" xml:space="preserve"><value>You will receive the bank details and transfer reference after placing the order.</value></data>
+  <data name="BankUnavailable" xml:space="preserve"><value>Bank transfer is temporarily unavailable. Please contact us.</value></data>
+  <data name="InquiryRequired" xml:space="preserve"><value>For a custom design, please send us an enquiry first.</value></data>
+  <data name="PayFull" xml:space="preserve"><value>Full bank transfer</value></data>
+  <data name="PayDeposit" xml:space="preserve"><value>Deposit by bank transfer</value></data>
+  <data name="PayBalance" xml:space="preserve"><value>Balance by bank transfer</value></data>
+  <data name="BeforeApproval" xml:space="preserve"><value>Before confirmation</value></data>
+  <data name="ReceiptUnavailable" xml:space="preserve"><value>Payment on receipt is temporarily unavailable.</value></data>
+  <data name="PaymentUnavailable" xml:space="preserve"><value>No payment method is currently available. Please contact us.</value></data>
+  <data name="StandardDeposit" xml:space="preserve"><value>This order includes a standard model made to order. For custom dimensions, please request a quote first.</value></data>
+  <data name="PayCourierTotal" xml:space="preserve"><value>Total due to courier</value></data>
+  <data name="PayCourierBreakdown" xml:space="preserve"><value>Cash on delivery {0} and shipping {1}</value></data>
+  <data name="TransportDeposit" xml:space="preserve"><value>A deposit is required for delivery by Algara.</value></data>
 </root>

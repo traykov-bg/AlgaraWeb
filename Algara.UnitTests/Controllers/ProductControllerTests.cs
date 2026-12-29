@@ -191,7 +191,7 @@ public class ProductControllerTests
         products[0].StockQuantity = 0;
         products[1].StockQuantity = 3;
         products[3].StockQuantity = 0;
-        products[3].IsUpholstered = true;
+        products[3].OrderMode = ProductOrderMode.AllowManufacture;
         products[4].StockQuantity = 1;
         SetProducts(products);
 

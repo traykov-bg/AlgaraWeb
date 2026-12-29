@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using Algara.Data.Models;
+using Algara.Web.Services.Checkout;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -24,6 +25,11 @@ public sealed class PartnerForm : CatalogEditForm, IValidatableObject
     [StringLength(20)] public string? RegistrationType { get; set; }
     [StringLength(64)] public string? RegistrationNumber { get; set; }
     [StringLength(64)] public string? VatNumber { get; set; }
+    [StringLength(160)] public string? TransferRecipient { get; set; }
+    [StringLength(64)] public string? TransferIban { get; set; }
+    [StringLength(120)] public string? TransferBank { get; set; }
+    [StringLength(11)] public string? TransferBic { get; set; }
+    public bool TransferFieldsPresent { get; set; }
     [BindNever, ValidateNever] public bool WasCompany { get; set; }
     [BindNever, ValidateNever] public bool IsStore { get; set; }
     [BindNever, ValidateNever] public bool IsOwnCompany { get; set; }
@@ -50,6 +56,20 @@ public sealed class PartnerForm : CatalogEditForm, IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        var iban = TransferAccount.Normalize(TransferIban);
+        var recipient = TransferRecipient?.Trim();
+        if (iban.Length != 0 || !string.IsNullOrEmpty(recipient) ||
+            !string.IsNullOrWhiteSpace(TransferBank) || !string.IsNullOrWhiteSpace(TransferBic))
+        {
+            if (string.IsNullOrEmpty(recipient) || recipient.Any(char.IsControl))
+                yield return new("Въведете титуляр на сметката.", [nameof(TransferRecipient)]);
+            if (!TransferAccount.ValidIban(iban))
+                yield return new("Проверете номера на банковата сметка (IBAN).", [nameof(TransferIban)]);
+            if (!TransferAccount.ValidBic(TransferBic?.Trim().ToUpperInvariant()))
+                yield return new("Проверете BIC кода. Той съдържа 8 или 11 знака.", [nameof(TransferBic)]);
+            if (TransferBank?.Any(char.IsControl) == true)
+                yield return new("Въведете името на банката на един ред.", [nameof(TransferBank)]);
+        }
         if (IsCompany)
         {
             if (CompanyPartnerN.HasValue)

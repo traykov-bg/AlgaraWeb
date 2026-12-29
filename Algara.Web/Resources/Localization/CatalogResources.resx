@@ -82,9 +82,9 @@
   <data name="DeliveryTimeframesTitle" xml:space="preserve"><value>Кога ще пристигне?</value></data>
   <data name="DeliveryConfirmationStart" xml:space="preserve"><value>Сроковете започват от момента, в който наш служител потвърди поръчката.</value></data>
   <data name="DeliveryInStock" xml:space="preserve"><value>До {0} работни дни за доставка.</value></data>
-  <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Мека мебел за изработка</value></data>
+  <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Модели с изработка по поръчка</value></data>
   <data name="DeliveryManufacturing" xml:space="preserve"><value>До {0} работни дни за изработка и още до {1} за доставка.</value></data>
-  <data name="DeliveryInquiry" xml:space="preserve"><value>За останалите неналични артикули ще уточним срока с теб.</value></data>
+  <data name="DeliveryInquiry" xml:space="preserve"><value>Изпрати запитване за модела. Ще уточним цената и срока в оферта. Поръчка се създава след твоето одобрение.</value></data>
   <data name="DeliveryFaq" xml:space="preserve"><value>Чести въпроси</value></data>
   <data name="DeliveryMixedQuestion" xml:space="preserve"><value>Ако част от мебелите още се изработват?</value></data>
   <data name="DeliveryMixedOrder" xml:space="preserve"><value>Изпращаме артикулите заедно, когато цялата поръчка е готова. Ако искаш да получиш наличните по-рано, обади ни се, за да ги отделим в друга поръчка.</value></data>
@@ -97,6 +97,7 @@
   <data name="DeliveryVariantStock" xml:space="preserve"><value>Наличността е за избрания цвят или съчетание от дамаска и цвят. Когато няма посочена наличност, попитай ни за срока на конкретния вариант.</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>Наличността не е уточнена</value></data>
   <data name="AvailabilityInStock" xml:space="preserve"><value>В наличност</value></data>
+  <data name="AvailabilityOutOfStock" xml:space="preserve"><value>Изчерпан</value></data>
   <data name="AvailabilityMadeToOrder" xml:space="preserve"><value>Изработка по поръчка</value></data>
   <data name="AvailabilityInquiry" xml:space="preserve"><value>По запитване</value></data>
   <data name="PromotionBaseOnly" xml:space="preserve"><value>Промоцията важи за базовия модел. Надценката за избраната дамаска или цвят се добавя без отстъпка.</value></data>
@@ -170,7 +171,8 @@
   <data name="IncreaseQuantity" xml:space="preserve"><value>Увеличи количеството</value></data>
   <data name="LeadInStock" xml:space="preserve"><value>Доставка до {0} работни дни</value></data>
   <data name="LeadMadeToOrder" xml:space="preserve"><value>Изработка до {0} работни дни и доставка до {1} работни дни</value></data>
-  <data name="LeadInquiry" xml:space="preserve"><value>Свържи се с нас за срок на доставка</value></data>
+  <data name="LeadInquiry" xml:space="preserve"><value>Ще получиш оферта с цена и срок. Поръчката се създава след твоето одобрение</value></data>
+  <data name="LeadOutOfStock" xml:space="preserve"><value>Този артикул може да се поръча само при наличност</value></data>
   <data name="LeadUnknown" xml:space="preserve"><value>Потвърждаваме наличността и срока при запитване</value></data>
   <data name="Receiving" xml:space="preserve"><value>Получаване</value></data>
   <data name="PickupOrOwn" xml:space="preserve"><value>Можеш да получиш модела с наш транспорт или да го вземеш от магазина след уговорка.</value></data>

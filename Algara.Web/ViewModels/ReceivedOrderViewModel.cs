@@ -18,6 +18,7 @@ public sealed class ReceivedOrderViewModel
     public decimal GoodsTotal { get; }
     public bool ShowSeparateDelivery { get; }
     public ProfileOrderDelivery? Delivery { get; }
+    public CustomerPaymentSummary? Payment { get; private init; }
     public string? OfferTerms { get; private init; }
     public string? OfferDescription { get; private init; }
     public ReceiptAccountState Account { get; set; }
@@ -75,6 +76,7 @@ public sealed class ReceivedOrderViewModel
             : null;
         return new ReceivedOrderViewModel(order, products, pathBase)
         {
+            Payment = await CustomerPaymentSummary.LoadAsync(db, order, ct),
             OfferTerms = offer?.Terms,
             OfferDescription = offer?.Description
         };

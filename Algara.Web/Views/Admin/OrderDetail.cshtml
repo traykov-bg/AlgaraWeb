@@ -247,6 +247,46 @@
                 var balance = AdminOrderRead.Balance(order, paid, Model.Tracked);
                 <section class="aw-panel">
                     <header class="aw-head"><h2>Плащания</h2></header>
+                    @if (ViewData["CheckoutPlan"] is OrderPaymentPlan payment)
+                    {
+                        var courier = Algara.Web.Services.Shipping.DeliveryQuoteService.Provider(payment.Method).HasValue;
+                        var how = payment.IsBank ? "Банков превод" : courier ? "Наложен платеж" :
+                            payment.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "В брой на касата" : "В брой на екипа";
+                        <div class="mb-3 p-3 border rounded-3 bg-light">
+                            <strong>@(payment.Choice == "BankSplit" ? "Банков превод на две части" : how)</strong>
+                            @if (payment.BankDue > 0)
+                            {
+                                <div>@(payment.UpfrontDue > 0 && payment.Choice != "BankTransfer" ? "Капаро по банка" : "Превод за отчитане") · <b>@payment.BankDue.ToString("N2") €</b></div>
+                                <small>@payment.Reference</small>
+                                @if (payment.Iban == null)
+                                {
+                                    <div class="text-danger">Проверете банковите данни на собствената фирма в „Контрагенти“.</div>
+                                }
+                            }
+                            @if (courier)
+                            {
+                                var collect = payment.IsBank ? 0m : Math.Max(0m, payment.Remaining - payment.UpfrontDue);
+                                var separateFee = payment.RecipientPaysShipping && order.DeliveryAmount > 0m;
+                                var cod = payment.CourierCollection(order.DeliveryAmount);
+                                <div>@(payment.UpfrontDue > 0 && !payment.IsBank ? "Наложен платеж след капарото" : "Наложен платеж") · <b>@cod.ToString("N2") €</b></div>
+                                @if (separateFee && collect > 0)
+                                {
+                                    <small>Куриерската услуга се плаща отделно. Общ остатък @collect.ToString("N2") €.</small>
+                                }
+                            }
+                            @if (payment.WaitingForReadiness && Model.CanChange)
+                            {
+                                <form asp-action="RequestOrderBalance" asp-route-n="@order.N" method="post" class="mt-2">
+                                    <input type="hidden" name="version" value="@Convert.ToBase64String(order.RowVersion)" />
+                                    <input type="hidden" name="expected" value="@decimal.ToInt64(payment.Remaining * 100m)" />
+                                    <button class="btn btn-sm btn-outline-primary" type="submit"
+                                            disabled="@(OrderLifecycleService.WaitingForManufacture(order) || string.IsNullOrWhiteSpace(order.ContactEmail))">
+                                        Отбележи готовност и уведоми за @payment.Remaining.ToString("N2") €
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    }
                     <dl class="aw-labels">
                         @if (Model.RequiredDeposit > 0 && order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
                         {

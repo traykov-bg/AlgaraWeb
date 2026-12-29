@@ -20,7 +20,11 @@ public sealed class CourierConnection
 public sealed record CourierDestination(string City, string PostalCode, string? OfficeCode = null, string? Address = null);
 public sealed record CourierParcel(decimal WeightKg, decimal WidthCm, decimal HeightCm, decimal DepthCm);
 public sealed record CourierQuoteRequest(CourierDestination Destination, IReadOnlyList<CourierParcel> Parcels,
-    decimal GoodsAmount, bool SenderPays);
+    decimal GoodsAmount, bool SenderPays)
+{
+    // The full merchandise value is independent of the balance the carrier should collect.
+    public decimal CashOnDelivery { get; init; } = GoodsAmount;
+}
 public sealed record CourierOffice(string Code, string Name, string City, string Address);
 
 public enum CourierErrorCode

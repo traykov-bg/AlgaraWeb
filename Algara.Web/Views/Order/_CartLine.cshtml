@@ -12,6 +12,8 @@
     var url = active ? Url.Action("Detail", "Product", new { n = entry.ProductN, variant = entry.VariantN }) : null;
     var image = active ? StorefrontLink.Resolve(Model.ImageUrl, Context.Request.PathBase) : null;
     var key = $"{entry.ProductN}-{entry.VariantN}";
+    var manufacture = Model.ManufactureNotice(T);
+    var noticeId = manufacture == null ? null : $"cart-manufacture-{key}";
     var variant = Model.VariantName.Replace(" / ", " · ");
     var label = string.IsNullOrWhiteSpace(variant) ? name : $"{name} · {variant}";
     var color = Model.Variant?.Color;
@@ -85,7 +87,9 @@
         }
         @if (Model.Issue == CartLineIssue.None)
         {
-            <div class="cart-stock" data-availability="@Model.Availability">@Catalog["Availability" + Model.Availability]</div>
+            <div class="cart-stock" data-availability="@Model.Availability">
+                @(manufacture != null && Model.AvailableQuantity > 0 ? T["PartlyInStock"] : Catalog["Availability" + Model.Availability])
+            </div>
         }
         @if (Model.UnitPrice is decimal unit)
         {
@@ -108,7 +112,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
             </button>
             <input type="number" name="quantity" value="@entry.Quantity" min="1" max="@CartService.MaxQuantity" step="1"
-                   inputmode="numeric" required aria-label="@T["Quantity"] · @label" />
+                   inputmode="numeric" required aria-label="@T["Quantity"] · @label" aria-describedby="@noticeId" />
             <button type="button" data-cart-step="1" aria-label="@Catalog["IncreaseQuantity"] · @label" disabled="@(entry.Quantity >= CartService.MaxQuantity)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
             </button>
@@ -125,6 +129,20 @@
     </form>
     @if (Model.Issue != CartLineIssue.None)
     {
-        <p class="cart-line-error" role="status">@T["Issue" + Model.Issue]</p>
+        <p class="cart-line-error" role="status">
+            @T["Issue" + Model.Issue]
+            @if (Model.Issue == CartLineIssue.InquiryRequired)
+            {
+                <a asp-controller="Inquiries" asp-action="New" asp-route-productN="@entry.ProductN"
+                   asp-route-variantN="@entry.VariantN" asp-route-quantity="@entry.Quantity">@T["SendInquiry"]</a>
+            }
+        </p>
+    }
+    else if (manufacture != null)
+    {
+        <p id="@noticeId" class="cart-manufacture" data-cart-manufacture>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.5" /></svg>
+            <span>@manufacture</span>
+        </p>
     }
 </article>

@@ -72,6 +72,11 @@ namespace Algara.Web.ViewModels.Admin
         public decimal Price { get; set; }
 
         public string? RowVersion { get; set; }
+
+        [Display(Name = "Начин на поръчване")]
+        [EnumDataType(typeof(ProductOrderMode), ErrorMessage = "Изберете валиден начин на поръчване.")]
+        public ProductOrderMode OrderMode { get; set; } = ProductOrderMode.StockOnly;
+
         public ProductOptionKind OptionKind { get; set; }
         [Range(0, 1_000_000)]
         public int? StockQuantity { get; set; }

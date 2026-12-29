@@ -1,5 +1,9 @@
 ﻿@inject Algara.Identity.Authorization.StaffAccessService StaffAccess
-@{ var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Products.Deactivate"); }
+@using Algara.Data.Models
+@{
+    var canChangeActive = await StaffAccess.HasPermissionAsync(User, "Products.Deactivate");
+    var canChangeMode = await StaffAccess.HasPermissionAsync(User, "Products.ChangeStock");
+}
 @model Algara.Web.ViewModels.Admin.AdminProductFormViewModel
 
 <partial name="_AdminCatalogAssets" />
@@ -136,11 +140,41 @@
     </fieldset>
 </details>
 
+<fieldset class="border rounded p-3 mb-4" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
+    <legend class="float-none w-auto fs-6 fw-semibold px-1 mb-1">Начин на поръчване</legend>
+    <p class="form-text mt-0">Изборът важи за всички варианти на продукта, независимо от цвета или дамаската.</p>
+    @if (!canChangeMode)
+    {
+        <input type="hidden" name="OrderMode" value="@Model.OrderMode" />
+    }
+    @foreach (var (mode, label, hint) in new[]
+    {
+        (ProductOrderMode.StockOnly, "Само от наличност", "Клиентът може да поръча до броя свободни артикули от избрания вариант."),
+        (ProductOrderMode.AllowManufacture, "Възможност за изработка", "При недостиг клиентът вижда колко бройки ще изработим. При оформяне на поръчката вижда и необходимото капаро."),
+        (ProductOrderMode.InquiryOnly, "Само със запитване", "Дори при наличност клиентът първо изпраща запитване. Поръчка се създава след приемане на офертата.")
+    })
+    {
+        <div class="form-check mt-2">
+            <input asp-for="OrderMode" type="radio" class="form-check-input" id="order-mode-@mode"
+                   value="@mode" required disabled="@(!canChangeMode)" />
+            <label class="form-check-label" for="order-mode-@mode">
+                <span class="fw-semibold">@label</span>
+                <small class="d-block text-muted">@hint</small>
+            </label>
+        </div>
+    }
+    @if (!canChangeMode)
+    {
+        <p class="form-text mb-0">За редакция е нужно право за промяна на наличности.</p>
+    }
+    <span asp-validation-for="OrderMode" class="text-danger small d-block"></span>
+</fieldset>
+
 <div class="ac-flags">
     <fieldset class="ac-flags" data-product-goods hidden="@Model.IsService" disabled="@Model.IsService">
     <div class="form-check">
         <input class="form-check-input" asp-for="IsCustomizable" />
-        <label class="form-check-label" asp-for="IsCustomizable">Възможност за индивидуална поръчка</label>
+        <label class="form-check-label" asp-for="IsCustomizable">Възможност за индивидуални размери по запитване</label>
     </div>
     <div class="form-check">
         <input class="form-check-input" asp-for="IsFeatured" />

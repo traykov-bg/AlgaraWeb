@@ -228,6 +228,7 @@ namespace Algara.Web.Controllers
                 DisplayName = ProfileDisplayName(user),
                 LoginEmail = user.Email,
                 Order = shared ? ProfileOrderQuery.SharedDetails(order) : order,
+                Payment = shared ? null : await CustomerPaymentSummary.LoadAsync(_shopDb, order, ct),
                 Documents = await new CustomerDocumentAccess(_shopDb, user.N, canUseSiteMemberships)
                     .LinksAsync([order.N], ct),
                 IsShared = shared,

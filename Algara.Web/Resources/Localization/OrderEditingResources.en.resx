@@ -62,6 +62,7 @@
   <data name="AgreementRequired" xml:space="preserve"><value>Confirm that the customer has already accepted the final order and total.</value></data>
   <data name="PreviewRequired" xml:space="preserve"><value>Review the current order again and confirm the customer’s agreement.</value></data>
   <data name="UnknownStock" xml:space="preserve"><value>Stock cannot be determined for a selected product. Check its inventory.</value></data>
+  <data name="InquiryRequired" xml:space="preserve"><value>Additional units of this model require an enquiry and an accepted offer.</value></data>
   <data name="InsufficientStock" xml:space="preserve"><value>The quantity exceeds available stock after other orders’ reservations.</value></data>
   <data name="History" xml:space="preserve"><value>Agreed change history</value></data>
   <data name="HistoryTitle" xml:space="preserve"><value>Changes to order #{0}</value></data>

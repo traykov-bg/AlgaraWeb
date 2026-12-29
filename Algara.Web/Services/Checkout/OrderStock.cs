@@ -61,7 +61,7 @@ public sealed class OrderStock
         CartLineIssue.InactiveProduct => "Артикулът не е активен за стандартна продажба.",
         CartLineIssue.InvalidPrice => "Проверете каталожната цена на избрания артикул.",
         CartLineIssue.UnknownStock => "Наличността е неизвестна. Проверете я преди стандартна продажба.",
-        CartLineIssue.InquiryRequired => "Няма свободна наличност за стандартна продажба.",
+        CartLineIssue.InquiryRequired => "Този модел се поръчва само след запитване и одобрена оферта.",
         CartLineIssue.InsufficientStock => $"Недостатъчна наличност. След резервите са свободни {available} бр.",
         _ => "Проверете артикула и количеството."
     };

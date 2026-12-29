@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../Algara.Web/wwwroot/js/checkout.js'), 'utf8');
 
-function fixture({ guest = true, hash = '' } = {}) {
+function fixture({ guest = true, hash = '', site = false } = {}) {
     const nodes = {}, fields = {}, timers = new Set(), calls = [];
     function node() {
         return {
@@ -31,14 +31,36 @@ function fixture({ guest = true, hash = '' } = {}) {
         'order-delivery-step', 'order-review-step', 'payment-note', 'quote-status', 'quote-retry', 'quote-address',
         'quote-google', 'quote-count', 'quote-before', 'quote-discount', 'quote-goods', 'quote-delivery', 'quote-total',
         'review-name', 'review-email', 'review-phone', 'review-method', 'review-address', 'review-registration',
-        'review-Note', 'review-Invoice'
+        'review-Note', 'review-Invoice', 'review-payment', 'review-bank', 'payment-pending', 'payment-plan',
+        'payment-choices', 'payment-deposit', 'payment-deposit-label', 'payment-deposit-help', 'payment-deposit-reason', 'payment-timing',
+        'pay-split', 'pay-full', 'pay-split-amount', 'pay-full-amount', 'payment-title', 'payment-help', 'pay-bank',
+        'pay-receipt', 'pay-bank-when', 'pay-receipt-when', 'pay-receipt-label', 'plan-first', 'plan-first-label',
+        'plan-first-amount', 'plan-first-when', 'plan-final', 'plan-final-label', 'plan-final-amount', 'plan-final-when'
     ]) nodes[id] = node();
     for (const name of [
         'Method', 'City', 'Address', 'AddressDetails', 'PostalCode', 'OfficeCode', 'SubmissionToken', 'QuoteToken',
+        'Payment', ...(site ? ['SiteN'] : []),
         '__RequestVerificationToken', 'TermsAccepted', 'Comment', 'InvoiceRequested', 'InvoiceDetails',
         'FirstName', 'LastName', 'Email', 'Phone', ...(guest ? ['CreateAccount', 'Password', 'ConfirmPassword'] : [])
     ]) fields[name] = Object.assign(node(), { name });
     if (guest) nodes['account-fields'] = node();
+    if (site) fields.SiteN.value = '21';
+    fields.Payment.value = 'OnReceipt';
+    nodes['payment-title'].dataset = { normal: 'Payment', balance: 'Balance' };
+    nodes['payment-deposit-label'].dataset = { deposit: 'Deposit {0}% · {1}', exempt: 'Exempt' };
+    nodes['payment-deposit-help'].dataset = { standard: 'Minimum', full: 'Included' };
+    nodes['payment-help'].dataset = { transfer: 'Reference', unavailable: 'No bank details', receipt: 'No cash.', none: 'No method' };
+    nodes['pay-receipt-label'].dataset = { pickup: 'Cash desk', own: 'Team', courier: 'COD' };
+    nodes['pay-receipt-when'].dataset = { pickup: 'Collect', own: 'Delivery', courier: 'Courier' };
+    nodes['pay-bank-when'].dataset = { advance: 'Advance', pickup: 'Before pickup', own: 'Before delivery', courier: 'Before shipping' };
+    nodes['plan-first-label'].dataset = { full: 'Full transfer', deposit: 'Deposit by bank' };
+    nodes['plan-first-when'].textContent = 'Before confirmation';
+    nodes['plan-final-label'].dataset = { bank: 'Balance by bank', combined: 'Courier total' };
+    nodes['plan-final-when'].dataset = { breakdown: 'COD {0} and shipping {1}' };
+    Object.assign(nodes['pay-receipt'], { name: 'PaymentChoice', value: 'OnReceipt' });
+    Object.assign(nodes['pay-bank'], { name: 'PaymentChoice', value: 'BankTransfer' });
+    Object.assign(nodes['pay-split'], { name: 'TransferTiming', value: 'BankSplit' });
+    Object.assign(nodes['pay-full'], { name: 'TransferTiming', value: 'BankTransfer' });
     fields.Method.value = '0';
     fields.Method.dataset = { label: 'Pickup', pickupAddress: 'Store' };
     fields.SubmissionToken.value = 'submission';
@@ -92,6 +114,13 @@ function fixture({ guest = true, hash = '' } = {}) {
         next: nodes['checkout-review-button'], review: nodes['checkout-review'],
         post(submitter = submit) { return form.fire('submit', { submitter }); },
         change(target) { target.fire('change'); form.fire('change', { target }); },
+        choose(id) {
+            const radio = nodes[id];
+            assert.equal(radio.disabled, false);
+            for (const n of Object.values(nodes)) if (n.name === radio.name) n.checked = n === radio;
+            form.fire('input', { target: radio });
+            this.change(radio);
+        },
         tick() { const pending = [...timers]; timers.clear(); pending.forEach(fn => fn()); },
         async respond(index, data, ok = true) {
             calls[index].resolve({ ok, json: async () => data });
@@ -100,15 +129,15 @@ function fixture({ guest = true, hash = '' } = {}) {
     };
 }
 
-function quote(token = 'quote') {
+function quote(token = 'quote', payment = {}) {
     return {
         token, goods: '30.00', delivery: '4.90', total: '34.90', itemCount: 2, beforeDiscount: '35.00', discount: '5.00',
-        address: 'Resolved', google: true, paymentNotice: 'Deposit required',
+        address: 'Resolved', google: true, payment: { choice: 'OnReceipt', bankAvailable: true, receiptAvailable: true, ...payment },
         lines: [{ name: 'Chair', variant: 'Blue', image: '/chair.jpg', quantity: 2, price: '15.00', total: '30.00', availability: 'In stock' }]
     };
 }
 
-test('quote sends only delivery details and tokens, omitting contacts, passwords and disabled values', async () => {
+test('quote sends only delivery, payment and tokens, omitting contacts, passwords and disabled values', async () => {
     const ui = fixture();
     ui.fields.Password.value = 'secret';
     ui.fields.FirstName.value = 'private';
@@ -124,7 +153,7 @@ test('quote sends only delivery details and tokens, omitting contacts, passwords
     assert.equal(options.method, 'POST');
     assert.deepEqual(Object.fromEntries(options.body), {
         Method: '0', City: '', PostalCode: '', Address: '', OfficeCode: '',
-        SubmissionToken: 'submission', __RequestVerificationToken: 'csrf'
+        Payment: 'OnReceipt', SubmissionToken: 'submission', __RequestVerificationToken: 'csrf'
     });
     await ui.respond(0, quote());
     assert.equal(ui.fields.QuoteToken.value, 'quote');
@@ -132,7 +161,7 @@ test('quote sends only delivery details and tokens, omitting contacts, passwords
     assert.equal(ui.submit.disabled, true);
 });
 
-test('server quote refreshes products, totals, discount, shipping, cart badge and payment notice', async () => {
+test('server quote refreshes products, totals, discount, shipping, cart badge and payment schedule', async () => {
     const ui = fixture();
     const { nodes } = ui;
     ui.tick();
@@ -149,18 +178,190 @@ test('server quote refreshes products, totals, discount, shipping, cart badge an
     assert.equal(ui.saving.hidden, false);
     assert.equal(nodes['quote-delivery'].textContent, '4.90 €');
     assert.equal(nodes['quote-total'].textContent, '34.90 €');
-    assert.equal(nodes['payment-note'].textContent, 'Deposit required');
+    assert.ok(nodes['payment-pending'].hidden && !nodes['payment-plan'].hidden);
+    assert.equal(nodes['plan-final-label'].textContent, 'Cash desk');
+    assert.equal(nodes['plan-final-amount'].textContent, '34.90 €');
+    assert.ok(nodes['plan-first'].hidden && nodes['payment-help'].hidden);
     assert.equal(nodes['quote-google'].hidden, false);
     ui.form.fire('delivery-invalidated');
     assert.equal(nodes['quote-total'].textContent, '—');
     assert.equal(nodes['quote-address'].textContent, '');
     assert.equal(nodes['quote-google'].hidden, true);
     assert.equal(nodes['payment-note'].textContent, 'Default');
+    assert.ok(!nodes['payment-pending'].hidden && nodes['payment-plan'].hidden);
     ui.tick();
     await ui.respond(1, { ...quote(), discount: null, delivery: '0.00', freeDelivery: true, total: '30.00' });
     assert.equal(ui.saving.hidden, true);
     assert.equal(nodes['quote-delivery'].textContent, 'Free');
     assert.equal(nodes['quote-total'].textContent, '30.00 €');
+});
+
+test('checkout uses current manufacture quantities per line and clears shortages when stock changes', async () => {
+    const ui = fixture();
+    const short = quote('short', { deposit: '17.45', rest: '17.45', percent: '50' });
+    const notice = '2 requested, 1 in stock and 1 to make';
+    short.lines[0].manufacture = notice;
+    short.lines.push({ ...quote().lines[0], name: 'Table' });
+    ui.tick();
+    await ui.respond(0, short);
+    const rows = ui.nodes['checkout-lines'];
+    const [chair, table] = rows.children;
+    assert.equal(chair.children.at(-1).className, 'order-make-notice');
+    assert.equal(chair.children.at(-1).textContent, notice);
+    assert.equal(chair.children[1].children.at(-1).textContent, '2 × 15.00 €');
+    assert.equal(table.children[1].children.at(-1).textContent, 'In stock');
+    ui.form.fire('delivery-invalidated');
+    ui.tick();
+    await ui.respond(1, quote());
+    assert.equal(rows.children.length, 1);
+    assert.equal(rows.children[0].children.length, 3);
+    assert.equal(rows.children[0].children[1].children.at(-1).textContent, 'In stock');
+});
+
+test('blur on the quoted address preserves the first click on payment options', async () => {
+    const ui = fixture();
+    const { Method, City, Address, QuoteToken } = ui.fields;
+    Method.value = '1';
+    City.value = 'Sofia';
+    Address.value = 'Street 10';
+    ui.form.fire('input', { target: Address });
+    ui.tick();
+    await ui.respond(0, quote('ready', { deposit: '17.45', rest: '17.45', percent: '50' }));
+    ui.change(Address);
+    assert.equal(QuoteToken.value, 'ready');
+    ui.choose('pay-bank');
+    ui.tick();
+    assert.equal(ui.calls[1].options.body.get('Payment'), 'BankSplit');
+});
+
+test('payment changes invalidate review and reprice. Card responses are rejected', async () => {
+    const ui = fixture();
+    ui.tick();
+    await ui.respond(0, quote());
+    ui.choose('pay-bank');
+    assert.ok(ui.next.disabled && ui.nodes['payment-plan'].hidden);
+    assert.equal(ui.fields.QuoteToken.value, '');
+    ui.tick();
+    assert.equal(ui.calls[1].options.body.get('Payment'), 'BankTransfer');
+    await ui.respond(1, quote('wire', { choice: 'BankTransfer' }));
+    assert.ok(ui.nodes['pay-bank'].checked && ui.nodes['payment-timing'].hidden);
+    assert.ok(ui.nodes['plan-final'].hidden && !ui.nodes['plan-first'].hidden);
+    ui.next.fire('click');
+    assert.equal(ui.nodes['review-payment'].textContent, 'Full transfer · 34.90 € · Before confirmation');
+    assert.equal(ui.nodes['review-bank'].hidden, false);
+    ui.fields.TermsAccepted.checked = true;
+    ui.choose('pay-receipt');
+    assert.ok(ui.review.hidden && ui.submit.disabled);
+    assert.equal(ui.fields.TermsAccepted.checked, false);
+    ui.tick();
+    assert.equal(ui.calls[2].options.body.get('Payment'), 'OnReceipt');
+    await ui.respond(2, quote('invalid', { choice: 'OnlineCard' }));
+    assert.ok(ui.next.disabled && !ui.nodes['quote-retry'].hidden);
+    assert.equal(ui.fields.QuoteToken.value, '');
+});
+
+test('courier collects only the remainder and split or full bank transfers use the amounts in the quote', async () => {
+    const ui = fixture();
+    const { nodes, fields } = ui;
+    const plan = { deposit: '17,46', percent: '50', rest: '17,45' };
+    const priced = choice => ({ ...quote(choice, { ...plan, choice }), total: '34,91' });
+    fields.Method.value = '5';
+    fields.City.value = 'Sofia';
+    fields.Address.value = 'A street';
+    ui.change(fields.Method);
+    ui.tick();
+    await ui.respond(0, priced('OnReceipt'));
+    assert.equal(nodes['payment-deposit-label'].textContent, 'Deposit 50% · 17,46 €');
+    assert.equal(nodes['payment-title'].textContent, 'Balance');
+    assert.equal(nodes['plan-final-label'].textContent, 'COD');
+    assert.equal(nodes['plan-final-amount'].textContent, '17,45 €');
+    assert.equal(nodes['payment-help'].textContent, 'Reference');
+    ui.choose('pay-bank');
+    ui.tick();
+    assert.equal(ui.calls[1].options.body.get('Payment'), 'BankSplit');
+    await ui.respond(1, priced('BankSplit'));
+    assert.ok(!nodes['payment-timing'].disabled && nodes['pay-split'].checked);
+    assert.equal(nodes['pay-split-amount'].textContent, '17,46 €');
+    assert.equal(nodes['pay-full-amount'].textContent, '34,91 €');
+    assert.equal(nodes['review-payment'].textContent,
+        'Deposit by bank · 17,46 € · Before confirmation\nBalance by bank · 17,45 € · Before shipping');
+    ui.choose('pay-full');
+    ui.tick();
+    assert.equal(ui.calls[2].options.body.get('Payment'), 'BankTransfer');
+    await ui.respond(2, priced('BankTransfer'));
+    assert.ok(nodes['pay-full'].checked && nodes['plan-final'].hidden);
+    assert.equal(nodes['payment-deposit-help'].textContent, 'Included');
+    assert.equal(nodes['plan-first-amount'].textContent, '34,91 €');
+    ui.choose('pay-split');
+    ui.tick();
+    ui.choose('pay-receipt');
+    ui.tick();
+    await ui.respond(4, priced('OnReceipt'));
+    await ui.respond(3, priced('BankSplit'));
+    assert.equal(fields.Payment.value, 'OnReceipt');
+    assert.equal(fields.QuoteToken.value, 'OnReceipt');
+    assert.equal(nodes['plan-final-label'].textContent, 'COD');
+});
+
+test('site changes recalculate deposit exemption and a full minimum leaves no balance choices', async () => {
+    const ui = fixture({ guest: false, site: true });
+    ui.fields.Method.value = '1';
+    ui.fields.City.value = 'Plovdiv';
+    ui.change(ui.fields.Method);
+    ui.tick();
+    assert.equal(ui.calls[0].options.body.get('SiteN'), '21');
+    await ui.respond(0, quote('exempt', { exempt: true }));
+    assert.equal(ui.nodes['plan-final-label'].textContent, 'Team');
+    assert.equal(ui.nodes['payment-deposit-label'].textContent, 'Exempt');
+    assert.ok(!ui.nodes['payment-deposit'].hidden && ui.nodes['plan-first'].hidden);
+    ui.fields.SiteN.value = '23';
+    ui.change(ui.fields.SiteN);
+    assert.ok(ui.next.disabled && ui.nodes['payment-plan'].hidden);
+    ui.tick();
+    assert.equal(ui.calls[1].options.body.get('SiteN'), '23');
+    await ui.respond(1, quote('full', { choice: 'BankTransfer', deposit: '34.90', percent: '100', rest: null }));
+    assert.ok(ui.nodes['payment-choices'].hidden && ui.nodes['payment-timing'].disabled);
+    assert.equal(ui.fields.Payment.value, 'BankTransfer');
+    assert.equal(ui.nodes['plan-first-amount'].textContent, '34.90 €');
+    assert.ok(ui.nodes['plan-final'].hidden && !ui.next.disabled);
+});
+
+test('missing bank instructions disable only bank choices unless a deposit is required', async () => {
+    const ui = fixture();
+    ui.tick();
+    await ui.respond(0, quote('cash', { bankAvailable: false }));
+    assert.ok(ui.nodes['pay-bank'].disabled && !ui.next.disabled);
+    assert.ok(!ui.nodes['payment-help'].hidden);
+    assert.equal(ui.nodes['payment-help'].textContent, 'No bank details');
+    ui.form.fire('delivery-invalidated');
+    ui.tick();
+    await ui.respond(1, quote(null, { bankAvailable: false, percent: '50', deposit: '17.45', rest: '17.45' }));
+    assert.equal(ui.nodes['payment-help'].attributes.role, 'alert');
+    assert.equal(ui.nodes['quote-status'].textContent, 'No bank details');
+    assert.equal(ui.nodes['payment-deposit-help'].textContent, 'Minimum');
+    assert.ok(ui.next.disabled && !ui.nodes['quote-retry'].hidden && ui.nodes['pay-bank'].disabled);
+    assert.ok(ui.nodes['payment-plan'].hidden);
+    assert.equal(ui.fields.QuoteToken.value, '');
+    ui.nodes['quote-retry'].fire('click');
+    ui.tick();
+    await ui.respond(2, quote('restored', { percent: '50', deposit: '17.45', rest: '17.45' }));
+    assert.ok(!ui.next.disabled && !ui.nodes['pay-bank'].disabled);
+});
+
+test('disabled cash on receipt is explained and no active method blocks review', async () => {
+    const ui = fixture();
+    ui.tick();
+    await ui.respond(0, quote('bank', { choice: 'BankTransfer', receiptAvailable: false }));
+    assert.ok(ui.nodes['pay-receipt'].disabled && ui.nodes['pay-bank'].checked);
+    assert.ok(!ui.next.disabled);
+    assert.equal(ui.fields.Payment.value, 'BankTransfer');
+    assert.equal(ui.nodes['payment-help'].textContent, 'No cash. Reference');
+    ui.form.fire('delivery-invalidated');
+    ui.tick();
+    await ui.respond(1, quote(null, { receiptAvailable: false, bankAvailable: false }));
+    assert.ok(ui.next.disabled && ui.nodes['pay-receipt'].disabled && ui.nodes['pay-bank'].disabled);
+    assert.equal(ui.nodes['quote-status'].textContent, 'No method');
+    assert.equal(ui.fields.QuoteToken.value, '');
 });
 
 test('delivery changes abort pending quotes and ignore late responses including their totals', async () => {
@@ -205,6 +406,7 @@ test('office delivery waits for office, ignores hidden address and reviews the r
     ui.next.fire('click');
     assert.equal(ui.nodes['review-method'].textContent, 'Econt · Office');
     assert.equal(ui.nodes['review-address'].textContent, 'Plovdiv · Resolved');
+    assert.equal(ui.nodes['review-payment'].textContent, 'Courier total · 34.90 € · COD 30.00 € and shipping 4.90 €');
 });
 
 test('courier address quote waits for street and city, review includes extra directions', async () => {

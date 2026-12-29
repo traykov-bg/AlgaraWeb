@@ -82,9 +82,9 @@
   <data name="DeliveryTimeframesTitle" xml:space="preserve"><value>When will it arrive?</value></data>
   <data name="DeliveryConfirmationStart" xml:space="preserve"><value>Timeframes start when a member of our team confirms the order.</value></data>
   <data name="DeliveryInStock" xml:space="preserve"><value>Delivery within {0} working days.</value></data>
-  <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Upholstered furniture to be made</value></data>
+  <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Made-to-order items</value></data>
   <data name="DeliveryManufacturing" xml:space="preserve"><value>Up to {0} working days for production plus up to {1} for delivery.</value></data>
-  <data name="DeliveryInquiry" xml:space="preserve"><value>We’ll agree the lead time for other out-of-stock items with you.</value></data>
+  <data name="DeliveryInquiry" xml:space="preserve"><value>Send an enquiry about the item. We’ll quote a price and lead time. We create the order once you approve the quote.</value></data>
   <data name="DeliveryFaq" xml:space="preserve"><value>Common questions</value></data>
   <data name="DeliveryMixedQuestion" xml:space="preserve"><value>What if part of the order is still in production?</value></data>
   <data name="DeliveryMixedOrder" xml:space="preserve"><value>We send everything together once the order is ready. If you need available items sooner, call us to arrange a separate order.</value></data>
@@ -97,6 +97,7 @@
   <data name="DeliveryVariantStock" xml:space="preserve"><value>Availability depends on the selected colour or fabric and colour combination. When availability is unspecified, ask us about the lead time for your variant.</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>Availability not specified</value></data>
   <data name="AvailabilityInStock" xml:space="preserve"><value>In stock</value></data>
+  <data name="AvailabilityOutOfStock" xml:space="preserve"><value>Out of stock</value></data>
   <data name="AvailabilityMadeToOrder" xml:space="preserve"><value>Made to order</value></data>
   <data name="AvailabilityInquiry" xml:space="preserve"><value>By inquiry</value></data>
   <data name="PromotionBaseOnly" xml:space="preserve"><value>The promotion applies to the base model. The full surcharge for the selected fabric or color is added without a discount.</value></data>
@@ -170,7 +171,8 @@
   <data name="IncreaseQuantity" xml:space="preserve"><value>Increase quantity</value></data>
   <data name="LeadInStock" xml:space="preserve"><value>Delivery within {0} working days</value></data>
   <data name="LeadMadeToOrder" xml:space="preserve"><value>Production within {0} working days plus delivery within {1} working days</value></data>
-  <data name="LeadInquiry" xml:space="preserve"><value>Contact us for a delivery estimate</value></data>
+  <data name="LeadInquiry" xml:space="preserve"><value>We’ll quote a price and lead time. We create your order once you approve the quote</value></data>
+  <data name="LeadOutOfStock" xml:space="preserve"><value>You can only order this item when it’s in stock</value></data>
   <data name="LeadUnknown" xml:space="preserve"><value>Contact us to confirm availability and delivery time</value></data>
   <data name="Receiving" xml:space="preserve"><value>Receiving your order</value></data>
   <data name="PickupOrOwn" xml:space="preserve"><value>We can deliver this item or arrange collection from the shop.</value></data>

@@ -26,6 +26,10 @@ public class Partner
     public string? City { get; set; }
     public string? Address { get; set; }
     public string? Notes { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? TransferBank { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? TransferBic { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? TransferIban { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public string? TransferRecipient { get; set; }
     public int DeferredPaymentDays { get; set; }
     public bool DepositExempt { get; set; }
     public bool IsActive { get; set; } = true;

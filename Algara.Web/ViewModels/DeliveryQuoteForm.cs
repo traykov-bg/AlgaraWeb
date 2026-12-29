@@ -9,6 +9,8 @@ namespace Algara.Web.ViewModels;
 
 public sealed class DeliveryQuoteForm
 {
+    [Range(1, int.MaxValue)] public int? SiteN { get; set; }
+    [Required, StringLength(24)] public string Payment { get; set; } = "OnReceipt";
     [EnumDataType(typeof(DeliveryMethod))] public DeliveryMethod Method { get; set; }
     [StringLength(100)] public string? City { get; set; }
     [StringLength(10)] public string? PostalCode { get; set; }

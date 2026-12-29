@@ -163,16 +163,19 @@ public class CartServiceTests
     }
 
     [Theory]
-    [InlineData(null, false, CartLineIssue.UnknownStock, ProductAvailability.Unknown)]
-    [InlineData(0, false, CartLineIssue.InquiryRequired, ProductAvailability.Inquiry)]
-    [InlineData(1, false, CartLineIssue.InsufficientStock, ProductAvailability.InStock)]
-    [InlineData(2, false, CartLineIssue.None, ProductAvailability.InStock)]
-    [InlineData(0, true, CartLineIssue.None, ProductAvailability.MadeToOrder)]
-    [InlineData(1, true, CartLineIssue.None, ProductAvailability.MadeToOrder)]
-    [InlineData(2, true, CartLineIssue.None, ProductAvailability.InStock)]
-    public void QuantityAvailabilityDistinguishesManufacturingFromInquiry(int? stock, bool upholstered, CartLineIssue issue, ProductAvailability availability)
+    [InlineData(null, ProductOrderMode.StockOnly, CartLineIssue.UnknownStock, ProductAvailability.Unknown)]
+    [InlineData(0, ProductOrderMode.StockOnly, CartLineIssue.InsufficientStock, ProductAvailability.OutOfStock)]
+    [InlineData(1, ProductOrderMode.StockOnly, CartLineIssue.InsufficientStock, ProductAvailability.InStock)]
+    [InlineData(2, ProductOrderMode.StockOnly, CartLineIssue.None, ProductAvailability.InStock)]
+    [InlineData(0, ProductOrderMode.AllowManufacture, CartLineIssue.None, ProductAvailability.MadeToOrder)]
+    [InlineData(1, ProductOrderMode.AllowManufacture, CartLineIssue.None, ProductAvailability.MadeToOrder)]
+    [InlineData(2, ProductOrderMode.AllowManufacture, CartLineIssue.None, ProductAvailability.InStock)]
+    [InlineData(null, ProductOrderMode.InquiryOnly, CartLineIssue.InquiryRequired, ProductAvailability.Inquiry)]
+    [InlineData(0, ProductOrderMode.InquiryOnly, CartLineIssue.InquiryRequired, ProductAvailability.Inquiry)]
+    [InlineData(9, ProductOrderMode.InquiryOnly, CartLineIssue.InquiryRequired, ProductAvailability.Inquiry)]
+    public void QuantityAvailabilityDistinguishesManufacturingFromInquiry(int? stock, ProductOrderMode mode, CartLineIssue issue, ProductAvailability availability)
     {
-        var product = Basic(); product.StockQuantity = stock; product.IsUpholstered = upholstered;
+        var product = Basic(); product.StockQuantity = stock; product.OrderMode = mode;
         var line = CartService.Evaluate(new(1, null, 2), product, Now);
         Assert.Equal(issue, line.Issue);
         Assert.Equal(availability, line.Availability);
@@ -242,6 +245,48 @@ public class CartServiceTests
         var full = new MemoryCart(Enumerable.Range(2, 30).Select(n => new CartEntry(n, null, 1)).ToArray());
         Assert.Equal(CartLineIssue.LineLimit, (await Service(full, Basic()).RestoreAsync([new(1, null, 1)], 0)).Issue);
         Assert.Equal(0, full.WriteCount);
+    }
+
+    [Fact]
+    public async Task InquiryOnlyRejectsForgedAddsAndRechecksPreviousCartsIncludingRestore()
+    {
+        var product = ColorProduct();
+        var store = new MemoryCart();
+        var service = Service(store, product);
+        Assert.True((await service.AddAsync(1, 10, 2)).Success);
+        var previous = store.Read();
+        product.OrderMode = ProductOrderMode.InquiryOnly;
+        var reloaded = await service.GetAsync();
+        Assert.False(reloaded.CanQuote);
+        Assert.Equal(CartLineIssue.InquiryRequired, Assert.Single(reloaded.Lines).Issue);
+        Assert.Equal(CartLineIssue.InquiryRequired, (await service.AddAsync(1, 10, 1)).Issue);
+        Assert.Equal(CartLineIssue.InquiryRequired, (await service.UpdateAsync(1, 10, 1)).Issue);
+        Assert.Equal(1, store.WriteCount);
+        service.Remove(1, 10);
+        Assert.Equal(CartLineIssue.InquiryRequired, (await service.RestoreAsync(previous, 0)).Issue);
+        Assert.Empty(store.Read());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void VariantsFollowTheProductOrderModeEvenWithAFreeWarehouseBalance(bool upholstered)
+    {
+        var product = ColorProduct();
+        product.IsUpholstered = upholstered;
+        var entry = new CartEntry(1, 10, 3);
+        CartLine Evaluate(int free) => CartService.Evaluate(entry, product, Now, warehouseFree: free);
+        Assert.Equal(ProductOrderMode.StockOnly, product.OrderMode);
+        Assert.Equal(CartLineIssue.InsufficientStock, Evaluate(2).Issue);
+        Assert.Equal(CartLineIssue.None, Evaluate(3).Issue);
+        product.OrderMode = ProductOrderMode.AllowManufacture;
+        Assert.Equal(1, Evaluate(2).ManufactureQuantity);
+        Assert.Equal(3, Evaluate(0).ManufactureQuantity);
+        product.OrderMode = ProductOrderMode.InquiryOnly;
+        Assert.Equal(CartLineIssue.InquiryRequired, Evaluate(20).Issue);
+        Assert.Equal(0, Evaluate(0).ManufactureQuantity);
+        Assert.Equal(CartLineIssue.InquiryRequired,
+            Algara.Web.Services.Checkout.StaffOrderService.EvaluateStaffLine(entry, product, Now, 0, true, 20).Issue);
     }
 
     private static Product Basic() => new() { N = 1, Name = "Table", Sku = "P1", Price = 100, StockQuantity = 5 };

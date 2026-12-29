@@ -57,7 +57,7 @@
             {
                 <div>
                     <h2>@title</h2>
-                    <p><span data-lead>@ViewData["ProductLead"]</span>. @T["DeliveryConfirmationStart"]</p>
+                    <p><span data-lead>@ViewData["ProductLead"]</span>. <span data-delivery-confirmation hidden="@(ViewData["ProductUnavailable"] is true)">@T["DeliveryConfirmationStart"]</span></p>
                     <a asp-controller="Home" asp-action="Delivery">@T["DeliveryTerms"]</a>
                 </div>
                 <div>

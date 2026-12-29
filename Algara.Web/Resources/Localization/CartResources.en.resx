@@ -30,7 +30,8 @@
   <data name="IssueInactiveProduct" xml:space="preserve"><value>This product is no longer offered. Please remove it from your cart.</value></data>
   <data name="IssueInvalidVariant" xml:space="preserve"><value>The selected variant is unavailable. Open the product and choose another variant.</value></data>
   <data name="IssueUnknownStock" xml:space="preserve"><value>Availability has not been confirmed. Please contact us.</value></data>
-  <data name="IssueInquiryRequired" xml:space="preserve"><value>This item requires an inquiry. Please contact us about availability.</value></data>
+  <data name="IssueInquiryRequired" xml:space="preserve"><value>This model requires an enquiry and an accepted offer before ordering.</value></data>
+  <data name="SendInquiry" xml:space="preserve"><value>Send an enquiry</value></data>
   <data name="IssueInsufficientStock" xml:space="preserve"><value>There is not enough stock. Reduce the quantity or contact us.</value></data>
   <data name="IssueInvalidPrice" xml:space="preserve"><value>The price could not be confirmed. Please contact us.</value></data>
   <data name="IssueInvalidQuantity" xml:space="preserve"><value>Enter a whole quantity from 1 to 99 for each item.</value></data>
@@ -53,4 +54,7 @@
   <data name="Cleared" xml:space="preserve"><value>Cart cleared.</value></data>
   <data name="UpdateFailed" xml:space="preserve"><value>We could not confirm the changes. Reload your cart to check its contents.</value></data>
   <data name="Reload" xml:space="preserve"><value>Reload cart</value></data>
+  <data name="ManufactureSome" xml:space="preserve"><value>You selected {0}. We have {1} in stock and will make the remaining {2} for you.</value></data>
+  <data name="ManufactureAll" xml:space="preserve"><value>You selected {0}. This model is out of stock. We’ll make the full quantity for you.</value></data>
+  <data name="PartlyInStock" xml:space="preserve"><value>Partially in stock</value></data>
 </root>

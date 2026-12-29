@@ -5,10 +5,23 @@ using Algara.Web.Services.Shipping.Carriers;
 namespace Algara.Web.Services.Shipping;
 
 public enum DeliveryMethod { Pickup = 0, OwnTransport = 1, EcontOffice = 2, EcontAddress = 3, SpeedyOffice = 4, SpeedyAddress = 5 }
+
+// Derived by checkout from the chosen method and the applicable deposit policy.
+// The default keeps the ordinary recipient-paid courier quote for existing callers.
+public readonly record struct CourierPayment(bool Prepaid, decimal DepositPercent, decimal Received = 0m, decimal Services = 0m)
+{
+    public static decimal Minimum(decimal total, decimal percent) => Math.Ceiling(total * percent) / 100m;
+
+    internal decimal Collection(decimal total) =>
+        Prepaid ? 0m : Math.Max(0m, total + Services - Math.Max(Received, Minimum(total + Services, DepositPercent)));
+}
+
 public sealed record DeliveryQuote(decimal GoodsAmount, decimal DeliveryAmount, DateTimeOffset CalculatedAt,
     double? DistanceKm = null, string? ResolvedAddress = null, bool IsTest = false, CourierOffice? Office = null)
 {
     public decimal ServicesAmount { get; init; }
+    public decimal? CashOnDelivery { get; init; }
+    public bool? RecipientPaysShipping { get; init; }
     public decimal Total => GoodsAmount + DeliveryAmount + ServicesAmount;
 }
 public sealed record DeliveryQuoteResult(DeliveryQuote? Quote = null, string? ErrorKey = null);
@@ -45,7 +58,8 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
     }
 
     public async Task<DeliveryQuoteResult> CalculateAsync(CartSnapshot cart, DeliveryMethod method, string? city,
-        string? postalCode, string? address, string? officeCode, CancellationToken ct = default)
+        string? postalCode, string? address, string? officeCode, CancellationToken ct = default,
+        CourierPayment payment = default)
     {
         if (!cart.CanQuote) return new(ErrorKey: "InvalidCart");
         if (!Enum.IsDefined(method)) return new(ErrorKey: "InvalidMethod");
@@ -71,21 +85,48 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
             return new(new(cart.GoodsSubtotal, OwnTransportAmount(distance), clock.GetUtcNow(), distance, destination.DisplayAddress));
         }
         if (!AllowsCourier(cart)) return new(ErrorKey: "CourierNotAllowed");
+        if (payment.DepositPercent is < 0 or > 100) return new(ErrorKey: "InvalidMethod");
         if (!TryBuildParcels(cart, out var parcels)) return new(ErrorKey: "IncompleteParcels");
         var provider = Provider(method)!.Value;
         var connection = await settings.GetCourierAsync(provider, ct);
         if (connection == null) return new(ErrorKey: "CourierUnavailable");
-        var free = cart.GoodsSubtotal > FreeCourierThreshold;
-        var request = new CourierQuoteRequest(new(city, postalCode ?? string.Empty,
-            IsOffice(method) ? officeCode : null, IsOffice(method) ? null : address), parcels, cart.GoodsSubtotal, free);
-        var result = await couriers.CalculateAsync(connection, request, ct);
-        if (!result.Success || result.AmountEur is null or < 0) return new(ErrorKey: result.ErrorCode switch
+        var courierDestination = new CourierDestination(city, postalCode ?? string.Empty,
+            IsOffice(method) ? officeCode : null, IsOffice(method) ? null : address);
+        return await QuoteCourierAsync(connection, courierDestination, parcels, cart.GoodsSubtotal, payment, ct);
+    }
+
+    private async Task<DeliveryQuoteResult> QuoteCourierAsync(CourierConnection connection, CourierDestination destination,
+        IReadOnlyList<CourierParcel> parcels, decimal goods, CourierPayment payment, CancellationToken ct)
+    {
+        var free = goods > FreeCourierThreshold;
+        // After any advance the shop pays the carrier and bills delivery in the order.
+        // Otherwise the recipient pays any non-free transport separately from COD.
+        var senderPays = free || payment.Prepaid || payment.DepositPercent > 0 || payment.Received > 0;
+        var request = new CourierQuoteRequest(destination, parcels, goods, senderPays)
         {
-            CourierErrorCode.InvalidDestination => "InvalidDestination",
-            CourierErrorCode.UnsupportedParcels => "UnsupportedParcels",
-            _ => "CourierFailed"
-        });
-        return Success(cart, free ? 0m : result.AmountEur.Value, connection.UseSandbox, result.Office);
+            CashOnDelivery = payment.Collection(goods)
+        };
+
+        // A COD surcharge can change the fee, which in turn changes the minimum deposit.
+        // Only accept a price quoted with the exact collection amount we will display.
+        const int maxQuotes = 4;
+        for (var attempt = 0; attempt < maxQuotes; attempt++)
+        {
+            var result = await couriers.CalculateAsync(connection, request, ct);
+            if (!result.Success || result.AmountEur is null or < 0) return new(ErrorKey: result.ErrorCode switch
+            {
+                CourierErrorCode.InvalidDestination => "InvalidDestination",
+                CourierErrorCode.UnsupportedParcels => "UnsupportedParcels",
+                _ => "CourierFailed"
+            });
+            var fee = free ? 0m : result.AmountEur.Value;
+            var collection = payment.Collection(goods + (senderPays ? fee : 0m));
+            if (collection == request.CashOnDelivery)
+                return new(new DeliveryQuote(goods, fee, clock.GetUtcNow(), IsTest: connection.UseSandbox, Office: result.Office)
+                    { CashOnDelivery = collection, RecipientPaysShipping = !senderPays });
+            request = request with { CashOnDelivery = collection };
+        }
+        return new(ErrorKey: "CourierFailed");
     }
 
     public async Task<CourierOfficeResult> CitiesAsync(CartSnapshot cart, DeliveryMethod method, CancellationToken ct)
@@ -105,7 +146,7 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
             await couriers.GetOfficesAsync(connection, city, ct);
     }
 
-    private DeliveryQuoteResult Success(CartSnapshot cart, decimal amount, bool isTest = false, CourierOffice? office = null) => new(new(cart.GoodsSubtotal, amount, clock.GetUtcNow(), IsTest: isTest, Office: office));
+    private DeliveryQuoteResult Success(CartSnapshot cart, decimal amount) => new(new(cart.GoodsSubtotal, amount, clock.GetUtcNow()));
     public static decimal OwnTransportAmount(double distanceKm) => !double.IsFinite(distanceKm) || distanceKm < 0
         ? throw new ArgumentOutOfRangeException(nameof(distanceKm)) : distanceKm <= FreeTransportRadiusKm ? 0m : OwnTransportFee;
     public static double DistanceKm(decimal latitude, decimal longitude, decimal destinationLatitude, decimal destinationLongitude)

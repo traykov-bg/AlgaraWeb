@@ -96,7 +96,7 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
         if (!await db.Orders.AnyAsync(o => o.N == n && (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed), HttpContext.RequestAborted)) return NotFound();
         q = q?.Trim();
         if (q == null || q.Length < 2 || q.Length > 100 || q.Any(char.IsControl)) return Json(Array.Empty<object>());
-        var ids = await db.Products.AsNoTracking().Where(p => p.IsActive && !p.IsService && (p.Name.Contains(q) || p.Sku.Contains(q) || p.Variants.Any(v => v.Sku.Contains(q))))
+        var ids = await db.Products.AsNoTracking().Where(p => p.IsActive && !p.IsService && p.OrderMode != ProductOrderMode.InquiryOnly && (p.Name.Contains(q) || p.Sku.Contains(q) || p.Variants.Any(v => v.Sku.Contains(q))))
             .OrderBy(p => p.Name).Take(20).Select(p => p.N).ToListAsync(HttpContext.RequestAborted);
         var stock = await OrderStock.LoadAsync(db, ids, n, clock.GetUtcNow().UtcDateTime, HttpContext.RequestAborted);
         var rows = new List<object>();
@@ -113,7 +113,7 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
                 rows.Add(new { productN = selected.ProductN, variantN = selected.VariantN, name = selected.Name,
                     variantLabel = string.Join(" / ", new[] { selected.VariantName, selected.Sku }.Where(s => !string.IsNullOrWhiteSpace(s))),
                     unitPrice = OrderEditingService.MoneyText(selected.UnitPrice), individualManufacture = selected.IndividualManufacture,
-                    available = stock.Available(product, variant), allowsBackorder = product.IsUpholstered });
+                    available = stock.Available(product, variant), allowsBackorder = product.OrderMode == ProductOrderMode.AllowManufacture });
                 if (rows.Count >= 50) return Json(rows);
             }
         }
@@ -156,7 +156,8 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
             var product = products.GetValueOrDefault(row.ProductN);
             var old = originals.GetValueOrDefault(row.ItemN ?? 0);
             row.Available = stock.Available(product, row.VariantN);
-            row.AllowsBackorder = product?.IsUpholstered == true || old?.RequiresManufacturing == true;
+            row.AllowsBackorder = product?.OrderMode == ProductOrderMode.AllowManufacture ||
+                old?.RequiresManufacturing == true && row.Quantity <= old.Quantity;
             row.ManufactureRequired = old?.IndividualManufacture ?? product?.IsStaffOnly == true;
             row.IndividualManufacture |= row.ManufactureRequired;
             if (old == null) continue;

@@ -78,6 +78,13 @@
         <dt>Имейл</dt><dd>@(p.Email ?? "—")</dd>
         <dt>Населено място</dt><dd>@(p.City ?? "—")</dd>
         <dt>Адрес</dt><dd>@(p.Address ?? "—")</dd>
+        @if (p.TransferIban != null && (canEditRecord || await StaffAccess.HasPermissionAsync(User, "Payments.View")))
+        {
+            <dt>Титуляр на сметката</dt><dd>@p.TransferRecipient</dd>
+            <dt>IBAN</dt><dd class="text-break">@p.TransferIban</dd>
+            @if (p.TransferBank != null) { <dt>Банка</dt><dd>@p.TransferBank</dd> }
+            @if (p.TransferBic != null) { <dt>BIC / SWIFT</dt><dd>@p.TransferBic</dd> }
+        }
         @if (canEditRecord && !string.IsNullOrWhiteSpace(p.Notes))
         {
             <dt>Служебни бележки</dt><dd class="client-notes">@p.Notes</dd>

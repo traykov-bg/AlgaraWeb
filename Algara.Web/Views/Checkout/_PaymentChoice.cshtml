@@ -1,0 +1,48 @@
+﻿@model Algara.Web.ViewModels.CheckoutForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> C
+@{
+    var payment = Model.Payment is "BankSplit" or "BankTransfer" ? Model.Payment : "OnReceipt";
+}
+<section class="checkout-section checkout-choice" id="checkout-payment">
+    <input type="hidden" name="Payment" value="@payment" />
+    <h2 id="payment-title" data-normal="@C["PaymentMethod"]" data-balance="@C["PaymentBalance"]">@C["PaymentMethod"]</h2>
+    <div id="payment-deposit" class="payment-deposit" hidden aria-live="polite">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.5"/></svg>
+        <div>
+            <b id="payment-deposit-label" data-deposit="@C["DepositAmount"]" data-exempt="@C["DepositExempt"]"></b>
+            <small id="payment-deposit-reason" data-made="@C["StandardDeposit"]" data-own="@C["TransportDeposit"]"></small>
+            <small id="payment-deposit-help" data-standard="@C["DepositByBank"]" data-full="@C["DepositIncluded"]"></small>
+        </div>
+    </div>
+    <div id="payment-choices" role="radiogroup" aria-labelledby="payment-title">
+        <label class="checkout-mode">
+            <input id="pay-receipt" name="PaymentChoice" value="OnReceipt" type="radio" checked="@(payment == "OnReceipt")" />
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 9a4 4 0 0 0 4-4M2 15a4 4 0 0 1 4 4M18 5a4 4 0 0 0 4 4M18 19a4 4 0 0 1 4-4"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>
+                <b id="pay-receipt-label" data-pickup="@C["CashDesk"]" data-own="@C["CashTeam"]" data-courier="@C["PayCourier"]"></b>
+                <small id="pay-receipt-when" data-pickup="@C["AtPickup"]" data-own="@C["AtAddress"]" data-courier="@C["AtCourier"]"></small>
+            </span>
+        </label>
+        <label class="checkout-mode">
+            <input id="pay-bank" name="PaymentChoice" value="BankTransfer" type="radio" checked="@(payment != "OnReceipt")" />
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8 12 2l10 6H2ZM5 11v7m5-7v7m4-7v7m5-7v7M2 21h20"/></svg>
+            <span>
+                <b>@C["BankTransfer"]</b>
+                <small id="pay-bank-when" data-advance="@C["PayInAdvance"]" data-pickup="@C["BeforePickup"]" data-own="@C["BeforeDelivery"]" data-courier="@C["BeforeShipping"]"></small>
+            </span>
+        </label>
+    </div>
+    <fieldset id="payment-timing" hidden disabled>
+        <legend class="visually-hidden">@C["FirstTransfer"]</legend>
+        <label class="checkout-check">
+            <input id="pay-split" name="TransferTiming" value="BankSplit" type="radio" />
+            <span>@C["DepositFirst"] · <b id="pay-split-amount"></b></span>
+        </label>
+        <label class="checkout-check">
+            <input id="pay-full" name="TransferTiming" value="BankTransfer" type="radio" />
+            <span>@C["EntireAmount"] · <b id="pay-full-amount"></b></span>
+        </label>
+    </fieldset>
+    <p id="payment-help" class="checkout-small" hidden data-transfer="@C["BankInstructions"]"
+       data-unavailable="@C["BankUnavailable"]" data-receipt="@C["ReceiptUnavailable"]" data-none="@C["PaymentUnavailable"]"></p>
+</section>

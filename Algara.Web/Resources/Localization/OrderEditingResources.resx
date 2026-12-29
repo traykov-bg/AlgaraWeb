@@ -62,6 +62,7 @@
   <data name="AgreementRequired" xml:space="preserve"><value>Потвърдете, че клиентът предварително е приел окончателната поръчка и сума.</value></data>
   <data name="PreviewRequired" xml:space="preserve"><value>Прегледайте отново актуалната поръчка и потвърдете съгласието на клиента.</value></data>
   <data name="UnknownStock" xml:space="preserve"><value>Не може да се определи наличността за избрана стока. Проверете складовата наличност.</value></data>
+  <data name="InquiryRequired" xml:space="preserve"><value>За този модел нови бройки се добавят само с одобрена оферта по запитване.</value></data>
   <data name="InsufficientStock" xml:space="preserve"><value>Количеството надвишава наличното, след резервите за други поръчки.</value></data>
   <data name="History" xml:space="preserve"><value>История на съгласуваните промени</value></data>
   <data name="HistoryTitle" xml:space="preserve"><value>Промени по поръчка № {0}</value></data>

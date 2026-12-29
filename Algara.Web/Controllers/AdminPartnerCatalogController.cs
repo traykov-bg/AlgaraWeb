@@ -1,4 +1,5 @@
 ﻿using Algara.Data.Data;
+using Algara.Web.Services.Checkout;
 using Algara.Web.Authorization;
 using System.Security.Claims;
 using System.Text.Json;
@@ -204,6 +205,8 @@ public partial class AdminController
             RegistrationNumber = p.RegistrationNumber, VatNumber = p.VatNumber,
             GroupN = p.GroupN, Phone = p.Phone, Email = p.Email, ContactPerson = p.ContactPerson,
             City = p.City, Address = p.Address, Notes = p.Notes, IsActive = p.IsActive,
+            TransferIban = p.TransferIban, TransferRecipient = p.TransferRecipient,
+            TransferBank = p.TransferBank, TransferBic = p.TransferBic,
             LinkedAccountsPage = Math.Clamp(linkedPage, 1, 100000)
         };
         await PartnerChoices(form);
@@ -230,6 +233,11 @@ public partial class AdminController
             if (!await _shopDb.PartnerGroups.AnyAsync(g => g.N == form.GroupN))
                 ModelState.AddModelError(nameof(form.GroupN), "Групата не съществува.");
             var currentCompanyN = existing?.CompanyPartnerN;
+            // Editing a customer must never make that account the checkout beneficiary.
+            if (form.TransferFieldsPresent && existing != null &&
+                await _shopDb.OwnCompanyRegisters.AnyAsync(r => r.CompanyN == existing.N) &&
+                !await CanAsync("Settings.Manage"))
+                ModelState.AddModelError("", "За промяна на сметката на собствената фирма е нужно право за управление на настройките.");
             var changedOwner = existing != null && currentCompanyN != (form.IsCompany ? existing.N : form.CompanyPartnerN);
             if (existing != null && (changedOwner || existing.IsActive != form.IsActive))
             {
@@ -290,6 +298,13 @@ public partial class AdminController
                 p.City = PartnerCatalogRules.Text(form.City);
                 p.Address = PartnerCatalogRules.Text(form.Address);
                 p.Notes = form.Notes?.Trim();
+                if (form.TransferFieldsPresent)
+                {
+                    p.TransferRecipient = PartnerCatalogRules.Text(form.TransferRecipient);
+                    p.TransferBank = PartnerCatalogRules.Text(form.TransferBank);
+                    p.TransferBic = PartnerCatalogRules.Text(form.TransferBic)?.ToUpperInvariant();
+                    p.TransferIban = PartnerCatalogRules.Text(TransferAccount.Normalize(form.TransferIban));
+                }
                 p.IsActive = form.IsActive;
                 return p;
             };
@@ -466,7 +481,14 @@ public partial class AdminController
         """);
 
     private static readonly JsonSerializerOptions CatalogJson = new() { ReferenceHandler = ReferenceHandler.IgnoreCycles };
-    private static string CatalogSnapshot<T>(T entity) => JsonSerializer.Serialize(entity, CatalogJson);
+    private static string CatalogSnapshot<T>(T entity)
+    {
+        if (entity is not Partner partner || partner.TransferIban == null)
+            return JsonSerializer.Serialize(entity, CatalogJson);
+        var snapshot = JsonSerializer.SerializeToNode(partner, CatalogJson)!.AsObject();
+        snapshot["AccountEnding"] = TransferAccount.Ending(partner.TransferIban);
+        return snapshot.ToJsonString();
+    }
 
     private async Task CatalogHistory(CatalogEditForm form, string type)
     {

@@ -28,6 +28,18 @@ public sealed class AdminProductFormValidationTests
     }
 
     [Fact]
+    public void ArbitraryOrderModeIsRejectedByMvcValidation()
+    {
+        var form = new AdminProductFormViewModel
+        {
+            Name = "Item", Price = 1, OrderMode = (Algara.Data.Models.ProductOrderMode)99
+        };
+        var state = Validate(form);
+        Assert.False(state.IsValid);
+        Assert.NotEmpty(state[nameof(form.OrderMode)]!.Errors);
+    }
+
+    [Fact]
     public void GalleryFormWithoutPostedDisplayUrlsPassesMvcValidation()
     {
         var form = new AdminProductFormViewModel

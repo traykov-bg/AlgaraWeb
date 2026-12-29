@@ -73,11 +73,14 @@ public class AdminProductVariantTests
     {
         using var fixture = new Fixture();
         var form = ColorForm();
+        form.OrderMode = ProductOrderMode.AllowManufacture;
         form.StockQuantity = 999;
         form.Variants[1].Sku = " v-red ";
         Redirect(await fixture.Controller.ProductCreate(form));
         var saved = Assert.Single(fixture.Saved);
         Assert.Equal(ProductOptionKind.Color, saved.OptionKind);
+        Assert.Equal(ProductOrderMode.AllowManufacture, saved.OrderMode);
+        Assert.False(saved.IsUpholstered);
         Assert.Null(saved.StockQuantity);
         Assert.Equal(new int?[] { 3, 0 }, saved.Variants.Select(v => v.StockQuantity));
         Assert.Equal(new[] { 0m, 12.34m }, saved.Variants.Select(v => v.Surcharge));
@@ -93,6 +96,7 @@ public class AdminProductVariantTests
         Redirect(await fixture.Controller.ProductCreate(form));
         var saved = Assert.Single(fixture.Saved);
         Assert.True(saved.IsUpholstered);
+        Assert.Equal(ProductOrderMode.StockOnly, saved.OrderMode);
         Assert.Equal(3, saved.Variants.Count);
         Assert.All(saved.Variants, v => Assert.Equal(0m, v.Surcharge));
         Assert.Equal(80m, saved.FabricSurcharges.Single(s => s.FabricN == 6).Surcharge);

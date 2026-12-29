@@ -102,6 +102,21 @@ button.cart-swatch:hover { text-decoration: underline; text-underline-offset: 3p
 .cart-page .cart-icon { width: 40px; height: 44px; border-radius: 10px; color: #70665e; display: grid; place-items: center; }
 .cart-page .cart-icon svg { width: 20px; height: 20px; }
 .cart-line-error { grid-column: 2/-1; color: #923514; font-size: 14px; }
+.cart-page .cart-manufacture {
+    grid-column: 2/-1;
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    margin: 0;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #fcf3e5;
+    color: #744519;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.cart-page .cart-manufacture svg { width: 18px; height: 18px; margin-top: 1px; flex: none; }
+.cart-line.is-editing :is(.cart-stock, .cart-manufacture) { visibility: hidden; }
 .cart-page .cart-warning { padding: 13px 15px; margin-bottom: 17px; color: #833617; background: #faede1; border-radius: 10px; }
 .cart-warning a { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -189,6 +204,7 @@ body:has(.cart-dialog[open]) { overflow: hidden; }
     .cart-remove { grid-area: delete; margin: -9px -8px 0 0; justify-self: end; }
     .cart-page .cart-remove svg { width: 19px; }
     .cart-line-error { grid-area: error; padding-top: 10px; }
+    .cart-page .cart-manufacture { grid-area: error; margin-top: 12px; }
     .cart-links { gap: 4px; margin-top: 6px; }
     .cart-page .cart-links .order-link, .cart-page .cart-clear { font-size: 13px; }
     .cart-page .cart-links .order-link { gap: 6px; }

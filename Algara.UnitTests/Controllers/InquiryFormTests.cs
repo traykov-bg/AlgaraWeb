@@ -53,6 +53,38 @@ public sealed class InquiryFormTests
     };
 
     [Theory]
+    [InlineData("bg", 5, "оферта с цена")]
+    [InlineData("en", 0, "a quote")]
+    [InlineData("bg", null, "оферта с цена")]
+    public async Task InquiryOnlyKeepsVariantAndQuantityAndRequestsAQuoteWithoutCustomization(
+        string culture, int? stock, string request)
+    {
+        var product = Chair();
+        product.IsCustomizable = false;
+        product.OrderMode = ProductOrderMode.InquiryOnly;
+        product.Variants.Single().StockQuantity = stock;
+        var products = new Mock<IProductRepository>(MockBehavior.Strict);
+        products.Setup(p => p.GetPublicDetailAsync(5)).ReturnsAsync(product);
+        var controller = Controller(products.Object);
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo(culture);
+            var redirect = Assert.IsType<RedirectToActionResult>(controller.ProductEntry(5, 8, 3));
+            Assert.Equal(nameof(InquiriesController.New), redirect.ActionName);
+            Assert.Equal(5, redirect.RouteValues!["productN"]);
+            Assert.Equal(8, redirect.RouteValues["variantN"]);
+            Assert.Equal(3, redirect.RouteValues["quantity"]);
+            var form = Form(await controller.New(5, 8, 3));
+            Assert.Contains(request, form.Description);
+            Assert.Contains("CHAIR-8", form.ProductSelection);
+            Assert.Equal(3, form.Quantity);
+            Assert.NotNull(form.SelectedProduct);
+        }
+        finally { CultureInfo.CurrentUICulture = previous; }
+    }
+
+    [Theory]
     [InlineData("bg", "Стол", "Бук", "Лен", "Синьо")]
     [InlineData("en", "Chair", "Beech", "Linen", "Blue")]
     public async Task CardAndStoredSelectionUseTheSameLocalizedVariant(string culture, string name, string materials,

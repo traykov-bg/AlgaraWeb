@@ -71,6 +71,89 @@ public sealed class AdminProductControllerTests
     }
 
     [Fact]
+    public async Task OrderModeDefaultsToStockAndIsIndependentOfIndividualCustomization()
+    {
+        using var fixture = new Fixture();
+        var form = Model(await fixture.Controller.ProductCreate());
+        Assert.Equal(ProductOrderMode.StockOnly, form.OrderMode);
+        form.Name = "Standard";
+        form.Price = 80;
+        form.OrderMode = ProductOrderMode.AllowManufacture;
+        Redirect(await fixture.Controller.ProductCreate(form));
+        var saved = Assert.Single(fixture.Added);
+        Assert.Equal(ProductOrderMode.AllowManufacture, saved.OrderMode);
+        Assert.False(saved.IsUpholstered || saved.IsCustomizable);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProductModeSurvivesEditsAndCanRequireAnInquiryEvenWhenInStock(bool warehouse)
+    {
+        var product = Existing();
+        product.OrderMode = ProductOrderMode.AllowManufacture;
+        product.StockQuantity = 4;
+        using var fixture = new Fixture(product);
+        if (warehouse) fixture.Db.ActivateWarehouse(4);
+        var form = Model(await fixture.Controller.ProductEdit(product.N));
+        Assert.Equal(product.OrderMode, form.OrderMode);
+        form.OrderMode = ProductOrderMode.InquiryOnly;
+        Redirect(await fixture.Controller.ProductEdit(form));
+        Assert.Equal(ProductOrderMode.InquiryOnly, product.OrderMode);
+        Assert.Equal(4, product.StockQuantity);
+    }
+
+    [Fact]
+    public async Task InvalidOrderModeCannotBeSaved()
+    {
+        var product = Existing();
+        using var fixture = new Fixture(product);
+        var form = Form(product.N);
+        form.OrderMode = (ProductOrderMode)99;
+        Model(await fixture.Controller.ProductEdit(form));
+        AssertError(fixture, nameof(form.OrderMode));
+        Assert.Empty(fixture.Updated);
+        Assert.Equal(ProductOrderMode.StockOnly, product.OrderMode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangingHowProductsCanBeOrderedRequiresStockPermission(bool warehouse)
+    {
+        var product = Existing();
+        product.OrderMode = ProductOrderMode.InquiryOnly;
+        using var fixture = new Fixture(new StaffAccessTestContext(StaffRoles.CatalogEditor,
+            ["Products.View", "Products.Edit", "Products.Create", "Products.ChangePrice"]), product);
+        if (warehouse) fixture.Db.ActivateWarehouse(4);
+        var form = Model(await fixture.Controller.ProductEdit(product.N));
+        form.OrderMode = ProductOrderMode.StockOnly;
+        Assert.IsType<ForbidResult>(await fixture.Controller.ProductEdit(form));
+        Assert.Equal(ProductOrderMode.InquiryOnly, product.OrderMode);
+        Assert.Empty(fixture.Updated);
+        var create = Form();
+        create.OrderMode = ProductOrderMode.AllowManufacture;
+        Assert.IsType<ForbidResult>(await fixture.Controller.ProductCreate(create));
+        Assert.Empty(fixture.Added);
+        form.OrderMode = product.OrderMode;
+        form.Name = "New name";
+        Redirect(await fixture.Controller.ProductEdit(form));
+        Assert.Equal(ProductOrderMode.InquiryOnly, product.OrderMode);
+    }
+
+    [Fact]
+    public async Task EditingFromAnOlderFormCannotResetTheOrderMode()
+    {
+        var product = Existing();
+        product.OrderMode = ProductOrderMode.AllowManufacture;
+        using var fixture = new Fixture(product);
+        fixture.Controller.Request.ContentType = "application/x-www-form-urlencoded";
+        var form = Form(product.N);
+        Redirect(await fixture.Controller.ProductEdit(form));
+        Assert.Equal(ProductOrderMode.AllowManufacture, product.OrderMode);
+    }
+
+    [Fact]
     public async Task ServiceCreateGetSelectsAdministrativeService()
     {
         using var fixture = new Fixture();
@@ -86,6 +169,7 @@ public sealed class AdminProductControllerTests
         form.IsService = true;
         form.Price = 0;
         form.StockQuantity = 100;
+        form.OrderMode = ProductOrderMode.AllowManufacture;
         form.OptionKind = ProductOptionKind.Fabric;
         form.WidthCm = 42;
         form.Materials = "Irrelevant";
@@ -95,6 +179,7 @@ public sealed class AdminProductControllerTests
         form.Variants = [new() { CatalogColorN = -1, StockQuantity = 50, Surcharge = 100 }];
         form.FabricSurcharges = [new() { FabricN = -1, Surcharge = 100 }];
         fixture.Controller.ModelState.AddModelError(nameof(form.WidthCm), "Invalid posted dimension");
+        fixture.Controller.ModelState.AddModelError(nameof(form.OrderMode), "Unexpected service order mode");
         fixture.Controller.ModelState.AddModelError("ShippingParcels[0].WeightKg", "Invalid posted parcel");
 
         Redirect(await fixture.Controller.ProductCreate(form));
@@ -106,6 +191,7 @@ public sealed class AdminProductControllerTests
         Assert.Null(saved.WidthCm);
         Assert.Null(saved.Materials);
         Assert.Equal(ProductOptionKind.None, saved.OptionKind);
+        Assert.Equal(ProductOrderMode.StockOnly, saved.OrderMode);
         Assert.False(saved.IsUpholstered || saved.IsCustomizable || saved.IsFeatured || saved.IsStaffOnly);
         Assert.False(saved.AllowsCourier || saved.UseCatalogDimensionsForShipping);
         Assert.Empty(saved.Variants);

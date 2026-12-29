@@ -148,8 +148,7 @@ public partial class AdminController
 
     private static void ApplyVariantForm(Product product, AdminProductFormViewModel vm, bool writeStock = false)
     {
-        // Fabric selection supplies the manufacturing classification. Preserve an
-        // existing non-fabric classification until the option kind is changed.
+        // Upholstery describes the product. OrderMode is independent of its variants.
         product.IsUpholstered = !vm.IsService && (vm.OptionKind == ProductOptionKind.Fabric ||
             product.N > 0 && product.OptionKind == vm.OptionKind && product.IsUpholstered);
         product.OptionKind = vm.OptionKind;

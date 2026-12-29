@@ -14,7 +14,15 @@ public sealed record OrderStatusPaymentNotice(string Message, string ReasonLabel
         string Money(decimal amount) => amount.ToString("N2", culture) + " €";
         string message;
         string label;
-        if (target == OrderStatus.Confirmed)
+        var choice = CheckoutPayment.Choice(order);
+        if (paid < order.AmountDue && (target == OrderStatus.Confirmed && choice == CheckoutPayment.Transfer ||
+            target is OrderStatus.Shipped or OrderStatus.Delivered && CheckoutPayment.Bank(choice)))
+        {
+            message = $"Клиентът е избрал предварителен банков превод. Остават за отчитане {Money(order.AmountDue - paid)}.";
+            label = "Причина за изключение при неполучен превод";
+            message += canOverride ? " За изключение посочете причина до 1000 знака." : " Първо отчетете плащането.";
+        }
+        else if (target == OrderStatus.Confirmed)
         {
             var deposit = PaymentRules.Deposit(order, exempt);
             if (paid >= deposit) return null;

@@ -8,6 +8,60 @@ namespace Algara.UnitTests.Services;
 public sealed class CourierGatewayTests
 {
     [Theory]
+    [InlineData(CourierProvider.Econt, 0)]
+    [InlineData(CourierProvider.Econt, 4439)]
+    [InlineData(CourierProvider.Speedy, 0)]
+    [InlineData(CourierProvider.Speedy, 4439)]
+    public async Task OnlyUnpaidBalancesUseTheCarrierCollectionService(CourierProvider provider, int cents)
+    {
+        var amount = cents / 100m;
+        using var handler = new StubHandler((request, body) =>
+        {
+            using var json = JsonDocument.Parse(body);
+            var root = json.RootElement;
+            if (provider == CourierProvider.Econt)
+            {
+                var label = root.GetProperty("label");
+                Assert.Equal(0, label.GetProperty("paymentReceiverAmount").GetInt32());
+                if (amount == 0) Assert.False(label.TryGetProperty("services", out _));
+                else Assert.Equal(amount, label.GetProperty("services").GetProperty("cdAmount").GetDecimal());
+                return Json("""{"label":{"totalPrice":8.79,"currency":"EUR"}}""");
+            }
+            Assert.Equal("SENDER", root.GetProperty("payment").GetProperty("courierServicePayer").GetString());
+            var service = root.GetProperty("service");
+            if (amount == 0) Assert.False(service.TryGetProperty("additionalServices", out _));
+            else
+            {
+                var cod = service.GetProperty("additionalServices").GetProperty("cod");
+                Assert.Equal(amount, cod.GetProperty("amount").GetDecimal());
+                Assert.False(cod.GetProperty("includeShippingPrice").GetBoolean());
+            }
+            return Json("""{"calculations":[{"serviceId":505,"price":{"total":8.79,"currency":"EUR"}}]}""");
+        });
+        using var client = new HttpClient(handler);
+        var result = await new CourierGateway(client).CalculateAsync(Connection(provider),
+            Quote(senderPays: true) with { CashOnDelivery = amount });
+        Assert.True(result.Success);
+        Assert.Equal(8.79m, result.AmountEur);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task InvalidCollectionAmountsDoNotReachCarrier()
+    {
+        using var handler = new StubHandler((_, _) => throw new InvalidOperationException("No carrier request expected"));
+        using var client = new HttpClient(handler);
+        var courier = new CourierGateway(client);
+        foreach (var amount in new[] { -0.01m, 1000000000.01m, 1.234m })
+        {
+            var result = await courier.CalculateAsync(Connection(CourierProvider.Speedy),
+                Quote() with { CashOnDelivery = amount });
+            Assert.Equal(CourierErrorCode.InvalidParcels, result.ErrorCode);
+        }
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
     [InlineData(CourierProvider.Econt)]
     [InlineData(CourierProvider.Speedy)]
     public async Task MissingPostalCodeIsOmittedFromCarrierRequest(CourierProvider provider)

@@ -74,7 +74,7 @@
                         {
                             <small>@T["PromotionBaseOnly"]</small>
                         }
-                        <small>@T["Availability" + availability]</small>
+                        <small data-status="@availability" title="@(hasOptions ? T["StockHint"].Value : null)">@T["Availability" + availability]</small>
                     </a>
                 }
             </div>

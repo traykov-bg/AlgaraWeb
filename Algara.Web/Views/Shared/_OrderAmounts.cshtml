@@ -3,6 +3,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
 @inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CartResources> CartText
 @{
     var inCart = ViewData["CartStep"] is 1;
     var discount = Model.Discount;
@@ -19,6 +20,7 @@
     <div id="checkout-lines" class="order-mini">
         @foreach (var line in Model.Lines)
         {
+            var manufacture = line.ManufactureNotice(CartText);
             <div class="order-mini-row">
                 @if (Algara.Web.ViewModels.StorefrontLink.Resolve(line.ImageUrl, Context.Request.PathBase) is { } image)
                 {
@@ -28,9 +30,10 @@
                     <strong>@line.Name</strong>
                     @if (!string.IsNullOrWhiteSpace(line.VariantName)) { <small>@line.VariantName</small> }
                     <small>@line.Entry.Quantity × @line.UnitPrice?.ToString("N2") €</small>
-                    <small>@Catalog["Availability" + line.Availability]</small>
+                    @if (manufacture == null) { <small>@Catalog["Availability" + line.Availability]</small> }
                 </div>
                 <strong>@line.LineTotal?.ToString("N2") €</strong>
+                @if (manufacture != null) { <small class="order-make-notice">@manufacture</small> }
             </div>
         }
     </div>

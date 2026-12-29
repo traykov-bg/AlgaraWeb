@@ -139,6 +139,9 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             var selected = InquiryOfferBuilder.Selection(product, input.VariantN, input.Quantity, clock.GetLocalNow().DateTime);
             if (selected == null && input.IndividualManufacture && old?.IndividualManufacture != true)
             { errors.Add(new(Field(nameof(input.Name)), "UnavailableProduct")); continue; }
+            // A catalogue change must not invalidate previously agreed quantities.
+            if (product?.OrderMode == ProductOrderMode.InquiryOnly && (old == null || input.Quantity > old.Quantity))
+            { errors.Add(new(Field(nameof(input.Quantity)), "InquiryRequired")); continue; }
             // Existing agreements survive catalog deactivation. Adding units still requires a currently selectable product.
             if (selected == null && old != null && input.Quantity <= old.Quantity && product?.IsService == false &&
                 (!old.VariantN.HasValue || product.Variants.Any(v => v.N == old.VariantN && v.ProductN == old.ProductN)))
@@ -196,7 +199,10 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
                 destination.Offices = offices.Offices;
                 return Fail("ChooseOffice", "Details.Destination.OfficeCode");
             }
-            var quoted = await delivery.CalculateAsync(cart, destination.Method, destination.City, destination.PostalCode, destination.Address, destination.OfficeCode, ct);
+            var payment = CheckoutPayment.RevisedCourier(order, paid,
+                candidates.Where(c => c.Target.IsService).Sum(c => c.Target.Quantity * c.Target.UnitPrice),
+                candidates.Any(c => c.Target.RequiresManufacturing || c.Target.IndividualManufacture));
+            var quoted = await delivery.CalculateAsync(cart, destination.Method, destination.City, destination.PostalCode, destination.Address, destination.OfficeCode, ct, payment);
             if (quoted.Quote == null) return Fail("DeliveryUnavailable", nameof(form.DeliveryAmount));
             quote = quoted.Quote;
             if (quote.IsTest && !OrderSplitService.AllowsSandbox(environment?.EnvironmentName)) return Fail("TestDeliveryUnavailable");
@@ -206,6 +212,13 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         else if (destination.Method != DeliveryMethod.Pickup && destination.Method != DeliveryMethod.OwnTransport) return Fail("DeliveryUnavailable");
         // Keep the agreed own-transport price until the destination changes.
         var deliverySnapshot = quote == null ? order.DeliverySnapshot : UpdateDestination(order.DeliverySnapshot, destination, quote);
+        if (deliverySnapshot != null && CheckoutPayment.Choice(order) == CheckoutPayment.Split &&
+            OrderSnapshotJson.Read(deliverySnapshot).Field("BalanceRequested").ValueKind == JsonValueKind.True)
+        {
+            var updated = JsonNode.Parse(deliverySnapshot)!.AsObject();
+            updated.Remove("BalanceRequested");
+            deliverySnapshot = DeliverySnapshotJson.Serialize(updated);
+        }
         if (deliverySnapshot?.Length > 4000) return Fail("DeliveryUnavailable", nameof(form.DeliveryAmount));
         var oldDelivery = order.OrderItems.SingleOrDefault(OrderServiceLines.IsDelivery);
         OrderItem? deliveryLine = null;
@@ -312,8 +325,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             line.ReservedQuantity = existing + added;
             line.RequiresManufacturing = line.ReservedQuantity < line.Quantity;
             free[key] = available - added;
-            if (line.RequiresManufacturing && !row.Product.IsUpholstered &&
-                !order.OrderItems.Any(i => i.N == line.N && i.RequiresManufacturing))
+            if (line.RequiresManufacturing && row.Product.OrderMode != ProductOrderMode.AllowManufacture &&
+                !order.OrderItems.Any(i => i.N == line.N && i.RequiresManufacturing && line.Quantity <= i.Quantity))
                 errors.Add(new($"Lines[{row.Index}].Quantity", "InsufficientStock"));
         }
         return [];
@@ -345,7 +358,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             foreach (var row in group)
             {
                 var original = originals.SingleOrDefault(i => i.N == row.Target.N);
-                if (row.Target.RequiresManufacturing && !product.IsUpholstered && original?.RequiresManufacturing != true)
+                if (row.Target.RequiresManufacturing && product.OrderMode != ProductOrderMode.AllowManufacture &&
+                    !(original?.RequiresManufacturing == true && row.Target.Quantity <= original.Quantity))
                     errors.Add(new($"Lines[{row.Index}].Quantity", "InsufficientStock"));
             }
             if (updated > DeliveryPolicy.MaxStockQuantity) errors.Add(new("", "UnknownStock"));

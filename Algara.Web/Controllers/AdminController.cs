@@ -719,6 +719,7 @@ namespace Algara.Web.Controllers
                 var (preview, paid, exempt, days) = await OrderPaymentPreviewAsync(order);
                 if (canViewPayments)
                 {
+                    ViewData["CheckoutPlan"] = await Algara.Web.Services.Checkout.OrderPaymentPlan.LoadAsync(shop, order, HttpContext.RequestAborted);
                     vm.Paid = paid;
                     vm.Tracked = order.CreditedAmount > 0m || order.DebitedAmount > 0m || order.DepositPercent.HasValue || paid != 0m ||
                         await shop.OrderPayments.AnyAsync(p => p.OrderN == n, HttpContext.RequestAborted);
@@ -761,6 +762,19 @@ namespace Algara.Web.Controllers
             (Algara.Web.Services.Scheduling.VisitRules.NeedsDelivery(order) ||
              Algara.Web.Services.Scheduling.VisitRules.NeedsAssembly(order)) &&
             await CanAsync("Scheduling.View") && await CanAsync("Scheduling.Manage");
+
+        [HttpPost("orders/{n:int}/request-balance")]
+        [ValidateAntiForgeryToken]
+        [RequirePermission("Orders.View", "Orders.ChangeStatus", "Payments.View")]
+        public async Task<IActionResult> RequestOrderBalance([FromRoute] int n, [FromForm] string version, [FromForm] long expected,
+            [FromServices] Algara.Web.Services.Checkout.OrderLifecycleService lifecycle)
+        {
+            if (ModelState.IsValid && await lifecycle.RequestBalanceAsync(n, version, expected, User, HttpContext.RequestAborted))
+                TempData["Success"] = "Известието за доплащане е поставено в опашката за изпращане.";
+            else
+                TempData["Error"] = "Известието не е добавено. Проверете статуса, остатъка, сметката и имейла на клиента.";
+            return RedirectToAction(nameof(OrderDetail), new { n });
+        }
 
         [HttpPost("orders/{n}/status")]
         [ValidateAntiForgeryToken]

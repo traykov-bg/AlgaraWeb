@@ -27,7 +27,7 @@
         {
             var action = entry.Action switch
             {
-                "ManufactureReady" => "Готовност на изделие", "OrderEdited" => E["EditedAction"].Value,
+                "BalanceRequested" => "Известие за доплащане", "ManufactureReady" => "Готовност на изделие", "OrderEdited" => E["EditedAction"].Value,
                 "WarehouseReserved" => "Складова резервация", "WarehouseMoved" => "Преместена резервация",
                 "WarehouseReleased" => "Освободена резервация",
                 "WarehouseActivated" => "Прехвърляне на резервите към складовете",

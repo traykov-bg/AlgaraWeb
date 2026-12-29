@@ -330,7 +330,7 @@ public class PartnerCatalogTests
     }
 
     [Fact]
-    public void OneCatalogUsesExactly21ColumnsAndDirectCompanyForeignKey()
+    public void OneCatalogUsesExpectedColumnsAndDirectCompanyForeignKey()
     {
         using var db = Context();
         var model = db.GetService<IDesignTimeModel>().Model;
@@ -339,7 +339,7 @@ public class PartnerCatalogTests
         var names = new[] { "N", "Code", "Name", "NormalizedName", "CompanyPartnerN", "GroupN",
             "Phone", "Email", "ContactPerson", "Notes", "DeferredPaymentDays", "DepositExempt", "IsActive",
             "AllowAccountLinks", "RowVersion", "CountryCode", "RegistrationType", "RegistrationNumber",
-            "VatNumber", "City", "Address" };
+            "VatNumber", "City", "Address", "TransferRecipient", "TransferIban", "TransferBank", "TransferBic" };
         Assert.Equal(names.Order(), table.Columns.Select(x => x.Name).Order());
         var fk = Assert.Single(entity.GetForeignKeys(), f => f.PrincipalEntityType == entity);
         Assert.Equal(nameof(Partner.CompanyPartnerN), Assert.Single(fk.Properties).Name);

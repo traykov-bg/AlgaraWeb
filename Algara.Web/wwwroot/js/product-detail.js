@@ -104,6 +104,7 @@
             find('[data-price-total]').textContent = choice.price;
             const lead = delivery.dataset[choice.availability.toLowerCase()];
             root.querySelectorAll('[data-lead]').forEach(label => label.textContent = lead);
+            find('[data-delivery-confirmation]').hidden = choice.availability === 'OutOfStock';
             if (!swatch || !canEnlarge) return;
             const image = swatch.querySelector('img');
             swatch.hidden = !(choice.swatchImage || choice.swatchHex);

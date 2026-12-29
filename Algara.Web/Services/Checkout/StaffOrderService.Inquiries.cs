@@ -52,7 +52,7 @@ public sealed partial class StaffOrderService
         // A separately specified build consumes no warehouse stock. The exact product,
         // variant, catalogue price and quantity must still be valid for the staff sale.
         if (!custom || standard.Issue is not (CartLineIssue.None or CartLineIssue.UnknownStock or
-                CartLineIssue.InquiryRequired or CartLineIssue.InsufficientStock)) return standard;
+                CartLineIssue.InsufficientStock)) return standard;
         return new()
         {
             Entry = entry, Product = standard.Product, Variant = standard.Variant, UnitPrice = standard.UnitPrice,

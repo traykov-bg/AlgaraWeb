@@ -98,6 +98,8 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    return Fail("Първо запазете отделяните бройки в склада от „Сверяване“.");
   if(!activeWarehouse && goods.Any(i => i.Quantity - form.Quantities.GetValueOrDefault(i.N) < warehouseHeld.GetValueOrDefault(i.N)))
    return Fail("Първо освободете складовата резервация за отделяните бройки от „Сверяване“.");
+  var childNeedsDeposit=form.Separated.Method==DeliveryMethod.OwnTransport || moved.Any(l=>l.IndividualManufacture);
+  var parentNeedsDeposit=form.Remaining.Method==DeliveryMethod.OwnTransport || goods.Any(i=>i.Quantity>form.Quantities.GetValueOrDefault(i.N) && (i.IndividualManufacture || i.RequiresManufacturing));
   var leftCart=new CartSnapshot{Lines=retained};var rightCart=new CartSnapshot{Lines=moved};
   async Task<DeliveryQuoteResult> Quote(CartSnapshot cart, SplitDestination destination)
   {
@@ -106,7 +108,10 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
     var offices=await delivery.OfficesAsync(cart,destination.Method,destination.City,ct);
     if(offices.Success) destination.Offices=offices.Offices;
    }
-   return await delivery.CalculateAsync(cart,destination.Method,destination.City,destination.PostalCode,destination.Address,destination.OfficeCode,ct);
+   var separating = ReferenceEquals(cart, rightCart);
+   var payment = CheckoutPayment.RevisedCourier(order, separating ? paymentAmount : paid - paymentAmount,
+       allocation.Sum(s => separating ? s.Separated : s.Remaining), separating ? childNeedsDeposit : parentNeedsDeposit);
+   return await delivery.CalculateAsync(cart,destination.Method,destination.City,destination.PostalCode,destination.Address,destination.OfficeCode,ct,payment);
   }
   var left=await Quote(leftCart,form.Remaining); var right=await Quote(rightCart,form.Separated);
   if(left.Quote==null || right.Quote==null) return Fail("Доставката не може да бъде изчислена. Проверете допустимия транспорт, адресите и избраните офиси. ");
@@ -142,11 +147,9 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   var child=new Order{CreateById=actorId,InquiryN=order.InquiryN,InquiryOfferN=order.InquiryOfferN,SplitFromN=order.N,UserN=order.UserN,PartnerN=order.PartnerN,PartnerSnapshot=order.PartnerSnapshot,CreationChannel=SplitChannel(order.CreationChannel),CreatedByStaffId=order.CreatedByStaffId,SubmissionId=guest.Id,GuestTokenHash=guest.Hash,ContactName=order.ContactName,
    ContactEmail=order.ContactEmail,ContactPhone=order.ContactPhone,Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
    Status=OrderStatus.Confirmed,CreatedAt=now,ConfirmedAtUtc=order.ConfirmedAtUtc,TermsAcceptedAtUtc=order.TermsAcceptedAtUtc,
-   DeliverySnapshot=DestinationSnapshot(form.Separated,right.Quote)};
+   DeliverySnapshot=RevisedDestination(order,form.Separated,right.Quote)};
   child.DepositPercent=order.DepositPercent;child.DepositExempt=order.DepositExempt;child.DeferredPaymentDays=order.DeferredPaymentDays;
   if(paymentAmount>right.Quote.Total || paid-paymentAmount>left.Quote.Total) return Fail("Разпределеното плащане надвишава стойността на една от поръчките.");
-  var childNeedsDeposit=form.Separated.Method==DeliveryMethod.OwnTransport || moved.Any(l=>l.IndividualManufacture);
-  var parentNeedsDeposit=form.Remaining.Method==DeliveryMethod.OwnTransport || goods.Any(i=>i.Quantity>form.Quantities.GetValueOrDefault(i.N) && (i.IndividualManufacture || i.RequiresManufacturing));
   var insufficient=order.DepositExempt!=true && ((childNeedsDeposit && paymentAmount<Math.Ceiling(right.Quote.Total*(order.DepositPercent??50m))/100m) || (parentNeedsDeposit && paid-paymentAmount<Math.Ceiling(left.Quote.Total*(order.DepositPercent??50m))/100m));
   if(insufficient && (string.IsNullOrWhiteSpace(form.PaymentException) || form.PaymentException.Length>1000 || !await access.HasPermissionAsync(actor,PermissionCatalog.Payments.Override,ct))) {
    form.FieldErrors[nameof(form.PaymentException)]="Недостатъчно капаро след разделянето. Нужно е право за изключение и причина до 1000 знака.";
@@ -172,7 +175,7 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   }
   if(leftDelivery!=null)order.OrderItems.Add(leftDelivery);
   if(rightDelivery!=null)child.OrderItems.Add(rightDelivery);
-  var remainingDestination=DestinationSnapshot(form.Remaining,left.Quote);
+  var remainingDestination=RevisedDestination(order,form.Remaining,left.Quote);
   var deliveryAddressChanged=Scheduling.VisitRules.DeliveryDestinationChanged(order.DeliverySnapshot,remainingDestination);
   order.DeliverySnapshot=remainingDestination;order.RecordUpdate(actorId, now);
   await Scheduling.OrderVisitChanges.ReconcileAsync(db,order,actorId,now,form.Reason,ct,deliveryAddressChanged);
@@ -192,13 +195,26 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    (testQuote ? "Тестова куриерска калкулация. / Test courier quote. " : "") + $"По съгласуване с Вас поръчка #{order.N} е разделена. Оставаща поръчка: {order.TotalAmount:N2} EUR. Нова поръчка #{child.N}: {child.TotalAmount:N2} EUR. / Your order was split as agreed. Remaining order: {order.TotalAmount:N2} EUR. New order #{child.N}: {child.TotalAmount:N2} EUR.",site+"/Checkout/Access#"+guest.LinkValue,null,null));
   await db.SaveChangesAsync(ct);await identity.SaveChangesAsync(ct);await tx.CommitAsync(ct);return child.N;
  }
+ internal static string RevisedDestination(Order order, SplitDestination destination, DeliveryQuote quote)
+ {
+  var snapshot = DestinationSnapshot(destination, quote);
+  if (CheckoutPayment.Choice(order) is not { } choice) return snapshot;
+  var current = System.Text.Json.Nodes.JsonNode.Parse(snapshot)!.AsObject();
+  current["Payment"] = choice;
+  current["PaymentPlan"] = "v1";
+  var merchant = OrderSnapshotJson.Read(order.DeliverySnapshot).Field("MerchantN");
+  if (merchant.ValueKind == System.Text.Json.JsonValueKind.Number && merchant.TryGetInt32(out var id))
+   current["MerchantN"] = id;
+  return DeliverySnapshotJson.Serialize(current);
+ }
+
  public static string DestinationSnapshot(SplitDestination destination,DeliveryQuote quote)=>DeliverySnapshotJson.Serialize(new{
   destination.Method,Currency="EUR",Payment="OnReceipt",TermsPolicyVersion="1.0",
   City=destination.Method==DeliveryMethod.Pickup?null:destination.City,
   PostalCode=destination.Method==DeliveryMethod.Pickup||DeliveryQuoteService.IsOffice(destination.Method)?null:destination.PostalCode,
   Address=destination.Method==DeliveryMethod.Pickup||DeliveryQuoteService.IsOffice(destination.Method)?null:destination.Address,
   AddressDetails=destination.Method==DeliveryMethod.Pickup||DeliveryQuoteService.IsOffice(destination.Method)?null:destination.AddressDetails,
-  quote.Office,quote.ResolvedAddress,quote.DistanceKm,quote.IsTest
+  quote.Office,quote.ResolvedAddress,quote.DistanceKm,quote.IsTest,quote.RecipientPaysShipping
  });
  public static SplitDestination ReadDestination(string? snapshot)
  {

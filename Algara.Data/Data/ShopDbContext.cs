@@ -60,6 +60,7 @@ namespace Algara.Data.Data
                     table.HasCheckConstraint("CK_Products_HeightCm", "[HeightCm] IS NULL OR ([HeightCm] > 0 AND [HeightCm] <= 100000)");
                     table.HasCheckConstraint("CK_Products_DepthCm", "[DepthCm] IS NULL OR ([DepthCm] > 0 AND [DepthCm] <= 100000)");
                     table.HasCheckConstraint("CK_Products_OptionKind", "[OptionKind] IN (0, 1, 2)");
+                    table.HasCheckConstraint("CK_Products_OrderMode", "[OrderMode] IN (0, 1, 2) AND ([IsService] = 0 OR [OrderMode] = 0)");
                     table.HasCheckConstraint("CK_Products_StockQuantity", "[StockQuantity] IS NULL OR ([StockQuantity] >= 0 AND [StockQuantity] <= 1000000)");
                     table.HasCheckConstraint("CK_Products_VariantStock", "[OptionKind] = 0 OR [StockQuantity] IS NULL");
                 });
@@ -72,6 +73,7 @@ namespace Algara.Data.Data
                 b.Property(p => p.HeightCm).HasColumnType("decimal(10,2)");
                 b.Property(p => p.DepthCm).HasColumnType("decimal(10,2)");
                 b.Property(p => p.OptionKind).HasConversion<int>();
+                b.Property(p => p.OrderMode).HasConversion<int>().HasDefaultValue(ProductOrderMode.StockOnly);
                 b.Property(p => p.RowVersion).IsRowVersion();
 
                 b.HasOne(p => p.Category)

@@ -63,8 +63,20 @@
             const action = detail.querySelector('[data-product-action]');
             const submit = detail.querySelector('[data-product-submit]');
             if (action && submit) {
+                const unavailable = choice.getAttribute('data-availability') === 'OutOfStock';
+                action.hidden = unavailable;
+                submit.disabled = unavailable;
+                const quantity = detail.querySelector('.detail-quantity input');
+                if (quantity) quantity.disabled = unavailable;
                 const inquiry = choice.getAttribute('data-inquiry') === 'true';
-                submit.setAttribute('formaction', action.getAttribute(inquiry ? 'data-inquiry-action' : 'data-cart-action'));
+                if (unavailable) {
+                    action.removeAttribute('action');
+                    submit.removeAttribute('formaction');
+                } else {
+                    const target = action.getAttribute(inquiry ? 'data-inquiry-action' : 'data-cart-action');
+                    action.setAttribute('action', target);
+                    submit.setAttribute('formaction', target);
+                }
                 text('[data-product-action-label]', action.getAttribute(inquiry ? 'data-inquiry-label' : 'data-cart-label'));
                 detail.querySelector('[data-product-action-icon]')?.classList.toggle('is-inquiry', inquiry);
             }

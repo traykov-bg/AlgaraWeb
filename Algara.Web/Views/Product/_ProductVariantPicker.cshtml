@@ -1,5 +1,6 @@
 ﻿@model Algara.Data.Models.Product
 @using Algara.Web.ViewModels
+@using Algara.Web.Helpers
 @using System.Text.RegularExpressions
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @{
@@ -127,7 +128,7 @@ else
                        data-original="@Money(Model.GetVariantOriginalPrice(variant, pricingAt))"
                        data-surcharge="@Money(Model.GetVariantSurcharge(variant))"
                        data-status="@T["Availability" + availability]" data-availability="@availability"
-                       data-inquiry="@(availability != ProductAvailability.InStock ? "true" : "false")"
+                       data-inquiry="@(CatalogAvailability.RequiresInquiry(availability) ? "true" : "false")"
                        data-image="@(variantImage ?? "")" data-exact-image="@(exactImage ? "true" : "false")"
                        data-swatch-image="@(swatch.Image ?? "")" data-swatch-hex="@(swatch.Hex ?? "")">
                         <span class="variant-sample" style="background-color:@(swatch.Hex ?? "var(--store-cream)")">
