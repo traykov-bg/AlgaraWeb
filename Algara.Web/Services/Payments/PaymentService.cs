@@ -6,13 +6,15 @@ using Algara.Data.Data;
 using Algara.Data.Models;
 using Algara.Identity.Authorization;
 using Algara.Identity.Data;
+using Algara.Web.Services.Checkout;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 namespace Algara.Web.Services.Payments;
-public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
+public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock,
+    OrderLifecycleService lifecycle, ILogger<PaymentService> logger)
 {
  public static bool Parse(string? text,out decimal value) => decimal.TryParse(text?.Trim().Replace(',', '.'),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out value);
  public async Task<string?> WriteAsync(ClaimsPrincipal actor,string permission,Func<Task<string?>> write,CancellationToken ct)
@@ -55,7 +57,12 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
            change.PaidOn > (d.OriginalCreatedAtUtc.HasValue ? d.PostedOn : d.DocumentDate))));
  }
 
- public Task<string?> RecordAsync(int n,PaymentForm f,ClaimsPrincipal actor,CancellationToken ct,PreparedPrivateDocument? document=null) => WriteAsync(actor,f.Kind==PaymentEntryKind.Receipt?PermissionCatalog.Payments.Record:PermissionCatalog.Payments.Correct,async()=> {
+ public async Task<string?> RecordAsync(int n,PaymentForm f,ClaimsPrincipal actor,CancellationToken ct,PreparedPrivateDocument? document=null)
+ {
+  f.Confirmation = null;
+  Order? pending = null;
+  ReceiptConfirmationAttempt? attempt = null;
+  var writeError = await WriteAsync(actor,f.Kind==PaymentEntryKind.Receipt?PermissionCatalog.Payments.Record:PermissionCatalog.Payments.Correct,async()=> {
   if(!await CanViewPaymentsAsync(actor,ct)) return "Нямате право за преглед. / Permission denied.";
   var actorId=actor.FindFirstValue(ClaimTypes.NameIdentifier)!;
   var previous=await db.OrderPayments.SingleOrDefaultAsync(p=>p.SubmissionId==f.SubmissionId,ct);
@@ -107,6 +114,29 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock)
   if(document!=null) db.OrderPaymentDocuments.Add(CreateDocument(payment,document,actorId,now));
   AdvanceOrderVersion(db.Entry(o));
   db.Set<OrderEvent>().Add(new OrderEvent{OrderN=n,Action="PaymentRecorded",ActorId=actorId,OccurredAtUtc=now,Status=o.Status,Details=JsonSerializer.Serialize(new { f.Kind,f.SubmissionId,HasDocument=document!=null })});
+  if (ReceiptConfirmation.IsCandidate(o, payment))
+  {
+   pending = o;
+   attempt = new ReceiptConfirmationAttempt(payment, paid);
+  }
   return null;
- },ct);
+  },ct);
+
+  if (writeError != null || pending == null || attempt == null) return writeError;
+  // The money and attachment are already committed. Only this submission may
+  // try the normal transition, guarded by its exact post-payment row version.
+  // A disconnect or a failed stock check must never invite a second receipt.
+  try
+  {
+   f.Confirmation = await lifecycle.ConfirmReceiptAsync(n, Convert.ToBase64String(pending.RowVersion),
+       actor, attempt, CancellationToken.None);
+  }
+  catch (Exception ex)
+  {
+   logger.LogWarning(ex, "Review order {OrderN} after recorded receipt {PaymentN}", n, attempt.PaymentN);
+   f.Confirmation = new(ReceiptConfirmationState.Review);
+  }
+  finally { db.ChangeTracker.Clear(); }
+  return null;
+ }
 }

@@ -111,5 +111,13 @@
 <data name="BalanceDueOnReceipt" xml:space="preserve"><value>Balance on receipt</value></data>
 <data name="BalanceSplitBank" xml:space="preserve"><value>Deposit and balance by bank transfer</value></data>
 <data name="TransferAfterReadiness" xml:space="preserve"><value>Once we notify you that the order is ready</value></data>
-<data name="ExpiresIfUnpaid" xml:space="preserve"><value>If no payment has been recorded and the order is still unconfirmed, it will be cancelled automatically on</value></data>
+<data name="ExpiryDeadline" xml:space="preserve"><value>Confirmation deadline</value></data>
+<data name="ExpiryPast" xml:space="preserve"><value>The confirmation deadline passed on</value></data>
+<data name="ExpiresIfUnpaid" xml:space="preserve"><value>If your order is still unconfirmed with no payment on record by then, it will be cancelled automatically.</value></data>
+<data name="ExpiryNoAdvance" xml:space="preserve"><value>No advance payment is required. Please wait for our confirmation.</value></data>
+<data name="ExpiryAdvance" xml:space="preserve"><value>If you have already made a transfer, contact us before paying again.</value></data>
+<data name="ExpiryUnknown" xml:space="preserve"><value>Please contact us with any questions about confirmation.</value></data>
+<data name="ExpiryPartial" xml:space="preserve"><value>We received part of the amount required for confirmation. Your order will not be cancelled automatically while we hold a payment.</value></data>
+<data name="ExpiryPaid" xml:space="preserve"><value>We received a payment. Your order is awaiting confirmation and will not be cancelled automatically while we hold a payment.</value></data>
+<data name="ExpiryElapsed" xml:space="preserve"><value>Automatic cancellation is pending. If you have already paid or still want the order, contact us before making any further transfer.</value></data>
 </root>

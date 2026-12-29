@@ -15,12 +15,32 @@
         const amount = form.querySelector('[name="Amount"]');
         const confirmDebt = form.querySelector('[name="ConfirmDebt"]');
         const correctionHint = form.querySelector('[data-correction-hint]');
-        function updateDebt() {
+        const preview = form.querySelector('[data-receipt-preview]');
+        function updateConfirmation(cents) {
+            if (!preview) return;
+            preview.hidden = kind.value !== '0';
+            const threshold = preview.querySelector('[data-receipt-threshold]');
+            if (!threshold || preview.hidden) return;
+            const valid = Number.isSafeInteger(cents) && cents > 0 && cents <= Number(preview.dataset.limitCents);
+            const missing = Number(preview.dataset.shortfallCents) - cents;
+            threshold.hidden = valid;
+            preview.querySelector('[data-receipt-ready]').hidden = !valid || missing > 0;
+            preview.querySelector('[data-receipt-wait]').hidden = !valid || missing <= 0;
+            if (valid && missing > 0)
+                preview.querySelector('[data-receipt-missing]').textContent = money(missing);
+        }
+        function money(cents) {
+            const shown = (cents / 100).toFixed(2);
+            return (document.documentElement.lang === 'en' ? shown : shown.replace('.', ',')) + ' €';
+        }
+        function updateAmount() {
+            if (!warning && !preview) return;
+            const value = amount.value.trim().replace(',', '.');
+            const cents = /^(?:\d+(?:\.\d{0,2}0*)?|\.\d{1,2}0*)$/.test(value) ? Math.round(Number(value) * 100) : 0;
+            updateConfirmation(cents);
             if (!warning) return;
             const source = original.selectedOptions[0];
             const threshold = source?.dataset.debtThreshold;
-            const value = amount.value.trim().replace(',', '.');
-            const cents = /^(?:\d+(?:\.\d{0,2}0*)?|\.\d{1,2}0*)$/.test(value) ? Math.round(Number(value) * 100) : 0;
             const debt = kind.value === '1' && threshold && cents <= Number(source.dataset.correctionCents)
                 ? cents - Number(threshold) : 0;
             const show = debt > 0;
@@ -28,11 +48,7 @@
             confirmDebt.checked = false;
             confirmDebt.disabled = !show;
             confirmDebt.required = show;
-            if (show) {
-                const shown = (debt / 100).toFixed(2);
-                warning.querySelector('[data-debt-amount]').textContent =
-                    (document.documentElement.lang === 'en' ? shown : shown.replace('.', ',')) + ' €';
-            }
+            if (show) warning.querySelector('[data-debt-amount]').textContent = money(debt);
         }
         const sync = () => {
             const correction = kind.value === '1';
@@ -77,14 +93,14 @@
                 limit.textContent = value ? `${limit.dataset.label} ${value} €` : '';
                 if (correction && entry?.dataset.method) limit.textContent += ' · ' + entry.dataset.method;
             }
-            updateDebt();
+            updateAmount();
         };
         paper?.addEventListener('change', () => {
             const target = paper.selectedOptions[0];
             if (target?.dataset.kind) kind.value = target.dataset.kind;
             sync();
         });
-        amount?.addEventListener('input', updateDebt);
+        amount?.addEventListener('input', updateAmount);
         kind.addEventListener('change', sync);
         original.addEventListener('change', sync);
         const panel = form.closest('details');

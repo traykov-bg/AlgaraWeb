@@ -78,6 +78,44 @@
 <partial name="_WorkDialog" />
 <h1 class="admin-title">@ViewData["Title"]</h1>
 <section class="mn-ledger" data-admin-editor="@ViewData["Title"]">
+    @if (TempData[$"ReceiptConfirmation:{order.N}"] is string json &&
+        System.Text.Json.JsonSerializer.Deserialize<ReceiptConfirmation>(json) is { } result)
+    {
+        var attention = result.State is ReceiptConfirmationState.NoPermission or ReceiptConfirmationState.Expired or
+            ReceiptConfirmationState.UnknownTerms or ReceiptConfirmationState.StockUnavailable or ReceiptConfirmationState.Review;
+        <div role="status" class="alert @(attention ? "alert-warning" : "alert-success") text-break" data-payment-confirmation="@result.State">
+            <strong>@L("Плащането е записано.", "Payment recorded.")</strong>
+            @switch (result.State)
+            {
+                case ReceiptConfirmationState.Confirmed:
+                    @L("Поръчката е потвърдена автоматично.", "The order was confirmed automatically.")
+                    break;
+                case ReceiptConfirmationState.Shortfall:
+                    @L("Поръчката чака потвърждение.", "The order is awaiting confirmation.")
+                    @L($"Остават {result.Shortfall:N2} €", $"Another {result.Shortfall:N2} € is needed")
+                    @(result.FullTransfer ? L("до пълния превод.", "for full prepayment.") : L("до капарото.", "for the deposit."))
+                    break;
+                case ReceiptConfirmationState.Manual:
+                    @L("Поръчката чака ръчно потвърждение.", "The order is awaiting manual confirmation.")
+                    break;
+                case ReceiptConfirmationState.NoPermission:
+                    @L("Потвърждението изисква служител с право за промяна на статуса.", "A staff member with permission to change order status must confirm the order.")
+                    break;
+                case ReceiptConfirmationState.Expired:
+                    @L("Срокът за потвърждение вече беше изтекъл. Проверете наличностите и потвърдете ръчно.", "The confirmation deadline had passed. Check availability and confirm manually.")
+                    break;
+                case ReceiptConfirmationState.UnknownTerms:
+                    @L("Проверете договорените условия за плащане и потвърдете ръчно.", "Review the agreed payment terms and confirm manually.")
+                    break;
+                case ReceiptConfirmationState.StockUnavailable:
+                    @L("Не успяхме да осигурим количествата. Проверете наличностите и потвърдете ръчно.", "The requested quantities could not be secured. Check availability and confirm manually.")
+                    break;
+                default:
+                    @L("Проверете статуса на поръчката и при нужда я потвърдете ръчно. Не записвайте същото плащане отново.", "Check the order status and confirm manually if needed. Do not enter this payment again.")
+                    break;
+            }
+        </div>
+    }
     <div class="mn-top">
         <div>
             <h3>@order.ContactName</h3>
@@ -252,6 +290,41 @@
                     </div>
                 </div>
                 <small data-payment-limit data-label="@L("До", "Up to")" data-balance="@Model.ReceiptLimit.ToString("N2")" role="status"></small>
+                @if (canAddReceipt && Model.Confirmation is { } preview)
+                {
+                    <p class="mn-note" data-receipt-preview role="status" hidden="@(Model.Kind != PaymentEntryKind.Receipt)"
+                       data-shortfall-cents="@((long)(preview.Shortfall * 100))" data-limit-cents="@((long)(Model.ReceiptLimit * 100))">
+                        @switch (preview.State)
+                        {
+                            case ReceiptConfirmationState.Eligible:
+                            case ReceiptConfirmationState.Shortfall:
+                                <span data-receipt-threshold>
+                                    @(preview.Shortfall > 0m
+                                        ? L($"Остават {preview.Shortfall:N2} € до автоматично потвърждение.", $"Another {preview.Shortfall:N2} € is needed for automatic confirmation.")
+                                        : L("При получено плащане системата ще опита да потвърди поръчката.", "The system will try to confirm the order when you record a payment."))
+                                </span>
+                                <span data-receipt-ready hidden>@L("При тази сума поръчката ще се потвърди автоматично след проверка на наличностите и условията.", "With this amount the order will be confirmed automatically after stock and terms are checked.")</span>
+                                <span data-receipt-wait hidden>
+                                    @L("Поръчката ще остане за потвърждение. Ще липсват", "The order will remain pending. A further")
+                                    <strong data-receipt-missing></strong>
+                                    @(preview.FullTransfer ? L("до пълния превод.", "is needed for full prepayment.") : L("до капарото.", "is needed for the deposit."))
+                                </span>
+                                break;
+                            case ReceiptConfirmationState.NoPermission:
+                                @L("Можете да запишете плащането. Потвърждението изисква право за промяна на статуса.", "You can record the payment. Confirmation requires permission to change order status.")
+                                break;
+                            case ReceiptConfirmationState.Expired:
+                                @L("Срокът е изтекъл. След плащането проверете наличностите и потвърдете ръчно.", "The deadline has passed. Check availability and confirm manually after payment.")
+                                break;
+                            case ReceiptConfirmationState.UnknownTerms:
+                                @L("Условията за плащане изискват проверка и ръчно потвърждение.", "The payment terms require review and manual confirmation.")
+                                break;
+                            default:
+                                @L("След плащането е необходимо ръчно потвърждение на поръчката.", "The order requires manual confirmation after payment.")
+                                break;
+                        }
+                    </p>
+                }
                 <div class="alert alert-warning text-break" role="alert" data-debt-warning hidden="@(debt <= 0)">
                     @L("След корекцията клиентът ще дължи", "After the correction the customer will owe")
                     <strong data-debt-amount>@debt.ToString("N2") €</strong>.

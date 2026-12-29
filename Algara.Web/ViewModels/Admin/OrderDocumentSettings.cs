@@ -5,6 +5,8 @@ namespace Algara.Web.ViewModels.Admin;
 
 public sealed class OrderDocumentSettings
 {
+    [BindNever, Microsoft.AspNetCore.Mvc.ModelBinding.Validation.ValidateNever]
+    public OrderAutomationForm Automation { get; set; } = new();
     [BindRequired] public int CompanyN { get; set; }
     [BindRequired] public OrderDocumentMode OriginalMode { get; set; }
     [BindRequired] public bool StockDocumentsEnabled { get; set; }

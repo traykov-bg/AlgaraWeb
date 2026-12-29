@@ -47,6 +47,7 @@ public sealed class PaymentForm
  [BindNever,ValidateNever] public List<PaymentMethod> Methods { get; set; } = [];
  [BindNever,ValidateNever] public decimal Paid { get; set; }
  [BindNever,ValidateNever] public decimal RequiredDeposit { get; set; }
+ internal ReceiptConfirmation? Confirmation { get; set; }
  [BindNever,ValidateNever] public bool Tracked { get; set; }
  [BindNever,ValidateNever] public decimal? AdvanceRefundLimit { get; private set; }
 

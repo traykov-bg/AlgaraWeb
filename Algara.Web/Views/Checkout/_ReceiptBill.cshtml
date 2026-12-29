@@ -105,18 +105,7 @@
     {
         <details class="rxRules">
             <summary><partial name="_ReceiptIcon" model='"info"' /> @C["LeadTimes"] <partial name="_ReceiptIcon" model='"down"' /></summary>
-            @if (Model.Payment is { } payment)
-            {
-                <p>@P["LeadTimeAfterConfirmation"]</p>
-                @if (payment.Plan.Paid <= 0m && order.ExpiresAtUtc.HasValue)
-                {
-                    <p>@P["ExpiresIfUnpaid"] <client-time utc="@order.ExpiresAtUtc.Value"></client-time></p>
-                }
-            }
-            else
-            {
-                <p>@C["PendingHelp"]</p>
-            }
+            <p>@P["LeadTimeAfterConfirmation"]</p>
         </details>
     }
     @if (order.InquiryN.HasValue)

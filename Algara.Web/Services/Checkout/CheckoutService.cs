@@ -115,7 +115,7 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
                 SubmissionId = ticket.Id, GuestTokenHash = Convert.ToHexString(SHA256.HashData(secret)),
                 ContactName = form.FirstName.Trim() + " " + form.LastName.Trim(), ContactEmail = AccountEmailRules.NormalizeEmail(form.Email), ContactPhone = form.Phone.Trim(),
                 Comment = form.Comment?.Trim(), InvoiceDetails = form.InvoiceRequested ? form.InvoiceDetails?.Trim() : null,
-                CreatedAt = now, ExpiresAtUtc = now.AddDays(7), TermsAcceptedAtUtc = now,
+                CreatedAt = now, ExpiresAtUtc = (await OrderAutomation.SettingsAsync(db, ct)).Deadline(now), TermsAcceptedAtUtc = now,
                 DeliveryAmount = result.Quote.DeliveryAmount, TotalAmount = result.Quote.Total,
                 DeliverySnapshot = DeliverySnapshotJson.Serialize(new
                 {
@@ -157,7 +157,7 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
             var plan = await OrderPaymentPlan.LoadAsync(db, order, ct);
             identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, "Algara / Алгара — #" + order.N,
                 "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation." +
-                estimate.EmailText(order, form.RequestSplit) + plan?.EmailText(),
+                estimate.EmailText(order, form.RequestSplit) + plan?.EmailText() + OrderStatusEmail.PendingNotice(order, plan),
                 site + "/Checkout/Access#" + ticket.GuestSecret, null, null));
             await identity.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

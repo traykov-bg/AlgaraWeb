@@ -2283,6 +2283,40 @@ namespace Algara.Web.ShopMigrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Data.Models.OrderAutomationSettings", b =>
+                {
+                    b.Property<int>("N")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AutoCancel")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("AutoConfirm")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ExpiryDays")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("NotifyOverdue")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("ReminderHours")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("N");
+
+                    b.ToTable("OrderAutomationSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderAutomationSettings_Limits", "[N] = 1 AND [ExpiryDays] BETWEEN 1 AND 365 AND [ReminderHours] >= 0 AND [ReminderHours] < 24 * [ExpiryDays]");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Data.Models.OrderEvent", b =>
                 {
                     b.Property<long>("N")

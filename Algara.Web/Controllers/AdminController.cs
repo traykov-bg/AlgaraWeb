@@ -514,9 +514,13 @@ namespace Algara.Web.Controllers
         [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
         [RequirePermission("Orders.View")]
         public async Task<IActionResult> Orders(OrderStatus? status = null, string? search = null,
-            int page = 1, int pageSize = ReportPager.DefaultSize, DeliveryMethod? delivery = null, bool splitRequested = false)
+            int page = 1, int pageSize = ReportPager.DefaultSize, DeliveryMethod? delivery = null,
+            bool splitRequested = false, bool overdue = false)
         {
             var ct = HttpContext.RequestAborted;
+            var canViewPayments = await CanAsync("Payments.View");
+            if (overdue && !canViewPayments) return Forbid();
+            var now = HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             var query = _shopDb.Orders.AsNoTracking();
             if (delivery.HasValue)
             {
@@ -541,13 +545,24 @@ namespace Algara.Web.Controllers
                 (o.WaybillNumber == null || o.WaybillNumber == "") && requests.Contains(o.N));
             var splitCount = counts.ContainsKey(OrderStatus.Pending) || counts.ContainsKey(OrderStatus.Confirmed)
                 ? await pendingSplits.CountAsync(ct) : 0;
-            if (splitRequested)
+            // Count across the same search and delivery method as the other tabs, before paging.
+            int[] overdueIds = canViewPayments && counts.ContainsKey(OrderStatus.Pending)
+                ? await OrderAutomation.OverdueIdsAsync(_shopDb, query, now, ct) : [];
+            var notifyOverdue = overdueIds.Length > 0 && (await OrderAutomation.SettingsAsync(_shopDb, ct)).NotifyOverdue;
+            if (overdue)
+            {
+                status = null;
+                splitRequested = false;
+                query = query.Where(o => overdueIds.Contains(o.N));
+            }
+            else if (splitRequested)
             {
                 status = null;
                 query = pendingSplits;
             }
             if (status.HasValue) query = query.Where(o => o.Status == status);
-            var count = splitRequested ? splitCount : status.HasValue ? counts.GetValueOrDefault(status.Value) : counts.Values.Sum();
+            var count = overdue ? overdueIds.Length : splitRequested ? splitCount :
+                status.HasValue ? counts.GetValueOrDefault(status.Value) : counts.Values.Sum();
             pageSize = ReportPager.Normalize(pageSize);
             var pages = ReportPager.PageCount(count, pageSize);
             page = Math.Clamp(page, 1, pages);
@@ -563,10 +578,15 @@ namespace Algara.Web.Controllers
             HashSet<int> requestedIds = splitRequested ? ids.ToHashSet() : splitCount == 0 ? [] :
                 await pendingSplits.Where(o => ids.Contains(o.N)).Select(o => o.N).ToHashSetAsync(ct);
             Dictionary<int, decimal>? paid = null;
-            if (ids.Length > 0 && await CanAsync("Payments.View"))
+            IReadOnlyDictionary<int, OrderPaymentAssessment>? assessments = null;
+            if (ids.Length > 0 && canViewPayments)
+            {
                 paid = await _shopDb.OrderPayments.AsNoTracking().Where(p => ids.Contains(p.OrderN))
                     .GroupBy(p => p.OrderN).Select(g => new { N = g.Key, Total = g.Sum(p => p.Amount) })
                     .ToDictionaryAsync(p => p.N, p => p.Total, ct);
+                var open = orders.Where(o => o.Status is OrderStatus.Pending or OrderStatus.Confirmed).ToArray();
+                if (open.Length > 0) assessments = await OrderAutomation.AssessManyAsync(_shopDb, open, paid, ct);
+            }
             var countsByOrder = new Dictionary<int, int>();
             if (await CanAsync("Sales.View"))
                 countsByOrder = await OrderIssueService.Sales(_shopDb.ActiveDocuments)
@@ -605,6 +625,8 @@ namespace Algara.Web.Controllers
                 NeedsTransfer   = needsTransfer.Contains(o.N),
                 Preview         = previews[o.N],
                 Paid            = paid?.GetValueOrDefault(o.N),
+                UpfrontNotice   = AdminOrderUpfrontNotice.Create(o, paid?.GetValueOrDefault(o.N),
+                    assessments?.GetValueOrDefault(o.N), now),
                 Tracked         = o.CreditedAmount > 0 || o.DebitedAmount > 0 || o.DepositPercent.HasValue || paid?.ContainsKey(o.N) == true,
                 UserDisplayName = o.ContactName ?? (userMap.TryGetValue(o.UserN ?? 0, out var u) ? (u.DisplayName ?? u.UserName) : $"#{o.UserN}"),
                 UserEmail       = o.ContactEmail ?? (userMap.TryGetValue(o.UserN ?? 0, out var u2) ? u2.Email : string.Empty),
@@ -614,6 +636,7 @@ namespace Algara.Web.Controllers
             {
                 Rows = rows, StatusFilter = status, Search = search, Counts = counts, Delivery = delivery, SalesActive = salesActive,
                 SplitRequested = splitRequested, SplitRequestCount = splitCount,
+                Overdue = overdue, OverdueCount = canViewPayments ? overdueIds.Length : null, NotifyOverdue = notifyOverdue,
                 Page = page, Pages = pages, PageSize = pageSize, Count = count
             });
         }
@@ -626,7 +649,8 @@ namespace Algara.Web.Controllers
         {
             var order = await _orderRepo.GetByNAsync(n);
             if (order == null) return NotFound();
-            var today = PaymentRules.Today(HttpContext.RequestServices.GetRequiredService<TimeProvider>());
+            var clock = HttpContext.RequestServices.GetRequiredService<TimeProvider>();
+            var today = PaymentRules.Today(clock);
             ViewData["OrderToday"] = today;
             if (await CanPlanPendingAsync(order))
                 ViewData["PlanDate"] = planDate is { Year: >= 2 and <= 9998 } ? planDate : today;
@@ -739,6 +763,11 @@ namespace Algara.Web.Controllers
                     vm.Tracked = order.CreditedAmount > 0m || order.DebitedAmount > 0m || order.DepositPercent.HasValue || paid != 0m ||
                         await shop.OrderPayments.AnyAsync(p => p.OrderN == n, HttpContext.RequestAborted);
                     vm.RequiredDeposit = PaymentRules.Deposit(preview, exempt);
+                    if (order.Status is OrderStatus.Pending or OrderStatus.Confirmed)
+                    {
+                        var assessment = await OrderAutomation.AssessAsync(shop, order, paid, HttpContext.RequestAborted);
+                        vm.UpfrontNotice = AdminOrderUpfrontNotice.Create(order, paid, assessment, clock.GetUtcNow().UtcDateTime);
+                    }
                 }
                 vm.CanOverridePayment = canChange && await CanAsync("Payments.Override");
                 if (canChange)

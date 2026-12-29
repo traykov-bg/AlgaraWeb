@@ -223,12 +223,14 @@ namespace Algara.Web.Controllers
             var offer = shared || order.InquiryOfferN == null || order.InquiryN == null ? null
                 : await _shopDb.Set<InquiryOffer>().Where(o => o.N == order.InquiryOfferN && o.InquiryN == order.InquiryN)
                     .Select(o => new { o.Terms, o.Description }).SingleOrDefaultAsync(ct);
+            var payment = shared ? null : await CustomerPaymentSummary.LoadAsync(_shopDb, order, ct);
             return View(new ProfileOrderDetailViewModel
             {
                 DisplayName = ProfileDisplayName(user),
                 LoginEmail = user.Email,
                 Order = shared ? ProfileOrderQuery.SharedDetails(order) : order,
-                Payment = shared ? null : await CustomerPaymentSummary.LoadAsync(_shopDb, order, ct),
+                Payment = payment,
+                Expiry = shared ? null : await CustomerExpiryNotice.LoadAsync(_shopDb, order, payment, ct),
                 Documents = await new CustomerDocumentAccess(_shopDb, user.N, canUseSiteMemberships)
                     .LinksAsync([order.N], ct),
                 IsShared = shared,

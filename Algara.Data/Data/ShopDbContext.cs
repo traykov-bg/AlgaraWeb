@@ -35,6 +35,15 @@ namespace Algara.Data.Data
             ConfigureOrderLines(modelBuilder);
             ConfigureScheduling(modelBuilder);
             ConfigureCustomerDossiers(modelBuilder);
+            modelBuilder.Entity<OrderAutomationSettings>(b =>
+            {
+                b.ToTable("OrderAutomationSettings", table =>
+                    table.HasCheckConstraint("CK_OrderAutomationSettings_Limits",
+                        "[N] = 1 AND [ExpiryDays] BETWEEN 1 AND 365 AND [ReminderHours] >= 0 AND [ReminderHours] < 24 * [ExpiryDays]"));
+                b.HasKey(x => x.N);
+                b.Property(x => x.N).ValueGeneratedNever();
+                b.Property(x => x.RowVersion).IsRowVersion();
+            });
             modelBuilder.Entity<DeliveryTimingSettings>(b =>
             {
                 b.ToTable("DeliveryTimingSettings", table =>

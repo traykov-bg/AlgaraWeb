@@ -102,9 +102,6 @@
   <data name="Received" xml:space="preserve">
     <value>Order received</value>
   </data>
-  <data name="PendingHelp" xml:space="preserve">
-    <value>Lead times start when our team confirms your order. Orders left unconfirmed for 7 calendar days are cancelled automatically.</value>
-  </data>
   <data name="Access" xml:space="preserve">
     <value>View your order</value>
   </data>
@@ -187,7 +184,7 @@
   <data name="ThanksName" xml:space="preserve"><value>Thank you, {0}!</value></data>
   <data name="Thanks" xml:space="preserve"><value>Thank you!</value></data>
   <data name="YourOrder" xml:space="preserve"><value>Your order</value></data>
-  <data name="PendingMessage" xml:space="preserve"><value>We’ll review your order and contact you to confirm it.</value></data>
+  <data name="PendingMessage" xml:space="preserve"><value>Your order is awaiting confirmation. You can track its status here.</value></data>
   <data name="ConfirmedMessage" xml:space="preserve"><value>Your order is confirmed. We’ll contact you about the delivery.</value></data>
   <data name="PickupMessage" xml:space="preserve"><value>We’ll contact you when your order is ready to collect.</value></data>
   <data name="ShippedMessage" xml:space="preserve"><value>Your order is on its way.</value></data>

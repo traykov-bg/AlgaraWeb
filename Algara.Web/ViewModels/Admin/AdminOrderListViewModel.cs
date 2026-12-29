@@ -5,6 +5,7 @@ namespace Algara.Web.ViewModels.Admin
     public class AdminOrderRowViewModel
     {
         public bool SplitRequested { get; set; }
+        public AdminOrderUpfrontNotice? UpfrontNotice { get; set; }
         public int DocumentCount { get; set; }
         public bool ReadyInStore { get; set; }
         public bool NeedsTransfer { get; set; }
@@ -22,6 +23,10 @@ namespace Algara.Web.ViewModels.Admin
     {
         public bool SplitRequested { get; set; }
         public int SplitRequestCount { get; set; }
+        public bool Overdue { get; set; }
+        public int? OverdueCount { get; set; }
+        public bool NotifyOverdue { get; set; }
+        public bool ShowOverdueAlert => NotifyOverdue && !Overdue && OverdueCount > 0;
         public bool SalesActive { get; set; }
         public Services.Shipping.DeliveryMethod? Delivery { get; set; }
         public Dictionary<OrderStatus, int> Counts { get; set; } = [];

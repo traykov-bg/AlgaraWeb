@@ -25,6 +25,7 @@
     <ol class="aw-history">
         @foreach (var entry in Model.History)
         {
+            var details = OrderSnapshotJson.Read(entry.Details);
             var action = entry.Action switch
             {
                 "BalanceRequested" => "Известие за доплащане", "ManufactureReady" => "Готовност на изделие", "OrderEdited" => E["EditedAction"].Value,
@@ -41,8 +42,10 @@
                 "InvoiceCancelled" => "Анулирана фактура",
                 "CreditIssued" => "Издадена кредитна разписка",
                 "DebitNoteIssued" => "Издадено дебитно известие",
+                "StatusChanged" when details.Field("AutoConfirmed").ValueKind == JsonValueKind.True => "Автоматично потвърждение след плащане",
                 "StaffCreated" => "Служебно създадена", "Submitted" => "Подадена", "StatusChanged" => "Промяна на статус",
                 "Expired" => "Изтекъл срок", "ClaimedByVerifiedOwner" => "Свързана с профил", "WaybillUpdated" => "Обновена товарителница",
+                "ExpiryReminder" => "Напомняне за срока, добавено за изпращане",
                 "PaymentRecorded" => "Платежен запис", "PaymentDocumentAttached" => "Прикачен платежен документ",
                 "PaymentException" => "Изключение от плащане", "PaymentTermsConfirmed" => "Потвърдени платежни условия",
                 "SplitRequested" => "Клиентът заяви разделяне",
@@ -50,10 +53,14 @@
                 "SplitNotNeeded" => "Заявката за разделяне отпадна след повторна проверка",
                 "Split" => "Разделяне на поръчка", _ => entry.Action
             };
-            var details = OrderSnapshotJson.Read(entry.Details);
             <li>
                 <b>@action · @AdminOrderRead.Status(entry.Status)</b>
                 <small>@OrderTime.InSofia(entry.OccurredAtUtc).ToString("dd.MM.yyyy HH:mm") · @Actor(entry.ActorId)</small>
+                @if (entry.Action == "StatusChanged" && details.Field("AutoConfirmed").ValueKind == JsonValueKind.True &&
+                    details.Field("PaymentN") is { ValueKind: JsonValueKind.Number } payment && payment.TryGetInt64(out var paymentN))
+                {
+                    <p staff-permission="Payments.View">Плащане № @paymentN</p>
+                }
                 @if (entry.Action == "PaymentTermsConfirmed")
                 {
                     <p>Капаро @details.Field("DepositPercent")% · @(details.Field("DepositExempt").ValueKind == JsonValueKind.True ? "Освободена" : "Без освобождаване") · Отсрочка @details.Field("DeferredPaymentDays") дни</p>

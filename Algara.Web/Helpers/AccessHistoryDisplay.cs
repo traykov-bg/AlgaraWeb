@@ -15,6 +15,7 @@ public static class AccessHistoryDisplay
         "AccountDeactivated" => "Изтрит профил",
         "AdminBootstrapped" => "Начален администратор",
         "DeliveryTimingSaved" => "Променени срокове за изработка и доставка",
+        "OrderAutomationSaved" => "Променени автоматични действия по поръчки",
         _ => action
     };
 

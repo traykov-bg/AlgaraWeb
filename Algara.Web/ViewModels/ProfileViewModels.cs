@@ -232,6 +232,7 @@ namespace Algara.Web.ViewModels
     public class ProfileOrderDetailViewModel
     {
         public CustomerPaymentSummary? Payment { get; set; }
+        public CustomerExpiryNotice? Expiry { get; set; }
         public IReadOnlyList<ProfileDocumentLink> Documents { get; set; } = [];
         public CustomerAssistanceViewModel? Assistance { get; set; }
         public string DisplayName { get; set; } = string.Empty;

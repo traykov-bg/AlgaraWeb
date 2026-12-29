@@ -1,0 +1,54 @@
+﻿@model Algara.Web.ViewModels.Admin.OrderAutomationForm
+<form asp-action="Automation" method="post" class="cfg-panel cfg-documents" id="automation" autocomplete="off">
+    <input type="hidden" asp-for="ExpectedVersion" />
+    <header class="cfg-head">
+        <div>
+            <h2>Потвърждение и анулиране</h2>
+            <p>За поръчки, които очакват потвърждение</p>
+        </div>
+        <i class="bi bi-clock-history fs-2" aria-hidden="true"></i>
+    </header>
+    @if (ViewData["AutomationError"] != null)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+    }
+    <div class="cfg-doc-option">
+        <label class="cfg-switch">
+            <strong>Автоматично потвърждение при плащане</strong>
+            <input asp-for="AutoConfirm" role="switch" />
+        </label>
+        <small>При запис на плащане проверяваме дали е получено цялото капаро или пълният предварителен превод.
+            Без изискуем аванс е достатъчно първото плащане. При липса на права или наличност плащането се запазва за ръчен преглед.</small>
+    </div>
+    <div class="cfg-doc-option cfg-automation-timing">
+        <label class="cfg-switch">
+            <strong>Автоматично анулиране без получено плащане</strong>
+            <input asp-for="AutoCancel" role="switch" />
+        </label>
+        <small>Срокът се задава само на новите поръчки. При изключване новите поръчки остават без краен срок.
+            При получена сума, дори частична, пазим поръчката и наличните бройки.</small>
+        <div class="cfg-grid cfg-automation-fields">
+            <div>
+                <label asp-for="ExpiryDays">Срок за потвърждение в дни</label>
+                <input asp-for="ExpiryDays" type="number" min="1" max="365" required class="form-control" aria-describedby="expiry-days-hint" />
+                <small id="expiry-days-hint">Календарни дни от подаването на поръчката.</small>
+            </div>
+            <div>
+                <label asp-for="ReminderHours">Напомняне в часове преди срока</label>
+                <input asp-for="ReminderHours" type="number" min="0" max="8759" required class="form-control" aria-describedby="reminder-hours-hint" />
+                <small id="reminder-hours-hint">Едно писмо до клиента при липса на плащане. Въведете 0 за изключване.</small>
+            </div>
+            <div class="cfg-overdue">
+                <label class="cfg-switch">
+                    <strong>Известие за просрочено капаро</strong>
+                    <input asp-for="NotifyOverdue" role="switch" aria-describedby="overdue-hint" />
+                </label>
+                <small id="overdue-hint">В „Поръчки“ служителите с достъп до плащания виждат известие за изтекъл срок с частично платено капаро или непълен предварителен превод. Филтърът остава достъпен и без известие.</small>
+            </div>
+        </div>
+    </div>
+    <div class="cfg-foot">
+        <button type="submit" class="btn btn-primary">Запази настройките за поръчки</button>
+        <small>Съществуващите поръчки запазват крайния си срок. Автоматичното потвърждение важи при следващо плащане.</small>
+    </div>
+</form>

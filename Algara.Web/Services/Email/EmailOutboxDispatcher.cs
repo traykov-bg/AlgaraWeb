@@ -1,6 +1,8 @@
 ﻿using System.Data;
+using Algara.Data.Data;
 using Algara.Identity.Data;
 using Algara.Identity.Models;
+using Algara.Web.Services.Checkout;
 using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Email;
@@ -44,6 +46,13 @@ public sealed class EmailOutboxDispatcher(IdentityDbContext db, ISmtpSecretProte
         if (!EmailDeliveryReadiness.TryGetPassword(settings, secrets, out var password))
         {
             await ReleaseUnsentAsync(message, cancellationToken);
+            return true;
+        }
+
+        if (payload.ExpiryReminderOrderN is int orderN &&
+            !await ReminderIsCurrentAsync(orderN, message, cancellationToken))
+        {
+            await FinishAsync(message, EmailOutboxStates.Cancelled, "order_no_longer_pending", cancellationToken);
             return true;
         }
 
@@ -97,6 +106,17 @@ public sealed class EmailOutboxDispatcher(IdentityDbContext db, ISmtpSecretProte
         if (!token.UserN.HasValue) return true;
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.N == token.UserN, cancellationToken);
         return AccountEmailRules.MatchesTokenUser(token, user);
+    }
+
+    private async Task<bool> ReminderIsCurrentAsync(int orderN, EmailOutboxMessage message, CancellationToken ct)
+    {
+        // Check the recipient, deadline, order and payments again just before SMTP.
+        await using var shop = new ShopDbContext(new DbContextOptionsBuilder<ShopDbContext>()
+            .UseSqlServer(db.Database.GetDbConnection()).Options);
+        if ((await OrderAutomation.SettingsAsync(shop, ct)).ReminderHours == 0) return false;
+        return await OrderExpiryService.AwaitingExpiry(shop.Orders, DateTime.UtcNow)
+            .AnyAsync(o => o.N == orderN && o.ExpiresAtUtc == message.ExpiresAtUtc &&
+                o.ContactEmail == message.Recipient, ct);
     }
 
     private Task<int> FinishAsync(EmailOutboxMessage message, string state, string? error, CancellationToken cancellationToken)

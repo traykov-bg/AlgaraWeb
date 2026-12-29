@@ -114,7 +114,7 @@ public sealed partial class StaffOrderService
         {
             PartnerN = partner.N, PartnerSnapshot = OrderPartnerSnapshot.Create(partner), UserN = form.CustomerUserN,
             CreatedByStaffId = actorId, CreateById = actorId, CreationChannel = form.Channel, SubmissionId = ticket.Id,
-            ContactName = form.ContactName.Trim(), ContactPhone = form.Phone.Trim(), CreatedAt = now, ExpiresAtUtc = now.AddDays(7),
+            ContactName = form.ContactName.Trim(), ContactPhone = form.Phone.Trim(), CreatedAt = now,
             DeliverySnapshot = DeliverySnapshotJson.Serialize(new { Method = DeliveryMethod.Pickup, Currency = "EUR", Payment = "OnReceipt" }),
             OrderItems = items, TotalAmount = invoice.TotalAmount
         };

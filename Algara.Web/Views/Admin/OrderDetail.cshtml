@@ -68,6 +68,21 @@
             }
         </div>
     </div>
+    @if (Model.UpfrontNotice is { } upfront)
+    {
+        <div class="alert @(upfront.Warning ? "alert-warning" : "alert-info")" role="status">
+            <strong>@upfront.Title</strong>
+            @if (upfront.Shortfall is decimal missing)
+            {
+                <span>· Недостиг <b>@missing.ToString("N2") €</b></span>
+            }
+            @if (upfront.DeadlineUtc is DateTime deadline)
+            {
+                <span>· Срок @OrderTime.InSofia(deadline).ToString("dd.MM.yyyy HH:mm")</span>
+            }
+            <div>@upfront.Explanation</div>
+        </div>
+    }
     @if (OrderSplitRequests.Pending(order, Model.History))
     {
         <div class="alert alert-info" role="status">

@@ -26,6 +26,14 @@ function fixture(nested, withPapers = false) {
     original.replaceChildren = (...options) => { original.options = options; };
     Object.defineProperty(original, 'selectedOptions', { get() { return original.options.filter(x => x.value === this.value); } });
     const limit = { dataset: { label: 'До', balance: '90,40' } };
+    const threshold = {}, ready = {}, wait = {}, missing = {};
+    const preview = {
+        dataset: { shortfallCents: '4520', limitCents: '9040' },
+        querySelector(key) {
+            return { '[data-receipt-threshold]': threshold, '[data-receipt-ready]': ready,
+                '[data-receipt-wait]': wait, '[data-receipt-missing]': missing }[key];
+        }
+    };
     const note = { dataset: { note: 'Бележка', reason: 'Причина' } };
     const form = {
         closest: () => null,
@@ -34,7 +42,7 @@ function fixture(nested, withPapers = false) {
                 '[name="Note"]': reason, '[data-payment-method]': methodSection, '[data-reversal]': reversal,
                 '[data-settlement-document]': withPapers ? paper : null, '[data-source-label]': sourceLabel,
                 '[data-debt-warning]': warning, '[name="Amount"]': amount, '[name="ConfirmDebt"]': confirmDebt,
-                '[data-correction-hint]': hint, '[data-payment-limit]': limit, '[data-payment-note]': note }[key];
+                '[data-receipt-preview]': preview, '[data-correction-hint]': hint, '[data-payment-limit]': limit, '[data-payment-note]': note }[key];
         }
     };
     const root = { querySelector: key => key === '[data-payment-form]' ? form : null };
@@ -44,10 +52,40 @@ function fixture(nested, withPapers = false) {
             addEventListener: (key, call) => { if (key === 'admin:editor') events.push(call); } }
     });
     if (nested) events.forEach(handler => handler({ detail: { root } }));
-    return { kind, method, original, paper, sourceLabel, reason, methodSection, reversal, limit, note, amount, confirmDebt, shown, warning, hint };
+    return { kind, method, original, paper, sourceLabel, reason, methodSection, reversal, limit, note, amount, confirmDebt, shown, warning, hint,
+        preview, threshold, ready, wait, missing };
 }
 
 for (const nested of [true, false]) {
+    test('only valid incoming amounts preview confirmation ' + (nested ? 'in the side panel' : 'on the full page'), () => {
+        const { kind, amount, preview, threshold, ready, wait, missing } = fixture(nested);
+        const enter = value => { amount.value = value; amount.input(); };
+        assert.equal(threshold.hidden, false);
+        enter('45,19');
+        assert.equal(missing.textContent, '0,01 €');
+        assert.equal(wait.hidden, false);
+        assert.equal(ready.hidden, true);
+        for (const value of ['45.20', '90,40']) {
+            enter(value);
+            assert.equal(ready.hidden, false);
+            assert.equal(wait.hidden, true);
+        }
+        for (const value of ['', '0', '-1', '45,199', '90,41']) {
+            enter(value);
+            assert.equal(threshold.hidden, false);
+            assert.equal(ready.hidden, true);
+            assert.equal(wait.hidden, true);
+        }
+        preview.dataset.shortfallCents = '0';
+        enter(',01');
+        assert.equal(ready.hidden, false);
+        for (const next of ['1', '2', '']) {
+            kind.value = next;
+            kind.change();
+            assert.equal(preview.hidden, true);
+        }
+    });
+
     test('payment entry refreshes limits and eligible operations ' + (nested ? 'in the side panel' : 'on the full page'), () => {
         const { kind, method, original, reason, methodSection, reversal, limit, note } = fixture(nested);
         assert.equal(limit.textContent, 'До 90,40 €');

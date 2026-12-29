@@ -234,7 +234,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             CreateById=actorId,CreatedByStaffId=actorId,CreationChannel=form.Channel,SubmissionId=ticket.Id,
             GuestTokenHash=email==null?null:Convert.ToHexString(SHA256.HashData(secret)),
             ContactName=form.ContactName.Trim(),ContactEmail=email,ContactPhone=form.Phone.Trim(),
-            Comment=form.Comment?.Trim(),InvoiceDetails=form.InvoiceDetails?.Trim(),CreatedAt=now,ExpiresAtUtc=now.AddDays(7),
+            Comment=form.Comment?.Trim(),InvoiceDetails=form.InvoiceDetails?.Trim(),CreatedAt=now,
             DeliverySnapshot = DeliverySnapshotJson.Serialize(new
             {
                 d.Method, Currency = "EUR", Payment = "OnReceipt",
@@ -282,9 +282,10 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         }
         if(email!=null)
         {
+            var plan = await OrderPaymentPlan.LoadAsync(db, order, ct);
             identity.EmailOutboxMessages.Add(outbox.Create(email,(result.Quote.IsTest?"[TEST] ":"")+"Algara / Алгара — #"+order.N,
                 (result.Quote.IsTest?"TEST — Тестова куриерска цена. / Test courier quote. ":"")+"Поръчката е записана от наш служител и очаква потвърждение. / Your order was recorded by our staff and awaits confirmation." +
-                LeadTimes.Read(order)?.EmailText(order) + (await OrderPaymentPlan.LoadAsync(db,order,ct))?.EmailText(),
+                LeadTimes.Read(order)?.EmailText(order) + plan?.EmailText() + OrderStatusEmail.PendingNotice(order, plan),
                 site+"/Checkout/Access#"+ticket.GuestSecret,null,null));
             await identity.SaveChangesAsync(ct);
         }
@@ -294,6 +295,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
 
     private async Task RegisterStaffOrderAsync(Order order, object details, CancellationToken ct)
     {
+        order.ExpiresAtUtc = (await OrderAutomation.SettingsAsync(db, ct)).Deadline(order.CreatedAt);
         db.Orders.Add(order);
         await Payments.PaymentRules.InitializeAsync(db, order, ct);
         db.Set<OrderEvent>().Add(new OrderEvent

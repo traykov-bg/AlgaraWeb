@@ -102,9 +102,6 @@
   <data name="Received" xml:space="preserve">
     <value>Поръчката е получена</value>
   </data>
-  <data name="PendingHelp" xml:space="preserve">
-    <value>Сроковете започват от потвърждението на поръчката от екипа ни. Ако тя остане непотвърдена 7 календарни дни, се анулира автоматично.</value>
-  </data>
   <data name="Access" xml:space="preserve">
     <value>Преглед на поръчката</value>
   </data>
@@ -187,7 +184,7 @@
   <data name="ThanksName" xml:space="preserve"><value>Благодарим ти, {0}!</value></data>
   <data name="Thanks" xml:space="preserve"><value>Благодарим ти!</value></data>
   <data name="YourOrder" xml:space="preserve"><value>Твоята поръчка</value></data>
-  <data name="PendingMessage" xml:space="preserve"><value>Ще прегледаме поръчката и ще се свържем с теб за потвърждение.</value></data>
+  <data name="PendingMessage" xml:space="preserve"><value>Поръчката ти очаква потвърждение. Можеш да следиш статуса ѝ тук.</value></data>
   <data name="ConfirmedMessage" xml:space="preserve"><value>Поръчката е потвърдена. Ще се свържем с теб за доставката.</value></data>
   <data name="PickupMessage" xml:space="preserve"><value>Ще се свържем с теб, когато можеш да вземеш поръчката от магазина.</value></data>
   <data name="ShippedMessage" xml:space="preserve"><value>Поръчката ти е на път.</value></data>

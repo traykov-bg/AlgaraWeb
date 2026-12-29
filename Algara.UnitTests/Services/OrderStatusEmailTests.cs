@@ -50,10 +50,15 @@ public class OrderStatusEmailTests
     public void ExpirationExplainsReasonAndLegacyMissingEmailDoesNotBlockStatus()
     {
         var factory = new EmailOutboxFactory(new EphemeralDataProtectionProvider());
-        var order = new Order { N = 42, ContactEmail = "buyer@example.test", Status = OrderStatus.Cancelled };
+        var order = new Order { N = 42, ContactEmail = "buyer@example.test", Status = OrderStatus.Cancelled,
+            ExpiresAtUtc = new DateTime(2027, 2, 1, 23, 45, 0, DateTimeKind.Utc) };
         var message = OrderStatusEmail.Create(factory, order, expired: true)!;
         Assert.True(factory.TryReadPayload(message, out var payload));
-        Assert.Contains("7 days", payload.Text);
+        Assert.Contains("02.02.2027 01:45", payload.Text);
+        Assert.Contains("Към момента на анулиране", payload.Text);
+        Assert.Contains("At cancellation, the order was unconfirmed and no funds remained", payload.Text);
+        Assert.DoesNotContain("7 days", payload.Text);
+        Assert.Null(payload.ExpiryReminderOrderN);
         order.ContactEmail = null;
         Assert.Null(OrderStatusEmail.Create(factory, order));
     }

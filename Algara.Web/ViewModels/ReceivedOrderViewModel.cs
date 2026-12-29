@@ -19,6 +19,7 @@ public sealed class ReceivedOrderViewModel
     public bool ShowSeparateDelivery { get; }
     public ProfileOrderDelivery? Delivery { get; }
     public CustomerPaymentSummary? Payment { get; private init; }
+    public CustomerExpiryNotice? Expiry { get; private init; }
     public string? OfferTerms { get; private init; }
     public string? OfferDescription { get; private init; }
     public ReceiptAccountState Account { get; set; }
@@ -74,9 +75,11 @@ public sealed class ReceivedOrderViewModel
                 .Where(o => o.N == offerId && o.InquiryN == inquiryId)
                 .Select(o => new { o.Terms, o.Description }).SingleOrDefaultAsync(ct)
             : null;
+        var payment = await CustomerPaymentSummary.LoadAsync(db, order, ct);
         return new ReceivedOrderViewModel(order, products, pathBase)
         {
-            Payment = await CustomerPaymentSummary.LoadAsync(db, order, ct),
+            Payment = payment,
+            Expiry = await CustomerExpiryNotice.LoadAsync(db, order, payment, ct),
             OfferTerms = offer?.Terms,
             OfferDescription = offer?.Description
         };

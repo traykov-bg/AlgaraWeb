@@ -2,6 +2,7 @@
 using Algara.Data.Models;
 using Algara.Identity.Authorization;
 using Algara.Web.Authorization;
+using Algara.Web.Services.Checkout;
 using Algara.Web.Services.Warehouse;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.Authorization;
@@ -40,6 +41,27 @@ public sealed class AdminOrderDocumentsController(ShopDbContext db, WarehousePos
         return View(await SettingsAsync(ct));
     }
 
+    [HttpPost("automation"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> Automation([FromForm] OrderAutomationForm input,
+        [FromServices] OrderAutomationSettingsService automation, CancellationToken ct)
+    {
+        if (ModelState.IsValid)
+        {
+            var error = await automation.SaveAsync(input, User, ct);
+            if (error == null)
+            {
+                TempData["Success"] = "Настройките за автоматични действия са запазени.";
+                return RedirectToAction(nameof(Index), null, null, "automation");
+            }
+            Response.StatusCode = StatusCodes.Status409Conflict;
+            ModelState.AddModelError("", error);
+        }
+        var settings = await SettingsAsync(ct);
+        settings.Automation = input;
+        ViewData["AutomationError"] = true;
+        return View(nameof(Index), settings);
+    }
+
     private async Task<bool> CanReviewAsync(CancellationToken ct) =>
         await access.HasPermissionAsync(User, PermissionCatalog.Sales.View, ct) &&
         await access.HasPermissionAsync(User, PermissionCatalog.Orders.View, ct);
@@ -58,6 +80,7 @@ public sealed class AdminOrderDocumentsController(ShopDbContext db, WarehousePos
                    OriginalMode = a == null || !a.StockDocumentsEnabled ? OrderDocumentMode.OrdersOnly :
                        a.AccountingDocumentsEnabled ? OrderDocumentMode.Accounting : OrderDocumentMode.Stock
                }).SingleOrDefaultAsync(ct) ?? new OrderDocumentSettings();
+        settings.Automation = OrderAutomationForm.From(await OrderAutomation.SettingsAsync(db, ct));
         if (settings.Active && await CanReviewAsync(ct))
             settings.PendingHandovers = await HandoverReviewQueue.PendingCountAsync(db, settings.CompanyN, ct);
         return settings;

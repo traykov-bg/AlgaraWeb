@@ -6,6 +6,7 @@ using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Authorization;
 using Algara.Web.Services;
+using Algara.Web.Services.Checkout;
 using Algara.Web.Services.Payments;
 using Algara.Web.Services.Warehouse;
 using Algara.Web.ViewModels.Admin;
@@ -78,6 +79,19 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   f.Documents=await db.OrderPaymentDocuments.AsNoTracking().Where(d=>d.OrderPayment.OrderN==n)
    .Select(d=>new {d.OrderPaymentN,d.FileName}).ToDictionaryAsync(d=>d.OrderPaymentN,d=>d.FileName,HttpContext.RequestAborted);
   f.Tracked = o.DepositPercent.HasValue || o.CreditedAmount > 0 || o.DebitedAmount > 0 || o.Payments.Count > 0;
+  f.Confirmation = null;
+  if (o.Status == OrderStatus.Pending && f.ReceiptLimit > 0m)
+  {
+   // Use actual saved terms before filling display defaults on historical orders.
+   var ct = HttpContext.RequestAborted;
+   var access = HttpContext.RequestServices.GetRequiredService<StaffAccessService>();
+   if (!(await OrderAutomation.SettingsAsync(db, ct)).AutoConfirm)
+    f.Confirmation = new(ReceiptConfirmationState.Manual);
+   else if (!await access.HasPermissionAsync(User, PermissionCatalog.Orders.ChangeStatus, ct))
+    f.Confirmation = new(ReceiptConfirmationState.NoPermission);
+   else
+    f.Confirmation = await ReceiptConfirmation.CheckAsync(db, o, f.Paid, f.Paid, clock.GetUtcNow().UtcDateTime, ct);
+  }
   var partner=o.DepositExempt.HasValue?null:await PaymentRules.PartnerAsync(db,o,HttpContext.RequestAborted);
   if(o.DepositPercent==null) {o.DepositPercent=await db.PaymentPolicies.Select(p=>p.DepositPercent).SingleAsync();o.DepositRequired=PaymentRules.RequiresDeposit(o);}
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;
@@ -171,7 +185,13 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
     if(document==null)return View(f);
    }
    var error=await service.RecordAsync(n,f,User,HttpContext.RequestAborted,document);
-   if(error==null){TempData["Success"]="Плащането е записано. / Payment recorded.";return RedirectToAction(nameof(Order),new{n});}
+   if(error==null)
+   {
+    if (f.Confirmation is { } result)
+     TempData[$"ReceiptConfirmation:{n}"] = JsonSerializer.Serialize(result);
+    else TempData["Success"]="Плащането е записано. / Payment recorded.";
+    return RedirectToAction(nameof(Order),new{n});
+   }
    ModelState.AddModelError("",error);
   }
   if(!await Fill(n,f))return NotFound();return View(f);

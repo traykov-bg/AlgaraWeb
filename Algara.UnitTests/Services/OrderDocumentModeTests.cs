@@ -46,8 +46,10 @@ public sealed class OrderDocumentModeTests
         var controller = typeof(AdminOrderDocumentsController);
         Assert.Equal(PermissionCatalog.Settings.Manage,
             Assert.Single(controller.GetCustomAttribute<RequirePermissionAttribute>()!.Permissions));
-        var save = Assert.Single(controller.GetMethods(), m => m.GetCustomAttribute<HttpPostAttribute>() != null);
-        Assert.NotNull(save.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
+        var saves = controller.GetMethods().Where(m => m.GetCustomAttribute<HttpPostAttribute>() != null).ToList();
+        Assert.Contains(saves, m => m.Name == nameof(AdminOrderDocumentsController.Index));
+        Assert.Contains(saves, m => m.Name == nameof(AdminOrderDocumentsController.Automation));
+        Assert.All(saves, save => Assert.NotNull(save.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>()));
         var form = new OrderDocumentSettings { OriginalMode = Accounting };
         Assert.False(form.Valid);
         form.CompanyN = 3;

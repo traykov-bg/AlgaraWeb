@@ -6,7 +6,10 @@
 }
 <div class="cfg">
     <form method="post" asp-action="Index" class="cfg-panel cfg-documents" data-order-documents>
-        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+        @if (ViewData["AutomationError"] == null)
+        {
+            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+        }
         <input type="hidden" asp-for="CompanyN" />
         <input type="hidden" name="OriginalMode" value="@((int)Model.OriginalMode)" />
         <header class="cfg-head">
@@ -104,6 +107,7 @@
             </div>
         }
     </form>
+    <partial name="_Automation" model="Model.Automation" />
     <details class="cfg-panel">
         <summary>Как работи наличността?</summary>
         @if (Model.Active)

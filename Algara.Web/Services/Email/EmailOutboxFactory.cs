@@ -12,6 +12,8 @@ public sealed class EmailOutboxPayload
     public string Text { get; set; } = string.Empty;
     public string? ActionUrl { get; set; }
     public string? ActionLabel { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ExpiryReminderOrderN { get; set; }
 }
 
 public sealed class EmailOutboxFactory(IDataProtectionProvider protection)
@@ -19,7 +21,7 @@ public sealed class EmailOutboxFactory(IDataProtectionProvider protection)
     private readonly IDataProtector protector = protection.CreateProtector("Algara.EmailOutbox.Payload.v1");
 
     public EmailOutboxMessage Create(string recipient, string subject, string text, string? actionUrl,
-        DateTime? expiresAtUtc, Guid? tokenId, string? actionLabel = null)
+        DateTime? expiresAtUtc, Guid? tokenId, string? actionLabel = null, int? expiryReminderOrderN = null)
     {
         if (!IsMailbox(recipient)) throw new ArgumentException("Invalid recipient.", nameof(recipient));
         if (string.IsNullOrWhiteSpace(subject) || subject.Length > 200 || subject.Any(char.IsControl))
@@ -42,7 +44,7 @@ public sealed class EmailOutboxFactory(IDataProtectionProvider protection)
         // Bind the protected body to the immutable recipient, subject and row ID as well as its purpose.
         message.ProtectedPayload = ForMessage(message).Protect(JsonSerializer.Serialize(new EmailOutboxPayload
         {
-            Text = text, ActionUrl = actionUrl, ActionLabel = actionLabel
+            Text = text, ActionUrl = actionUrl, ActionLabel = actionLabel, ExpiryReminderOrderN = expiryReminderOrderN
         }));
         if (message.ProtectedPayload.Length > 32768)
             throw new ArgumentException("Message body is too large.", nameof(text));

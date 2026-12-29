@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using Algara.Data.Data;
 using Algara.Data.Models;
 using Algara.Web.Services.Warehouse;
+using Algara.Web.Services.Payments;
 using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Checkout;
@@ -91,7 +92,15 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         return true;
     }
 
-    private async Task<bool> ChangeCoreAsync(int n, OrderStatus status, string? version, ClaimsPrincipal actor, CancellationToken ct, string? waybill = null,int? readyItem=null,int readyQuantity=0,string? readyNote=null,string? paymentException=null,DateOnly? deliveredOn=null,long? requestBalance=null)
+    internal async Task<ReceiptConfirmation> ConfirmReceiptAsync(int n, string version, ClaimsPrincipal actor,
+        ReceiptConfirmationAttempt attempt, CancellationToken ct)
+    {
+        var confirmed = await ChangeCoreAsync(n, OrderStatus.Confirmed, version, actor, ct, receipt: attempt);
+        return confirmed ? new(ReceiptConfirmationState.Confirmed) : attempt.Result;
+    }
+
+    private async Task<bool> ChangeCoreAsync(int n, OrderStatus status, string? version, ClaimsPrincipal actor, CancellationToken ct, string? waybill = null,int? readyItem=null,int readyQuantity=0,string? readyNote=null,string? paymentException=null,DateOnly? deliveredOn=null,long? requestBalance=null,
+        ReceiptConfirmationAttempt? receipt = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         await db.Database.ExecuteSqlRawAsync("""
@@ -110,7 +119,7 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         db.ChangeTracker.Clear();
         var changed = requestBalance.HasValue
             ? await NotifyBalanceAsync(identity, n, version, requestBalance.Value, actor, ct)
-            : await ApplyAsync(identity, false, n, status, version, actor, ct, waybill, readyItem, readyQuantity, readyNote, paymentException, deliveredOn);
+            : await ApplyAsync(identity, false, n, status, version, actor, ct, waybill, readyItem, readyQuantity, readyNote, paymentException, deliveredOn, receipt);
         if (!changed) return false;
         await db.SaveChangesAsync(ct);
         await identity.SaveChangesAsync(ct);
@@ -122,14 +131,20 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
     // notification and transition checks. The caller owns both contexts' transaction.
     internal async Task<bool> ApplyAsync(IdentityDbContext identity, bool issuingReceipt, int n, OrderStatus status,
         string? version, ClaimsPrincipal actor, CancellationToken ct, string? waybill = null, int? readyItem = null,
-        int readyQuantity = 0, string? readyNote = null, string? paymentException = null, DateOnly? deliveredOn = null)
+        int readyQuantity = 0, string? readyNote = null, string? paymentException = null, DateOnly? deliveredOn = null,
+        ReceiptConfirmationAttempt? receipt = null)
     {
+        if (receipt != null && !(await OrderAutomation.SettingsAsync(db, ct)).AutoConfirm)
+            return receipt.Decline(ReceiptConfirmationState.Manual);
         var access = new StaffAccessService(identity);
         if (!await access.HasPermissionAsync(actor, PermissionCatalog.Orders.View, ct) ||
             !await access.HasPermissionAsync(actor, issuingReceipt
-                ? PermissionCatalog.Sales.Handover : PermissionCatalog.Orders.ChangeStatus, ct)) return false;
+                ? PermissionCatalog.Sales.Handover : PermissionCatalog.Orders.ChangeStatus, ct))
+            return receipt?.Decline(ReceiptConfirmationState.NoPermission) ?? false;
         var order = await db.Orders.Include(o => o.OrderItems).SingleOrDefaultAsync(o => o.N == n, ct);
         if (order == null || Convert.ToBase64String(order.RowVersion) != version) return false;
+        if (receipt != null && (status != OrderStatus.Confirmed || order.Status != OrderStatus.Pending ||
+            issuingReceipt || readyItem.HasValue || paymentException != null || waybill != null)) return false;
         var companyN = await WarehouseCutover.ActiveCompanyAsync(db, ct);
         var firstHandoff = order.Status == OrderStatus.Confirmed && status is OrderStatus.Shipped or OrderStatus.Delivered;
         var internalIssue = firstHandoff && companyN.HasValue &&
@@ -157,6 +172,12 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         if (waybill != null) order.WaybillNumber = waybill;
         var now = clock.GetUtcNow().UtcDateTime;
         var paid=await db.OrderPayments.Where(p=>p.OrderN==n).SumAsync(p=>(decimal?)p.Amount,ct)??0m;
+        if (receipt != null)
+        {
+            if (order.ExpiresAtUtc <= now)
+                await db.Entry(order).Collection(o => o.Payments).LoadAsync(ct);
+            if (!await receipt.EligibleAsync(db, order, paid, ct)) return false;
+        }
         if (order.Status == OrderStatus.Pending && order.ExpiresAtUtc <= now && paid<=0) return false;
         var recheckDeposit = !trackingOnly && RechecksDeposit(order, status);
         var bankBeforeDispatch = !trackingOnly && status == OrderStatus.Shipped &&
@@ -194,12 +215,18 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
             }
         }
         if (!companyN.HasValue && !trackingOnly && (firstHandoff || status is OrderStatus.Confirmed or OrderStatus.Cancelled) &&
-            !await CatalogueOrderStock.ApplyAsync(db, order, status, now, ct)) return false;
-        db.Set<OrderEvent>().Add(new OrderEvent { OrderN = order.N, Action = trackingOnly ? "WaybillUpdated" : "StatusChanged", ActorId = actorId, Status = status, OccurredAtUtc = now });
+            !await CatalogueOrderStock.ApplyAsync(db, order, status, now, ct))
+            return receipt?.Decline(ReceiptConfirmationState.StockUnavailable) ?? false;
+        db.Set<OrderEvent>().Add(new OrderEvent
+        {
+            OrderN = order.N, Action = trackingOnly ? "WaybillUpdated" : "StatusChanged", ActorId = actorId,
+            Status = status, OccurredAtUtc = now,
+            Details = receipt == null ? null : System.Text.Json.JsonSerializer.Serialize(new { AutoConfirmed = true, receipt.PaymentN })
+        });
         order.Status = status;
         if (companyN.HasValue && !trackingOnly && status == OrderStatus.Confirmed &&
             !await WarehouseReservations.AllocateAsync(db, companyN.Value, order, true, actorId, now, ct))
-            return false;
+            return receipt?.Decline(ReceiptConfirmationState.StockUnavailable) ?? false;
         if (internalIssue)
         {
             var actorName = await identity.Users.Where(u => u.Id == actorId).Select(u => u.DisplayName).SingleAsync(ct);

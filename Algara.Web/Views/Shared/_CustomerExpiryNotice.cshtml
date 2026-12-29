@@ -1,0 +1,15 @@
+﻿@model Algara.Web.ViewModels.CustomerExpiryNotice
+@inject TimeProvider Clock
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@{
+    var now = Clock.GetUtcNow().UtcDateTime;
+    var elapsed = Model.Elapsed(now);
+}
+<div class="orderExpiry @(Model.Paid > 0m ? "orderExpiryPaid" : null)" role="note">
+    @if (Model.Paid <= 0m)
+    {
+        <strong>@T[elapsed ? "ExpiryPast" : "ExpiryDeadline"] <client-time utc="@Model.DeadlineUtc"></client-time></strong>
+        @if (!elapsed) { <span>@T["ExpiresIfUnpaid"]</span> }
+    }
+    <span>@T[Model.MessageKey(now)]</span>
+</div>

@@ -12,6 +12,19 @@
     font-variant-numeric: tabular-nums;
     font-size: 15px;
 }
+.orderExpiry {
+    display: grid;
+    gap: 3px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    border-left: 3px solid #b87545;
+    background: #faf6f0;
+    color: #584739;
+    font: 400 14px/1.5 "Segoe UI", Arial, sans-serif;
+    overflow-wrap: anywhere;
+}
+.orderExpiryPaid { border-color: #42735f; background: #f0f6f1; color: #285d4b; }
+.orderExpiry strong { font-weight: 600; }
 .orderPay h2 {
     font: 400 clamp(24px, 2vw, 32px)/1.15 Georgia, "Times New Roman", serif;
     letter-spacing: -.03em;

@@ -7,6 +7,54 @@ namespace Algara.Web.Services.Checkout;
 
 public static class OrderStatusEmail
 {
+    private static string Deadline(DateTime utc) => OrderTime.InSofia(utc)
+        .ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    public static string PendingNotice(Order order, OrderPaymentPlan? plan)
+    {
+        if (order.Status != OrderStatus.Pending || order.ExpiresAtUtc is not DateTime expiry || plan?.Paid > 0m)
+            return "";
+        return PendingText(expiry, plan?.UpfrontDue);
+    }
+
+    private static string PendingText(DateTime expiry, decimal? upfront)
+    {
+        var date = Deadline(expiry);
+        var notice = $"\n\nАко до {date} ч. (София) поръчката остане непотвърдена и без отчетена сума, ще се анулира автоматично." +
+            $"\nIf your order is still unconfirmed with no payment on record by {date} (Sofia time), it will be cancelled automatically.";
+        return notice + (upfront switch
+        {
+            0m => "\nНе се изисква авансово плащане. Очаквайте потвърждение от нас. / No advance payment is required. Please wait for our confirmation.",
+            > 0m => "\nАко вече сте превели сумата, свържете се с нас, преди да платите отново. / If you have already made a transfer, contact us before paying again.",
+            _ => "\nСвържете се с нас при въпроси за потвърждението. / Please contact us with any questions about confirmation."
+        });
+    }
+
+    internal static EmailOutboxMessage? ExpiryReminder(EmailOutboxFactory outbox, Order order,
+        OrderPaymentAssessment terms, DateTime now)
+    {
+        if (order.Status != OrderStatus.Pending || !EmailOutboxFactory.IsMailbox(order.ContactEmail) ||
+            order.ExpiresAtUtc is not DateTime expiry || expiry <= now || expiry <= DateTime.UtcNow) return null;
+        var text = "Поръчката все още очаква потвърждение. / Your order is still awaiting confirmation." +
+            PendingText(expiry, terms.KnownTerms ? terms.Required : null);
+        try
+        {
+            return Message(outbox, order, text, reminder: true);
+        }
+        catch (ArgumentException) when (expiry <= DateTime.UtcNow)
+        {
+            // The final instant elapsed while sealing the outbox payload.
+            return null;
+        }
+    }
+
+    private static string CancellationReason(Order order)
+    {
+        var deadline = order.ExpiresAtUtc is DateTime expiry ? $" ({Deadline(expiry)}, Sofia)" : "";
+        return $"Поръчката бе анулирана автоматично след изтичане на срока{deadline}. Към момента на анулиране тя беше непотвърдена и платената сума по нея беше нула." +
+            $" / Your order was cancelled automatically after the deadline{deadline}. At cancellation, the order was unconfirmed and no funds remained on it.";
+    }
+
     public static EmailOutboxMessage? Create(EmailOutboxFactory outbox, Order order, bool expired = false,
         OrderPaymentPlan? payment = null, bool splitRequested = false)
     {
@@ -15,7 +63,7 @@ public static class OrderStatusEmail
         {
             OrderStatus.Confirmed => "Поръчката е потвърдена. / Your order has been confirmed.",
             OrderStatus.Shipped => "Поръчката е изпратена. / Your order has been dispatched.",
-            OrderStatus.Cancelled when expired => "Поръчката е анулирана, защото не беше потвърдена в рамките на 7 дни. / Your order was cancelled because it was not confirmed within 7 days.",
+            OrderStatus.Cancelled when expired => CancellationReason(order),
             OrderStatus.Cancelled => "Поръчката е анулирана. / Your order has been cancelled.",
             _ => null
         };
@@ -26,6 +74,11 @@ public static class OrderStatusEmail
             text += LeadTimes.Read(order)?.EmailText(order, splitRequested);
         if (payment != null && order.Status is OrderStatus.Confirmed or OrderStatus.Shipped)
             text += payment.EmailText();
+        return Message(outbox, order, text);
+    }
+
+    private static EmailOutboxMessage Message(EmailOutboxFactory outbox, Order order, string text, bool reminder = false)
+    {
         var test = false;
         if (order.DeliverySnapshot != null)
         {
@@ -36,8 +89,10 @@ public static class OrderStatusEmail
             }
             catch (JsonException) { /* Legacy snapshots must not prevent a status notification. */ }
         }
-        if (test && text != null) text = "Тестова куриерска калкулация. / Test courier quote. " + text;
-        return text == null ? null : outbox.Create(order.ContactEmail!, (test ? "[TEST] " : "") + "Algara / Алгара — #" + order.N,
-            text, null, null, null);
+        if (test) text = "Тестова куриерска калкулация. / Test courier quote. " + text;
+        var subject = (test ? "[TEST] " : "") + "Algara / Алгара — #" + order.N;
+        if (reminder) subject += " · Напомняне / Reminder";
+        return outbox.Create(order.ContactEmail!, subject, text, null, reminder ? order.ExpiresAtUtc : null, null,
+            expiryReminderOrderN: reminder ? order.N : null);
     }
 }

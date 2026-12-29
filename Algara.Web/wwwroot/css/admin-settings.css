@@ -52,6 +52,26 @@
 .cfg-doc-option .cfg-switch {width:100%;justify-content:space-between;font-size:16px}
 .cfg-doc-option input:disabled {opacity:.55;cursor:not-allowed}
 .cfg-documents .cfg-foot small {flex:1 1 270px;margin:0}
+.cfg-automation-timing {container-type:inline-size}
+.cfg-automation-fields {grid-template-columns:1fr 1.1fr 1.9fr;column-gap:clamp(18px,3cqi,32px)}
+.cfg-automation-fields>div {display:grid;grid-template-rows:subgrid;grid-row:span 3;row-gap:0}
+.cfg-automation-fields .cfg-switch {display:flex;margin:0;font-weight:500}
+@container (width > 620px) {
+    .cfg-automation-fields .cfg-overdue {grid-template-columns:minmax(0,1fr) auto;column-gap:16px}
+    .cfg-automation-fields .cfg-switch {display:contents;font-size:inherit}
+    .cfg-automation-fields .cfg-switch strong {align-self:start;font-weight:600}
+    .cfg-automation-fields input {align-self:center}
+    .cfg-automation-fields .cfg-switch input {grid-column:2;grid-row:2}
+    .cfg-automation-fields .cfg-overdue small {grid-row:2/4;margin-top:0}
+}
+@container (max-width:620px) {
+    .cfg-automation-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .cfg-automation-fields .cfg-overdue {grid-column:1/-1;display:block;grid-row:auto}
+}
+@container (max-width:430px) {
+    .cfg-automation-fields {grid-template-columns:1fr}
+    .cfg-automation-fields>div {display:block;grid-row:auto}
+}
 .cfg-handover-review {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px}
 .cfg-handover-review>div {flex:1 1 290px;min-width:0}
 .cfg-handover-review h3 {margin-top:0}

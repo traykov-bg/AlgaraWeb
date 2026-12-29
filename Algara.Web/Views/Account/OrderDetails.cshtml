@@ -3,6 +3,7 @@
 @using Algara.Web.Services.Checkout
 @using Algara.Web.Services.Shipping
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@inject TimeProvider Clock
 @{
     var order = Model.Order;
     var heading = T["Number", order.N];
@@ -60,7 +61,11 @@
                     }
                 </ol>
             }
-            @if (!Model.IsShared && Model.Payment is { } payment)
+            @if (!Model.IsShared && Model.Expiry is { } expiry)
+            {
+                <partial name="_CustomerExpiryNotice" model="expiry" />
+            }
+            @if (!Model.IsShared && Model.Expiry?.Elapsed(Clock.GetUtcNow().UtcDateTime) != true && Model.Payment is { } payment)
             {
                 <partial name="_CustomerOrderPayment" model="payment" />
             }

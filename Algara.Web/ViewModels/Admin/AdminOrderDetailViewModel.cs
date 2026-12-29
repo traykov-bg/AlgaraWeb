@@ -22,6 +22,7 @@ namespace Algara.Web.ViewModels.Admin
         public string? OfferDescription { get; set; }
         public IReadOnlyDictionary<int, string?> Images { get; set; } = new Dictionary<int, string?>();
         public decimal? Paid { get; set; }
+        public AdminOrderUpfrontNotice? UpfrontNotice { get; set; }
         public decimal? RequiredDeposit { get; set; }
         public IReadOnlyList<ScheduleCalendarVisit> Visits { get; set; } = [];
         public IReadOnlyDictionary<string, string> ActorNames { get; set; } = new Dictionary<string, string>();
