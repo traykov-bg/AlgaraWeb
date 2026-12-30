@@ -13,7 +13,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Algara.Web.Services.Checkout;
 
-public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, EmailOutboxFactory outbox)
+public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, EmailOutboxFactory outbox,
+    Microsoft.Extensions.Options.IOptions<StoreContactOptions>? contact = null, IWebHostEnvironment? environment = null)
 {
     public string? StockError { get; private set; }
 
@@ -246,7 +247,10 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         }
         var instructions = !trackingOnly && status is OrderStatus.Confirmed or OrderStatus.Shipped
             ? await OrderPaymentPlan.LoadAsync(db, order, ct) : null;
-        var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order, payment: instructions, splitRequested: splitRequested);
+        var images = !trackingOnly && status == OrderStatus.Confirmed && EmailOutboxFactory.IsMailbox(order.ContactEmail)
+            ? await ConfirmationThumbnails.LoadAsync(db, order, environment, ct) : null;
+        var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order, payment: instructions,
+            splitRequested: splitRequested, paid: paid, contact: contact?.Value, images: images);
         if (message != null) identity.EmailOutboxMessages.Add(message);
         return true;
     }

@@ -14,6 +14,7 @@
   <data name="Information" xml:space="preserve"><value>Information</value></data>
   <data name="Terms" xml:space="preserve"><value>Terms</value></data>
   <data name="Privacy" xml:space="preserve"><value>Privacy</value></data>
+  <data name="TermsUpdated" xml:space="preserve"><value>Last updated {0} · Full text in Bulgarian</value></data>
   <data name="LegalRevision" xml:space="preserve"><value>Last updated {0} · Version {1} · Full text in Bulgarian</value></data>
   <data name="Contents" xml:space="preserve"><value>Contents</value></data>
   <data name="BackToTop" xml:space="preserve"><value>Back to top</value></data>

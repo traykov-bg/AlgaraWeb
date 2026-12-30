@@ -1,5 +1,6 @@
 ﻿using Algara.Identity.Models;
 using Algara.Identity.Services;
+using Algara.Identity.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -61,8 +62,45 @@ public sealed class UserServiceRegistrationTests
         Assert.Equal("IX_Users_Email", index.GetDatabaseName());
     }
 
+    [Fact]
+    public async Task Registration_SavesAccountAndThreeRealChoicesTogether()
+    {
+        using var context = new IdentityServiceTestContext();
+        // Observe the insert before the mock accepts changes without generating SQL identity values.
+        List<UserConsent> entries = [];
+        context.OnSave = () =>
+        {
+            var account = Assert.Single(context.ChangeTracker.Entries<ApplicationUser>());
+            Assert.Equal(EntityState.Added, account.State);
+            var rows = context.ChangeTracker.Entries<UserConsent>().ToList();
+            Assert.All(rows, row =>
+            {
+                Assert.Equal(EntityState.Added, row.State);
+                Assert.Equal(account.Property(u => u.N).CurrentValue, row.Property(c => c.UserN).CurrentValue);
+            });
+            entries = rows.Select(e => e.Entity).ToList();
+        };
+        var user = await new UserService(context, NullLogger<UserService>.Instance).RegisterUserAsync(Data());
+        Assert.NotNull(user);
+        Assert.Equal(1, context.SaveCount);
+        Assert.Equal(3, entries.Count);
+        Assert.All(entries, c => Assert.Same(user, c.User));
+        Assert.DoesNotContain(entries, c => c.ConsentType == ConsentTypes.Age18);
+    }
+
+    [Fact]
+    public async Task Registration_WithoutAcceptance_DoesNotSaveAUserOrConsent()
+    {
+        using var context = new IdentityServiceTestContext();
+        var data = Data();
+        data.TermsAccepted = false;
+        Assert.Null(await new UserService(context, NullLogger<UserService>.Instance).RegisterUserAsync(data));
+        Assert.Equal(0, context.SaveCount);
+    }
+
     private static RegistrationData Data() => new()
     {
+        TermsAccepted = true,
         Email = "customer@example.test",
         Password = "abcdef",
         FirstName = "Ива",

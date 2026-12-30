@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="WithdrawHere" xml:space="preserve"><value>Откажете се от поръчката тук</value></data>
+  <data name="Title" xml:space="preserve"><value>Отказ от поръчка</value></data>
+  <data name="StepOne" xml:space="preserve"><value>Стъпка 1 от 2</value></data>
+  <data name="StepTwo" xml:space="preserve"><value>Стъпка 2 от 2</value></data>
+  <data name="Intro" xml:space="preserve"><value>Не е нужно да влизате в профил или да посочвате причина. Ще прегледате изявлението си, преди да го изпратите.</value></data>
+  <data name="Name" xml:space="preserve"><value>Име и фамилия</value></data>
+  <data name="Email" xml:space="preserve"><value>Имейл за потвърждение</value></data>
+  <data name="Contract" xml:space="preserve"><value>Номер или описание на поръчката</value></data>
+  <data name="ContractHint" xml:space="preserve"><value>Ако не знаете номера, посочете например датата на покупката и модела на стоката.</value></data>
+  <data name="Items" xml:space="preserve"><value>Стоки при частичен отказ</value></data>
+  <data name="Optional" xml:space="preserve"><value>(по избор)</value></data>
+  <data name="ItemsHint" xml:space="preserve"><value>Оставете полето празно за отказ от цялата поръчка. За частичен отказ посочете само стоките и броя им.</value></data>
+  <data name="Review" xml:space="preserve"><value>Преглед на изявлението</value></data>
+  <data name="ReviewTitle" xml:space="preserve"><value>Преглед на отказа</value></data>
+  <data name="CheckDetails" xml:space="preserve"><value>Проверете данните си. С потвърждаването ще изпратите изявлението си до „Алгара дизайн“ ЕООД.</value></data>
+  <data name="Scope" xml:space="preserve"><value>Обхват на отказа</value></data>
+  <data name="Entire" xml:space="preserve"><value>Цялата поръчка</value></data>
+  <data name="ConfirmWithdrawal" xml:space="preserve"><value>Потвърждавам отказа</value></data>
+  <data name="Edit" xml:space="preserve"><value>Редактиране на данните</value></data>
+  <data name="Received" xml:space="preserve"><value>Получихме изявлението Ви</value></data>
+  <data name="Reference" xml:space="preserve"><value>Номер на отказа</value></data>
+  <data name="ReceivedAt" xml:space="preserve"><value>Получено на (софийско време)</value></data>
+  <data name="MailPending" xml:space="preserve"><value>Записахме отказа Ви. Ще изпратим потвърждение по имейл. Можете да изтеглите копие още сега.</value></data>
+  <data name="MailAccepted" xml:space="preserve"><value>Предадохме потвърждението за изпращане по имейл. Можете да изтеглите копие и оттук.</value></data>
+  <data name="MailFailed" xml:space="preserve"><value>Записахме отказа Ви, но не успяхме да изпратим потвърждението по имейл. Изтеглете копие оттук или се свържете с нас.</value></data>
+  <data name="Download" xml:space="preserve"><value>Изтеглете потвърждението (.txt)</value></data>
+  <data name="AnotherWay" xml:space="preserve"><value>Отказ по имейл</value></data>
+  <data name="EmailAlternative" xml:space="preserve"><value>Можете да изпратите изявлението си и по имейл. Посочете името си и за коя покупка се отнася отказът.</value></data>
+  <data name="Questions" xml:space="preserve"><value>Имате въпрос?</value></data>
+  <data name="ReferenceHelp" xml:space="preserve"><value>Посочете номера на отказа, когато се свързвате с нас.</value></data>
+  <data name="RightOfWithdrawal" xml:space="preserve"><value>Право на отказ и връщане на стоки</value></data>
+  <data name="Privacy" xml:space="preserve"><value>Как обработваме данните Ви</value></data>
+  <data name="Contact" xml:space="preserve"><value>Контакти</value></data>
+  <data name="InvalidName" xml:space="preserve"><value>Въведете името и фамилията си с до 120 знака.</value></data>
+  <data name="InvalidContract" xml:space="preserve"><value>Посочете номер или описание на поръчката с до 160 знака.</value></data>
+  <data name="InvalidEmail" xml:space="preserve"><value>Въведете валиден имейл адрес с до 160 знака.</value></data>
+  <data name="InvalidItems" xml:space="preserve"><value>Посочете стоките и броя им с до 400 знака или оставете полето празно за отказ от цялата поръчка.</value></data>
+  <data name="InvalidReview" xml:space="preserve"><value>Прегледът е невалиден или е изтекъл. Попълнете данните и прегледайте изявлението отново.</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>Не можем да потвърдим получаването на отказа Ви. Опитайте отново или се свържете с нас веднага.</value></data>
+</root>

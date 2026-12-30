@@ -11,6 +11,17 @@
     overflow-wrap: anywhere;
 }
 #store-main:has(.store-info) + .store-footer { margin-top: 0; }
+.ixMerchant {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 18px 48px;
+    border-top: 1px solid var(--line);
+    padding-block: clamp(24px, 3vw, 48px);
+    line-height: 1.75;
+}
+.store-info .ixMerchant h2 { font-size: clamp(26px, 2.3vw, 36px); }
 .store-info :where(h1, h2, p, address) { margin: 0; }
 .store-info :where(h1, h2) { font: 400 clamp(30px, 3vw, 48px)/1.08 var(--serif); letter-spacing: -.032em; }
 .store-info :where(button) { background: transparent; padding: 0; border: 0; color: inherit; line-height: 1.35; }
@@ -291,14 +302,14 @@ body:has(#ixDialog[open]) { overflow: hidden; }
 .ixAddressActions { display: flex; align-items: center; gap: 19px; flex-wrap: wrap; }
 .ixAddressActions .ixText { font-size: 14px; min-height: 34px; gap: 5px; }
 .ixAddressActions svg { width: 15px; height: 15px; }
-.ixAddressActions a + a:before { content: ""; width: 1px; height: 14px; background: #d8d1c7; margin-right: 13px; }
+.ixAddressActions button:not([hidden]) + a:before { content: ""; width: 1px; height: 14px; background: #d8d1c7; margin-right: 13px; }
 @media (min-width:690px) and (max-width:1000px) {
     .ixContact > .ixMain { padding-inline: 15px; gap: 12px; }
 }
 @media (max-width:760px) {
     .ixAddress address>span { font-size: 14px; }
     .ixAddressActions { gap: 12px; }
-    .ixAddressActions a + a:before { margin-right: 7px; }
+    .ixAddressActions button:not([hidden]) + a:before { margin-right: 7px; }
     .ixAddressActions .ixText { min-height: 38px; }
     .ixContacts .ixAddress { padding-bottom: 4px; }
     .ixContactRow strong span { white-space: nowrap; }
@@ -306,5 +317,5 @@ body:has(#ixDialog[open]) { overflow: hidden; }
 @media (max-width:400px) {
     .ixAddressActions { gap: 9px; }
     .ixAddressActions .ixText { font-size: 13px; }
-    .ixAddressActions a + a:before { margin-right: 4px; }
+    .ixAddressActions button:not([hidden]) + a:before { margin-right: 4px; }
 }

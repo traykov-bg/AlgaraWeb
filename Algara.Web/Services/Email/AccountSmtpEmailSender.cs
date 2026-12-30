@@ -23,6 +23,8 @@ public sealed class AccountSmtpEmailSender : IAccountEmailSender
             settings.FromName.Any(char.IsControl) || message.Subject.Any(char.IsControl) ||
             (payload.ActionUrl != null && !EmailOutboxFactory.IsActionUrl(payload.ActionUrl)))
             throw new ArgumentException("Invalid mail headers.");
+        if (payload.OrderConfirmation is { IsValid: false })
+            throw new ArgumentException("Invalid order confirmation attachment.");
         var mail = new MimeMessage
         {
             MessageId = $"outbox-{message.Id:N}@algara.invalid",
@@ -41,7 +43,11 @@ public sealed class AccountSmtpEmailSender : IAccountEmailSender
             html += "<p><a href=\"" + WebUtility.HtmlEncode(payload.ActionUrl) + "\">" + WebUtility.HtmlEncode(label) + "</a></p>";
         }
         html += "</body></html>";
-        mail.Body = new BodyBuilder { TextBody = plainText, HtmlBody = html }.ToMessageBody();
+        var builder = new BodyBuilder { TextBody = plainText, HtmlBody = html };
+        if (payload.OrderConfirmation is { } confirmation)
+            builder.Attachments.Add($"Algara-porachka-{confirmation.OrderNumber}.pdf", confirmation.Pdf,
+                new ContentType("application", "pdf"));
+        mail.Body = builder.ToMessageBody();
         return mail;
     }
 

@@ -151,6 +151,59 @@ public sealed class OrderEditingTests
     }
 
     [Fact]
+    public void SplitPreservesDistinctDocumentVersionsAndDropsTheOldBalanceRequest()
+    {
+        var order = new Order
+        {
+            TermsAcceptedAtUtc = DateTime.UnixEpoch,
+            DeliverySnapshot = """
+                {"Method":1,"Payment":"BankSplit","PaymentPlan":"v1","MerchantN":15,"BalanceRequested":true,
+                 "TermsPolicyVersion":"2.3","PrivacyPolicyVersion":"1.4"}
+                """
+        };
+        var quote = new DeliveryQuote(10, 0, DateTimeOffset.UnixEpoch);
+        foreach (var method in new[] { DeliveryMethod.Pickup, DeliveryMethod.OwnTransport })
+        {
+            var split = OrderSplitService.RevisedDestination(order, new() { Method = method }, quote);
+            using var snapshot = System.Text.Json.JsonDocument.Parse(split);
+            var root = snapshot.RootElement;
+            Assert.Equal("2.3", root.GetProperty("TermsPolicyVersion").GetString());
+            Assert.Equal("1.4", root.GetProperty("PrivacyPolicyVersion").GetString());
+            Assert.Equal("BankSplit", root.GetProperty("Payment").GetString());
+            Assert.Equal(15, root.GetProperty("MerchantN").GetInt32());
+            Assert.False(root.TryGetProperty("BalanceRequested", out _));
+        }
+        Assert.Equal(DateTime.UnixEpoch, order.TermsAcceptedAtUtc);
+    }
+
+    [Theory]
+    [InlineData(null, null, null, null)]
+    [InlineData("invalid", null, null, null)]
+    [InlineData("""{"Method":1,"Payment":"OnReceipt"}""", "staff", null, null)]
+    [InlineData("""{"Method":1,"Payment":"OnReceipt","TermsPolicyVersion":"1.0"}""", null, "1.0", null)]
+    [InlineData("""{"Method":1,"PrivacyPolicyVersion":"1.2"}""", null, null, "1.2")]
+    public void EditingAndSplittingWithoutAPaymentPlanKeepOnlyRecordedVersions(
+        string? original, string? staff, string? terms, string? privacy)
+    {
+        var order = new Order { DeliverySnapshot = original, CreatedByStaffId = staff };
+        var destination = new SplitDestination { Method = DeliveryMethod.Pickup };
+        var quote = new DeliveryQuote(10, 0, DateTimeOffset.UnixEpoch);
+        var edited = OrderEditingService.UpdateDestination(original, destination, quote);
+        var split = OrderSplitService.RevisedDestination(order, destination, quote);
+        foreach (var json in new[] { edited, split })
+        {
+            using var snapshot = System.Text.Json.JsonDocument.Parse(json);
+            var root = snapshot.RootElement;
+            Assert.False(root.TryGetProperty("PaymentPlan", out _));
+            Assert.Equal(terms != null, root.TryGetProperty("TermsPolicyVersion", out var recordedTerms));
+            Assert.Equal(privacy != null, root.TryGetProperty("PrivacyPolicyVersion", out var recordedPrivacy));
+            if (terms != null) Assert.Equal(terms, recordedTerms.GetString());
+            if (privacy != null) Assert.Equal(privacy, recordedPrivacy.GetString());
+        }
+        Assert.Null(order.TermsAcceptedAtUtc);
+    }
+
+    [Fact]
     public void HistoryReadsLegacyLineArraysAndNewSnapshotsWithoutLiveOrderData()
     {
         var legacy = OrderEditingService.ReadSnapshot("""[{"Quantity":1,"ProductName":"Old product"}]""");

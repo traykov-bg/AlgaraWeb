@@ -1,0 +1,9 @@
+﻿<Project>
+  <!-- Imported only by Build-Codex.ps1. Keep machine settings and uploads out of test copies. -->
+  <Target Name="SkipPrivateReviewOutputs" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <Content Update="appsettings*.json;wwwroot\uploads\**;wwwroot\images\uploads\**;App_Data\**"
+               CopyToOutputDirectory="Never" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -454,7 +454,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         current.Remove("ResolvedAddress");
         var next = JsonNode.Parse(OrderSplitService.DestinationSnapshot(destination, quote))!.AsObject();
         foreach (var field in next)
-            if (field.Key is not ("TermsPolicyVersion" or "Currency" or "Payment")) current[field.Key] = field.Value?.DeepClone();
+            if (field.Key is not ("TermsPolicyVersion" or "PrivacyPolicyVersion" or "Currency" or "Payment"))
+                current[field.Key] = field.Value?.DeepClone();
         return DeliverySnapshotJson.Serialize(current);
     }
 

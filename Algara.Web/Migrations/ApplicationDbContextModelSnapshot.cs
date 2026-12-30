@@ -529,6 +529,69 @@ namespace Algara.Web.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Algara.Identity.Models.ContractWithdrawal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Contract")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<Guid>("EmailMessageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("English")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Items")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ReceiptText")
+                        .IsRequired()
+                        .HasMaxLength(3000)
+                        .HasColumnType("nvarchar(3000)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("ReviewedByUserN")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmailMessageId")
+                        .IsUnique();
+
+                    b.HasIndex("SubmittedAtUtc");
+
+                    b.ToTable("ContractWithdrawals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ContractWithdrawals_Review", "([ReviewedByUserN] IS NULL AND [ReviewedAtUtc] IS NULL) OR ([ReviewedByUserN] IS NOT NULL AND [ReviewedAtUtc] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Identity.Models.CourierConfiguration", b =>
                 {
                     b.Property<int>("Id")
@@ -626,7 +689,6 @@ namespace Algara.Web.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<string>("ProtectedPayload")
-                        .HasMaxLength(32768)
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Recipient")
@@ -1087,6 +1149,17 @@ namespace Algara.Web.Migrations
                         .WithMany()
                         .HasForeignKey("UserN")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Algara.Identity.Models.ContractWithdrawal", b =>
+                {
+                    b.HasOne("Algara.Identity.Models.EmailOutboxMessage", "EmailMessage")
+                        .WithOne()
+                        .HasForeignKey("Algara.Identity.Models.ContractWithdrawal", "EmailMessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EmailMessage");
                 });
 
             modelBuilder.Entity("Algara.Identity.Models.UserAddress", b =>

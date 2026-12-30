@@ -26,7 +26,7 @@
 <data name="ConfirmWithdraw" xml:space="preserve"><value>Stop receiving marketing messages?</value></data>
 <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
 <data name="Deletion" xml:space="preserve"><value>Delete account</value></data>
-<data name="DeletionHelp" xml:space="preserve"><value>You will lose access to your account and your personal details will be anonymised. We retain your order history for accounting and warranty purposes.</value></data>
+<data name="DeletionHelp" xml:space="preserve"><value>You will lose access to your account. We will remove your name, email, phone number and saved addresses from your profile. Orders, inquiries and consent records are kept separately.</value></data>
 <data name="DeleteAccount" xml:space="preserve"><value>Delete account</value></data>
 <data name="ConfirmDelete" xml:space="preserve"><value>I understand account deletion is permanent.</value></data>
 <data name="DefaultHint" xml:space="preserve"><value>Your default address is suggested first at checkout.</value></data>
@@ -116,4 +116,11 @@
 <data name="Изберете достъпен доставчик." xml:space="preserve"><value>Choose an available provider.</value></data>
 <data name="Изберете доставчик." xml:space="preserve"><value>Choose a provider.</value></data>
 <data name="Въведете текущата парола." xml:space="preserve"><value>Enter your current password.</value></data>
+<data name="RecordedPolicies" xml:space="preserve"><value>Accepted terms and preferences</value></data>
+<data name="AcceptedTerms" xml:space="preserve"><value>Terms and conditions accepted</value></data>
+<data name="ReadNotice" xml:space="preserve"><value>Privacy policy acknowledged</value></data>
+<data name="MarketingYes" xml:space="preserve"><value>Marketing emails — yes</value></data>
+<data name="MarketingNo" xml:space="preserve"><value>Marketing emails — no</value></data>
+<data name="PolicyVersion" xml:space="preserve"><value>version {0}</value></data>
+<data name="SofiaTime" xml:space="preserve"><value>Sofia</value></data>
 </root>

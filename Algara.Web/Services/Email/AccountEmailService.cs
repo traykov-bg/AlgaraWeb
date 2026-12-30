@@ -25,8 +25,8 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
     internal async Task<ApplicationUser?> RegisterCheckoutAsync(IdentityDbContext identity, RegistrationData data, string site, CancellationToken ct)
     {
         var email = AccountEmailRules.NormalizeEmail(data.Email);
-        if (email == null || !ValidRegistration(data) || await AddressInUseAsync(identity, email, ct)) return null;
-        var user = await CreateUserAsync(identity, email, data, false, ct);
+        if (email == null || data.MarketingConsent || !ValidRegistration(data) || await AddressInUseAsync(identity, email, ct)) return null;
+        var user = await CreateUserAsync(identity, email, data, false, ct, marketingOffered: false);
         await IssueForUserAsync(identity, user, AccountEmailPurpose.EmailConfirmation, site, null, "Checkout registration", ct);
         return user;
     }
@@ -346,7 +346,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
     }
 
     private async Task<ApplicationUser> CreateUserAsync(IdentityDbContext identity, string email, RegistrationData data,
-        bool confirmed, CancellationToken cancellationToken, bool externalOnly = false)
+        bool confirmed, CancellationToken cancellationToken, bool externalOnly = false, bool marketingOffered = true)
     {
         var credential = externalOnly ? (Hash: string.Empty, Salt: string.Empty) : AccountPasswordCodec.Create(data.Password);
         var name = $"{data.FirstName.Trim()} {data.LastName.Trim()}";
@@ -361,9 +361,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
         await identity.SaveChangesAsync(cancellationToken);
         var roleN = await identity.Roles.Where(r => r.Name == "User").Select(r => r.N).SingleAsync(cancellationToken);
         identity.UserRoles.Add(new UserRole { UserN = user.N, RoleN = roleN });
-        foreach (var (type, granted) in new[] { (ConsentTypes.Terms, true), (ConsentTypes.Privacy, true), (ConsentTypes.Marketing, data.MarketingConsent) })
-            identity.UserConsents.Add(new UserConsent { UserN = user.N, ConsentType = type, Granted = granted, PolicyVersion = data.PolicyVersion,
-                ConsentedAt = Now, IpAddress = data.IpAddress, UserAgent = data.UserAgent });
+        identity.UserConsents.AddRange(data.Consents(user.N, Now, marketingOffered));
         return user;
     }
 

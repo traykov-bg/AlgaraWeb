@@ -66,7 +66,8 @@ public static class OrderStatusEmail
     }
 
     public static EmailOutboxMessage? Create(EmailOutboxFactory outbox, Order order, bool expired = false,
-        OrderPaymentPlan? payment = null, bool splitRequested = false)
+        OrderPaymentPlan? payment = null, bool splitRequested = false, decimal? paid = null,
+        StoreContactOptions? contact = null, IReadOnlyDictionary<int, byte[]>? images = null)
     {
         if (!EmailOutboxFactory.IsMailbox(order.ContactEmail)) return null;
         var text = order.Status switch
@@ -84,10 +85,26 @@ public static class OrderStatusEmail
             text += LeadTimes.Read(order)?.EmailText(order, splitRequested);
         if (payment != null && order.Status is OrderStatus.Confirmed or OrderStatus.Shipped)
             text += payment.EmailText(order);
-        return Message(outbox, order, text);
+        OrderConfirmationAttachment? attachment = null;
+        if (order.Status == OrderStatus.Confirmed)
+        {
+            // Freeze the exact edition, payment and delivery promises with this status transition.
+            // A retry never re-reads the order, current catalogue or website.
+            var terms = ConfirmationTerms.For(order);
+            var details = ConfirmationDetails.From(order, payment, splitRequested, paid);
+            var document = ConfirmationPdf.Create(order, details, terms, contact ?? new StoreContactOptions(), images);
+            attachment = new(order.N, document);
+            text += terms != null
+                ? "\n\nВ приложения PDF ще намерите поръчката, Общите условия и формуляра за отказ." +
+                  "\nThe attached PDF contains your order, the terms and conditions and a withdrawal form in Bulgarian."
+                : "\n\nКъм писмото е приложено потвърждение на поръчката в PDF формат." +
+                  "\nYour order confirmation is attached as a PDF in Bulgarian.";
+        }
+        return Message(outbox, order, text, attachment: attachment);
     }
 
-    private static EmailOutboxMessage Message(EmailOutboxFactory outbox, Order order, string text, bool reminder = false)
+    private static EmailOutboxMessage Message(EmailOutboxFactory outbox, Order order, string text, bool reminder = false,
+        OrderConfirmationAttachment? attachment = null)
     {
         var test = false;
         if (order.DeliverySnapshot != null)
@@ -103,6 +120,6 @@ public static class OrderStatusEmail
         var subject = (test ? "[TEST] " : "") + "Algara / Алгара — #" + order.N;
         if (reminder) subject += " · Напомняне / Reminder";
         return outbox.Create(order.ContactEmail!, subject, text, null, reminder ? order.ExpiresAtUtc : null, null,
-            expiryReminderOrderN: reminder ? order.N : null);
+            expiryReminderOrderN: reminder ? order.N : null, orderConfirmation: attachment);
     }
 }

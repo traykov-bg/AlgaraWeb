@@ -4,7 +4,9 @@
 @using Algara.Web.Localization
 @inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<InformationResources> Info
 @{
+    var pickupAddress = $"{Info["Street"]}, {Info["City"]}";
     var ownTransport = Model.AllowOwnTransport;
     var granted = ownTransport && !string.IsNullOrEmpty(Model.TransportFallbackToken);
     var conditional = granted || !ownTransport && Model.CanOfferFallback;
@@ -27,7 +29,7 @@
             <input type="radio" name="DeliveryChoice" value="0" data-label="@T["Pickup"]"
                    checked="@(!staff || !needsChoice && Model.Method == DeliveryMethod.Pickup)" required="@staff" />
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v11h16V10M2 8l2-5h16l2 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0ZM9 21v-7h6v7"/></svg>
-            <span><b>@T["Pickup"]</b><small>@DeliverySettingsService.OriginAddress</small></span>
+            <span><b>@T["Pickup"]</b><small>@pickupAddress</small></span>
         </label>
         @if (ownTransport || conditional)
         {
@@ -54,7 +56,7 @@
            hidden="@(!granted || Model.Method is DeliveryMethod.Pickup or DeliveryMethod.OwnTransport)">@T["TransportAlternative"]</p>
         <p id="delivery-fallback-reset" class="checkout-delivery-note checkout-fallback" role="status" hidden>@T["TransportRetry"]</p>
     }
-    <input type="hidden" name="@Html.NameFor(m => m.Method)" id="delivery-method" value="@(needsChoice ? "" : ((int)Model.Method).ToString())" data-pickup-address="@DeliverySettingsService.OriginAddress" />
+    <input type="hidden" name="@Html.NameFor(m => m.Method)" id="delivery-method" value="@(needsChoice ? "" : ((int)Model.Method).ToString())" data-pickup-address="@pickupAddress" />
     @if (staff)
     {
         <p id="delivery-unavailable" class="checkout-delivery-note" role="alert" hidden="@(!needsChoice)">@T["InvalidMethod"]</p>

@@ -636,6 +636,7 @@ namespace Algara.Web.Controllers
             {
                 Rows = rows, StatusFilter = status, Search = search, Counts = counts, Delivery = delivery, SalesActive = salesActive,
                 SplitRequested = splitRequested, SplitRequestCount = splitCount,
+                ActiveWithdrawalCount = await _identityDb.ContractWithdrawals.CountAsync(AdminWithdrawalList.NeedsAttention, ct),
                 Overdue = overdue, OverdueCount = canViewPayments ? overdueIds.Length : null, NotifyOverdue = notifyOverdue,
                 Page = page, Pages = pages, PageSize = pageSize, Count = count
             });

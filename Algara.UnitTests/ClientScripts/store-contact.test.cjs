@@ -4,6 +4,41 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const script = fs.readFileSync(require.resolve('../../Algara.Web/wwwroot/js/store-contact.js'), 'utf8');
 
+test('the contact page defers Google Maps while keeping direct map and directions links', () => {
+    const view = fs.readFileSync(require.resolve('../../Algara.Web/Views/Home/Contact.cshtml'), 'utf8');
+    const frame = view.match(/<iframe\b[^>]*id="ixLocation"[^>]*>/)[0];
+    assert.doesNotMatch(frame, /\ssrc\s*=/);
+    assert.match(frame, /\sdata-src="@embed"/);
+    assert.match(frame, /\shidden\b/);
+    assert.match(view, /href="@map"/);
+    assert.match(view, /href="@directions"/);
+});
+
+test('only an explicit map request loads the iframe, even without dialog support', () => {
+    const loads = [];
+    const map = {
+        hidden: true, dataset: { src: 'https://maps.example.test/store' },
+        set src(value) { loads.push(value); },
+        focus() { this.focused = true; },
+        scrollIntoView() { this.scrolled = true; }
+    };
+    const button = {
+        hidden: true,
+        addEventListener(name, callback) { this[name] = callback; }
+    };
+    const nodes = { ixLocation: map, ixShowMap: button };
+    vm.runInNewContext(script, { document: { getElementById: name => nodes[name] } });
+    assert.equal(button.hidden, false);
+    assert.equal(map.hidden, true);
+    assert.deepEqual(loads, []);
+    button.click();
+    assert.equal(map.hidden, false);
+    assert.equal(map.focused, true);
+    assert.equal(map.scrolled, true);
+    button.click();
+    assert.deepEqual(loads, [map.dataset.src]);
+});
+
 function page({ inbox = false, search = '', result = 202 } = {}) {
     const nodes = {};
     const get = name => nodes[name] ??= {

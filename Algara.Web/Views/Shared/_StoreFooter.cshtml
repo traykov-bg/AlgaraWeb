@@ -1,5 +1,6 @@
 ﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> Withdrawal
 @{
     var english = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
     var returnUrl = ViewData["LanguageReturnUrl"] as string ?? Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
@@ -25,8 +26,13 @@
                 <h2>@Store["Information"]</h2>
                 <a asp-controller="Home" asp-action="Terms">@Store["Terms"]</a>
                 <a asp-controller="Home" asp-action="Privacy">@Store["Privacy"]</a>
+                <a class="fw-semibold" asp-controller="Withdrawals" asp-action="Index">@Withdrawal["WithdrawHere"]</a>
                 <form class="algara-language-selector" asp-controller="Language" asp-action="Select" method="post">
                     <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    @if (ViewData["WithdrawalLanguageToken"] is string withdrawalToken)
+                    {
+                        <input type="hidden" name="withdrawalToken" value="@withdrawalToken" />
+                    }
                     <button type="submit" name="language" lang="@(english ? "bg" : "en")" value="@(english ? "bg" : "en")">
                         @(english ? "Български" : "English")
                     </button>

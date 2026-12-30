@@ -1,5 +1,19 @@
 ﻿(() => {
     'use strict';
+    const map = document.getElementById('ixLocation');
+    const showMap = document.getElementById('ixShowMap');
+    if (showMap && map?.dataset.src) {
+        showMap.hidden = false;
+        showMap.addEventListener('click', () => {
+            if (map.hidden) {
+                map.src = map.dataset.src;
+                map.hidden = false;
+            }
+            map.focus();
+            map.scrollIntoView({ block: 'center' });
+        });
+    }
+
     const dialog = document.getElementById('ixDialog');
     if (!dialog?.showModal) return;
     const write = document.getElementById('ixWrite');

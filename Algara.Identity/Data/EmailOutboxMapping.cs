@@ -20,7 +20,8 @@ public static class EmailOutboxMapping
             b.Property(m => m.Id).ValueGeneratedNever();
             b.Property(m => m.Recipient).HasMaxLength(256).IsRequired();
             b.Property(m => m.Subject).HasMaxLength(200).IsRequired();
-            b.Property(m => m.ProtectedPayload).HasMaxLength(32768);
+            // The SQL column is already nvarchar(max). Envelope and body limits live in EmailOutboxFactory.
+            b.Property(m => m.ProtectedPayload).HasColumnType("nvarchar(max)");
             b.Property(m => m.State).HasMaxLength(20).IsRequired();
             b.Property(m => m.LastError).HasMaxLength(100);
             b.HasIndex(m => new { m.State, m.NextAttemptAtUtc, m.LeaseUntilUtc });

@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Algara.Data.Data;
 using Algara.Data.Models;
 using Algara.Identity.Authorization;
@@ -149,13 +150,17 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    form.RemainingBy=LeadTimes.SplitDeadline(originalTiming,goods,form.Quantities,form.Remaining.Method,false,splitOn);
    form.SeparatedBy=LeadTimes.SplitDeadline(originalTiming,goods,form.Quantities,form.Separated.Method,true,splitOn);
   }
+  var remainingDestination=RevisedDestination(order,form.Remaining,left.Quote,posActive);
+  var separatedDestination=RevisedDestination(order,form.Separated,right.Quote,posActive);
+  if(remainingDestination.Length>4000 || separatedDestination.Length>4000)
+   return Fail("Данните за доставка са твърде дълги. Проверете адресите на двете поръчки.");
   var fingerprint=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
    n,form.Version,Actor=actor.FindFirstValue(ClaimTypes.NameIdentifier),Session=actor.FindFirstValue("SessionId"),Stamp=actor.FindFirstValue("SecurityStamp"),form.Reason,
    PaymentAmount=paymentAmount,Paid=paid,form.PaymentException,form.RemainingBy,form.SeparatedBy,
    Quantities=form.Quantities.OrderBy(p=>p.Key),Services=form.ServiceAmounts.OrderBy(p=>p.Key),ZeroServices=form.ZeroServiceItems.Order(),
    LeftDelivery=leftDelivery==null?null:new {leftDelivery.ProductN,leftDelivery.ProductName,leftDelivery.Sku,leftDelivery.ServiceRole,leftDelivery.UnitPrice,leftDelivery.CatalogUnitPrice},
    RightDelivery=rightDelivery==null?null:new {rightDelivery.ProductN,rightDelivery.ProductName,rightDelivery.Sku,rightDelivery.ServiceRole,rightDelivery.UnitPrice,rightDelivery.CatalogUnitPrice},
-   Left=DestinationSnapshot(form.Remaining,left.Quote),Right=DestinationSnapshot(form.Separated,right.Quote!),
+   Left=remainingDestination,Right=separatedDestination,
    LeftCollection=left.Quote.CashOnDelivery,RightCollection=right.Quote.CashOnDelivery,
    LeftTotal=left.Quote.Total,RightTotal=right.Quote!.Total,form.RemainingPayment,form.SeparatedPayment
   }))));
@@ -174,7 +179,7 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   var child=new Order{CreateById=actorId,InquiryN=order.InquiryN,InquiryOfferN=order.InquiryOfferN,SplitFromN=order.N,UserN=order.UserN,PartnerN=order.PartnerN,PartnerSnapshot=order.PartnerSnapshot,CreationChannel=SplitChannel(order.CreationChannel),CreatedByStaffId=order.CreatedByStaffId,SubmissionId=guest.Id,GuestTokenHash=guest.Hash,ContactName=order.ContactName,
    ContactEmail=order.ContactEmail,ContactPhone=order.ContactPhone,Comment=order.Comment,InvoiceDetails=order.InvoiceDetails,
    Status=OrderStatus.Confirmed,CreatedAt=now,ConfirmedAtUtc=order.ConfirmedAtUtc,TermsAcceptedAtUtc=order.TermsAcceptedAtUtc,
-   DeliverySnapshot=RevisedDestination(order,form.Separated,right.Quote,posActive)};
+   DeliverySnapshot=separatedDestination};
   child.DepositPercent=order.DepositPercent;child.DepositExempt=order.DepositExempt;child.DeferredPaymentDays=order.DeferredPaymentDays;
   if(paymentAmount>right.Quote.Total || paid-paymentAmount>left.Quote.Total) return Fail("Разпределеното плащане надвишава стойността на една от поръчките.");
   var percent = order.DepositPercent ?? 50m;
@@ -205,7 +210,6 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   }
   if(leftDelivery!=null)order.OrderItems.Add(leftDelivery);
   if(rightDelivery!=null)child.OrderItems.Add(rightDelivery);
-  var remainingDestination=RevisedDestination(order,form.Remaining,left.Quote,posActive);
   var deliveryAddressChanged=Scheduling.VisitRules.DeliveryDestinationChanged(order.DeliverySnapshot,remainingDestination);
   order.DeliverySnapshot=remainingDestination;order.RecordUpdate(actorId, now);
   await Scheduling.OrderVisitChanges.ReconcileAsync(db,order,actorId,now,form.Reason,ct,deliveryAddressChanged);
@@ -249,21 +253,27 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
 
  internal static string RevisedDestination(Order order, SplitDestination destination, DeliveryQuote quote, bool posActive = false)
  {
-  var snapshot = DestinationSnapshot(destination, quote);
+  var current = JsonNode.Parse(DestinationSnapshot(destination, quote))!.AsObject();
+  var stored = OrderSnapshotJson.Read(order.DeliverySnapshot);
+  // Splitting is not a new acceptance. Keep each recorded revision even without a payment plan.
+  foreach (var key in new[] { "TermsPolicyVersion", "PrivacyPolicyVersion" })
+   if (stored.Field(key) is { ValueKind: not JsonValueKind.Undefined } version)
+    current[key] = JsonNode.Parse(version.GetRawText());
   var original = CheckoutPayment.Choice(order, includeStaff: true);
   var choice = CheckoutPayment.RevisedChoice(original, destination.Method, quote.Total, posActive);
-  if (choice == null || choice == CheckoutPayment.Receipt && CheckoutPayment.Choice(order) == null) return snapshot;
-  var current = System.Text.Json.Nodes.JsonNode.Parse(snapshot)!.AsObject();
-  current["Payment"] = choice;
-  current["PaymentPlan"] = "v1";
-  var merchant = OrderSnapshotJson.Read(order.DeliverySnapshot).Field("MerchantN");
-  if (merchant.ValueKind == System.Text.Json.JsonValueKind.Number && merchant.TryGetInt32(out var id))
-   current["MerchantN"] = id;
+  if (choice != null && (choice != CheckoutPayment.Receipt || CheckoutPayment.Choice(order) != null))
+  {
+   current["Payment"] = choice;
+   current["PaymentPlan"] = "v1";
+   var merchant = stored.Field("MerchantN");
+   if (merchant.ValueKind == JsonValueKind.Number && merchant.TryGetInt32(out var id))
+    current["MerchantN"] = id;
+  }
   return DeliverySnapshotJson.Serialize(current);
  }
 
  public static string DestinationSnapshot(SplitDestination destination,DeliveryQuote quote)=>DeliverySnapshotJson.Serialize(new{
-  destination.Method,Currency="EUR",Payment="OnReceipt",TermsPolicyVersion="1.0",
+  destination.Method,Currency="EUR",Payment="OnReceipt",
   SettlementCode=destination.Method==DeliveryMethod.Pickup?null:destination.SettlementCode,
   City=destination.Method==DeliveryMethod.Pickup?null:quote.SettlementName ?? destination.City,
   PostalCode=destination.Method==DeliveryMethod.Pickup||DeliveryQuoteService.IsOffice(destination.Method)?null:destination.PostalCode,

@@ -1,0 +1,24 @@
+﻿@inject Microsoft.Extensions.Options.IOptions<Algara.Web.Services.Email.StoreContactOptions> Settings
+@{
+    var contact = Settings.Value;
+    var contactPage = ViewData["StoreContact"] is true;
+    var english = contactPage && System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+}
+@* Published company identity. Never source personal contacts or bank details from the partner register. *@
+<p>
+    <strong lang="bg">„Алгара дизайн“ ЕООД</strong><br />
+    @(english ? "Registered office" : "Седалище и адрес на управление") ·
+    @(english ? "58 Georgi Dimitrov St, Brezovo, Bulgaria" : "гр. Брезово, ул. „Георги Димитров“ № 58, България")<br />
+    @(english ? "Bulgarian Commercial Register, UIC" : "Търговски регистър, ЕИК") 208361442<br />
+    @(english ? "VAT number" : "ДДС номер") BG208361442
+    @if (!contactPage)
+    {
+        <br />
+        <a href="mailto:@contact.PublicEmail">@contact.PublicEmail</a>
+        @if (contact.DialNumber is string phone)
+        {
+            <br />
+            <a href="tel:@phone">@contact.Phone</a>
+        }
+    }
+</p>

@@ -19,6 +19,11 @@
 <header class="aw-heading">
     <h1 class="admin-title">Поръчки</h1>
     <div class="aw-actions">
+        <a asp-controller="AdminWithdrawals" asp-action="Index" class="btn btn-outline-primary" staff-permission="Orders.View"
+           title="За преглед или с непотвърдено изпращане на имейл">
+            <i class="bi bi-arrow-return-left" aria-hidden="true"></i>Откази от поръчки
+            <span class="aw-tag @(Model.ActiveWithdrawalCount == 0 ? "muted" : "")"><span class="visually-hidden">Активни</span>@Model.ActiveWithdrawalCount</span>
+        </a>
         <partial name="_DirectSale" model="@((int?)null)" />
         <a asp-action="OrderCreate" data-admin-open="wide" class="btn btn-primary" aria-label="Нова служебна поръчка" staff-permission="Orders.View,Orders.Create,Partners.View">
             <i class="bi bi-plus-lg" aria-hidden="true"></i><span class="aw-long">Нова служебна поръчка</span><span class="aw-short">Нова</span>

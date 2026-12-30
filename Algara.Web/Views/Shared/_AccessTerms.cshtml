@@ -1,3 +1,4 @@
 ﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.AccessResources> A
-<span>@A["Accept"] <a asp-controller="Home" asp-action="Terms" target="_blank" rel="noopener noreferrer">@A["Terms"]</a>
-    @A["And"] <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener noreferrer">@A["Privacy"]</a>.</span>
+@using Algara.Identity.Data
+<span><input type="hidden" name="PolicyRevision" value="@PolicyVersions.Registration" />@A["Accept"] <a asp-controller="Home" asp-action="Terms" target="_blank" rel="noopener noreferrer">@A["Terms"]</a>
+    @A["ReadPrivacy"] <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener noreferrer">@A["Privacy"] (@PolicyVersions.Privacy)</a>.</span>

@@ -126,6 +126,7 @@ public sealed class ExternalLoginController(IExternalLoginProtocol protocol, Ext
         if (User.Identity?.IsAuthenticated == true) return ProfilePage();
         if (await GetProofAsync() is not { Owner: null } proof || ProviderName(proof.Provider) is not { } name) return Unavailable();
         form.ProviderName = name;
+        form.CheckRevision(ModelState);
         if (!ModelState.IsValid) return View(form);
 
         var result = await accounts.RegisterExternalAsync(proof.Provider, proof.Identity, proof.GrantId, new RegistrationData

@@ -16,7 +16,7 @@ public class CheckoutTests
         var tokens = new CheckoutTokens(new EphemeralDataProtectionProvider(), clock);
         var service = new CheckoutService(null!, null!, null!, tokens, null!, null!, clock);
         var form = new CheckoutForm { FirstName = "Test", LastName = "Buyer", Email = "buyer@example.test", Phone = "0888000000",
-            TermsAccepted = true, Method = DeliveryMethod.OwnTransport, City = "Plovdiv", SubmissionToken = tokens.Issue("guest") };
+            TermsAccepted = true, Method = DeliveryMethod.OwnTransport, City = "Plovdiv", SubmissionToken = tokens.Issue(CheckoutService.SubmissionOwner(new())) };
         var result = await service.SubmitAsync(form, new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity()), default);
         Assert.Equal("InvalidDetails", result.ErrorKey);
         Assert.Null(result.Order);

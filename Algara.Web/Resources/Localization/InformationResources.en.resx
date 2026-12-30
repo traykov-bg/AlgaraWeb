@@ -32,6 +32,7 @@
   <data name="ContactIntro" xml:space="preserve"><value>Have a question about a piece of furniture, an order or delivery? Call or write to us.</value></data>
   <data name="WriteIntro" xml:space="preserve"><value>Have a question about a piece of furniture, an order or delivery? Write to us.</value></data>
   <data name="ShowMap" xml:space="preserve"><value>Show on map</value></data>
+  <data name="MapHint" xml:space="preserve"><value>Opening the map or directions connects your browser to Google Maps.</value></data>
   <data name="Directions" xml:space="preserve"><value>Directions</value></data>
   <data name="OpenMap" xml:space="preserve"><value>Open in Google Maps</value></data>
   <data name="MapTitle" xml:space="preserve"><value>Algara store on Google Maps</value></data>
@@ -65,4 +66,5 @@
   <data name="Privacy" xml:space="preserve"><value>How we use your personal data</value></data>
   <data name="OrderGuide" xml:space="preserve"><value>How do ordering and payment work?</value></data>
   <data name="OrderConfirmation" xml:space="preserve"><value>When you place an order, its status is pending confirmation. If an advance payment is required, we need to record your transfer first.</value></data>
+  <data name="MerchantTitle" xml:space="preserve"><value>Merchant details</value></data>
 </root>

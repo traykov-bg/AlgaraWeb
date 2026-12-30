@@ -5,6 +5,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ShippingResources> Shipping
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> Withdrawal
 @inject TimeProvider Clock
 @{
     var order = Model.Order;
@@ -119,6 +120,11 @@
                         <div class="prLine"><span>@T["Credited"]</span><strong>−@order.CreditedAmount.ToString("N2") €</strong></div>
                     }
                     <div class="prLine prGrand"><span>@(order.Status == OrderStatus.Cancelled ? Checkout["OrderValue"] : T["Total"])</span><strong>@order.AmountDue.ToString("N2") €</strong></div>
+                    @if (!Model.IsShared)
+                    {
+                        <partial name="_PolicyRecords" model="PolicyRecord.ForOrder(order)" />
+                        <a class="prText" asp-controller="Withdrawals" asp-action="Index" asp-route-orderNumber="@order.N">@Withdrawal["WithdrawHere"]</a>
+                    }
                     @if (!Model.IsShared && order.InquiryN.HasValue)
                     {
                         <section class="prSpec">

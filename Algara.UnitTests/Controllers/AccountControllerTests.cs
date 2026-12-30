@@ -58,6 +58,20 @@ public sealed class AccountControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Register_StalePolicies_ReturnsUncheckedFormAndDoesNotCreateAnAccount()
+    {
+        var model = NewRegistration();
+        model.PolicyRevision = null;
+        model.MarketingConsent = true;
+        var view = Assert.IsType<ViewResult>(await _controller.Register(model));
+        Assert.Same(model, view.Model);
+        Assert.False(model.TermsAccepted || model.MarketingConsent);
+        Assert.Empty(model.Password);
+        Assert.Single(_controller.ModelState["TermsAccepted"]!.Errors);
+        _email.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task Register_DuplicateEmail_ReturnsErrorWithoutAssigningRoleOrSigningIn()
     {
         var model = NewRegistration();
@@ -388,7 +402,8 @@ public sealed class AccountControllerTests : IDisposable
         Password = "test-password",
         ConfirmPassword = "test-password",
         PhoneNumber = "+359888123456",
-        TermsAccepted = true
+        TermsAccepted = true,
+        PolicyRevision = PolicyVersions.Registration
     };
 
     private static ApplicationUser NewUser() => new()

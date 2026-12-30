@@ -4,7 +4,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Algara.Web.ViewModels
 {
-    public class RegisterViewModel
+    public class RegisterViewModel : IRegistrationPolicies
     {
         [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstRequired))]
         [StringLength(60, MinimumLength = 2, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstLength))]
@@ -42,6 +42,7 @@ namespace Algara.Web.ViewModels
 
         [MustBeTrue(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.TermsRequired))]
         public bool TermsAccepted { get; set; }
+        public string? PolicyRevision { get; set; }
 
         /// <summary>
         /// Маркетингово съгласие — не е задължително (GDPR чл. 7: freely given).

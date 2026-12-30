@@ -158,13 +158,13 @@ public sealed class AccessManagementService(IdentityDbContext db)
         user.FirstName = null; user.LastName = null;
         user.FullName = "Изтрит потребител"; user.DisplayName = "Изтрит потребител";
         user.PhoneNumber = null; user.AddressLine1 = null; user.AddressLine2 = null;
-        user.City = null; user.PostalCode = null; user.Country = null; user.MarketingConsent = false;
+        user.City = null; user.PostalCode = null; user.Country = null;
         user.Email = $"deleted-{user.N}-{Guid.NewGuid():N}@deleted.local"; user.UserName = user.Email;
         user.SecurityStamp = Guid.NewGuid().ToString();
         db.UsersAddresses.RemoveRange(await db.UsersAddresses.Where(a => a.UserN == user.N).ToListAsync(cancellationToken));
         db.UserExternalLogins.RemoveRange(await db.UserExternalLogins.Where(l => l.UserN == user.N).ToListAsync(cancellationToken));
         foreach (var session in await db.UserSessions.Where(s => s.UserN == user.N && s.IsActive).ToListAsync(cancellationToken)) session.IsActive = false;
-        db.UserConsents.Add(new UserConsent { UserN = user.N, ConsentType = ConsentTypes.Marketing, Granted = false, PolicyVersion = "1.0", ConsentedAt = DateTime.UtcNow, IpAddress = ipAddress, UserAgent = userAgent });
+        await MarketingConsentHistory.WithdrawAsync(db, user, ipAddress, userAgent, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return AccessChangeResult.Success();

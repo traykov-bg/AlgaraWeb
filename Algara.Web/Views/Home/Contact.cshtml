@@ -1,9 +1,11 @@
 ﻿@using Algara.Web.Services.Email
 @using System.Globalization
+@using Algara.Web.Services.Shipping
 @inject Microsoft.Extensions.Options.IOptions<StoreContactOptions> Settings
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.StorefrontResources> Store
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> Withdrawal
 @{
     ViewData["FullWidth"] = true;
     ViewData["StoreContact"] = true;
@@ -11,7 +13,7 @@
     var contact = Settings.Value;
     var phone = contact.DialNumber;
     var language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-    var place = Uri.EscapeDataString("бул. Освобождение 39, кв. Тракия, 4023 Пловдив, България");
+    var place = Uri.EscapeDataString(DeliverySettingsService.OriginAddress);
     var map = $"https://www.google.com/maps/search/?api=1&query={place}";
     var directions = $"https://www.google.com/maps/dir/?api=1&destination={place}";
     var embed = $"https://www.google.com/maps?q={place}&hl={language}&z=17&output=embed";
@@ -37,11 +39,13 @@
                             <span>@Info["City"]</span>
                         </address>
                         <div class="ixAddressActions">
-                            <a class="ixText" href="#ixLocation">@Info["ShowMap"]</a>
-                            <a class="ixText" href="@directions" target="_blank" rel="noopener noreferrer">
+                            <button type="button" class="ixText" id="ixShowMap" aria-controls="ixLocation"
+                                    aria-describedby="ixMapHint" hidden>@Info["ShowMap"]</button>
+                            <a class="ixText" href="@directions" target="_blank" rel="noopener noreferrer" aria-describedby="ixMapHint">
                                 @Info["Directions"] <partial name="_InfoIcon" model='"more"' />
                             </a>
                         </div>
+                        <small id="ixMapHint">@Info["MapHint"]</small>
                     </div>
                 </div>
                 <a class="ixContactRow" href="@(phone == null ? null : $"tel:{phone}")">
@@ -84,8 +88,17 @@
                 </a>
             </div>
         </div>
-        <iframe id="ixLocation" class="ixMap" title="@Info["MapTitle"]" src="@embed" loading="lazy"
+        <iframe id="ixLocation" class="ixMap" title="@Info["MapTitle"]" data-src="@embed" hidden
                 referrerpolicy="no-referrer" allowfullscreen></iframe>
+    </section>
+    <section class="ixMerchant" aria-labelledby="merchantTitle">
+        <div>
+            <h2 id="merchantTitle">@Info["MerchantTitle"]</h2>
+            <a class="ixText" asp-controller="Withdrawals" asp-action="Index">
+                @Withdrawal["WithdrawHere"] <partial name="_InfoIcon" model='"arrow"' />
+            </a>
+        </div>
+        <partial name="_LegalMerchant" />
     </section>
     <partial name="_InfoLinks" />
     <partial name="_ContactMessage" />

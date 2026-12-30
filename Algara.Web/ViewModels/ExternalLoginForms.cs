@@ -5,7 +5,7 @@ using Algara.Web.Services.ExternalLogin;
 
 namespace Algara.Web.ViewModels;
 
-public sealed class ExternalRegistrationForm
+public sealed class ExternalRegistrationForm : IRegistrationPolicies
 {
     [BindNever]
     public string ProviderName { get; set; } = string.Empty;
@@ -28,6 +28,7 @@ public sealed class ExternalRegistrationForm
 
     [MustBeTrue(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.TermsRequired))]
     public bool TermsAccepted { get; set; }
+    public string? PolicyRevision { get; set; }
 
     public bool MarketingConsent { get; set; }
 }

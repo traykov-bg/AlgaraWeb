@@ -55,7 +55,7 @@
     <value>Your order</value>
   </data>
   <data name="TermsAccepted" xml:space="preserve">
-    <value>I accept the terms and privacy policy.</value>
+    <value>I accept the Terms and conditions and have read the Privacy policy.</value>
   </data>
   <data name="Terms" xml:space="preserve">
     <value>Terms</value>

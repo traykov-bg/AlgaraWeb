@@ -22,6 +22,7 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Algara.Web.Services.Email;
+using Algara.Web.Services.Withdrawals;
 using Algara.Web.Services.ExternalLogin;
 
 var logger = LogManager.Setup().LoadConfigurationFromFile().GetCurrentClassLogger();
@@ -95,6 +96,8 @@ try
     builder.Services.AddSingleton<Algara.Web.Services.Email.ISmtpConnectionProbe, Algara.Web.Services.Email.SmtpConnectionProbe>();
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<EmailOutboxFactory>();
+    builder.Services.AddSingleton<WithdrawalTokens>();
+    builder.Services.AddScoped<WithdrawalService>();
     builder.Services.Configure<StoreContactOptions>(builder.Configuration.GetSection("StoreContact"));
     builder.Services.AddScoped<StoreContactService>();
     builder.Services.AddSingleton<IAccountEmailSender, AccountSmtpEmailSender>();
@@ -151,6 +154,9 @@ try
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.AddPolicy("ContractWithdrawals", context => RateLimitPartition.GetFixedWindowLimiter(
+            (context.Connection.RemoteIpAddress?.ToString() ?? "unknown", context.GetEndpoint()?.DisplayName), _ => new FixedWindowRateLimiterOptions
+            { PermitLimit = 12, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true }));
         options.AddPolicy("StoreContact", context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
             { PermitLimit = 5, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true }));

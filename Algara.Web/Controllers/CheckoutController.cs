@@ -25,7 +25,7 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        var form = new CheckoutForm { Cart = await cart.GetAsync(), SubmissionToken = tokens.Issue(CheckoutService.Owner(User)) };
+        var form = new CheckoutForm { Cart = await cart.GetAsync(), SubmissionToken = tokens.Issue(CheckoutService.SubmissionOwner(User)) };
         if (User.Identity?.IsAuthenticated == true)
         {
             var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -44,7 +44,7 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
     public async Task<IActionResult> Quote(DeliveryQuoteForm form, string? submissionToken,
         [FromServices] IStringLocalizer<CartResources> cartText)
     {
-        var ticket = tokens.Read(submissionToken, CheckoutService.Owner(User));
+        var ticket = tokens.Read(submissionToken, CheckoutService.SubmissionOwner(User));
         if (ticket == null) return BadRequest(new { error = text["Expired"].Value });
         if (!ModelState.IsValid) return BadRequest(new { error = text["InvalidDetails"].Value });
         var snapshot = await cart.GetAsync();

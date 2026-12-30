@@ -1,0 +1,12 @@
+﻿@model (Algara.Web.ViewModels.WithdrawalForm Form, bool English)
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> W
+<p class="wdStatement" lang="@(Model.English ? "en" : "bg")">@Model.Form.Statement(Model.English)</p>
+<dl class="wdValues">
+    <div><dt>@W["Name"]</dt><dd><bdi>@Model.Form.Name</bdi></dd></div>
+    <div><dt>@W["Email"]</dt><dd><bdi>@Model.Form.Email</bdi></dd></div>
+    <div><dt>@W["Contract"]</dt><dd><bdi>@Model.Form.Contract</bdi></dd></div>
+    <div>
+        <dt>@W["Scope"]</dt>
+        <dd><bdi>@(string.IsNullOrWhiteSpace(Model.Form.Items) ? W["Entire"].Value : Model.Form.Items)</bdi></dd>
+    </div>
+</dl>

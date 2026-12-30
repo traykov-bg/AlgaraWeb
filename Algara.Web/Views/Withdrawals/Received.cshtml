@@ -1,0 +1,19 @@
+﻿@model Algara.Web.ViewModels.WithdrawalReceipt
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> W
+@{
+    Layout = "_WithdrawalLayout";
+    ViewData["Title"] = W["Received"].Value;
+    ViewData["WithdrawalStep"] = W["Title"].Value;
+    ViewData["WithdrawalReceived"] = true;
+    var message = Model.MailFailed ? "MailFailed" : Model.MailAccepted ? "MailAccepted" : "MailPending";
+}
+<dl class="wdReference">
+    <div><dt>@W["Reference"]</dt><dd><bdi>@Model.Reference</bdi></dd></div>
+    <div><dt>@W["ReceivedAt"]</dt><dd>@Model.SubmittedAtSofia.ToString("dd.MM.yyyy HH:mm:ss")</dd></div>
+</dl>
+<p class="wdMail @(Model.MailFailed ? "wdWarning" : null)">@W[message]</p>
+<form method="post" asp-controller="Withdrawals" asp-action="Download" class="wdActions">
+    <input type="hidden" name="token" value="@Model.DownloadToken" />
+    <button type="submit" class="ixMain">@W["Download"]</button>
+</form>
+@await Html.PartialAsync("_Statement", (Model.Form, Model.English))

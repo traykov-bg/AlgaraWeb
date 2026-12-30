@@ -14,7 +14,8 @@
   <data name="OrEmail" xml:space="preserve"><value>или с имейл</value></data>
   <data name="Accept" xml:space="preserve"><value>Приемам</value></data>
   <data name="Terms" xml:space="preserve"><value>Общите условия</value></data>
-  <data name="And" xml:space="preserve"><value>и</value></data>
+  <data name="ReadPrivacy" xml:space="preserve"><value>и се запознах с</value></data>
+  <data name="PoliciesChanged" xml:space="preserve"><value>Текстовете са обновени. Прегледайте ги отново и потвърдете избора си.</value></data>
   <data name="Privacy" xml:space="preserve"><value>Политиката за поверителност</value></data>
   <data name="Marketing" xml:space="preserve"><value>Искам да получавам новини и промоции по имейл. Мога да се отпиша по всяко време.</value></data>
   <data name="InvalidLogin" xml:space="preserve"><value>Грешен имейл или парола.</value></data>
@@ -38,7 +39,7 @@
   <data name="PasswordLength" xml:space="preserve"><value>Паролата трябва да е между 6 и 1024 символа.</value></data>
   <data name="ConfirmRequired" xml:space="preserve"><value>Потвърдете паролата.</value></data>
   <data name="Mismatch" xml:space="preserve"><value>Паролите не съвпадат.</value></data>
-  <data name="TermsRequired" xml:space="preserve"><value>Трябва да приемете Общите условия и Политиката за поверителност.</value></data>
+  <data name="TermsRequired" xml:space="preserve"><value>Приемете Общите условия и потвърдете, че сте се запознали с Политиката за поверителност.</value></data>
   <data name="Reopen" xml:space="preserve"><value>Отворете отново връзката от писмото.</value></data>
   <data name="EmailUnavailable" xml:space="preserve"><value>Изпращането на имейли временно не е достъпно. Опитайте по-късно.</value></data>
   <data name="RegistrationInvalid" xml:space="preserve"><value>Проверете данните, паролата и приемането на условията.</value></data>

@@ -57,6 +57,7 @@ else if (activeTab == "privacy")
                 </form>
             </dialog>
         }
+        <partial name="_PolicyRecords" model="Model.PolicyRecords" />
         @if (!externalSession)
         {
             <h2>@T["Deletion"]</h2>

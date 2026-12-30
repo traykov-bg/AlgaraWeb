@@ -27,6 +27,9 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
 {
     public static string Owner(ClaimsPrincipal actor) => actor.Identity?.IsAuthenticated == true ? actor.FindFirstValue(ClaimTypes.NameIdentifier) ?? "invalid" : "guest";
 
+    // Bind the form at first render. A fresh delivery quote must not refresh old acceptance.
+    internal static string SubmissionOwner(ClaimsPrincipal actor) => $"checkout:{PolicyVersions.Checkout}:{Owner(actor)}";
+
     public async Task<CheckoutResult> SubmitAsync(CheckoutForm form, ClaimsPrincipal actor, CancellationToken ct)
     {
         try { return await SubmitCoreAsync(form, actor, ct); }
@@ -35,7 +38,7 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
 
     private async Task<CheckoutResult> SubmitCoreAsync(CheckoutForm form, ClaimsPrincipal actor, CancellationToken ct)
     {
-        var ticket = tokens.Read(form.SubmissionToken, Owner(actor));
+        var ticket = tokens.Read(form.SubmissionToken, SubmissionOwner(actor));
         if (ticket == null) return new(ErrorKey: "Expired");
         if (!CheckoutPayment.Supported(form.Payment)) return new(ErrorKey: "InvalidDetails");
         if (!Validator.TryValidateObject(form, new ValidationContext(form), null, true) || !form.TermsAccepted || AccountEmailRules.NormalizeEmail(form.Email) == null ||
@@ -121,7 +124,8 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
                 DeliveryAmount = result.Quote.DeliveryAmount, TotalAmount = result.Quote.Total,
                 DeliverySnapshot = DeliverySnapshotJson.Serialize(new
                 {
-                    form.Method, Currency = "EUR", form.Payment, PaymentPlan = "v1", MerchantN = policy.MerchantN, TermsPolicyVersion = "1.0",
+                    form.Method, Currency = "EUR", form.Payment, PaymentPlan = "v1", MerchantN = policy.MerchantN,
+                    TermsPolicyVersion = PolicyVersions.Terms, PrivacyPolicyVersion = PolicyVersions.Privacy,
                     SettlementCode = form.Method == DeliveryMethod.Pickup ? null : form.SettlementCode,
                     City = result.Quote.SettlementName,
                     PostalCode = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.PostalCode?.Trim(),

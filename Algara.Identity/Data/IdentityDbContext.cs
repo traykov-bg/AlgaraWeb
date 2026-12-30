@@ -24,6 +24,7 @@ namespace Algara.Identity.Data
         public DbSet<AccountEmailToken> AccountEmailTokens { get; set; }
         public DbSet<AccountEmailAuditEvent> AccountEmailAuditEvents { get; set; }
         public DbSet<EmailOutboxMessage> EmailOutboxMessages { get; set; }
+        public DbSet<ContractWithdrawal> ContractWithdrawals { get; set; }
         public DbSet<CourierConfiguration> CourierConfigurations { get; set; }
         public DbSet<TransportConfiguration> TransportConfigurations { get; set; }
         public DbSet<Settlement> Settlements { get; set; }
@@ -44,6 +45,22 @@ namespace Algara.Identity.Data
         {
             AccountEmailMapping.Configure(modelBuilder);
             EmailOutboxMapping.Configure(modelBuilder);
+            modelBuilder.Entity<ContractWithdrawal>(b =>
+            {
+                b.ToTable("ContractWithdrawals", table => table.HasCheckConstraint("CK_ContractWithdrawals_Review",
+                    "([ReviewedByUserN] IS NULL AND [ReviewedAtUtc] IS NULL) OR ([ReviewedByUserN] IS NOT NULL AND [ReviewedAtUtc] IS NOT NULL)"));
+                b.HasKey(w => w.Id);
+                b.Property(w => w.Id).ValueGeneratedNever();
+                b.Property(w => w.Name).HasMaxLength(120).IsRequired();
+                b.Property(w => w.Contract).HasMaxLength(160).IsRequired();
+                b.Property(w => w.Email).HasMaxLength(160).IsRequired();
+                b.Property(w => w.Items).HasMaxLength(400);
+                b.Property(w => w.ReceiptText).HasMaxLength(3000).IsRequired();
+                b.Property(w => w.RowVersion).IsRowVersion();
+                b.HasIndex(w => w.SubmittedAtUtc);
+                b.HasOne(w => w.EmailMessage).WithOne().HasForeignKey<ContractWithdrawal>(w => w.EmailMessageId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
             DeliveryConfigurationMapping.Configure(modelBuilder);
             modelBuilder.Entity<ApplicationUser>()
                 .HasKey(u => u.N); // Казваме, че Primary Key е N

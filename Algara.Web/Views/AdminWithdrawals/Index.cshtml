@@ -1,0 +1,103 @@
+﻿@model Algara.Web.ViewModels.Admin.AdminWithdrawalList
+@using Algara.Identity.Models
+@using Algara.Web.Services
+@using Algara.Web.ViewModels.Admin
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "Откази от поръчки";
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-operations.css" asp-append-version="true" />
+}
+<header class="aw-heading">
+    <h1 class="admin-title">Откази от поръчки</h1>
+    <a class="aw-link" asp-controller="Admin" asp-action="Orders"><i class="bi bi-arrow-left" aria-hidden="true"></i>Поръчки</a>
+</header>
+<nav class="op-tabs" aria-label="Заявления за отказ">
+    <a asp-action="Index" asp-route-pageSize="@Model.Pager.PageSize" aria-current="@(!Model.All ? "page" : null)">Активни · @Model.ActiveCount</a>
+    <a asp-action="Index" asp-route-all="true" asp-route-pageSize="@Model.Pager.PageSize" aria-current="@(Model.All ? "page" : null)">Всички · @Model.TotalCount</a>
+</nav>
+<div class="aw-intro">
+    <div>
+        Заявлението е активно до преглед от служител и приемане на имейла от пощенския сървър.
+        Приемането от сървъра не гарантира доставка до получателя.
+        <small class="d-block mt-1">Проверете посочената поръчка и артикулите. Отбелязването на преглед не променя поръчката и не възстановява суми.</small>
+    </div>
+</div>
+<div class="aw-stack">
+    @if (Model.Rows.Count == 0)
+    {
+        <p class="aw-panel text-center text-muted">@(Model.All ? "Няма подадени заявления за отказ." : "Няма активни заявления за отказ.")</p>
+    }
+    @foreach (var row in Model.Rows)
+    {
+        var request = row.Request;
+        var version = Convert.ToBase64String(request.RowVersion);
+        var mailTone = row.MailState == EmailOutboxStates.Accepted ? "good" : row.CanRetry ? "text-danger" : "";
+        <article class="aw-panel">
+            <header class="aw-head">
+                <h2>@request.Reference</h2>
+                <span>Подадено на <time datetime="@request.SubmittedAtUtc.ToString("yyyy-MM-ddTHH:mm:ss")Z">@OrderTime.InSofia(request.SubmittedAtUtc).ToString("dd.MM.yyyy HH:mm:ss")</time> · София</span>
+            </header>
+            <div class="row gy-2">
+                <div class="col-md-6">
+                    <strong>@request.Name</strong>
+                    <div>@request.Email</div>
+                </div>
+                <div class="col-md-6">
+                    <strong>Поръчка</strong>
+                    <div>@request.Contract</div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(request.Items))
+                {
+                    <div class="col-12">
+                        <strong>Посочени артикули</strong>
+                        <div style="white-space:pre-wrap">@request.Items</div>
+                    </div>
+                }
+            </div>
+            <details class="mt-3">
+                <summary>Текст на потвърждението · @(request.English ? "английски" : "български")</summary>
+                <div class="border-start ps-3 mt-2" lang="@(request.English ? "en" : "bg")" style="white-space:pre-wrap">@request.ReceiptText</div>
+            </details>
+            <div class="aw-foot">
+                @if (request.ReviewedAtUtc is DateTime reviewed)
+                {
+                    <span class="aw-tag good">Прегледано на @OrderTime.InSofia(reviewed).ToString("dd.MM.yyyy HH:mm") · Служител №@request.ReviewedByUserN</span>
+                }
+                else
+                {
+                    <span class="aw-tag">За преглед</span>
+                }
+                <span class="aw-tag @mailTone"><i class="bi bi-envelope" aria-hidden="true"></i>@AccountEmailLabels.Delivery(row.MailState)</span>
+            </div>
+            @if (request.ReviewedAtUtc == null || row.CanRetry)
+            {
+                <div class="aw-actions mt-3" staff-permission="Orders.View,Orders.ChangeStatus">
+                    @if (request.ReviewedAtUtc == null)
+                    {
+                        <form method="post" asp-action="Review" asp-route-all="@Model.All"
+                              asp-route-page="@Model.Pager.Page" asp-route-pageSize="@Model.Pager.PageSize">
+                            <input type="hidden" name="id" value="@request.Id" />
+                            <input type="hidden" name="version" value="@version" />
+                            <button class="btn btn-primary" type="submit">Отбележи като прегледано</button>
+                        </form>
+                    }
+                    @if (row.CanRetry)
+                    {
+                        <form method="post" asp-action="Retry" asp-route-all="@Model.All"
+                              asp-route-page="@Model.Pager.Page" asp-route-pageSize="@Model.Pager.PageSize">
+                            <input type="hidden" name="id" value="@request.Id" />
+                            <input type="hidden" name="version" value="@version" />
+                            <button class="btn btn-outline-primary" type="submit">Изпрати потвърждението отново</button>
+                        </form>
+                    }
+                </div>
+            }
+        </article>
+    }
+    @if (Model.Pager.Count > 0)
+    {
+        <partial name="_ReportPager" model="Model.Pager" />
+    }
+</div>

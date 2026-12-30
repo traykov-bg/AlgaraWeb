@@ -23,6 +23,7 @@ namespace Algara.Web.ViewModels.Admin
     {
         public bool SplitRequested { get; set; }
         public int SplitRequestCount { get; set; }
+        public int ActiveWithdrawalCount { get; set; }
         public bool Overdue { get; set; }
         public int? OverdueCount { get; set; }
         public bool NotifyOverdue { get; set; }

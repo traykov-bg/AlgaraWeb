@@ -61,6 +61,7 @@ namespace Algara.Web.Controllers
         [EnableRateLimiting("AccountEmail")]
         public async Task<IActionResult> Register(RegisterViewModel model)
         {
+            model.CheckRevision(ModelState);
             if (!ModelState.IsValid)
             {
                 ClearRegistrationPasswords(model);
@@ -441,8 +442,8 @@ namespace Algara.Web.Controllers
             if (user == null)
                 return RedirectToAction(nameof(Login));
 
-            user.MarketingConsent = false;
-            _identityDb.UserConsents.Add(BuildMarketingConsent(user.N, granted: false));
+            await MarketingConsentHistory.WithdrawAsync(_identityDb, user,
+                HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), HttpContext.RequestAborted);
 
             await _identityDb.SaveChangesAsync();
             TempData["ProfileStatus"] = "Маркетинг съгласието е оттеглено.";
@@ -640,6 +641,13 @@ namespace Algara.Web.Controllers
                 await PopulateOrdersAsync(model, user.N, orderScope, orderQuery ?? new ProfileOrderQuery(null, null, 1));
             else if (tab == "addresses")
                 await PopulateAddressesAsync(model, user, address);
+            else if (tab == "privacy")
+                model.PolicyRecords = await _identityDb.UserConsents.AsNoTracking()
+                    .Where(c => c.UserN == user.N && (c.ConsentType == ConsentTypes.Marketing ||
+                        (c.Granted && (c.ConsentType == ConsentTypes.Terms || c.ConsentType == ConsentTypes.Privacy))))
+                    .OrderByDescending(c => c.ConsentedAt).ThenBy(c => c.Id)
+                    .Select(c => new PolicyRecord(c.ConsentType, c.Granted, c.PolicyVersion, c.ConsentedAt))
+                    .ToListAsync(HttpContext.RequestAborted);
             else if (tab == "details")
             {
                 await PopulateProvidersAsync(model, user);
@@ -708,17 +716,6 @@ namespace Algara.Web.Controllers
                 if (available.Length > 0) model.ExternalLink = new ExternalLinkForm { AvailableProviders = available };
             }
         }
-
-        private UserConsent BuildMarketingConsent(int userN, bool granted) => new()
-        {
-            UserN = userN,
-            ConsentType = ConsentTypes.Marketing,
-            Granted = granted,
-            PolicyVersion = "1.0",
-            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
-            UserAgent = Request.Headers.UserAgent.ToString(),
-            ConsentedAt = DateTime.UtcNow
-        };
 
         internal static string ProfileDisplayName(ApplicationUser user)
         {

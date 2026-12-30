@@ -154,7 +154,7 @@
                             </label>
                             <p class="checkout-terms">
                                 <a asp-controller="Home" asp-action="Terms" target="_blank" rel="noopener">@C["Terms"]</a>
-                                · <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">@C["Privacy"]</a>
+                                · <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">@C["Privacy"] (@Algara.Identity.Data.PolicyVersions.Privacy)</a>
                             </p>
                             <button id="checkout-submit" type="submit" class="order-primary" disabled>@C["Submit"]</button>
                         </div>

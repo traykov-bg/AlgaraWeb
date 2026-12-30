@@ -18,7 +18,8 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
     EmailOutboxFactory outbox, ISmtpSecretProtector smtpSecrets, TimeProvider clock)
 {
     public static string Owner(ClaimsPrincipal actor, bool staff) =>
-        "inquiry:" + staff + ":" + CheckoutService.Owner(actor) + ":" + actor.FindFirstValue("SessionId");
+        "inquiry:" + staff + ":" + CheckoutService.Owner(actor) + ":" + actor.FindFirstValue("SessionId") +
+        (staff ? "" : ":" + PolicyVersions.Privacy);
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     public static bool Valid(InquiryForm form) =>
         Validator.TryValidateObject(form, new ValidationContext(form), null, true) &&
@@ -104,7 +105,7 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
                 Materials = form.Materials?.Trim() ?? "", Description = description, Language = language == "en" ? "en" : "bg",
                 CreatedAtUtc = Now, UpdatedAtUtc = Now, Attachments = attachments
             };
-            inquiry.Events.Add(Event(inquiry, customer, "Created", form.Staff ? form.Reason! : "PrivacyAcknowledged"));
+            inquiry.Events.Add(Event(inquiry, customer, "Created", form.Staff ? form.Reason! : "PrivacyAcknowledged:" + PolicyVersions.Privacy));
             db.Add(inquiry);
             if (email != null) identity.EmailOutboxMessages.Add(outbox.Create(email,
                 inquiry.Language == "en" ? "Furniture inquiry received" : "Получено запитване за мебел",

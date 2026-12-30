@@ -90,6 +90,10 @@
             <form id="storeLanguage" asp-controller="Language" asp-action="Select" method="post"
                   class="algara-language-selector" aria-label="@T["Language"]">
                 <input type="hidden" name="returnUrl" value="@languageReturnUrl" />
+                @if (ViewData["WithdrawalLanguageToken"] is string withdrawalToken)
+                {
+                    <input type="hidden" name="withdrawalToken" value="@withdrawalToken" />
+                }
                 <partial name="_StoreLanguageButtons" />
             </form>
             @if (User.Identity?.IsAuthenticated == true)

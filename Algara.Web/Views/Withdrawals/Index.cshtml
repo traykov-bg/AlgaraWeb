@@ -1,0 +1,41 @@
+﻿@model Algara.Web.ViewModels.WithdrawalForm
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> W
+@{
+    Layout = "_WithdrawalLayout";
+    ViewData["Title"] = W["Title"].Value;
+    ViewData["WithdrawalStep"] = W["StepOne"].Value;
+    string? Invalid(string key) => ViewData.ModelState[key]?.Errors.Count > 0 ? "true" : null;
+}
+<p class="ixLead">@W["Intro"]</p>
+<form method="post" asp-controller="Withdrawals" asp-action="Review" class="wdForm">
+    <div class="wdErrors" asp-validation-summary="ModelOnly" role="alert"></div>
+    <div class="wdFields">
+        <div>
+            <label asp-for="Name">@W["Name"]</label>
+            <input asp-for="Name" required maxlength="120" autocomplete="name" aria-describedby="wdNameError" aria-invalid="@Invalid(nameof(Model.Name))" />
+            <span id="wdNameError" asp-validation-for="Name"></span>
+        </div>
+        <div>
+            <label asp-for="Email">@W["Email"]</label>
+            <input asp-for="Email" type="email" required maxlength="160" autocomplete="email" aria-describedby="wdEmailError" aria-invalid="@Invalid(nameof(Model.Email))" />
+            <span id="wdEmailError" asp-validation-for="Email"></span>
+        </div>
+        <div class="wdWide">
+            <label asp-for="Contract">@W["Contract"]</label>
+            <small id="wdContractHelp">@W["ContractHint"]</small>
+            <input asp-for="Contract" required maxlength="160" aria-describedby="wdContractHelp wdContractError" aria-invalid="@Invalid(nameof(Model.Contract))" />
+            <span id="wdContractError" asp-validation-for="Contract"></span>
+        </div>
+        <div class="wdWide">
+            <label asp-for="Items">@W["Items"] <span>@W["Optional"]</span></label>
+            <small id="wdItemsHelp">@W["ItemsHint"]</small>
+            <textarea asp-for="Items" rows="3" maxlength="400" aria-describedby="wdItemsHelp wdItemsError" aria-invalid="@Invalid(nameof(Model.Items))"></textarea>
+            <span id="wdItemsError" asp-validation-for="Items"></span>
+        </div>
+    </div>
+    <div class="wdActions">
+        <button type="submit" class="ixMain">
+            @W["Review"] <partial name="~/Views/Home/_InfoIcon.cshtml" model='"arrow"' />
+        </button>
+    </div>
+</form>

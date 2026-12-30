@@ -84,6 +84,7 @@ public sealed class AccountEmailController(IAccountEmailService accountEmail) : 
     [HttpPost("AcceptInvitation"), ValidateAntiForgeryToken, EnableRateLimiting("AccountEmail")]
     public async Task<IActionResult> AcceptInvitation(AcceptInvitationForm form)
     {
+        form.CheckRevision(ModelState);
         if (ModelState.IsValid)
         {
             var data = new RegistrationData

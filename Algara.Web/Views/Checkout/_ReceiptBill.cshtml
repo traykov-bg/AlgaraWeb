@@ -108,6 +108,7 @@
             <p>@P["LeadTimeAfterConfirmation"]</p>
         </details>
     }
+    <partial name="_PolicyRecords" model="Algara.Web.ViewModels.PolicyRecord.ForOrder(order)" />
     @if (order.InquiryN.HasValue)
     {
         var specs = Model.Goods.Where(i => !string.IsNullOrWhiteSpace(i.ExecutionComment)).ToArray();

@@ -57,6 +57,18 @@ public class LanguageControllerTests
     }
 
     [Fact]
+    public void LanguageChangeResumesWithdrawalByPostWithoutSubmittingOrPuttingTokenInUrl()
+    {
+        var controller = CreateController();
+        var result = Assert.IsType<RedirectToActionResult>(
+            controller.Select("en", "/withdrawal/confirm", "protected-preview"));
+        Assert.Equal("Withdrawals", result.ControllerName);
+        Assert.Equal("Resume", result.ActionName);
+        Assert.True(result.PreserveMethod);
+        Assert.True(result.RouteValues == null || result.RouteValues.Count == 0);
+    }
+
+    [Fact]
     public void Select_RequiresPostAndAntiforgeryValidation()
     {
         var method = typeof(LanguageController).GetMethod(nameof(LanguageController.Select))!;

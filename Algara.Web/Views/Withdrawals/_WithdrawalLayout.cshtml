@@ -1,0 +1,45 @@
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> W
+@inject Microsoft.Extensions.Options.IOptions<Algara.Web.Services.Email.StoreContactOptions> Settings
+@{
+    Layout = "_Layout";
+    ViewData["FullWidth"] = true;
+    if (Context.Request.Method == "POST")
+    {
+        ViewData["LanguageReturnUrl"] = Url.Action("Index", "Withdrawals");
+        ViewData["WithdrawalLanguageToken"] = ViewData.Model switch
+        {
+            Algara.Web.ViewModels.WithdrawalReview review => review.Token,
+            Algara.Web.ViewModels.WithdrawalReceipt receipt => receipt.DownloadToken,
+            _ => null
+        };
+    }
+    var received = ViewData["WithdrawalReceived"] is true;
+    var contact = Settings.Value;
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/store-info.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/store-withdrawal.css" asp-append-version="true" />
+}
+<div class="store-wrap store-info wdPage">
+    <div class="wdBody">
+        <header>
+            <div class="ixKicker">@ViewData["WithdrawalStep"]</div>
+            <h1>@ViewData["Title"]</h1>
+        </header>
+        @RenderBody()
+    </div>
+    <aside class="wdHelp" aria-labelledby="wdHelpTitle">
+        <h2 id="wdHelpTitle">@W[received ? "Questions" : "AnotherWay"]</h2>
+        <p>@W[received ? "ReferenceHelp" : "EmailAlternative"]</p>
+        <a href="mailto:@contact.PublicEmail">@contact.PublicEmail</a>
+        @if (contact.DialNumber is string phone)
+        {
+            <a href="tel:@phone">@contact.Phone</a>
+        }
+        <div class="wdLinks">
+            <a asp-controller="Home" asp-action="Terms" asp-fragment="doc-withdrawal" target="_blank" rel="noopener noreferrer">@W["RightOfWithdrawal"]</a>
+            <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener noreferrer">@W["Privacy"]</a>
+            <a asp-controller="Home" asp-action="Contact" target="_blank" rel="noopener noreferrer">@W["Contact"]</a>
+        </div>
+    </aside>
+</div>

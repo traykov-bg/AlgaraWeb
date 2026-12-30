@@ -59,6 +59,7 @@ namespace Algara.Identity.Services
 
         public async Task<ApplicationUser?> RegisterUserAsync(RegistrationData data)
         {
+            if (!data.TermsAccepted) return null;
             if (await _context.Users.AnyAsync(u => u.UserName == data.Email || u.Email == data.Email))
                 return null;
 
@@ -80,19 +81,16 @@ namespace Algara.Identity.Services
                 MarketingConsent = data.MarketingConsent
             };
 
+            // Link the generated user key and save registration and evidence atomically.
             _context.Users.Add(user);
-            if (!await TrySaveRegisteredUserAsync(user))
-                return null;
-
-            var consents = new List<UserConsent>
-            {
-                BuildConsent(user.N, ConsentTypes.Terms,    granted: true,                     data),
-                BuildConsent(user.N, ConsentTypes.Privacy,  granted: true,                     data),
-                BuildConsent(user.N, ConsentTypes.Age18,    granted: true,                     data),
-                BuildConsent(user.N, ConsentTypes.Marketing, granted: data.MarketingConsent,    data)
-            };
+            var consents = data.Consents(user.N, DateTime.UtcNow, marketingOffered: true);
+            foreach (var consent in consents) consent.User = user;
             _context.UserConsents.AddRange(consents);
-            await _context.SaveChangesAsync();
+            if (!await TrySaveRegisteredUserAsync(user))
+            {
+                foreach (var consent in consents) _context.Entry(consent).State = EntityState.Detached;
+                return null;
+            }
 
             _logger.LogInformation("Регистриран нов потребител {Email} с consent audit trail ({Count} записа)", data.Email, consents.Count);
             return user;
@@ -117,17 +115,6 @@ namespace Algara.Identity.Services
                 return false;
             }
         }
-
-        private static UserConsent BuildConsent(int userN, string type, bool granted, RegistrationData data) => new()
-        {
-            UserN = userN,
-            ConsentType = type,
-            Granted = granted,
-            PolicyVersion = data.PolicyVersion,
-            IpAddress = data.IpAddress,
-            UserAgent = data.UserAgent,
-            ConsentedAt = DateTime.UtcNow
-        };
 
         public async Task<bool> ValidateUserAsync(string username, string password)
         {

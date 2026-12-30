@@ -13,6 +13,7 @@ public sealed class StoreContactTests
     [InlineData(" ", null)]
     [InlineData("+359 (32) 123-456", "+35932123456")]
     [InlineData("0894 00 00 00", "0894000000")]
+    [InlineData("089 542 7262", "0895427262")]
     [InlineData("032 / 123-456", null)]
     [InlineData("1234567;ext=8", null)]
     [InlineData("0123456789", "0123456789")]

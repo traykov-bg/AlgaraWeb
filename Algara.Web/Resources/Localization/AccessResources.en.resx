@@ -14,7 +14,8 @@
   <data name="OrEmail" xml:space="preserve"><value>or use email</value></data>
   <data name="Accept" xml:space="preserve"><value>I accept the</value></data>
   <data name="Terms" xml:space="preserve"><value>Terms and conditions</value></data>
-  <data name="And" xml:space="preserve"><value>and</value></data>
+  <data name="ReadPrivacy" xml:space="preserve"><value>and have read the</value></data>
+  <data name="PoliciesChanged" xml:space="preserve"><value>The wording has changed. Please review it again and confirm your choices.</value></data>
   <data name="Privacy" xml:space="preserve"><value>Privacy policy</value></data>
   <data name="Marketing" xml:space="preserve"><value>Send me news and offers by email. I can unsubscribe at any time.</value></data>
   <data name="InvalidLogin" xml:space="preserve"><value>Incorrect email or password.</value></data>
@@ -38,7 +39,7 @@
   <data name="PasswordLength" xml:space="preserve"><value>Your password must be between 6 and 1024 characters.</value></data>
   <data name="ConfirmRequired" xml:space="preserve"><value>Repeat your password.</value></data>
   <data name="Mismatch" xml:space="preserve"><value>The passwords do not match.</value></data>
-  <data name="TermsRequired" xml:space="preserve"><value>Accept the Terms and conditions and the Privacy policy.</value></data>
+  <data name="TermsRequired" xml:space="preserve"><value>Accept the Terms and conditions and confirm you have read the Privacy policy.</value></data>
   <data name="Reopen" xml:space="preserve"><value>Reopen the link from your email.</value></data>
   <data name="EmailUnavailable" xml:space="preserve"><value>Email is temporarily unavailable. Please try again later.</value></data>
   <data name="RegistrationInvalid" xml:space="preserve"><value>Check your details, password and acceptance of the terms.</value></data>

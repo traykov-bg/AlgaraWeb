@@ -26,7 +26,7 @@
 <data name="ConfirmWithdraw" xml:space="preserve"><value>Искаш ли да спреш маркетинговите съобщения?</value></data>
 <data name="Cancel" xml:space="preserve"><value>Отказ</value></data>
 <data name="Deletion" xml:space="preserve"><value>Изтриване на профила</value></data>
-<data name="DeletionHelp" xml:space="preserve"><value>Ще загубиш достъп до профила си и личните ти данни ще бъдат анонимизирани. Запазваме историята на поръчките за счетоводни и гаранционни цели.</value></data>
+<data name="DeletionHelp" xml:space="preserve"><value>Ще загубиш достъп до профила си. Ще премахнем от него имената, имейла, телефона и запазените адреси. Поръчките, запитванията и записите за съгласия се пазят отделно.</value></data>
 <data name="DeleteAccount" xml:space="preserve"><value>Изтрий профила</value></data>
 <data name="ConfirmDelete" xml:space="preserve"><value>Разбирам, че изтриването на профила е необратимо.</value></data>
 <data name="DefaultHint" xml:space="preserve"><value>Основният адрес се предлага първи при поръчка.</value></data>
@@ -116,4 +116,11 @@
 <data name="Изберете достъпен доставчик." xml:space="preserve"><value>Изберете достъпен доставчик.</value></data>
 <data name="Изберете доставчик." xml:space="preserve"><value>Изберете доставчик.</value></data>
 <data name="Въведете текущата парола." xml:space="preserve"><value>Въведете текущата парола.</value></data>
+<data name="RecordedPolicies" xml:space="preserve"><value>Приети условия и съгласия</value></data>
+<data name="AcceptedTerms" xml:space="preserve"><value>Приети Общи условия</value></data>
+<data name="ReadNotice" xml:space="preserve"><value>Запознаване с Политиката за поверителност</value></data>
+<data name="MarketingYes" xml:space="preserve"><value>Маркетингови имейли — да</value></data>
+<data name="MarketingNo" xml:space="preserve"><value>Маркетингови имейли — не</value></data>
+<data name="PolicyVersion" xml:space="preserve"><value>версия {0}</value></data>
+<data name="SofiaTime" xml:space="preserve"><value>София</value></data>
 </root>

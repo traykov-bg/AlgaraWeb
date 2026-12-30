@@ -31,7 +31,7 @@ public class ResetPasswordForm : AccountEmailTokenForm
     public string ConfirmPassword { get; set; } = string.Empty;
 }
 
-public sealed class AcceptInvitationForm : ResetPasswordForm
+public sealed class AcceptInvitationForm : ResetPasswordForm, IRegistrationPolicies
 {
     [Required(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstRequired))]
     [StringLength(60, MinimumLength = 2, ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.FirstLength))]
@@ -44,5 +44,6 @@ public sealed class AcceptInvitationForm : ResetPasswordForm
     public string? PhoneNumber { get; set; }
     [MustBeTrue(ErrorMessageResourceType = typeof(AccessResources), ErrorMessageResourceName = nameof(AccessResources.TermsRequired))]
     public bool TermsAccepted { get; set; }
+    public string? PolicyRevision { get; set; }
     public bool MarketingConsent { get; set; }
 }

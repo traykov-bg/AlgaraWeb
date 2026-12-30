@@ -1,0 +1,114 @@
+﻿.wdPage {
+    width: 100%;
+    max-width: calc(1060px + 2 * var(--store-gutter));
+    display: grid;
+    grid-template-columns: minmax(0, 1.95fr) minmax(250px, 1fr);
+    gap: clamp(32px, 5vw, 78px);
+    align-items: start;
+}
+.wdPage h1 {
+    font-size: clamp(38px, 4.5vw, 64px);
+    text-wrap: balance;
+    letter-spacing: -.04em;
+}
+.wdPage .ixLead { font-size: 17px; }
+.wdHelp {
+    padding: clamp(20px, 2.2vw, 32px);
+    border-radius: 18px;
+    background: var(--cream);
+}
+.wdHelp h2 { font-size: clamp(26px, 2.2vw, 32px); }
+.wdHelp p { margin-block: 14px 10px; }
+.wdHelp a {
+    display: block;
+    width: fit-content;
+    padding-block: 7px;
+    font-weight: 600;
+    color: var(--accent-deep);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+.wdLinks {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid #d5ccbf;
+    font-size: 15px;
+}
+.wdForm { margin-top: 26px; }
+.wdFields {
+    display: grid;
+    gap: 20px 16px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wdWide { grid-column: 1 / -1; }
+.wdFields :is(label, small, input, textarea, .field-validation-error) { display: block; }
+.wdFields label { font-size: 15px; font-weight: 600; }
+.wdFields label span, .wdFields small { color: var(--dim); font-size: 14px; font-weight: 400; }
+.wdFields small { margin-top: 3px; }
+.wdFields :is(input, textarea) {
+    margin-top: 7px;
+    width: 100%;
+    min-height: 48px;
+    background: #fff;
+    color: var(--ink);
+    border: 1px solid #b2a898;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 16px;
+}
+.wdFields textarea { resize: vertical; }
+.wdFields .input-validation-error { border-color: #9c3025; }
+.wdFields .field-validation-error { margin-top: 5px; font-size: 14px; color: #962820; }
+.wdErrors.validation-summary-valid { display: none; }
+.wdErrors.validation-summary-errors, .wdWarning {
+    color: #86271e;
+    background: #fbeee9;
+    padding: 16px 18px;
+    border-radius: 12px;
+    margin-block: 20px;
+}
+.wdErrors ul { padding: 0; margin: 0; list-style: none; }
+.wdActions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; margin-top: 24px; }
+.wdActions .ixMain, .wdActions form { max-width: 100%; }
+.wdActions .ixMain:hover { color: white; }
+.wdBody .wdStatement {
+    margin-block: 26px 8px;
+    padding: 16px 19px;
+    background: var(--cream);
+    border-left: 3px solid var(--accent);
+    font-size: 17px;
+}
+.wdBody dl { margin-bottom: 0; }
+.wdBody dt { color: var(--dim); font-size: 14px; font-weight: 500; }
+.wdBody dd { margin: 0; white-space: pre-wrap; font-weight: 600; }
+.wdValues > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+    gap: 4px 20px;
+    align-items: baseline;
+    padding-block: 14px;
+    border-bottom: 1px solid var(--line);
+}
+.wdReference {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 40px;
+    padding-block: 20px;
+    border-bottom: 1px solid var(--line);
+}
+.wdReference dd { margin-top: 4px; font-size: 18px; }
+.wdBody .wdMail { margin-top: 20px; }
+@media (max-width: 850px) {
+    .wdPage { grid-template-columns: minmax(0, 1fr); max-width: 715px; }
+}
+@media (max-width: 570px) {
+    .wdFields, .wdValues > div { grid-template-columns: minmax(0, 1fr); }
+    .wdActions { justify-content: center; gap: 8px; }
+    .wdActions :is(form, .ixMain) { width: 100%; text-align: center; }
+    .wdActions .ixMain { padding-inline: 14px; gap: 10px; }
+}
+@media print {
+    .store-page > header, .store-footer, .wdActions, .wdHelp, .wdMail { display: none; }
+    .wdPage { display: block; padding: 0; }
+    .wdReference, .wdValues > div { break-inside: avoid; }
+}

@@ -86,6 +86,12 @@
 .ixDocBody ul { margin: 0; padding-left: 1.35em; }
 .ixDocBody li + li { margin-top: 7px; }
 .ixDocBody li::marker { color: var(--accent); }
+.ixDocBody blockquote {
+    padding: 16px 20px;
+    background: #f4f0e9;
+    border-inline-start: 3px solid var(--accent);
+    break-inside: avoid;
+}
 .ixDocBody table { width: 100%; font-size: .94em; line-height: 1.5; }
 .ixDocBody th, .ixDocBody td {
     padding: clamp(8px, 1vw, 16px);

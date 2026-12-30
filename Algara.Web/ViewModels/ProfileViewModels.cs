@@ -20,6 +20,7 @@ namespace Algara.Web.ViewModels
         public AddressFormViewModel Address { get; set; } = new();
         public DeleteAccountViewModel DeleteAccount { get; set; } = new();
         public bool MarketingConsent { get; set; }
+        public IReadOnlyList<PolicyRecord> PolicyRecords { get; set; } = [];
         public string ActiveTab { get; set; } = "current";
         public bool ShowAddressModal { get; set; }
         public string AccountVersion { get; set; } = string.Empty;

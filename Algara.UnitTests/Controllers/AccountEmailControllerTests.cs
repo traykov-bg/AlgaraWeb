@@ -80,7 +80,8 @@ public sealed class AccountEmailControllerTests
         var form = new AcceptInvitationForm
         {
             Token = Token, Password = "synthetic-secret", ConfirmPassword = "synthetic-secret",
-            FirstName = "  Анна ", LastName = " Иванова  ", TermsAccepted = true, MarketingConsent = marketing
+            FirstName = "  Анна ", LastName = " Иванова  ", TermsAccepted = true, MarketingConsent = marketing,
+            PolicyRevision = Algara.Identity.Data.PolicyVersions.Registration
         };
         RegistrationData? data = null;
         _email.Setup(s => s.AcceptInvitationAsync(Token, It.IsAny<RegistrationData>(), It.IsAny<CancellationToken>()))

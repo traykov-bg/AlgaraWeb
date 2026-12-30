@@ -1,0 +1,34 @@
+﻿@model IEnumerable<Algara.Web.ViewModels.PolicyRecord>
+@using Algara.Identity.Data
+@using Algara.Web.Services
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileSettingsResources> T
+@{
+    var records = Model.ToArray();
+}
+@if (records.Length > 0)
+{
+    <details class="mt-3 small">
+        <summary>@T["RecordedPolicies"]</summary>
+        <ul class="mt-2 mb-0 ps-3">
+            @foreach (var entry in records)
+            {
+                var label = entry.Type switch
+                {
+                    ConsentTypes.Terms => "AcceptedTerms",
+                    ConsentTypes.Privacy => "ReadNotice",
+                    ConsentTypes.Marketing => entry.Granted ? "MarketingYes" : "MarketingNo",
+                    _ => null
+                };
+                if (label == null) continue;
+                <li>
+                    @T[label]
+                    @if (entry.Type != ConsentTypes.Terms && !string.IsNullOrWhiteSpace(entry.Version))
+                    {
+                        <span>· @T["PolicyVersion", entry.Version]</span>
+                    }
+                    <span>· @OrderTime.InSofia(entry.AtUtc).ToString("dd.MM.yyyy HH:mm") (@T["SofiaTime"])</span>
+                </li>
+            }
+        </ul>
+    </details>
+}

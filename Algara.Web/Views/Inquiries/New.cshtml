@@ -126,7 +126,7 @@
             <input asp-for="Consent" required />
             <div>
                 <label asp-for="Consent">@T["Consent"] <span aria-hidden="true">*</span></label>
-                <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">@T["ReadPrivacy"]</a>
+                <a asp-controller="Home" asp-action="Privacy" target="_blank" rel="noopener">@T["ReadPrivacy"] (@Algara.Identity.Data.PolicyVersions.Privacy)</a>
             </div>
         </div>
         @if (!unavailable)

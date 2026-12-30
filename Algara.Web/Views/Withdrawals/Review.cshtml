@@ -1,0 +1,20 @@
+﻿@model Algara.Web.ViewModels.WithdrawalReview
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.WithdrawalResources> W
+@{
+    Layout = "_WithdrawalLayout";
+    ViewData["Title"] = W["ReviewTitle"].Value;
+    ViewData["WithdrawalStep"] = W["StepTwo"].Value;
+}
+<div class="wdErrors" asp-validation-summary="ModelOnly" role="alert"></div>
+<p class="ixLead">@W["CheckDetails"]</p>
+@await Html.PartialAsync("_Statement", (Model.Form, Model.English))
+<div class="wdActions">
+    <form method="post" asp-controller="Withdrawals" asp-action="Confirm">
+        <input type="hidden" name="token" value="@Model.Token" />
+        <button type="submit" class="ixMain">@W["ConfirmWithdrawal"]</button>
+    </form>
+    <form method="post" asp-controller="Withdrawals" asp-action="Edit">
+        <input type="hidden" name="token" value="@Model.Token" />
+        <button type="submit" class="ixText">@W["Edit"]</button>
+    </form>
+</div>

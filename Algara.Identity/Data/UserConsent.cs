@@ -18,7 +18,8 @@ namespace Algara.Identity.Data
         public string ConsentType { get; set; } = string.Empty;
 
         /// <summary>
-        /// true = дадено съгласие, false = оттеглено.
+        /// Terms records acceptance, Privacy records acknowledgement of the notice.
+        /// Marketing records the separate opt-in, an unselected option or withdrawal.
         /// </summary>
         public bool Granted { get; set; }
 

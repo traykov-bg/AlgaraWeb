@@ -32,6 +32,7 @@
   <data name="ContactIntro" xml:space="preserve"><value>Имаш въпрос за мебел, поръчка или доставка? Обади се или ни пиши.</value></data>
   <data name="WriteIntro" xml:space="preserve"><value>Имаш въпрос за мебел, поръчка или доставка? Пиши ни.</value></data>
   <data name="ShowMap" xml:space="preserve"><value>Виж на картата</value></data>
+  <data name="MapHint" xml:space="preserve"><value>При отваряне на картата или маршрута браузърът ти се свързва с Google Maps.</value></data>
   <data name="Directions" xml:space="preserve"><value>Маршрут</value></data>
   <data name="OpenMap" xml:space="preserve"><value>Отвори в Google Maps</value></data>
   <data name="MapTitle" xml:space="preserve"><value>Магазин Алгара в Google Maps</value></data>
@@ -65,4 +66,5 @@
   <data name="Privacy" xml:space="preserve"><value>Как обработваме личните данни</value></data>
   <data name="OrderGuide" xml:space="preserve"><value>Как протичат поръчката и плащането?</value></data>
   <data name="OrderConfirmation" xml:space="preserve"><value>След изпращане поръчката очаква потвърждение. Ако се изисква предварително плащане, първо трябва да отчетем превода.</value></data>
+  <data name="MerchantTitle" xml:space="preserve"><value>Данни за търговеца</value></data>
 </root>
