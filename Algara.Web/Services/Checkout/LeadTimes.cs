@@ -72,15 +72,21 @@ public sealed record LeadEstimate(LeadCalendar Calendar, DeliveryMethod Method, 
         var pickup = Method == DeliveryMethod.Pickup;
         var title = pickup ? "Готовност за вземане / Ready for collection" : "Очаквана доставка / Estimated delivery";
         var splitNotice = !splitRequested || !CanSplit ? "" : ExpectedBy == null
-            ? "\nЗаявихте по-ранно получаване на наличните артикули. Ще уточним условията с вас преди разделяне. / You requested earlier receipt of the available items. We’ll agree the details with you before splitting the order."
-            : "\nЗаявката за разделяне остава в сила. Срокът е за цялата поръчка до уточняване на отделните дати. / Your split request is still open. This date covers the whole order until we agree separate dates.";
+            ? "\nЗаявихте по-ранно получаване на наличните артикули. Срокът е за цялата поръчка. Преди разделяне ще съгласуваме с вас датите и сумите за двете части." +
+              "\nYou requested earlier delivery or collection of the available items. The estimate covers the whole order. We’ll agree dates and amounts for both parts with you before splitting it."
+            : "\nЗаявката за разделяне остава в сила. Датата е за цялата поръчка, докато съгласуваме с вас датите и сумите за двете части." +
+              "\nYour split request is still open. This date covers the whole order until we agree dates and amounts for both parts with you.";
+        var appointment = Method == DeliveryMethod.OwnTransport
+            ? "\nДенят и часът за посещение се уточняват отделно. / We’ll arrange the date and time of the visit separately." : "";
         if (ExpectedBy == null)
             return $"\n\n{title} — " + (TotalDays switch
             {
-                0 => "в деня на потвърждението / on the day our team confirms the order.",
-                1 => "до 1 работен ден след потвърждение от служител / within 1 working day after staff confirmation.",
-                _ => $"до {TotalDays} раб. дни след потвърждение от служител / within {TotalDays} working days after staff confirmation."
-            }) + splitNotice;
+                0 => "в деня на потвърждението / on the day the order is confirmed.",
+                1 => "до 1 работен ден / within 1 working day.",
+                _ => $"до {TotalDays} работни дни / within {TotalDays} working days."
+            }) +
+            "\nСрокът започва след потвърждение на поръчката. / The lead time starts once the order is confirmed." +
+            appointment + splitNotice;
         var result = $"\n\n{title} — {ExpectedBy:dd.MM.yyyy}";
         if (ReadyBy.HasValue)
         {
@@ -96,9 +102,7 @@ public sealed record LeadEstimate(LeadCalendar Calendar, DeliveryMethod Method, 
                 result += row;
             }
         }
-        if (Method == DeliveryMethod.OwnTransport)
-            result += "\nДенят и часът за посещение се уточняват отделно. / We will arrange the visit separately.";
-        return result + splitNotice;
+        return result + appointment + splitNotice;
     }
 }
 

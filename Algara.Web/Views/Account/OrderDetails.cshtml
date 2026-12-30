@@ -3,9 +3,12 @@
 @using Algara.Web.Services.Checkout
 @using Algara.Web.Services.Shipping
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ShippingResources> Shipping
 @inject TimeProvider Clock
 @{
     var order = Model.Order;
+    var elapsed = !Model.IsShared && Model.Expiry?.Elapsed(Clock.GetUtcNow().UtcDateTime) == true;
     var heading = T["Number", order.N];
     ViewData["Title"] = heading;
     ViewData["FullWidth"] = true;
@@ -36,7 +39,7 @@
             </a>
             <div class="prTitle">
                 <h1 id="prHeading">@heading</h1>
-                <span class="prStatus ps@((int)order.Status)">@T[order.Status.ToString()]</span>
+                <span class="prStatus ps@((int)order.Status)">@Checkout[pickup && order.Status == OrderStatus.Delivered ? "Collected" : order.Status.ToString()]</span>
             </div>
             <p class="prDates">
                 <client-time utc="@order.CreatedAt"></client-time>
@@ -65,7 +68,7 @@
             {
                 <partial name="_CustomerExpiryNotice" model="expiry" />
             }
-            @if (!Model.IsShared && Model.Expiry?.Elapsed(Clock.GetUtcNow().UtcDateTime) != true && Model.Payment is { } payment)
+            @if (!Model.IsShared && !elapsed && Model.Payment is { } payment)
             {
                 <partial name="_CustomerOrderPayment" model="payment" />
             }
@@ -90,18 +93,22 @@
                     }
                     @foreach (var item in services)
                     {
+                        var deliveryLine = OrderServiceLines.IsDelivery(item);
+                        var free = deliveryLine && item.UnitPrice == 0;
                         <div class="prLine">
                             <span>
-                                @(item.ProductName ?? item.Product?.Name ?? T["Service"].Value)
+                                @(deliveryLine ? Shipping["Delivery"].Value : item.ProductName ?? item.Product?.Name ?? T["Service"].Value)
                                 @if (item.Quantity != 1) { <small>@item.Quantity × @item.UnitPrice.ToString("N2") €</small> }
                             </span>
-                            <strong>@((item.Quantity * item.UnitPrice).ToString("N2")) €</strong>
+                            <strong>@(free ? Checkout["FreeShipping"].Value : $"{item.Quantity * item.UnitPrice:N2} €")</strong>
                         </div>
                     }
-                    @if (order.DeliveryAmount > 0 && !services.Any(OrderServiceLines.IsDelivery)
-                        && order.OrderItems.Sum(i => i.UnitPrice * i.Quantity) + order.DeliveryAmount == order.TotalAmount)
+                    @if (ReceivedOrderViewModel.ShouldShowSeparateDelivery(order, delivery))
                     {
-                        <div class="prLine"><span>@T["Delivery"]</span><strong>@order.DeliveryAmount.ToString("N2") €</strong></div>
+                        <div class="prLine">
+                            <span>@Shipping[pickup ? "Pickup" : "Delivery"]</span>
+                            <strong>@(order.DeliveryAmount == 0 ? Checkout["FreeShipping"].Value : $"{order.DeliveryAmount:N2} €")</strong>
+                        </div>
                     }
                     @if (order.DebitedAmount > 0)
                     {
@@ -111,7 +118,7 @@
                     {
                         <div class="prLine"><span>@T["Credited"]</span><strong>−@order.CreditedAmount.ToString("N2") €</strong></div>
                     }
-                    <div class="prLine prGrand"><span>@T["Total"]</span><strong>@order.AmountDue.ToString("N2") €</strong></div>
+                    <div class="prLine prGrand"><span>@(order.Status == OrderStatus.Cancelled ? Checkout["OrderValue"] : T["Total"])</span><strong>@order.AmountDue.ToString("N2") €</strong></div>
                     @if (!Model.IsShared && order.InquiryN.HasValue)
                     {
                         <section class="prSpec">
@@ -146,8 +153,11 @@
                 else
                 {
                     <div class="prReceiving">
-                        <partial name="_OrderLeadTimes" model="order" />
-                        @await Html.PartialAsync("_ProfileDelivery", (order, delivery, Model.Payment != null))
+                        @if (!elapsed)
+                        {
+                            <partial name="_OrderLeadTimes" model="order" />
+                        }
+                        @await Html.PartialAsync("_ProfileDelivery", (order, delivery, !elapsed && Model.Payment == null))
                     </div>
                 }
             </div>

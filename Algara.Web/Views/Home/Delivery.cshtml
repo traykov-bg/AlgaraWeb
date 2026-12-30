@@ -1,6 +1,7 @@
 ﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
 @using Algara.Web.ViewModels
+@using Algara.Web.Services.Payments
 @inject Algara.Web.Services.Checkout.LeadTimes LeadTimes
 @{
     ViewData["FullWidth"] = true;
@@ -121,10 +122,21 @@
                 <details>
                     <summary>@T["DeliveryPaymentQuestion"] <partial name="_InfoIcon" model='"plus"' /></summary>
                     <p>@T["DeliveryPaymentOnReceipt"]</p>
+                    <p>@T["DeliveryPaymentLimit", CashPaymentLimit.Threshold]</p>
+                </details>
+                <details>
+                    <summary>@T["DeliveryDepositQuestion"] <partial name="_InfoIcon" model='"plus"' /></summary>
+                    <p>@T["DeliveryDepositTerms"]</p>
+                    <p>@T["DeliveryDepositBalance"]</p>
                 </details>
                 <details>
                     <summary>@T["DeliveryVariantQuestion"] <partial name="_InfoIcon" model='"plus"' /></summary>
                     <p>@T["DeliveryVariantStock"]</p>
+                </details>
+                <details>
+                    <summary>@T["DeliveryDelayQuestion"] <partial name="_InfoIcon" model='"plus"' /></summary>
+                    <p>@T["DeliveryDelayHelp"]</p>
+                    <p><a class="ixText" asp-controller="Home" asp-action="Contact" asp-route-topic="delivery">@T["DeliveryQuestion"]</a></p>
                 </details>
             </div>
         </section>

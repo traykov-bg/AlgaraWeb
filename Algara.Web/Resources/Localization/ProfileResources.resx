@@ -38,8 +38,8 @@
 <data name="Confirmed" xml:space="preserve"><value>Потвърдена</value></data>
 <data name="Shipped" xml:space="preserve"><value>Изпратена</value></data>
 <data name="Delivered" xml:space="preserve"><value>Доставена</value></data>
-<data name="Collected" xml:space="preserve"><value>Получена</value></data>
-<data name="Cancelled" xml:space="preserve"><value>Отказана</value></data>
+<data name="Collected" xml:space="preserve"><value>Взета от магазина</value></data>
+<data name="Cancelled" xml:space="preserve"><value>Анулирана</value></data>
 <data name="Back" xml:space="preserve"><value>Към поръчките</value></data>
 <data name="Receipt" xml:space="preserve"><value>Стокова разписка №{0}</value></data>
 <data name="Invoice" xml:space="preserve"><value>Фактура №{0}</value></data>
@@ -53,7 +53,7 @@
 <data name="Total" xml:space="preserve"><value>Общо</value></data>
 <data name="Debited" xml:space="preserve"><value>По дебитни известия</value></data>
 <data name="Credited" xml:space="preserve"><value>По кредитни разписки</value></data>
-<data name="Spec" xml:space="preserve"><value>Договорена изработка</value></data>
+<data name="Spec" xml:space="preserve"><value>Детайли по офертата</value></data>
 <data name="Terms" xml:space="preserve"><value>Срок и условия</value></data>
 <data name="Inquiry" xml:space="preserve"><value>Запитване №{0}</value></data>
 <data name="ViewOrder" xml:space="preserve"><value>Виж поръчката</value></data>
@@ -96,28 +96,28 @@
 <data name="BalanceOverpaid" xml:space="preserve"><value>Надплатена сума</value></data>
 <data name="BalanceOverpaidHelp" xml:space="preserve"><value>Получената сума надвишава стойността на поръчката. Свържи се с нас за уточнение.</value></data>
 <data name="BalanceAwaitsReadiness" xml:space="preserve"><value>Очаквай известие за готовност</value></data>
-<data name="BalanceReadinessHelp" xml:space="preserve"><value>Ще ти пишем, когато поръчката е готова и можеш да преведеш остатъка.</value></data>
-<data name="BalanceAwaitsConfirmation" xml:space="preserve"><value>Очаквай потвърждение от екипа ни</value></data>
+<data name="BalanceReadinessHelp" xml:space="preserve"><value>Преведи остатъка, след като получиш известие, че поръчката е готова.</value></data>
+<data name="BalanceAwaitsConfirmation" xml:space="preserve"><value>Поръчката очаква потвърждение</value></data>
 <data name="BalanceDeferred" xml:space="preserve"><value>Плащане в договорения срок</value></data>
 <data name="BalanceAfterDelivery" xml:space="preserve"><value>За уточняване с екипа ни</value></data>
-<data name="BalanceAfterDeliveryHelp" xml:space="preserve"><value>Поръчката е получена. Свържи се с нас, ако вече си платил остатъка.</value></data>
+<data name="BalanceAfterDeliveryHelp" xml:space="preserve"><value>Ако вече си платил остатъка, свържи се с нас, за да проверим плащането.</value></data>
 <data name="TransferRecipient" xml:space="preserve"><value>Получател</value></data>
 <data name="TransferBank" xml:space="preserve"><value>Банка</value></data>
 <data name="TransferReference" xml:space="preserve"><value>Основание</value></data>
-<data name="TransferBeforeConfirmation" xml:space="preserve"><value>Използвай посоченото основание. Ще потвърдим поръчката след проверка на постъпилата сума.</value></data>
+<data name="TransferBeforeConfirmation" xml:space="preserve"><value>Използвай посоченото основание. Преди потвърждение на поръчката трябва да отчетем превода.</value></data>
 <data name="TransferBeforeHandover" xml:space="preserve"><value>Използвай посоченото основание и преведи остатъка преди изпращане или вземане на място.</value></data>
-<data name="TransferContact" xml:space="preserve"><value>Свържи се с екипа ни за банковите данни, преди да преведеш сумата.</value></data>
-<data name="LeadTimeAfterConfirmation" xml:space="preserve"><value>Срокът за изпълнение започва от потвърждението на поръчката от екипа ни.</value></data>
+<data name="TransferContact" xml:space="preserve"><value>Преди превода провери с нас банковите данни.</value></data>
+<data name="LeadTimeAfterConfirmation" xml:space="preserve"><value>Срокът започва след потвърждение на поръчката.</value></data>
 <data name="BalanceDueOnReceipt" xml:space="preserve"><value>Остатък при получаване</value></data>
 <data name="BalanceSplitBank" xml:space="preserve"><value>Капаро и доплащане по банка</value></data>
 <data name="TransferAfterReadiness" xml:space="preserve"><value>След известие за готовност</value></data>
 <data name="ExpiryDeadline" xml:space="preserve"><value>Срок за потвърждение до</value></data>
 <data name="ExpiryPast" xml:space="preserve"><value>Срокът за потвърждение изтече на</value></data>
-<data name="ExpiresIfUnpaid" xml:space="preserve"><value>Ако дотогава поръчката остане непотвърдена и без отчетена сума, ще се анулира автоматично.</value></data>
-<data name="ExpiryNoAdvance" xml:space="preserve"><value>Не е нужно да плащаш предварително. Очаквай потвърждение от нас.</value></data>
-<data name="ExpiryAdvance" xml:space="preserve"><value>Ако вече си направил превод, свържи се с нас, преди да платиш отново.</value></data>
+<data name="ExpiresIfUnpaid" xml:space="preserve"><value>Ако дотогава поръчката остане непотвърдена и без отчетено плащане, тя ще се анулира автоматично.</value></data>
+<data name="ExpiryNoAdvance" xml:space="preserve"><value>Не се изисква предварително плащане. Очаквай потвърждение на поръчката.</value></data>
+<data name="ExpiryAdvance" xml:space="preserve"><value>Ако вече си превел сумата, свържи се с нас, преди да платиш отново.</value></data>
 <data name="ExpiryUnknown" xml:space="preserve"><value>При въпроси за потвърждението се свържи с нас.</value></data>
-<data name="ExpiryPartial" xml:space="preserve"><value>Получихме част от необходимата сума за потвърждение. Докато има внесена сума, поръчката няма да се анулира автоматично.</value></data>
-<data name="ExpiryPaid" xml:space="preserve"><value>Получихме плащане. Поръчката очаква потвърждение и няма да се анулира автоматично, докато има внесена сума.</value></data>
-<data name="ExpiryElapsed" xml:space="preserve"><value>Поръчката очаква автоматично анулиране. Ако вече си платил или все още искаш поръчката, свържи се с нас преди нов превод.</value></data>
+<data name="ExpiryPartial" xml:space="preserve"><value>Отчетохме част от необходимата сума за потвърждение. Докато по поръчката има платена сума, тя няма да се анулира автоматично.</value></data>
+<data name="ExpiryPaid" xml:space="preserve"><value>Отчетохме плащане. Поръчката очаква потвърждение. Докато по нея има платена сума, тя няма да се анулира автоматично.</value></data>
+<data name="ExpiryElapsed" xml:space="preserve"><value>Поръчката очаква автоматично анулиране. Ако вече си платил или още искаш поръчката, свържи се с нас преди нов превод.</value></data>
 </root>

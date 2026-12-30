@@ -69,14 +69,17 @@ public sealed record OrderPaymentPlan(DeliveryMethod Method, string Choice, deci
         return DeliverySnapshotJson.Serialize(details);
     }
 
-    internal string EmailText()
+    internal string EmailText(Order? order = null)
     {
         string Eur(decimal amount) => amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " EUR";
         string text = $"\nОбщо / Total {Eur(Due)}. Платено / Paid {Eur(Paid)}.";
         if (Remaining == 0) return text + " Няма доплащане. / Paid in full.";
         if (BankDue > 0m)
         {
-            text += $"\n{(UpfrontDue > 0 && Deposit > 0 && Choice != CheckoutPayment.Transfer ? "Капаро / Deposit" : "Банков превод / Bank transfer")} {Eur(BankDue)}.";
+            var depositDue = UpfrontDue > 0 && Deposit > 0 && Choice != CheckoutPayment.Transfer;
+            text += $"\n{(depositDue ? "Капаро / Deposit" : "Банков превод / Bank transfer")} {Eur(BankDue)}.";
+            if (depositDue)
+                text += " По банков път преди потвърждение. / By bank transfer before confirmation.";
             text += Iban == null ? " Свържете се с нас за банковите данни. / Contact us for bank details." :
                 $"\nПолучател / Beneficiary {Recipient}\nIBAN {Iban}" +
                 (Bank != null ? $"\nБанка / Bank {Bank}" : "") + (Bic != null ? $"\nBIC {Bic}" : "") +
@@ -85,11 +88,25 @@ public sealed record OrderPaymentPlan(DeliveryMethod Method, string Choice, deci
         var rest = Remaining - BankDue;
         if (rest > 0)
         {
-            var how = IsBank ? "по банка при готовност / by transfer when ready" :
+            if (!IsBank && order?.DeferredPaymentDays > 0)
+                return text + $"\nОстатък / Balance {Eur(rest)} · по договорените условия за отсрочено плащане / under the agreed deferred payment terms.";
+            if (!IsBank && DeliveryQuoteService.Provider(Method).HasValue)
+            {
+                var delivery = order?.DeliveryAmount ?? 0m;
+                if (RecipientPaysShipping && delivery > rest)
+                    return text + $"\nОстатък / Balance {Eur(rest)}. Свържете се с нас преди получаване, за да уточним сумата за куриера." +
+                        " / Please contact us before delivery to confirm how much to pay the courier.";
+                var collection = CourierCollection(delivery);
+                if (collection > 0m)
+                    text += $"\nНаложен платеж / Cash on delivery {Eur(collection)}.";
+                if (rest > collection)
+                    text += $"\nДоставка, платима отделно на куриера / Shipping paid separately to the courier {Eur(rest - collection)}.";
+                return text;
+            }
+            var how = IsBank ? "по банка след известие за готовност / by bank transfer after we notify you that the order is ready" :
                 IsPickupPos ? "с карта на ПОС терминал в магазина / by card at the in-store POS terminal" :
                 Method == DeliveryMethod.Pickup ? "на място в магазина / in store" :
-                Method == DeliveryMethod.OwnTransport ? "на екипа / to the delivery team" :
-                "при куриера / to the courier";
+                "на екипа при доставка / to the team on delivery";
             text += $"\nОстатък / Balance {Eur(rest)} · {how}.";
         }
         return text;

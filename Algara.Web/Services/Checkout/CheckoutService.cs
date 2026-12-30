@@ -161,8 +161,8 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
             identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, (result.Quote.IsTest ? "[TEST] " : "") + "Algara / Алгара — #" + order.N,
                 (result.Quote.IsTest ? "Тестова доставка с Еконт. / Econt test delivery. " : "") +
                 "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation." +
-                estimate.EmailText(order, form.RequestSplit) + plan?.EmailText() + OrderStatusEmail.PendingNotice(order, plan),
-                site + "/Checkout/Access#" + ticket.GuestSecret, null, null));
+                estimate.EmailText(order, form.RequestSplit) + plan?.EmailText(order) + OrderStatusEmail.PendingNotice(order, plan),
+                site + "/Checkout/Access#" + ticket.GuestSecret, null, null, OrderStatusEmail.ViewOrder));
             await identity.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return new(order, ticket.GuestSecret);

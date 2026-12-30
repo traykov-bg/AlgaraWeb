@@ -65,7 +65,13 @@
                     <p>@T[Model.AllowsCourier ? "PickupOrCourier" : "PickupOrOwn"]</p>
                     @if (Model.OrderMode != ProductOrderMode.InquiryOnly)
                     {
-                        <p>@ViewData["PickupLead"].</p>
+                        <p>
+                            @ViewData["PickupLead"].
+                            @if (Model.OrderMode == ProductOrderMode.AllowManufacture)
+                            {
+                                @T["DeliveryPickupAfterReady"]
+                            }
+                        </p>
                     }
                 </div>
             }

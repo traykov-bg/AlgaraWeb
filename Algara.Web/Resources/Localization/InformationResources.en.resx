@@ -63,4 +63,6 @@
   <data name="OpenHint" xml:space="preserve"><value>We’ll open a draft in your email app. Send it from there to {0}.</value></data>
   <data name="EmailHint" xml:space="preserve"><value>You can also email us at {0}.</value></data>
   <data name="Privacy" xml:space="preserve"><value>How we use your personal data</value></data>
+  <data name="OrderGuide" xml:space="preserve"><value>How do ordering and payment work?</value></data>
+  <data name="OrderConfirmation" xml:space="preserve"><value>When you place an order, its status is pending confirmation. If an advance payment is required, we need to record your transfer first.</value></data>
 </root>

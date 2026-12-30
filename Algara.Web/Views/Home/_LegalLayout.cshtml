@@ -29,6 +29,7 @@
             </a>
         </header>
         <p class="ixDocNote">@Store["LegalRevision", updated, "1.0"]</p>
+        @await RenderSectionAsync("OrderGuide", required: false)
         <div class="ixDocLayout">
             <nav class="ixDocSide" aria-label="@Store["Contents"]">
                 <h2>@Store["Contents"]</h2>

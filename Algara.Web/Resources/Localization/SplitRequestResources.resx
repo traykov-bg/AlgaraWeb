@@ -4,9 +4,9 @@
 <resheader name="version"><value>2.0</value></resheader>
 <data name="Request" xml:space="preserve"><value>Заяви разделяне</value></data>
 <data name="Withdraw" xml:space="preserve"><value>Оттегли заявката</value></data>
-<data name="BeforeConfirmation" xml:space="preserve"><value>Сроковете започват след потвърждение от нашия екип. Можеш да заявиш разделяне още сега.</value></data>
-<data name="PendingBeforeConfirmation" xml:space="preserve"><value>Заявката за разделяне е получена. След потвърждение на поръчката ще уточним с теб условията. Дотогава поръчката остава обща.</value></data>
-<data name="Pending" xml:space="preserve"><value>Заявката за разделяне чака съгласуване. Дотогава поръчката остава обща.</value></data>
+<data name="BeforeConfirmation" xml:space="preserve"><value>Срокът започва след потвърждение на поръчката. Можеш да заявиш разделяне още сега.</value></data>
+<data name="PendingBeforeConfirmation" xml:space="preserve"><value>Получихме заявката за разделяне. След потвърждение на поръчката ще уточним с теб сроковете и сумите за двете части. Дотогава поръчката остава обща.</value></data>
+<data name="Pending" xml:space="preserve"><value>Получихме заявката за разделяне. Поръчката остава обща, докато уточним с теб сроковете и сумите за двете части.</value></data>
 <data name="Withdrawn" xml:space="preserve"><value>Заявката за разделяне е оттеглена.</value></data>
 <data name="Changed" xml:space="preserve"><value>Заявката не беше променена. Прегледай актуалното състояние на поръчката.</value></data>
 </root>

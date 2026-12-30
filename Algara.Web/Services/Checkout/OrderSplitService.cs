@@ -229,13 +229,16 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
   }
   var details=JsonSerializer.Serialize(new { Parent=order.N,Child=child.N,BeforeTotal=beforeTotal,RemainingTotal=order.TotalAmount,SeparatedTotal=child.TotalAmount,IsTest=testQuote,Services=form.ServiceAmounts,ZeroServices=form.ZeroServiceItems,PaymentAllocation=paymentAmount,PaymentException=insufficient?form.PaymentException:null,form.Reason });
   foreach(var target in new[]{order,child}) db.Set<OrderEvent>().Add(new OrderEvent{OrderN=target.N,Action="Split",Status=target.Status,ActorId=actorId,OccurredAtUtc=now,Details=details});
-  if(email != null) identity.EmailOutboxMessages.Add(outbox.Create(email,(testQuote ? "[TEST] " : "")+"Algara / Алгара — разделяне на поръчка #"+order.N,
-   (testQuote ? "Тестова куриерска калкулация. / Test courier quote. " : "") + $"По съгласуване с Вас поръчка #{order.N} е разделена. Оставаща поръчка: {order.TotalAmount:N2} EUR. Нова поръчка #{child.N}: {child.TotalAmount:N2} EUR. / Your order was split as agreed. Remaining order: {order.TotalAmount:N2} EUR. New order #{child.N}: {child.TotalAmount:N2} EUR." +
-   SplitTiming(order) + SplitTiming(child),site+"/Checkout/Access#"+guest.LinkValue,null,null));
+  if(email != null) identity.EmailOutboxMessages.Add(outbox.Create(email,(testQuote ? "[TEST] " : "")+"Алгара / Algara — Разделена поръчка / Order split #"+order.N,
+   (testQuote ? "Тестова куриерска калкулация. / Test courier quote. " : "") +
+   "Разделихме поръчката ви, както се уговорихме. Сумите по-долу са преди приспадане на плащанията." +
+   "\nWe split your order as agreed. The totals below are before deducting any payments." +
+   SplitSummary(order) + SplitSummary(child),site+"/Checkout/Access#"+guest.LinkValue,null,null,
+   $"Преглед на новата поръчка / View new order #{child.N}"));
   await db.SaveChangesAsync(ct);await identity.SaveChangesAsync(ct);await tx.CommitAsync(ct);return child.N;
  }
- private static string SplitTiming(Order order) => LeadTimes.Read(order) is { } timing
-  ? $"\n\n#{order.N}" + timing.EmailText(order) : "";
+ private static string SplitSummary(Order order) =>
+  $"\n\nПоръчка / Order #{order.N} · Общо / Total {order.TotalAmount:N2} EUR" + LeadTimes.Read(order)?.EmailText(order);
 
  internal static string? SplitCashError(string? left, decimal remaining, string? right, decimal separated)
  {

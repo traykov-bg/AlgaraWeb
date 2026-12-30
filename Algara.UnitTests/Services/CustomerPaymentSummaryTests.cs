@@ -23,6 +23,24 @@ public sealed class CustomerPaymentSummaryTests
     private static CustomerPaymentSummary Summary(Order order, decimal paid, Partner? account = null) =>
         new(order, Assert.IsType<OrderPaymentPlan>(OrderPaymentPlan.Calculate(order, paid, false, account)));
 
+    [Fact]
+    public void LegacyPaymentSectionHasNoEmptyHeadingOrAssumedPaymentMethod()
+    {
+        var order = new Order { Status = OrderStatus.Pending };
+        Assert.True(CustomerPaymentSummary.ShowLegacyTerms(order, false));
+        order.Status = OrderStatus.Delivered;
+        Assert.False(CustomerPaymentSummary.ShowLegacyTerms(order, true));
+        order.DepositRequired = true;
+        Assert.False(CustomerPaymentSummary.ShowLegacyTerms(order, true));
+        order.DepositPercent = 30;
+        Assert.True(CustomerPaymentSummary.ShowLegacyTerms(order, true));
+        order.DepositRequired = false;
+        order.DeferredPaymentDays = 10;
+        Assert.True(CustomerPaymentSummary.ShowLegacyTerms(order, false));
+        order.Status = OrderStatus.Cancelled;
+        Assert.False(CustomerPaymentSummary.ShowLegacyTerms(order, true));
+    }
+
     [Theory]
     [InlineData(DeliveryMethod.Pickup, "CashDesk")]
     [InlineData(DeliveryMethod.OwnTransport, "CashTeam")]
@@ -47,6 +65,66 @@ public sealed class CustomerPaymentSummaryTests
         Assert.False(summary.ShowTransfer);
         Assert.True(summary.ShowCollection);
         Assert.Equal(160m, summary.LaterAmount);
+    }
+
+    [Theory]
+    [InlineData(DeliveryMethod.EcontOffice)]
+    [InlineData(DeliveryMethod.SpeedyAddress)]
+    public void CourierChargeAndCollectionAddUpToTheOutstandingAmount(DeliveryMethod method)
+    {
+        var order = Example(method, "OnReceipt");
+        order.DepositRequired = false;
+        order.DeliveryAmount = 8.79m;
+        order.DeliverySnapshot = JsonSerializer.Serialize(new
+        {
+            Method = method, PaymentPlan = "v1", Payment = "OnReceipt", RecipientPaysShipping = true
+        });
+        var summary = Summary(order, 25m);
+        Assert.True(summary.ShowCollection);
+        Assert.Equal(8.79m, summary.SeparateCourierFee);
+        Assert.False(summary.CourierFeeIncluded);
+        Assert.False(summary.VerifyCourierBalance);
+        var cod = summary.Plan.CourierCollection(order.DeliveryAmount);
+        Assert.Equal(326.21m, cod);
+        Assert.Equal(summary.LaterAmount, cod + summary.SeparateCourierFee);
+
+        // A later payment can leave less outstanding than the original carrier charge.
+        Assert.True(Summary(order, 355m).VerifyCourierBalance);
+        Assert.False(Summary(order, 360m).VerifyCourierBalance);
+    }
+
+    [Fact]
+    public void AgreedDeliveryChargeIsNotRequestedAgainWhenTheShopPaysTheCourier()
+    {
+        var order = Example(DeliveryMethod.EcontAddress, "OnReceipt");
+        order.DeliveryAmount = 10m;
+        order.DeliverySnapshot = """{"Payment":"OnReceipt","PaymentPlan":"v1","Method":3,"RecipientPaysShipping":false}""";
+        var summary = Summary(order, 0m);
+        Assert.True(summary.CourierFeeIncluded);
+        Assert.Null(summary.SeparateCourierFee);
+        Assert.Equal(summary.LaterAmount, summary.Plan.CourierCollection(order.DeliveryAmount));
+        Assert.Equal(180m, summary.LaterAmount);
+        order.DeliveryAmount = 0m;
+        Assert.False(Summary(order, 0m).CourierFeeIncluded);
+    }
+
+    [Theory]
+    [InlineData(DeliveryMethod.EcontOffice, "BankTransfer", OrderStatus.Pending, 0)]
+    [InlineData(DeliveryMethod.SpeedyOffice, "BankSplit", OrderStatus.Confirmed, 0)]
+    [InlineData(DeliveryMethod.SpeedyAddress, "OnReceipt", OrderStatus.Confirmed, 30)]
+    [InlineData(DeliveryMethod.EcontAddress, "OnReceipt", OrderStatus.Delivered, 0)]
+    [InlineData(DeliveryMethod.OwnTransport, "OnReceipt", OrderStatus.Pending, 0)]
+    public void NonCourierCollectionsDoNotDisplayACourierBreakdown(
+        DeliveryMethod method, string payment, OrderStatus status, int deferredDays)
+    {
+        var order = Example(method, payment);
+        order.Status = status;
+        order.DeferredPaymentDays = deferredDays;
+        order.DeliveryAmount = 10m;
+        var summary = Summary(order, 180m);
+        Assert.False(summary.CourierFeeIncluded);
+        Assert.Null(summary.SeparateCourierFee);
+        Assert.False(summary.VerifyCourierBalance);
     }
 
     [Fact]

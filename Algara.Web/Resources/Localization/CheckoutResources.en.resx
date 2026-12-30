@@ -28,7 +28,7 @@
     <value>Order comment</value>
   </data>
   <data name="Extras" xml:space="preserve">
-    <value>Carry-in and assembly are agreed and paid separately. Request them in the comment.</value>
+    <value>If you need carry-in or assembly, request it in the order note. We’ll agree the services and prices with you before adding them to the order.</value>
   </data>
   <data name="InvoiceRequested" xml:space="preserve">
     <value>Request an invoice</value>
@@ -73,7 +73,7 @@
     <value>Calculating delivery…</value>
   </data>
   <data name="QuoteFailed" xml:space="preserve">
-    <value>Calculation failed. Edit delivery details to retry.</value>
+    <value>We couldn’t calculate delivery. Check the details and try again.</value>
   </data>
   <data name="Expired" xml:space="preserve">
     <value>This form expired. Open checkout again.</value>
@@ -85,7 +85,7 @@
     <value>Passwords must match and contain at least 6 characters.</value>
   </data>
   <data name="EmailUnavailable" xml:space="preserve">
-    <value>We cannot send confirmation right now. Please try later.</value>
+    <value>We can’t send the order email right now. Please try again later.</value>
   </data>
   <data name="TestNotOrder" xml:space="preserve">
     <value>This is a test courier quote and cannot be used for an order.</value>
@@ -176,8 +176,8 @@
   <data name="Invoice" xml:space="preserve"><value>Invoice</value></data>
   <data name="StaffOrder" xml:space="preserve"><value>Staff order for another customer</value></data>
   <data name="StaffOrderHint" xml:space="preserve"><value>Opens the items in the staff order form. Saving the order clears the cart.</value></data>
-  <data name="DepositNotice" xml:space="preserve"><value>A deposit is due before confirmation unless waived. Pay the balance on receipt or within the agreed period.</value></data>
-  <data name="ReceiptNotice" xml:space="preserve"><value>Payment on receipt or within the agreed period.</value></data>
+  <data name="DepositNotice" xml:space="preserve"><value>The deposit is due before confirmation and counts towards the order total.</value></data>
+  <data name="ReceiptNotice" xml:space="preserve"><value>Payment follows the selected method and agreed terms.</value></data>
   <data name="ReviewAccount" xml:space="preserve"><value>Account registration</value></data>
   <data name="RetryQuote" xml:space="preserve"><value>Recalculate</value></data>
   <data name="EditCart" xml:space="preserve"><value>Edit cart</value></data>
@@ -191,8 +191,8 @@
   <data name="Thanks" xml:space="preserve"><value>Thank you!</value></data>
   <data name="YourOrder" xml:space="preserve"><value>Your order</value></data>
   <data name="PendingMessage" xml:space="preserve"><value>Your order is awaiting confirmation. You can track its status here.</value></data>
-  <data name="ConfirmedMessage" xml:space="preserve"><value>Your order is confirmed. We’ll contact you about the delivery.</value></data>
-  <data name="PickupMessage" xml:space="preserve"><value>We’ll contact you when your order is ready to collect.</value></data>
+  <data name="ConfirmedMessage" xml:space="preserve"><value>Your order is confirmed. You can check its delivery status here.</value></data>
+  <data name="PickupMessage" xml:space="preserve"><value>Your order is confirmed. We’ll contact you when it’s ready for collection.</value></data>
   <data name="ShippedMessage" xml:space="preserve"><value>Your order is on its way.</value></data>
   <data name="HandedToCourier" xml:space="preserve"><value>We’ve handed your parcel to {0}.</value></data>
   <data name="WaybillHint" xml:space="preserve"><value>Find your waybill number in the delivery details.</value></data>
@@ -224,7 +224,7 @@
   <data name="DepositByBank" xml:space="preserve"><value>Transfer the deposit before confirmation. It counts towards your order total.</value></data>
   <data name="DepositIncluded" xml:space="preserve"><value>Transfer the full amount before confirmation. The deposit is included.</value></data>
   <data name="StorePos" xml:space="preserve"><value>By card at the store terminal</value></data>
-  <data name="StorePosHelp" xml:space="preserve"><value>For this amount, in-store payment is only available by card at the terminal.</value></data>
+  <data name="StorePosHelp" xml:space="preserve"><value>For orders of €{0:N0} or more, in-store payment is only available by card at the terminal.</value></data>
   <data name="CashDesk" xml:space="preserve"><value>In store</value></data>
   <data name="CashTeam" xml:space="preserve"><value>Cash to the delivery team</value></data>
   <data name="PayCourier" xml:space="preserve"><value>Cash on delivery</value></data>
@@ -239,7 +239,7 @@
   <data name="FirstTransfer" xml:space="preserve"><value>First transfer amount</value></data>
   <data name="DepositFirst" xml:space="preserve"><value>Deposit first</value></data>
   <data name="EntireAmount" xml:space="preserve"><value>Full amount</value></data>
-  <data name="BankInstructions" xml:space="preserve"><value>You will receive the bank details and transfer reference after placing the order.</value></data>
+  <data name="BankInstructions" xml:space="preserve"><value>You’ll see the bank details and transfer reference after placing your order.</value></data>
   <data name="BankUnavailable" xml:space="preserve"><value>Bank transfer is temporarily unavailable. Please contact us.</value></data>
   <data name="InquiryRequired" xml:space="preserve"><value>For a custom design, please send us an enquiry first.</value></data>
   <data name="PayFull" xml:space="preserve"><value>Full bank transfer</value></data>
@@ -248,21 +248,24 @@
   <data name="BeforeApproval" xml:space="preserve"><value>Before confirmation</value></data>
   <data name="ReceiptUnavailable" xml:space="preserve"><value>Payment on receipt is temporarily unavailable.</value></data>
   <data name="PaymentUnavailable" xml:space="preserve"><value>No payment method is currently available. Please contact us.</value></data>
-  <data name="StandardDeposit" xml:space="preserve"><value>Some items need to be made. The deposit is calculated on the order total, including services and delivery. For custom dimensions, please request a quote first.</value></data>
+  <data name="StandardDeposit" xml:space="preserve"><value>Some items need to be made. The deposit is calculated on the order total, including agreed services and delivery. For custom dimensions, please request a quote first.</value></data>
   <data name="PayCourierTotal" xml:space="preserve"><value>Total due to courier</value></data>
   <data name="PayCourierBreakdown" xml:space="preserve"><value>Cash on delivery {0} and shipping {1}</value></data>
   <data name="TimingHeading" xml:space="preserve"><value>Order lead times</value></data>
   <data name="TimingBy" xml:space="preserve"><value>by {0}</value></data>
   <data name="TimingConfirmed" xml:space="preserve"><value>Confirmed on {0}</value></data>
-  <data name="TimingStarts" xml:space="preserve"><value>The lead time starts when our team confirms the order.</value></data>
+  <data name="TimingStarts" xml:space="preserve"><value>The lead time starts once the order is confirmed.</value></data>
   <data name="TimingStock" xml:space="preserve"><value>In stock × {0}</value></data>
   <data name="TimingMake" xml:space="preserve"><value>To be made × {0}</value></data>
   <data name="TimingVisit" xml:space="preserve"><value>We will arrange the visit date and time separately.</value></data>
   <data name="TimingAgreed" xml:space="preserve"><value>Terms of your accepted offer</value></data>
   <data name="TimingSplitToday" xml:space="preserve"><value>Estimates if we split your order today.</value></data>
-  <data name="TimingPriceReview" xml:space="preserve"><value>Each delivery is priced separately. We will agree the charges and deposit allocation with you before splitting your order.</value></data>
-  <data name="TimingPickupReview" xml:space="preserve"><value>We will agree collection dates and deposit allocation with you before splitting your order.</value></data>
+  <data name="TimingPriceReview" xml:space="preserve"><value>Each delivery is priced separately. Before splitting your order, we’ll agree the charges and how to allocate any payments you’ve made.</value></data>
+  <data name="TimingPickupReview" xml:space="preserve"><value>Before splitting your order, we’ll agree the collection dates and how to allocate any payments you’ve made.</value></data>
   <data name="SplitRequestLabel" xml:space="preserve"><value>I’d like to receive in-stock items sooner</value></data>
-  <data name="SplitRequestHelp" xml:space="preserve"><value>Tick this box to include a request with your order. Our team will only split it with your agreement.</value></data>
-  <data name="ReviewSplitRequest" xml:space="preserve"><value>You’re requesting earlier receipt of in-stock items. The total is for one combined order.</value></data>
+  <data name="SplitRequestHelp" xml:space="preserve"><value>Your request is sent with the order. We only split the order after confirmation and with your agreement.</value></data>
+  <data name="ReviewSplitRequest" xml:space="preserve"><value>Your order will include a request to receive in-stock items sooner. The total is for one combined order.</value></data>
+  <data name="CheckPaymentTerms" xml:space="preserve"><value>Please contact us to confirm the payment details before making a transfer.</value></data>
+  <data name="CheckCourierBalance" xml:space="preserve"><value>Contact us before delivery to confirm the amount due to the courier.</value></data>
+  <data name="CourierFeeIncluded" xml:space="preserve"><value>The order already includes delivery. There’s no separate fee to pay the courier.</value></data>
 </root>

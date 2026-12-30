@@ -63,4 +63,6 @@
   <data name="OpenHint" xml:space="preserve"><value>Ще отворим готово писмо в пощата ти. Изпрати го оттам до {0}.</value></data>
   <data name="EmailHint" xml:space="preserve"><value>Можеш да изпратиш писмото от пощата си и на {0}.</value></data>
   <data name="Privacy" xml:space="preserve"><value>Как обработваме личните данни</value></data>
+  <data name="OrderGuide" xml:space="preserve"><value>Как протичат поръчката и плащането?</value></data>
+  <data name="OrderConfirmation" xml:space="preserve"><value>След изпращане поръчката очаква потвърждение. Ако се изисква предварително плащане, първо трябва да отчетем превода.</value></data>
 </root>

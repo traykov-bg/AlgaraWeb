@@ -55,7 +55,7 @@
     </fieldset>
     <p id="payment-help" class="checkout-small" hidden data-transfer="@C["BankInstructions"]"
        data-cash-restricted="@Shipping["CashPaymentRestricted"]" data-choose-bank="@Shipping["CashPaymentLimit"]"
-       data-pos="@C["StorePosHelp"]" data-limit-no-bank="@Shipping["CashPaymentLimitNoBank"]"
+       data-pos="@C["StorePosHelp", Algara.Web.Services.Payments.CashPaymentLimit.Threshold]" data-limit-no-bank="@Shipping["CashPaymentLimitNoBank"]"
        data-unavailable="@C["BankUnavailable"]" data-receipt="@C["ReceiptUnavailable"]" data-none="@C["PaymentUnavailable"]"></p>
     <a id="payment-contact" class="order-link" asp-controller="Home" asp-action="Contact" target="_blank" rel="noopener" hidden>@C["ContactUs"]</a>
 </section>

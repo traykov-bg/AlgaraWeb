@@ -11,7 +11,7 @@
     var elapsed = Model.Expiry?.Elapsed(Clock.GetUtcNow().UtcDateTime) == true;
     var method = Model.Delivery?.Method;
     var pickup = method == DeliveryMethod.Pickup;
-    var pending = order.Status == OrderStatus.Pending;
+    var pending = order.Status == OrderStatus.Pending && !elapsed;
     var cancelled = order.Status == OrderStatus.Cancelled;
     var firstName = order.ContactName?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
     var title = pending ? C["Received"] : P["Number", order.N];
@@ -32,7 +32,8 @@
         OrderStatus.Cancelled => C["CancelledMessage"],
         _ => C["YourOrder"]
     };
-    var icon = cancelled ? "close" : order.Status == OrderStatus.Shipped ? "delivery" : "check";
+    var icon = cancelled ? "close" : elapsed ? "clock" : order.Status == OrderStatus.Shipped ? "delivery" : "check";
+    ViewData["ReceiptDeadlineElapsed"] = elapsed;
     ViewData["Title"] = title;
     ViewData["FullWidth"] = true;
 }
@@ -48,13 +49,16 @@
                 <partial name="_ReceiptIcon" model="icon" /> @greeting
             </div>
             <h1 id="rxTitle">@title</h1>
-            <p>
-                @message
-                @if (order.Status == OrderStatus.Shipped && !string.IsNullOrWhiteSpace(order.WaybillNumber))
-                {
-                    @C["WaybillHint"]
-                }
-            </p>
+            @if (!elapsed)
+            {
+                <p>
+                    @message
+                    @if (order.Status == OrderStatus.Shipped && !string.IsNullOrWhiteSpace(order.WaybillNumber))
+                    {
+                        @C["WaybillHint"]
+                    }
+                </p>
+            }
         </div>
         <partial name="_ReceiptScene" />
     </section>
@@ -69,7 +73,10 @@
     <div class="rxColumns">
         <partial name="_ReceiptBill" model="Model" />
         <div>
-            <partial name="_OrderLeadTimes" model="order" />
+            @if (!elapsed)
+            {
+                <partial name="_OrderLeadTimes" model="order" />
+            }
             <partial name="_ReceiptDelivery" model="Model" />
             <div class="rxNeed">
                 <partial name="_ReceiptIcon" model='"chat"' /> @C["Questions"]

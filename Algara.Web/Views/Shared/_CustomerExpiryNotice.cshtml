@@ -1,5 +1,6 @@
 ﻿@model Algara.Web.ViewModels.CustomerExpiryNotice
 @inject TimeProvider Clock
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
 @{
     var now = Clock.GetUtcNow().UtcDateTime;
@@ -12,4 +13,8 @@
         @if (!elapsed) { <span>@T["ExpiresIfUnpaid"]</span> }
     }
     <span>@T[Model.MessageKey(now)]</span>
+    @if (elapsed || Model.Paid <= 0m && Model.UpfrontDue != 0m)
+    {
+        <a asp-controller="Home" asp-action="Contact" asp-route-topic="order">@Checkout["ContactUs"]</a>
+    }
 </div>

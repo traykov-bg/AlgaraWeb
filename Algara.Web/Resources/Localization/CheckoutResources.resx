@@ -28,7 +28,7 @@
     <value>Коментар към поръчката</value>
   </data>
   <data name="Extras" xml:space="preserve">
-    <value>Качване и монтаж се договарят и заплащат отделно. Заявете ги в коментара.</value>
+    <value>Ако ти трябва качване до етажа или монтаж, опиши го в бележката. Ще уточним услугите и цените с теб, преди да ги добавим към поръчката.</value>
   </data>
   <data name="InvoiceRequested" xml:space="preserve">
     <value>Желая фактура</value>
@@ -37,22 +37,22 @@
     <value>Име/фирма, ЕИК/ДДС номер и адрес за фактура</value>
   </data>
   <data name="Login" xml:space="preserve">
-    <value>Вече имате профил? Вход</value>
+    <value>Вече имаш профил? Вход</value>
   </data>
   <data name="CreateAccount" xml:space="preserve">
     <value>Създай ми профил</value>
   </data>
   <data name="AccountHelp" xml:space="preserve">
-    <value>Ще свържем само тази поръчка. Потвърдете имейла си преди първия вход.</value>
+    <value>Ще свържем само тази поръчка. Потвърди имейла си преди първия вход.</value>
   </data>
   <data name="Password" xml:space="preserve">
     <value>Парола</value>
   </data>
   <data name="ConfirmPassword" xml:space="preserve">
-    <value>Потвърдете паролата</value>
+    <value>Потвърди паролата</value>
   </data>
   <data name="Summary" xml:space="preserve">
-    <value>Вашата поръчка</value>
+    <value>Твоята поръчка</value>
   </data>
   <data name="TermsAccepted" xml:space="preserve">
     <value>Приемам условията и политиката за поверителност.</value>
@@ -67,37 +67,37 @@
     <value>Поръчвам със задължение за плащане</value>
   </data>
   <data name="JavascriptRequired" xml:space="preserve">
-    <value>Включете JavaScript за автоматично изчисляване на доставката.</value>
+    <value>Включи JavaScript за автоматично изчисляване на доставката.</value>
   </data>
   <data name="Calculating" xml:space="preserve">
     <value>Изчисляваме доставката…</value>
   </data>
   <data name="QuoteFailed" xml:space="preserve">
-    <value>Неуспешно изчисление. Променете доставните данни, за да опитате отново.</value>
+    <value>Не успяхме да изчислим доставката. Провери данните и опитай отново.</value>
   </data>
   <data name="Expired" xml:space="preserve">
-    <value>Формата е изтекла. Отворете отново приключването на поръчката.</value>
+    <value>Сесията изтече. Отвори отново страницата за поръчка.</value>
   </data>
   <data name="InvalidDetails" xml:space="preserve">
-    <value>Проверете контактите, фактурните данни и приемането на условията.</value>
+    <value>Провери контактите, данните за фактура и отметката за приемане на условията.</value>
   </data>
   <data name="InvalidPassword" xml:space="preserve">
     <value>Паролите трябва да съвпадат и да са поне 6 знака.</value>
   </data>
   <data name="EmailUnavailable" xml:space="preserve">
-    <value>Временно не можем да изпратим потвърждение. Опитайте по-късно.</value>
+    <value>Временно не можем да изпратим имейл за поръчката. Опитай по-късно.</value>
   </data>
   <data name="TestNotOrder" xml:space="preserve">
     <value>Това е тестова куриерска цена и не може да се използва за поръчка.</value>
   </data>
   <data name="Changed" xml:space="preserve">
-    <value>Цената, доставката или наличността е променена. Прегледайте обновената сума и потвърдете отново.</value>
+    <value>Цената, доставката или наличността е променена. Прегледай актуалните данни и потвърди отново.</value>
   </data>
   <data name="AccountExists" xml:space="preserve">
-    <value>Не може да се създаде профил с този имейл. Влезте или изключете отметката за гост поръчка.</value>
+    <value>Не можем да създадем профил с този имейл. Влез в профила си или махни отметката за създаване на профил, за да поръчаш като гост.</value>
   </data>
   <data name="Retry" xml:space="preserve">
-    <value>Поръчката не е записана. Опитайте отново.</value>
+    <value>Поръчката не е записана. Опитай отново.</value>
   </data>
   <data name="Received" xml:space="preserve">
     <value>Поръчката е получена</value>
@@ -153,9 +153,9 @@
   <data name="ToOffice" xml:space="preserve">
     <value>До офис</value>
   </data>
-<data name="ServiceUnavailable" xml:space="preserve"><value>Доставката временно не може да бъде записана. Свържете се с магазина.</value></data>
+<data name="ServiceUnavailable" xml:space="preserve"><value>Временно не можем да запишем доставката. Свържи се с нас.</value></data>
   <data name="CompanySite" xml:space="preserve"><value>Фирмен обект</value></data>
-  <data name="SelectCompanySite" xml:space="preserve"><value>Изберете фирмен обект за поръчката.</value></data>
+  <data name="SelectCompanySite" xml:space="preserve"><value>Избери фирмен обект за поръчката.</value></data>
   <data name="OrderSteps" xml:space="preserve"><value>Стъпки на поръчката</value></data>
   <data name="ItemCount" xml:space="preserve"><value>{0} артикула</value></data>
   <data name="SingleItem" xml:space="preserve"><value>1 артикул</value></data>
@@ -176,8 +176,8 @@
   <data name="Invoice" xml:space="preserve"><value>Фактура</value></data>
   <data name="StaffOrder" xml:space="preserve"><value>Служебна поръчка за друг контрагент</value></data>
   <data name="StaffOrderHint" xml:space="preserve"><value>Отваря артикулите в служебна форма. След успешен запис количката се изпразва.</value></data>
-  <data name="DepositNotice" xml:space="preserve"><value>Преди потвърждение се изисква капаро, освен при договорено освобождаване. Остатъкът се плаща при получаване или в договорения срок.</value></data>
-  <data name="ReceiptNotice" xml:space="preserve"><value>Плащане при получаване или в договорения срок.</value></data>
+  <data name="DepositNotice" xml:space="preserve"><value>Капарото се плаща преди потвърждение и се приспада от общата сума.</value></data>
+  <data name="ReceiptNotice" xml:space="preserve"><value>Плащането е според избрания начин и уговорения срок.</value></data>
   <data name="ReviewAccount" xml:space="preserve"><value>Създаване на профил</value></data>
   <data name="RetryQuote" xml:space="preserve"><value>Изчисли отново</value></data>
   <data name="EditCart" xml:space="preserve"><value>Промени количката</value></data>
@@ -191,8 +191,8 @@
   <data name="Thanks" xml:space="preserve"><value>Благодарим ти!</value></data>
   <data name="YourOrder" xml:space="preserve"><value>Твоята поръчка</value></data>
   <data name="PendingMessage" xml:space="preserve"><value>Поръчката ти очаква потвърждение. Можеш да следиш статуса ѝ тук.</value></data>
-  <data name="ConfirmedMessage" xml:space="preserve"><value>Поръчката е потвърдена. Ще се свържем с теб за доставката.</value></data>
-  <data name="PickupMessage" xml:space="preserve"><value>Ще се свържем с теб, когато можеш да вземеш поръчката от магазина.</value></data>
+  <data name="ConfirmedMessage" xml:space="preserve"><value>Поръчката е потвърдена. Тук можеш да следиш доставката.</value></data>
+  <data name="PickupMessage" xml:space="preserve"><value>Поръчката е потвърдена. Ще се свържем с теб, когато е готова за вземане от магазина.</value></data>
   <data name="ShippedMessage" xml:space="preserve"><value>Поръчката ти е на път.</value></data>
   <data name="HandedToCourier" xml:space="preserve"><value>Предадохме пратката на {0}.</value></data>
   <data name="WaybillHint" xml:space="preserve"><value>Номерът на товарителницата е в данните за доставка.</value></data>
@@ -218,13 +218,13 @@
   <data name="VerifyEmailHelp" xml:space="preserve"><value>Поръчката вече е в новия ти профил. Преди първия вход потвърди имейла си чрез писмото за регистрация.</value></data>
   <data name="DeliveryAndPayment" xml:space="preserve"><value>Доставка и плащане</value></data>
   <data name="PaymentMethod" xml:space="preserve"><value>Начин на плащане</value></data>
-  <data name="PaymentBalance" xml:space="preserve"><value>Как ще платите остатъка?</value></data>
+  <data name="PaymentBalance" xml:space="preserve"><value>Как ще платиш остатъка?</value></data>
   <data name="DepositAmount" xml:space="preserve"><value>Капаро {0}% · {1}</value></data>
-  <data name="DepositExempt" xml:space="preserve"><value>Освободени сте от капаро</value></data>
+  <data name="DepositExempt" xml:space="preserve"><value>За тази поръчка не се изисква капаро</value></data>
   <data name="DepositByBank" xml:space="preserve"><value>Капарото се превежда по банка преди потвърждение и се приспада от общата сума.</value></data>
-  <data name="DepositIncluded" xml:space="preserve"><value>Превеждате цялата сума по банка преди потвърждение. Тя включва и капарото.</value></data>
+  <data name="DepositIncluded" xml:space="preserve"><value>Преведи цялата сума по банка преди потвърждение. Тя включва и капарото.</value></data>
   <data name="StorePos" xml:space="preserve"><value>С карта на ПОС терминал в магазина</value></data>
-  <data name="StorePosHelp" xml:space="preserve"><value>При тази сума в магазина можеш да платиш само с карта на ПОС терминал.</value></data>
+  <data name="StorePosHelp" xml:space="preserve"><value>При обща сума от {0:N0} € или повече на място в магазина можеш да платиш само с карта на ПОС терминал.</value></data>
   <data name="CashDesk" xml:space="preserve"><value>На място в магазина</value></data>
   <data name="CashTeam" xml:space="preserve"><value>В брой на екипа</value></data>
   <data name="PayCourier" xml:space="preserve"><value>Наложен платеж</value></data>
@@ -239,30 +239,33 @@
   <data name="FirstTransfer" xml:space="preserve"><value>Размер на първия превод</value></data>
   <data name="DepositFirst" xml:space="preserve"><value>Първо капарото</value></data>
   <data name="EntireAmount" xml:space="preserve"><value>Цялата сума</value></data>
-  <data name="BankInstructions" xml:space="preserve"><value>След поръчката ще получите банковите данни и основанието за превода.</value></data>
-  <data name="BankUnavailable" xml:space="preserve"><value>Банковият превод временно не е достъпен. Свържете се с нас.</value></data>
-  <data name="InquiryRequired" xml:space="preserve"><value>За индивидуална изработка първо изпратете запитване.</value></data>
+  <data name="BankInstructions" xml:space="preserve"><value>След като изпратиш поръчката, ще видиш банковите данни и основанието за превода.</value></data>
+  <data name="BankUnavailable" xml:space="preserve"><value>Банковият превод временно не е достъпен. Свържи се с нас.</value></data>
+  <data name="InquiryRequired" xml:space="preserve"><value>За индивидуална изработка първо изпрати запитване.</value></data>
   <data name="PayFull" xml:space="preserve"><value>Пълен превод</value></data>
   <data name="PayDeposit" xml:space="preserve"><value>Капаро по банка</value></data>
   <data name="PayBalance" xml:space="preserve"><value>Доплащане по банка</value></data>
   <data name="BeforeApproval" xml:space="preserve"><value>Преди потвърждение</value></data>
   <data name="ReceiptUnavailable" xml:space="preserve"><value>Плащането при получаване временно не е достъпно.</value></data>
-  <data name="PaymentUnavailable" xml:space="preserve"><value>В момента няма достъпен начин на плащане. Свържете се с нас.</value></data>
-  <data name="StandardDeposit" xml:space="preserve"><value>Поръчката включва бройки за изработка. Капарото се изчислява върху общата сума с услугите и доставката. За индивидуални размери първо изпратете запитване за оферта.</value></data>
+  <data name="PaymentUnavailable" xml:space="preserve"><value>В момента няма достъпен начин на плащане. Свържи се с нас.</value></data>
+  <data name="StandardDeposit" xml:space="preserve"><value>Има бройки за изработка. Капарото се изчислява върху общата сума с договорените услуги и доставката. За индивидуални размери първо изпрати запитване за оферта.</value></data>
   <data name="PayCourierTotal" xml:space="preserve"><value>Общо на куриера</value></data>
   <data name="PayCourierBreakdown" xml:space="preserve"><value>Наложен платеж {0} и доставка {1}</value></data>
   <data name="TimingHeading" xml:space="preserve"><value>Срокове за изпълнение</value></data>
   <data name="TimingBy" xml:space="preserve"><value>до {0}</value></data>
   <data name="TimingConfirmed" xml:space="preserve"><value>Потвърдена на {0}</value></data>
-  <data name="TimingStarts" xml:space="preserve"><value>Срокът започва при потвърждение от служител.</value></data>
+  <data name="TimingStarts" xml:space="preserve"><value>Срокът започва след потвърждение на поръчката.</value></data>
   <data name="TimingStock" xml:space="preserve"><value>{0} бр. в наличност</value></data>
   <data name="TimingMake" xml:space="preserve"><value>{0} бр. за изработка</value></data>
   <data name="TimingVisit" xml:space="preserve"><value>Точният ден и час за посещение се уговарят отделно.</value></data>
   <data name="TimingAgreed" xml:space="preserve"><value>Срок според приетата оферта</value></data>
   <data name="TimingSplitToday" xml:space="preserve"><value>Ориентировъчни срокове, ако разделим поръчката днес.</value></data>
-  <data name="TimingPriceReview" xml:space="preserve"><value>Всяка доставка се изчислява отделно. Ще уточним с теб цените и разпределението на капарото, преди да разделим поръчката.</value></data>
-  <data name="TimingPickupReview" xml:space="preserve"><value>Ще уточним с теб кога да вземеш мебелите и как да разделим капарото.</value></data>
+  <data name="TimingPriceReview" xml:space="preserve"><value>Всяка доставка се изчислява отделно. Преди разделяне ще уточним с теб цените и как да разпределим вече платената сума, ако има такава.</value></data>
+  <data name="TimingPickupReview" xml:space="preserve"><value>Преди разделяне ще уточним с теб датите за вземане и как да разпределим вече платената сума, ако има такава.</value></data>
   <data name="SplitRequestLabel" xml:space="preserve"><value>Искам да получа наличните по-рано</value></data>
-  <data name="SplitRequestHelp" xml:space="preserve"><value>С отметката изпращаш заявка с поръчката. Разделяме я само след уговорка с наш служител.</value></data>
-  <data name="ReviewSplitRequest" xml:space="preserve"><value>Ще поискаш по-ранно получаване на наличните. Сумата е за една обща поръчка.</value></data>
+  <data name="SplitRequestHelp" xml:space="preserve"><value>Заявката се изпраща с поръчката. Разделянето става след потвърждение на поръчката и уговорка с теб.</value></data>
+  <data name="ReviewSplitRequest" xml:space="preserve"><value>С поръчката ще изпратиш заявка за по-ранно получаване на наличните бройки. Сумата е за една обща поръчка.</value></data>
+  <data name="CheckPaymentTerms" xml:space="preserve"><value>За уточнение на плащането се свържи с нас преди превод.</value></data>
+  <data name="CheckCourierBalance" xml:space="preserve"><value>Свържи се с нас преди получаване, за да уточним сумата за куриера.</value></data>
+  <data name="CourierFeeIncluded" xml:space="preserve"><value>Доставката е включена в поръчката. Не плащаш отделна такса на куриера.</value></data>
 </root>

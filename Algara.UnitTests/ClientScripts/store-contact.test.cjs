@@ -43,6 +43,14 @@ function page({ inbox = false, search = '', result = 202 } = {}) {
     return { get, calls, preview };
 }
 
+test('order help opens an unsent order enquiry, unknown topics stay closed', () => {
+    const { get, calls } = page({ search: '?topic=order' });
+    assert.equal(get('ixDialog').open, true);
+    assert.equal(get('ixForm').elements.Topic.value, 'order');
+    assert.deepEqual(calls, []);
+    assert.ok(!page({ search: '?topic=unknown' }).get('ixDialog').open);
+});
+
 test('delivery draft is editable and mailto parameters stay inside the body', () => {
     const { get, preview, calls } = page({ search: '?topic=delivery' });
     assert.equal(get('ixDialog').open, true);

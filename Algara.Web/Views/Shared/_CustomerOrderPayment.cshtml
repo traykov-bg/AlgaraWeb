@@ -91,12 +91,24 @@
         {
             <p>@P["BalanceAwaitsConfirmation"]</p>
         }
-        @if (Model.ShowCollection)
+        @if (Model.VerifyCourierBalance)
+        {
+            <p>@C["CheckCourierBalance"] <a asp-controller="Home" asp-action="Contact">@C["ContactUs"]</a></p>
+        }
+        else if (Model.ShowCollection)
         {
             <div class="orderPayLater">
                 <span>
-                    @C[Model.CollectionKey]
-                    @if (transfer && Model.SplitTransfer)
+                    @C[Model.SeparateCourierFee.HasValue ? "PayCourierTotal" : Model.CollectionKey]
+                    @if (Model.SeparateCourierFee is decimal fee)
+                    {
+                        <small>@C["PayCourierBreakdown", $"{plan.CourierCollection(fee):N2} €", $"{fee:N2} €"]</small>
+                    }
+                    else if (Model.CourierFeeIncluded)
+                    {
+                        <small>@C["CourierFeeIncluded"]</small>
+                    }
+                    else if (transfer && Model.SplitTransfer)
                     {
                         <small>@P["TransferAfterReadiness"]</small>
                     }

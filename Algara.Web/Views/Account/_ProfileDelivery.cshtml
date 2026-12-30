@@ -1,9 +1,10 @@
-﻿@model (Algara.Data.Models.Order Order, Algara.Web.ViewModels.ProfileOrderDelivery? Delivery, bool HasPayment)
+﻿@model (Algara.Data.Models.Order Order, Algara.Web.ViewModels.ProfileOrderDelivery? Delivery, bool ShowPaymentFallback)
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ProfileResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ShippingResources> Shipping
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> Checkout
 @{
-    var (order, delivery, hasPayment) = Model;
+    var (order, delivery, showPaymentFallback) = Model;
+    var deferred = order.DeferredPaymentDays > 0 || order.PaymentDueOn.HasValue;
 }
 <aside class="prSummary">
     <h2>
@@ -42,7 +43,8 @@
         <p>@T["ReceivedDate"] @order.DeliveredOn.Value.ToString("dd.MM.yyyy")</p>
     }
     @if (!string.IsNullOrWhiteSpace(order.Comment)) { <p><strong>@Checkout["Comment"]</strong><br />@order.Comment</p> }
-    @if (!hasPayment && order.Status != OrderStatus.Cancelled)
+    @if (showPaymentFallback
+        && Algara.Web.ViewModels.CustomerPaymentSummary.ShowLegacyTerms(order, delivery != null))
     {
         <h2>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 10h20M6 15h3"/></svg>
@@ -50,9 +52,11 @@
         </h2>
         @if (order.DepositRequired && order.DepositPercent.HasValue)
         {
-            <p>@Shipping["DepositPercentLabel"] @order.DepositPercent.Value.ToString("0.##")%
-                @if (order.DepositExempt == true) { <span>— @Shipping["DepositExemptLabel"]</span> }
-            </p>
+            <p>@Shipping["DepositPercentLabel"] @order.DepositPercent.Value.ToString("0.##")%</p>
+        }
+        @if (order.DepositRequired && order.DepositExempt == true)
+        {
+            <p>@Shipping["DepositExemptLabel"]</p>
         }
         @if (order.DeferredPaymentDays > 0)
         {
@@ -62,14 +66,13 @@
         {
             <p>@Shipping["PaymentDueLabel"] @order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</p>
         }
-        @if (delivery != null && !order.DepositRequired && order.DeferredPaymentDays is null or 0 && !order.PaymentDueOn.HasValue)
+        @if (!deferred && order.Status != OrderStatus.Delivered)
         {
-            <p>@T["OnReceipt"]</p>
+            <p>@Checkout["CheckPaymentTerms"]</p>
         }
-        <details class="prNote"><summary>@T["PaymentInfo"]</summary><p>@Shipping["PaymentNotice"]</p></details>
     }
     @if (!string.IsNullOrWhiteSpace(order.InvoiceDetails))
     {
-        <p><strong>@Checkout["Invoice"]</strong><br />@order.InvoiceDetails</p>
+        <p><strong>@Checkout["Billing"]</strong><br />@order.InvoiceDetails</p>
     }
 </aside>

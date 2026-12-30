@@ -8,6 +8,9 @@
     gap: 14px 30px;
 }
 .ixDocNote { margin-top: 17px; color: var(--dim); font-size: 14px; line-height: 1.55; }
+.ixOrderGuide { margin-top: 14px; max-width: 76ch; font-size: 15px; line-height: 1.55; }
+.ixOrderGuide summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+.ixOrderGuide p, .ixOrderGuide a { margin-top: 10px; }
 .ixDocLayout {
     display: grid;
     grid-template-columns: clamp(255px, 23vw, 314px) minmax(0, 1fr);
@@ -163,6 +166,7 @@
 }
 @media print {
     .store-page > header, .store-footer, .ixDocSide, .ixDoc .ixText { display: none; }
+    .ixOrderGuide { display: none; }
     .ixDocLayout { display: block; }
     .ixDocText { max-width: none; }
     .ixDocTopic h2 { break-after: avoid; }

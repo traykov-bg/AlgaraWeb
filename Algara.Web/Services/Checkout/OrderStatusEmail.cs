@@ -7,6 +7,8 @@ namespace Algara.Web.Services.Checkout;
 
 public static class OrderStatusEmail
 {
+    internal const string ViewOrder = "Преглед на поръчката / View order";
+
     private static string Deadline(DateTime utc) => OrderTime.InSofia(utc)
         .ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -24,7 +26,7 @@ public static class OrderStatusEmail
             $"\nIf your order is still unconfirmed with no payment on record by {date} (Sofia time), it will be cancelled automatically.";
         return notice + (upfront switch
         {
-            0m => "\nНе се изисква авансово плащане. Очаквайте потвърждение от нас. / No advance payment is required. Please wait for our confirmation.",
+            0m => "\nНе се изисква авансово плащане. Очаквайте потвърждение на поръчката. / No advance payment is required. Please wait for order confirmation.",
             > 0m => "\nАко вече сте превели сумата, свържете се с нас, преди да платите отново. / If you have already made a transfer, contact us before paying again.",
             _ => "\nСвържете се с нас при въпроси за потвърждението. / Please contact us with any questions about confirmation."
         });
@@ -55,6 +57,14 @@ public static class OrderStatusEmail
             $" / Your order was cancelled automatically after the deadline{deadline}. At cancellation, the order was unconfirmed and no funds remained on it.";
     }
 
+    internal static EmailOutboxMessage BalanceRequest(EmailOutboxFactory outbox, Order order, OrderPaymentPlan payment)
+    {
+        var instruction = payment.Method == Shipping.DeliveryMethod.Pickup
+            ? "Моля, преведете остатъка по банка преди вземане от магазина. / Please transfer the balance before collecting your order in store."
+            : "Моля, преведете остатъка по банка преди изпращане. / Please transfer the balance before dispatch.";
+        return Message(outbox, order, instruction + payment.EmailText(order));
+    }
+
     public static EmailOutboxMessage? Create(EmailOutboxFactory outbox, Order order, bool expired = false,
         OrderPaymentPlan? payment = null, bool splitRequested = false)
     {
@@ -68,12 +78,12 @@ public static class OrderStatusEmail
             _ => null
         };
         if (text != null && order.Status == OrderStatus.Shipped && !string.IsNullOrEmpty(order.WaybillNumber))
-            text += " Товарителница / Waybill: " + order.WaybillNumber;
+            text += "\nТоварителница / Waybill " + order.WaybillNumber;
         if (text == null) return null;
         if (order.Status == OrderStatus.Confirmed)
             text += LeadTimes.Read(order)?.EmailText(order, splitRequested);
         if (payment != null && order.Status is OrderStatus.Confirmed or OrderStatus.Shipped)
-            text += payment.EmailText();
+            text += payment.EmailText(order);
         return Message(outbox, order, text);
     }
 

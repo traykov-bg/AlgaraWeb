@@ -72,7 +72,8 @@
             </div>
         </div>
     }
-    @if (Model.Payment == null && order.Status != OrderStatus.Cancelled && (delivery != null || order.DepositRequired || deferred))
+    @if (Model.Payment == null && ViewData["ReceiptDeadlineElapsed"] is not true
+        && Algara.Web.ViewModels.CustomerPaymentSummary.ShowLegacyTerms(order, delivery != null))
     {
         <div class="rxDetail">
             <partial name="_ReceiptIcon" model='"card"' />
@@ -88,10 +89,6 @@
                     {
                         <p>@S["DepositExemptLabel"]</p>
                     }
-                    else if (order.Status == OrderStatus.Pending)
-                    {
-                        <p>@C["DepositNotice"]</p>
-                    }
                 }
                 @if (order.DeferredPaymentDays > 0)
                 {
@@ -101,14 +98,10 @@
                 {
                     <p>@S["PaymentDueLabel"] @order.PaymentDueOn.Value.ToString("dd.MM.yyyy")</p>
                 }
-                @if ((!order.DepositRequired || order.DepositExempt == true) && !deferred)
+                @if (!deferred && order.Status != OrderStatus.Delivered)
                 {
-                    <p>@P["OnReceipt"]</p>
+                    <p>@C["CheckPaymentTerms"]</p>
                 }
-                <details class="rxRules">
-                    <summary>@P["PaymentInfo"] <partial name="_ReceiptIcon" model='"down"' /></summary>
-                    <p>@S["PaymentNotice"]</p>
-                </details>
             </div>
         </div>
     }

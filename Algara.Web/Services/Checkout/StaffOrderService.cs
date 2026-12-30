@@ -302,9 +302,9 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         {
             var plan = await OrderPaymentPlan.LoadAsync(db, order, ct);
             identity.EmailOutboxMessages.Add(outbox.Create(email,(result.Quote.IsTest?"[TEST] ":"")+"Algara / Алгара — #"+order.N,
-                (result.Quote.IsTest?"TEST — Тестова куриерска цена. / Test courier quote. ":"")+"Поръчката е записана от наш служител и очаква потвърждение. / Your order was recorded by our staff and awaits confirmation." +
-                LeadTimes.Read(order)?.EmailText(order) + plan?.EmailText() + OrderStatusEmail.PendingNotice(order, plan),
-                site+"/Checkout/Access#"+ticket.GuestSecret,null,null));
+                (result.Quote.IsTest?"Тестова куриерска цена. / Test courier quote. ":"")+"Поръчката е записана и очаква потвърждение. / Your order has been recorded and awaits confirmation." +
+                LeadTimes.Read(order)?.EmailText(order) + plan?.EmailText(order) + OrderStatusEmail.PendingNotice(order, plan),
+                site+"/Checkout/Access#"+ticket.GuestSecret,null,null,OrderStatusEmail.ViewOrder));
             await identity.SaveChangesAsync(ct);
         }
         await tx.CommitAsync(ct);

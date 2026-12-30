@@ -18,9 +18,9 @@
   <data name="UnitPrice" xml:space="preserve"><value>Unit price</value></data>
   <data name="Summary" xml:space="preserve"><value>Summary</value></data>
   <data name="GoodsSubtotal" xml:space="preserve"><value>Goods after discounts</value></data>
-  <data name="DeliveryNext" xml:space="preserve"><value>Delivery is calculated after choosing a delivery method and an address or office.</value></data>
+  <data name="DeliveryNext" xml:space="preserve"><value>You’ll see the delivery charge once you choose how and where to receive your order.</value></data>
   <data name="CalculateDelivery" xml:space="preserve"><value>Calculate delivery</value></data>
-  <data name="ResolveBeforeQuote" xml:space="preserve"><value>Please resolve the marked items before calculating delivery.</value></data>
+  <data name="ResolveBeforeQuote" xml:space="preserve"><value>Check the marked items before continuing.</value></data>
   <data name="Contact" xml:space="preserve"><value>Contact us</value></data>
   <data name="ContinueShopping" xml:space="preserve"><value>Continue shopping</value></data>
   <data name="Clear" xml:space="preserve"><value>Empty cart</value></data>
@@ -57,4 +57,5 @@
   <data name="ManufactureSome" xml:space="preserve"><value>You selected {0}. We have {1} in stock and will make the remaining {2} for you.</value></data>
   <data name="ManufactureAll" xml:space="preserve"><value>You selected {0}. This model is out of stock. We’ll make the full quantity for you.</value></data>
   <data name="PartlyInStock" xml:space="preserve"><value>Partially in stock</value></data>
+  <data name="ManufactureDeposit" xml:space="preserve"><value>For items we need to make, we normally require a deposit based on the order total. You’ll see the terms at checkout.</value></data>
 </root>

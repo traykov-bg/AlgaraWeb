@@ -4,9 +4,9 @@
 <resheader name="version"><value>2.0</value></resheader>
 <data name="Request" xml:space="preserve"><value>Request a split</value></data>
 <data name="Withdraw" xml:space="preserve"><value>Withdraw request</value></data>
-<data name="BeforeConfirmation" xml:space="preserve"><value>Lead times start after our team confirms your order. You can already request a split.</value></data>
-<data name="PendingBeforeConfirmation" xml:space="preserve"><value>We received your split request. We will agree on the details with you once we confirm your order. Until then your order stays together.</value></data>
-<data name="Pending" xml:space="preserve"><value>Your split request is awaiting agreement. Your order stays together until then.</value></data>
+<data name="BeforeConfirmation" xml:space="preserve"><value>The lead time starts once the order is confirmed. You can request a split now.</value></data>
+<data name="PendingBeforeConfirmation" xml:space="preserve"><value>We’ve received your split request. Once the order is confirmed, we’ll agree dates and amounts for both parts with you. Until then, your order stays together.</value></data>
+<data name="Pending" xml:space="preserve"><value>We’ve received your split request. Your order stays together until we agree dates and amounts for both parts with you.</value></data>
 <data name="Withdrawn" xml:space="preserve"><value>Your split request has been withdrawn.</value></data>
 <data name="Changed" xml:space="preserve"><value>Your request was not changed. Please check the current status of your order.</value></data>
 </root>

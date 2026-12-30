@@ -89,8 +89,9 @@
         }
     });
 
-    if (new URLSearchParams(location.search).get('topic') === 'delivery') {
-        Topic.value = 'delivery';
+    const topic = new URLSearchParams(location.search).get('topic');
+    if (topic === 'delivery' || topic === 'order') {
+        Topic.value = topic;
         compose();
     }
 })();

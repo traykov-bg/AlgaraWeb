@@ -17,8 +17,8 @@
   <data name="City" xml:space="preserve"><value>City or village</value></data>
   <data name="PostalCode" xml:space="preserve"><value>Postal code</value></data>
   <data name="Address" xml:space="preserve"><value>Street and building number</value></data>
-  <data name="AddressHelp" xml:space="preserve"><value>Enter the delivery address. For our own transport, the price is calculated using only the city or village.</value></data>
-  <data name="LoadOffices" xml:space="preserve"><value>Load offices in this city</value></data>
+  <data name="AddressHelp" xml:space="preserve"><value>Enter your delivery address. The price of Algara delivery depends only on the town or village you select.</value></data>
+  <data name="LoadOffices" xml:space="preserve"><value>Load offices for this location</value></data>
   <data name="Office" xml:space="preserve"><value>Office</value></data>
   <data name="SelectOffice" xml:space="preserve"><value>Select an office</value></data>
   <data name="Calculate" xml:space="preserve"><value>Calculate delivery</value></data>
@@ -26,16 +26,16 @@
   <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
   <data name="Total" xml:space="preserve"><value>Total</value></data>
   <data name="QuoteTime" xml:space="preserve"><value>Calculated at</value></data>
-  <data name="QuoteNotice" xml:space="preserve"><value>This estimate is current at the time shown. Recalculate after changing your cart or address. Final order submission will require a fresh check.</value></data>
-  <data name="PaymentNotice" xml:space="preserve"><value>For new orders, no deposit is required if all items are in stock, regardless of the delivery method. If any items need to be made, a deposit on the order total is due before confirmation unless an exemption applies. The balance is due on receipt or within the agreed partner payment term.</value></data>
+  <data name="QuoteNotice" xml:space="preserve"><value>This estimate is valid at the time shown. Recalculate after changing your cart or address. We’ll check the price again when you place the order.</value></data>
+  <data name="PaymentNotice" xml:space="preserve"><value>The payment terms agreed for this order apply. Any deposit is deducted from the total. If you pay in full by bank transfer, there is nothing to pay on receipt.</value></data>
   <data name="InvalidMethod" xml:space="preserve"><value>Choose a valid delivery method.</value></data>
   <data name="InvalidAddress" xml:space="preserve"><value>Select a city or village from the list and enter a full street address with the building number. If you enter a postal code, use four digits.</value></data>
   <data name="ChooseOffice" xml:space="preserve"><value>Load offices for the selected city or village and choose an office.</value></data>
   <data name="TransportUnavailable" xml:space="preserve"><value>Delivery by our team is currently unavailable. Choose another delivery method or contact us.</value></data>
   <data name="AddressUnresolved" xml:space="preserve"><value>Select a city or village from the list. If names repeat, check the municipality and region.</value></data>
   <data name="CourierNotAllowed" xml:space="preserve"><value>At least one item cannot ship by courier. Choose another delivery method.</value></data>
-  <data name="IncompleteParcels" xml:space="preserve"><value>Parcel information is incomplete or the number of parcels exceeds calculation limits. Contact us or choose another delivery method.</value></data>
-  <data name="CourierUnavailable" xml:space="preserve"><value>This courier is not configured for automatic quotes yet. Choose another delivery method or contact us.</value></data>
+  <data name="IncompleteParcels" xml:space="preserve"><value>We can’t calculate delivery for these parcels. Contact us or choose another delivery method.</value></data>
+  <data name="CourierUnavailable" xml:space="preserve"><value>This courier is currently unavailable. Choose another delivery method or contact us.</value></data>
   <data name="InvalidDestination" xml:space="preserve"><value>The courier could not confirm the address or office. Check the city and address, or reload offices.</value></data>
   <data name="CourierFailed" xml:space="preserve"><value>We cannot get a courier quote right now. Please try again in a moment.</value></data>
   <data name="NoOffices" xml:space="preserve"><value>No offices are listed for this courier in the selected city or village. You can choose delivery to an address.</value></data>
@@ -77,6 +77,6 @@
   <data name="CashOnDeliveryLimit" xml:space="preserve"><value>The amount exceeds the cash on delivery limit for Econt. Choose bank transfer to keep delivery by Econt.</value></data>
   <data name="CashOnDeliveryLimitNoBank" xml:space="preserve"><value>The amount exceeds the cash on delivery limit for Econt. Please contact the store to arrange payment and delivery.</value></data>
   <data name="CashPaymentLimit" xml:space="preserve"><value>Cash and cash on delivery are unavailable for this order total. Choose bank transfer.</value></data>
-  <data name="CashPaymentLimitNoBank" xml:space="preserve"><value>Cash and cash on delivery are unavailable for this order total. Please contact the store to arrange payment.</value></data>
-  <data name="CashPaymentRestricted" xml:space="preserve"><value>Cash and cash on delivery are unavailable for this order total.</value></data>
+  <data name="CashPaymentLimitNoBank" xml:space="preserve"><value>Cash and cash on delivery are unavailable for this order total. Contact the store to arrange payment.</value></data>
+  <data name="CashPaymentRestricted" xml:space="preserve"><value>Cash and cash on delivery are unavailable. The limit applies to the total including delivery and services, before deducting advance payments.</value></data>
 </root>

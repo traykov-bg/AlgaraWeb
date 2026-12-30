@@ -36,6 +36,18 @@ public sealed class CustomerPaymentSummary
     // Distinguish the total outstanding from the amount to transfer at this stage.
     public decimal LaterAmount => Math.Max(0, Plan.Remaining - Plan.BankDue);
 
+    // Keep the carrier's own charge distinct from the cash it collects for the shop.
+    public decimal? SeparateCourierFee { get; }
+    public bool CourierFeeIncluded { get; }
+    public bool VerifyCourierBalance => SeparateCourierFee > LaterAmount;
+
+    // Older orders may lack a payment plan. Only show information that was recorded.
+    public static bool ShowLegacyTerms(Order order, bool hasDelivery) =>
+        order.Status != OrderStatus.Cancelled &&
+        (order.DeferredPaymentDays > 0 || order.PaymentDueOn.HasValue ||
+         (order.DepositRequired && (order.DepositPercent.HasValue || order.DepositExempt == true)) ||
+         (order.Status != OrderStatus.Delivered && (hasDelivery || order.DepositRequired || order.Status == OrderStatus.Pending)));
+
     internal CustomerPaymentSummary(Order order, OrderPaymentPlan plan)
     {
         Plan = plan;
@@ -44,6 +56,11 @@ public sealed class CustomerPaymentSummary
         DeferredDays = order.DeferredPaymentDays.GetValueOrDefault();
         DueOn = order.PaymentDueOn;
         DepositPercent = order.DepositRequired ? order.DepositPercent : null;
+        if (ShowCollection && !plan.IsBank && DeliveryQuoteService.Provider(plan.Method).HasValue && order.DeliveryAmount > 0m)
+        {
+            if (plan.RecipientPaysShipping) SeparateCourierFee = order.DeliveryAmount;
+            else CourierFeeIncluded = true;
+        }
     }
 
     public static async Task<CustomerPaymentSummary?> LoadAsync(ShopDbContext db, Order order, CancellationToken ct)

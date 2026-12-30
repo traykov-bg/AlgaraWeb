@@ -86,9 +86,7 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
         order.RecordUpdate(actorId, now);
         db.Add(new OrderEvent { OrderN = n, Action = "BalanceRequested", Status = order.Status,
             OccurredAtUtc = now, ActorId = actorId });
-        identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, $"Алгара / Algara — #{n}",
-            "Поръчката е готова. Моля, преведете остатъка преди изпращане или вземане. / " +
-            "Your order is ready. Please transfer the balance before dispatch or collection." + updated.EmailText(), null, null, null));
+        identity.EmailOutboxMessages.Add(OrderStatusEmail.BalanceRequest(outbox, order, updated));
         return true;
     }
 

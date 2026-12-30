@@ -56,39 +56,39 @@
   <data name="NoFeatured" xml:space="preserve"><value>No featured products at the moment.</value></data>
   <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
   <data name="DeliveryCustomerInfo" xml:space="preserve"><value>Customer information</value></data>
-  <data name="DeliveryIntro" xml:space="preserve"><value>You can collect your order in store. Delivery options depend on the furniture you choose.</value></data>
+  <data name="DeliveryIntro" xml:space="preserve"><value>Store collection is free. At checkout, you’ll see which delivery options are available for your items and how much they cost.</value></data>
   <data name="DeliveryTerms" xml:space="preserve"><value>Delivery terms and timeframes</value></data>
   <data name="DeliveryMethodsTitle" xml:space="preserve"><value>Collection and delivery methods</value></data>
   <data name="DeliveryOwnTransportTitle" xml:space="preserve"><value>Algara delivery</value></data>
   <data name="DeliveryToAddress" xml:space="preserve"><value>To your address</value></data>
-  <data name="DeliveryOwnTransportEligibility" xml:space="preserve"><value>For furniture delivered by our team, choose your town or village from the list to see the price at checkout. We’ll arrange a delivery time with you.</value></data>
+  <data name="DeliveryOwnTransportEligibility" xml:space="preserve"><value>If Algara delivery is available, choose your town or village from the list and enter your address. The price depends on the town or village. We’ll arrange a delivery date and time with you.</value></data>
   <data name="DeliveryFree" xml:space="preserve"><value>Free</value></data>
   <data name="DeliveryQuestion" xml:space="preserve"><value>Ask about delivery</value></data>
   <data name="DeliveryCourier" xml:space="preserve"><value>Courier</value></data>
-  <data name="DeliverySmallParcels" xml:space="preserve"><value>Small parcels</value></data>
+  <data name="DeliverySmallParcels" xml:space="preserve"><value>Courier delivery</value></data>
   <data name="DeliveryCourierTitle" xml:space="preserve"><value>To an office or address</value></data>
-  <data name="DeliveryCourierEligibility" xml:space="preserve"><value>If all items are suitable for courier delivery, choose a carrier and a pickup office or street address. You’ll see the price before placing your order.</value></data>
+  <data name="DeliveryCourierEligibility" xml:space="preserve"><value>If all items are eligible for courier delivery, choose a courier office or enter your address. A shipment can include several parcels. You’ll see the total delivery charge before you order.</value></data>
   <data name="DeliveryBrowseCatalog" xml:space="preserve"><value>Browse the catalogue</value></data>
   <data name="DeliveryPickup" xml:space="preserve"><value>Store collection</value></data>
   <data name="DeliveryPickupTitle" xml:space="preserve"><value>Collect in store</value></data>
   <data name="DeliveryPickupDescription" xml:space="preserve"><value>You can collect any order in store, including large furniture. Arrange a time with us so everything is ready for you.</value></data>
   <data name="DeliveryStoreContact" xml:space="preserve"><value>Location and contact</value></data>
   <data name="DeliveryTimeframesTitle" xml:space="preserve"><value>When will it arrive?</value></data>
-  <data name="DeliveryConfirmationStart" xml:space="preserve"><value>The lead time starts when our team confirms the order. If a deposit or full prepayment is required, we record the transfer first.</value></data>
-  <data name="DeliveryInStock" xml:space="preserve"><value>Delivery {0} for items in stock or ready after production.</value></data>
+  <data name="DeliveryConfirmationStart" xml:space="preserve"><value>The lead time starts once the order is confirmed.</value></data>
+  <data name="DeliveryInStock" xml:space="preserve"><value>Delivery {0} for items in stock or ready for dispatch.</value></data>
   <data name="DeliveryManufacturingTitle" xml:space="preserve"><value>Made-to-order items</value></data>
-  <data name="DeliveryManufacturing" xml:space="preserve"><value>Standard production {0}. Some models have a different lead time. We add delivery or collection preparation time to the longest production time.</value></data>
-  <data name="DeliveryInquiry" xml:space="preserve"><value>Send an enquiry about the item. We’ll quote a price and lead time. We create the order once you approve the quote.</value></data>
+  <data name="DeliveryManufacturing" xml:space="preserve"><value>We usually make items {0}. Some models have a different lead time. We add the time for delivery or collection preparation to the longest production time.</value></data>
+  <data name="DeliveryInquiry" xml:space="preserve"><value>Send an inquiry about the item. We’ll offer a price and lead time. Once you accept the offer, we’ll agree on delivery or collection and payment with you before creating the order.</value></data>
   <data name="DeliveryFaq" xml:space="preserve"><value>Common questions</value></data>
-  <data name="DeliveryMixedQuestion" xml:space="preserve"><value>What if part of the order is still in production?</value></data>
-  <data name="DeliveryMixedOrder" xml:space="preserve"><value>We normally send everything together. If some items are in stock, you can tick “I’d like to receive in-stock items sooner” at checkout. You can also request a split from your order before we issue a waybill. We only split orders with your agreement.</value></data>
-  <data name="DeliverySplitCharges" xml:space="preserve"><value>For split orders we recalculate delivery separately and agree the cost with you.</value></data>
+  <data name="DeliveryMixedQuestion" xml:space="preserve"><value>Can I get the items in stock sooner?</value></data>
+  <data name="DeliveryMixedOrder" xml:space="preserve"><value>We normally send everything together. If some items need to be made, tick “I’d like to receive in-stock items sooner” at checkout. You can also request a split from your order page while that option is available.</value></data>
+  <data name="DeliverySplitCharges" xml:space="preserve"><value>Before splitting the order, we’ll agree the dates, the cost of each delivery and how to divide any payments you’ve made.</value></data>
   <data name="DeliveryAdditionalServicesTitle" xml:space="preserve"><value>Can I request carrying upstairs and assembly?</value></data>
-  <data name="DeliveryAdditionalServicesDescription" xml:space="preserve"><value>For Algara delivery, mention the floor, lift and access details in your order comments. We agree the cost of these services separately from transport. You pay for them on delivery.</value></data>
+  <data name="DeliveryAdditionalServicesDescription" xml:space="preserve"><value>For Algara delivery, use the order comments to tell us which floor you’re on, whether there’s a lift and how to access the building. We’ll confirm whether we can carry the furniture upstairs and assemble it, and agree the price with you. Agreed services are included in the order total.</value></data>
   <data name="DeliveryPaymentQuestion" xml:space="preserve"><value>How can I pay?</value></data>
-  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>Depending on the options at checkout, pay by bank transfer or on receipt at the shop, to the Algara team or to the courier. If all items are in stock, no deposit is required, even for delivery by Algara. If any items need to be made, we normally require a deposit by bank transfer before confirmation. If you also choose to pay the balance by bank transfer, we’ll contact you when the order is ready so you can pay before collection or dispatch. You can also pay the full amount in advance.</value></data>
+  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>At checkout you’ll see which ways to pay are available. You can pay by bank transfer or, where available, pay in store, pay our delivery team or choose cash on delivery with a courier.</value></data>
   <data name="DeliveryVariantQuestion" xml:space="preserve"><value>Is the lead time the same for every colour?</value></data>
-  <data name="DeliveryVariantStock" xml:space="preserve"><value>Availability depends on the selected colour or fabric and colour combination. When availability is unspecified, ask us about the lead time for your variant.</value></data>
+  <data name="DeliveryVariantStock" xml:space="preserve"><value>Availability and lead time depend on the variant and quantity you choose. If we need to make some items, your cart shows how many are in stock and how many we’ll make.</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>Availability not specified</value></data>
   <data name="AvailabilityInStock" xml:space="preserve"><value>In stock</value></data>
   <data name="AvailabilityOutOfStock" xml:space="preserve"><value>Out of stock</value></data>
@@ -165,11 +165,11 @@
   <data name="IncreaseQuantity" xml:space="preserve"><value>Increase quantity</value></data>
   <data name="LeadInStock" xml:space="preserve"><value>Delivery {0}</value></data>
   <data name="LeadMadeToOrder" xml:space="preserve"><value>Production {0} plus delivery {1}</value></data>
-  <data name="LeadPartial" xml:space="preserve"><value>Delivery {0} for items in stock. If more are needed, we make the remaining items {1} before delivery</value></data>
+  <data name="LeadPartial" xml:space="preserve"><value>Delivery {0} for items in stock. We make any extra items {1}, then deliver the order</value></data>
   <data name="TimingImmediate" xml:space="preserve"><value>the same day</value></data>
   <data name="TimingSingle" xml:space="preserve"><value>within 1 working day</value></data>
   <data name="TimingMultiple" xml:space="preserve"><value>within {0} working days</value></data>
-  <data name="TimingStart" xml:space="preserve"><value>After our team confirms the order. If an advance payment is required, we record the transfer first.</value></data>
+  <data name="TimingStart" xml:space="preserve"><value>The lead time starts once the order is confirmed.</value></data>
   <data name="TimingProduction" xml:space="preserve"><value>Production {0}</value></data>
   <data name="TimingPrep" xml:space="preserve"><value>Ready for collection {0}</value></data>
   <data name="TimingShipping" xml:space="preserve"><value>Delivery {0}</value></data>
@@ -187,14 +187,21 @@
   <data name="TimingCompareOnly" xml:space="preserve"><value>Compare lead times</value></data>
   <data name="TimingPreviewOnly" xml:space="preserve"><value>This is a preview only. At checkout, you can tick “I’d like to receive in-stock items sooner”.</value></data>
   <data name="TimingPendingSplit" xml:space="preserve"><value>Your order is still together. To receive it in two parts, choose “{0}” and select “Request a split”.</value></data>
-  <data name="TimingSplitPickup" xml:space="preserve"><value>We’ll agree collection dates and any deposit allocation with you.</value></data>
-  <data name="TimingSplitShipping" xml:space="preserve"><value>Each delivery is priced separately. We’ll agree the costs and any deposit allocation with you.</value></data>
-  <data name="TimingWeekdays" xml:space="preserve"><value>We count from the next working day, Monday to Friday, excluding Algara closure dates.</value></data>
-  <data name="TimingSaturday" xml:space="preserve"><value>We count from the next working day, Monday to Saturday, excluding Algara closure dates.</value></data>
+  <data name="TimingSplitPickup" xml:space="preserve"><value>We’ll agree collection dates and how to divide any payments you’ve made.</value></data>
+  <data name="TimingSplitShipping" xml:space="preserve"><value>We’ll agree the cost of each delivery and how to divide any payments you’ve made.</value></data>
+  <data name="TimingWeekdays" xml:space="preserve"><value>We count from the next working day, Monday to Friday, excluding days when Algara is closed.</value></data>
+  <data name="TimingSaturday" xml:space="preserve"><value>We count from the next working day, Monday to Saturday, excluding Algara’s scheduled days off. For collection, check the store’s opening hours.</value></data>
   <data name="LeadInquiry" xml:space="preserve"><value>We’ll quote a price and lead time. We create your order once you approve the quote</value></data>
   <data name="LeadOutOfStock" xml:space="preserve"><value>You can only order this item when it’s in stock</value></data>
   <data name="LeadUnknown" xml:space="preserve"><value>Contact us to confirm availability and delivery time</value></data>
   <data name="Receiving" xml:space="preserve"><value>Receiving your order</value></data>
-  <data name="PickupOrOwn" xml:space="preserve"><value>We can deliver this item or arrange collection from the shop.</value></data>
-  <data name="PickupOrCourier" xml:space="preserve"><value>Choose courier delivery or shop collection. If your order includes large furniture, our team delivers all items together.</value></data>
+  <data name="PickupOrOwn" xml:space="preserve"><value>You can collect your order in store. At checkout, you’ll see if our team can deliver to your address.</value></data>
+  <data name="PickupOrCourier" xml:space="preserve"><value>You can collect your order in store. Courier delivery is available if all items in your cart are eligible.</value></data>
+  <data name="DeliveryPaymentLimit" xml:space="preserve"><value>For orders totalling €{0:N0} or more, we cannot accept cash or cash on delivery, even for the balance after a deposit. Pay by bank transfer or, if available, by card at the store terminal.</value></data>
+  <data name="DeliveryDepositQuestion" xml:space="preserve"><value>When is a deposit due?</value></data>
+  <data name="DeliveryDepositTerms" xml:space="preserve"><value>If all items are in stock, no deposit is needed, even for Algara delivery. If we need to make even one item, we normally require a deposit based on the order total, including agreed services and delivery. The deposit is due by bank transfer before we confirm the order.</value></data>
+  <data name="DeliveryDepositBalance" xml:space="preserve"><value>We deduct the deposit from your total. If you choose to pay the balance by bank transfer, we’ll contact you when your order is ready so you can pay before dispatch or collection. You can also pay in full in advance.</value></data>
+  <data name="DeliveryDelayQuestion" xml:space="preserve"><value>How can I check if my order is delayed?</value></data>
+  <data name="DeliveryDelayHelp" xml:space="preserve"><value>Contact us with your order number. We’ll check the status and let you know when to expect delivery or when you can collect your order.</value></data>
+  <data name="DeliveryPickupAfterReady" xml:space="preserve"><value>If we need to make any items, preparation for collection starts once they’re ready.</value></data>
 </root>

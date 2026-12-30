@@ -28,6 +28,13 @@ public sealed class ReceivedOrderViewModel
     public string? ProductUrlFor(OrderItem item) => _links.GetValueOrDefault(item)?.Detail;
     public string? SwatchUrlFor(OrderItem item) => _links.GetValueOrDefault(item)?.Swatch;
 
+    // Pickup and older orders can omit the delivery line. Never add a
+    // second fee or infer free delivery when the saved amounts disagree.
+    public static bool ShouldShowSeparateDelivery(Order order, ProfileOrderDelivery? delivery) =>
+        (order.DeliveryAmount > 0 || (order.DeliveryAmount == 0 && delivery != null))
+        && !order.OrderItems.Any(i => i.IsService && OrderServiceLines.IsDelivery(i))
+        && order.OrderItems.Sum(i => i.UnitPrice * i.Quantity) + order.DeliveryAmount == order.TotalAmount;
+
     public ReceivedOrderViewModel(Order order, IReadOnlyDictionary<int, Product> products, PathString pathBase)
     {
         Order = order;
@@ -36,11 +43,7 @@ public sealed class ReceivedOrderViewModel
         Services = order.OrderItems.Where(i => i.IsService).OrderBy(OrderServiceLines.IsDelivery).ThenBy(i => i.N).ToArray();
         ItemCount = Goods.Sum(i => i.Quantity);
         GoodsTotal = Goods.Sum(i => i.UnitPrice * i.Quantity);
-        // Pickup and older orders can omit the delivery line. Never add a
-        // second fee or infer free delivery when the saved amounts disagree.
-        ShowSeparateDelivery = (order.DeliveryAmount > 0 || (order.DeliveryAmount == 0 && Delivery != null))
-            && !Services.Any(OrderServiceLines.IsDelivery)
-            && GoodsTotal + Services.Sum(i => i.UnitPrice * i.Quantity) + order.DeliveryAmount == order.TotalAmount;
+        ShowSeparateDelivery = ShouldShowSeparateDelivery(order, Delivery);
 
         // Only navigation and artwork come from today's public catalogue.
         foreach (var item in Goods)

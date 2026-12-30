@@ -53,14 +53,14 @@
 <data name="Total" xml:space="preserve"><value>Total</value></data>
 <data name="Debited" xml:space="preserve"><value>Debit notes</value></data>
 <data name="Credited" xml:space="preserve"><value>Credits</value></data>
-<data name="Spec" xml:space="preserve"><value>Agreed specification</value></data>
+<data name="Spec" xml:space="preserve"><value>Offer details</value></data>
 <data name="Terms" xml:space="preserve"><value>Timeframe and terms</value></data>
 <data name="Inquiry" xml:space="preserve"><value>Enquiry #{0}</value></data>
 <data name="ViewOrder" xml:space="preserve"><value>View order</value></data>
 <data name="Shared" xml:space="preserve"><value>Shared order</value></data>
 <data name="SharedInfo" xml:space="preserve"><value>Recipient and delivery details are private.</value></data>
 <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
-<data name="Receiving" xml:space="preserve"><value>Delivery</value></data>
+<data name="Receiving" xml:space="preserve"><value>Delivery or collection</value></data>
 <data name="TestQuote" xml:space="preserve"><value>Test courier quote</value></data>
 <data name="NoDelivery" xml:space="preserve"><value>No delivery information was recorded.</value></data>
 <data name="Waybill" xml:space="preserve"><value>Waybill</value></data>
@@ -95,29 +95,29 @@
 <data name="BalanceSettled" xml:space="preserve"><value>Paid in full</value></data>
 <data name="BalanceOverpaid" xml:space="preserve"><value>Overpayment</value></data>
 <data name="BalanceOverpaidHelp" xml:space="preserve"><value>We have received more than the order total. Please contact us to check the balance.</value></data>
-<data name="BalanceAwaitsReadiness" xml:space="preserve"><value>Waiting for the order to be ready</value></data>
-<data name="BalanceReadinessHelp" xml:space="preserve"><value>We will let you know when your order is ready and you can transfer the balance.</value></data>
-<data name="BalanceAwaitsConfirmation" xml:space="preserve"><value>Awaiting confirmation from our team</value></data>
+<data name="BalanceAwaitsReadiness" xml:space="preserve"><value>We’ll let you know when your order is ready</value></data>
+<data name="BalanceReadinessHelp" xml:space="preserve"><value>Transfer the balance once we let you know your order is ready.</value></data>
+<data name="BalanceAwaitsConfirmation" xml:space="preserve"><value>Awaiting order confirmation</value></data>
 <data name="BalanceDeferred" xml:space="preserve"><value>Payment on agreed terms</value></data>
 <data name="BalanceAfterDelivery" xml:space="preserve"><value>Please check with our team</value></data>
-<data name="BalanceAfterDeliveryHelp" xml:space="preserve"><value>The order has been delivered. Contact us if you have already paid the balance.</value></data>
+<data name="BalanceAfterDeliveryHelp" xml:space="preserve"><value>If you’ve already paid the balance, please contact us so we can check the payment.</value></data>
 <data name="TransferRecipient" xml:space="preserve"><value>Beneficiary</value></data>
 <data name="TransferBank" xml:space="preserve"><value>Bank</value></data>
 <data name="TransferReference" xml:space="preserve"><value>Payment reference</value></data>
-<data name="TransferBeforeConfirmation" xml:space="preserve"><value>Use this reference. We will confirm your order after checking the incoming payment.</value></data>
+<data name="TransferBeforeConfirmation" xml:space="preserve"><value>Use the payment reference shown. We need to record your transfer before the order can be confirmed.</value></data>
 <data name="TransferBeforeHandover" xml:space="preserve"><value>Use this reference and transfer the balance before dispatch or collection.</value></data>
-<data name="TransferContact" xml:space="preserve"><value>Please contact our team for bank details before making the transfer.</value></data>
-<data name="LeadTimeAfterConfirmation" xml:space="preserve"><value>Lead times start when our team confirms your order.</value></data>
+<data name="TransferContact" xml:space="preserve"><value>Check the bank details with us before making a transfer.</value></data>
+<data name="LeadTimeAfterConfirmation" xml:space="preserve"><value>The lead time starts once the order is confirmed.</value></data>
 <data name="BalanceDueOnReceipt" xml:space="preserve"><value>Balance on receipt</value></data>
 <data name="BalanceSplitBank" xml:space="preserve"><value>Deposit and balance by bank transfer</value></data>
 <data name="TransferAfterReadiness" xml:space="preserve"><value>Once we notify you that the order is ready</value></data>
-<data name="ExpiryDeadline" xml:space="preserve"><value>Confirmation deadline</value></data>
-<data name="ExpiryPast" xml:space="preserve"><value>The confirmation deadline passed on</value></data>
-<data name="ExpiresIfUnpaid" xml:space="preserve"><value>If your order is still unconfirmed with no payment on record by then, it will be cancelled automatically.</value></data>
-<data name="ExpiryNoAdvance" xml:space="preserve"><value>No advance payment is required. Please wait for our confirmation.</value></data>
-<data name="ExpiryAdvance" xml:space="preserve"><value>If you have already made a transfer, contact us before paying again.</value></data>
+<data name="ExpiryDeadline" xml:space="preserve"><value>Order confirmation deadline</value></data>
+<data name="ExpiryPast" xml:space="preserve"><value>The order confirmation deadline passed on</value></data>
+<data name="ExpiresIfUnpaid" xml:space="preserve"><value>If the order is still unconfirmed and no payment is on record by then, it will be cancelled automatically.</value></data>
+<data name="ExpiryNoAdvance" xml:space="preserve"><value>No advance payment is required. Please wait for order confirmation.</value></data>
+<data name="ExpiryAdvance" xml:space="preserve"><value>If you’ve already made a transfer, contact us before paying again.</value></data>
 <data name="ExpiryUnknown" xml:space="preserve"><value>Please contact us with any questions about confirmation.</value></data>
-<data name="ExpiryPartial" xml:space="preserve"><value>We received part of the amount required for confirmation. Your order will not be cancelled automatically while we hold a payment.</value></data>
-<data name="ExpiryPaid" xml:space="preserve"><value>We received a payment. Your order is awaiting confirmation and will not be cancelled automatically while we hold a payment.</value></data>
-<data name="ExpiryElapsed" xml:space="preserve"><value>Automatic cancellation is pending. If you have already paid or still want the order, contact us before making any further transfer.</value></data>
+<data name="ExpiryPartial" xml:space="preserve"><value>We’ve recorded part of the payment required for confirmation. Your order won’t be cancelled automatically while a payment remains on record.</value></data>
+<data name="ExpiryPaid" xml:space="preserve"><value>We’ve recorded a payment. Your order is awaiting confirmation and won’t be cancelled automatically while a payment remains on record.</value></data>
+<data name="ExpiryElapsed" xml:space="preserve"><value>This order is awaiting automatic cancellation. If you’ve already paid or still want the order, contact us before making another transfer.</value></data>
 </root>

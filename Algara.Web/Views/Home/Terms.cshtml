@@ -1,4 +1,8 @@
-﻿@{
+﻿@using Algara.Web.Localization
+@using Algara.Web.Services.Payments
+@inject Microsoft.Extensions.Localization.IStringLocalizer<CatalogResources> Catalog
+@inject Microsoft.Extensions.Localization.IStringLocalizer<InformationResources> Info
+@{
     Layout = "_LegalLayout";
     ViewData["Document"] = "Terms";
     ViewData["Chapters"] = new[]
@@ -29,6 +33,17 @@
     С регистрацията в сайта или с извършване на поръчка, Вие декларирате, че сте
     се запознали и приемате настоящите Общи условия.
 </p>
+
+@* Keep the live checkout guide separate from the versioned Bulgarian document. *@
+@section OrderGuide {
+    <details class="ixOrderGuide">
+        <summary>@Info["OrderGuide"]</summary>
+        <p>@Info["OrderConfirmation"] @Catalog["DeliveryConfirmationStart"]</p>
+        <p>@Catalog["DeliveryDepositTerms"]</p>
+        <p>@Catalog["DeliveryPaymentLimit", CashPaymentLimit.Threshold]</p>
+        <a class="ixText" asp-controller="Home" asp-action="Delivery">@Info["DeliveryTitle"]</a>
+    </details>
+}
 
 @section merchant {
     <p>

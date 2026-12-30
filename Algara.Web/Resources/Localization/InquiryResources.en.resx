@@ -185,7 +185,7 @@
 <data name="Working" xml:space="preserve"><value>Your inquiry is in progress</value></data>
 <data name="WorkingHelp" xml:space="preserve"><value>We’re reviewing the measurements and materials. Your offer will appear here when it is ready.</value></data>
 <data name="OfferAccepted" xml:space="preserve"><value>Offer accepted</value></data>
-<data name="AcceptedHelp" xml:space="preserve"><value>Our team will contact you about the order. Acceptance does not place an order or reserve stock.</value></data>
+<data name="AcceptedHelp" xml:space="preserve"><value>We’ll contact you to agree on delivery or collection and payment before creating your order. Accepting the offer alone does not reserve stock.</value></data>
 <data name="InquiryWithdrawn" xml:space="preserve"><value>Inquiry withdrawn</value></data>
 <data name="OfferDeclined" xml:space="preserve"><value>Offer declined</value></data>
 <data name="DeclinedHelp" xml:space="preserve"><value>The details remain available for reference. You can start a new inquiry.</value></data>
@@ -202,10 +202,10 @@
 <data name="Free" xml:space="preserve"><value>Free</value></data>
 <data name="WithoutDelivery" xml:space="preserve"><value>Excl. delivery</value></data>
 <data name="FinalTotal" xml:space="preserve"><value>Total</value></data>
-<data name="DeliveryLater" xml:space="preserve"><value>We’ll agree the delivery cost when you order.</value></data>
+<data name="DeliveryLater" xml:space="preserve"><value>We’ll agree the delivery cost with you before creating the order.</value></data>
 <data name="OfferTerms" xml:space="preserve"><value>Timing and terms</value></data>
 <data name="CustomerAgreement" xml:space="preserve"><value>I have reviewed the current offer and agree to its terms.</value></data>
-<data name="AcceptanceNotice" xml:space="preserve"><value>Accepting the offer does not create an order or reserve stock.</value></data>
+<data name="AcceptanceNotice" xml:space="preserve"><value>Accepting the offer does not place an order or reserve stock. We’ll agree on delivery or collection and payment with you separately.</value></data>
 <data name="Withdraw" xml:space="preserve"><value>Withdraw inquiry</value></data>
 <data name="WithdrawTitle" xml:space="preserve"><value>Withdraw this inquiry?</value></data>
 <data name="DeclineTitle" xml:space="preserve"><value>Decline this offer?</value></data>
