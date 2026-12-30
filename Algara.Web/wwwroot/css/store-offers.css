@@ -365,6 +365,7 @@ details[open] > .ofSummary svg { transform: rotate(180deg); }
     cursor: pointer;
     line-height: 1.55;
 }
+.ofConsent a { text-decoration: underline; text-underline-offset: .15em; }
 .ofConsent input {
     width: 19px;
     height: 19px;

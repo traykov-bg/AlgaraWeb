@@ -81,7 +81,8 @@
                             <p class="small text-muted mb-3">@T["EditorHelp"]</p>
                             <partial name="_OfferEditor" model="Model" />
                             <label for="terms" class="form-label">@T["Terms"] *@T["ForOffer"]</label>
-                            @Html.TextArea("Terms", Model.Draft.Terms, new { id = "terms", maxlength = "1000", @class = "form-control mb-3" })
+                            @Html.TextArea("Terms", Model.Draft.Terms, new { id = "terms", maxlength = "1000", @class = "form-control", aria_describedby = "custom-terms-help" })
+                            <p id="custom-terms-help" class="form-text mb-3">@T["CustomTermsHelp"]</p>
                             <label for="offer-description" class="form-label">@T["Description"] *@T["ForOffer"]</label>
                             @Html.TextArea("Description", Model.Draft.Description, new { id = "offer-description", maxlength = "4000", @class = "form-control mb-2", rows = "3" })
                             <p class="form-text">@T["OfferNotice"] @T[currentOffer == null ? "CompleteNewHelp" : "CompleteExistingHelp"]</p>

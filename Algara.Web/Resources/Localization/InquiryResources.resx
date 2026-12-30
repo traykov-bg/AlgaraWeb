@@ -29,7 +29,7 @@
 <data name="ProductUnavailable" xml:space="preserve"><value>Продуктът вече не е достъпен. Отворете ново запитване без продукт.</value></data>
 <data name="EmailUnavailable" xml:space="preserve"><value>Известията по имейл временно не са достъпни. Опитайте по-късно или подайте без имейл.</value></data>
 <data name="Retry" xml:space="preserve"><value>Неуспешен запис. Опитайте отново.</value></data>
-<data name="Changed" xml:space="preserve"><value>Запитването е променено. Прегледайте актуалните данни преди ново действие.</value></data>
+<data name="Changed" xml:space="preserve"><value>Има промяна в запитването или условията. Прегледайте ги отново.</value></data>
 <data name="Agreement" xml:space="preserve"><value>За приемане потвърдете съгласието с текущата оферта.</value></data>
 <data name="Status" xml:space="preserve"><value>Статус</value></data>
 <data name="NewStatus" xml:space="preserve"><value>Ново</value></data>
@@ -204,7 +204,11 @@
 <data name="FinalTotal" xml:space="preserve"><value>Крайна цена</value></data>
 <data name="DeliveryLater" xml:space="preserve"><value>Ще уточним с теб цената на доставката, преди да създадем поръчката.</value></data>
 <data name="OfferTerms" xml:space="preserve"><value>Срок и условия</value></data>
-<data name="CustomerAgreement" xml:space="preserve"><value>Прегледах текущата оферта и потвърждавам условията ѝ.</value></data>
+<data name="CustomerAgreement" xml:space="preserve"><value>Приемам офертата и</value></data>
+<data name="GeneralTerms" xml:space="preserve"><value>Общите условия</value></data>
+<data name="PrivacyRead" xml:space="preserve"><value>Запознах се с</value></data>
+<data name="PrivacyPolicy" xml:space="preserve"><value>Политиката за поверителност</value></data>
+<data name="CustomTermsHelp" xml:space="preserve"><value>Ако за мебел по размер или с персонализация не важи 14-дневното право на отказ, посочете тук за коя мебел става дума и защо.</value></data>
 <data name="AcceptanceNotice" xml:space="preserve"><value>Приемането на офертата не създава поръчка и не запазва наличности. Ще уточним с теб получаването и плащането отделно.</value></data>
 <data name="Withdraw" xml:space="preserve"><value>Откажи запитването</value></data>
 <data name="WithdrawTitle" xml:space="preserve"><value>Отказ на запитване</value></data>

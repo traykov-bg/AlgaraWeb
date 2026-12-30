@@ -58,6 +58,7 @@ public sealed class InquiryUpdate
     public decimal? DeliveryAmount { get; set; }
     public string? ProductSearch { get; set; }
     public bool Agreement { get; set; }
+    public string? PolicyRevision { get; set; }
 }
 public sealed class InquiryDetails
 {

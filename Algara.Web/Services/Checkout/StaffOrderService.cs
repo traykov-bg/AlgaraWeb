@@ -11,6 +11,7 @@ using Algara.Identity.Authorization;
 using Algara.Identity.Data;
 using Algara.Web.Services.Cart;
 using Algara.Web.Services.Email;
+using Algara.Web.Services.Inquiries;
 using Algara.Web.Services.Shipping;
 using Algara.Web.ViewModels;
 using Algara.Web.ViewModels.Admin;
@@ -259,7 +260,17 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         AccountEmailRules.TryParse(ticket.GuestSecret,out _,out var secret);
         var now=clock.GetUtcNow().UtcDateTime;
         var actorId=CheckoutService.Owner(actor);
+        OfferAcceptance? acceptance = null;
+        if (inquiry != null && acceptedOffer != null)
+        {
+            // An offer can be reissued and then agreed by phone. Ignore intervening staff notes.
+            var decision = await db.Set<InquiryEvent>().AsNoTracking()
+                .Where(e => e.InquiryN == inquiry.N && (e.Action == "Accept" || e.Action == "Complete" || e.Action == "Offer"))
+                .OrderByDescending(e => e.N).FirstOrDefaultAsync(ct);
+            acceptance = OfferAcceptance.Read(inquiry, acceptedOffer, decision, form.CustomerUserN);
+        }
         var order=new Order { InquiryN=inquiry?.N,InquiryOfferN=acceptedOffer?.N,PartnerN=partner.N,PartnerSnapshot=partnerSnapshot,UserN=form.CustomerUserN,
+            TermsAcceptedAtUtc=acceptance?.AtUtc,
             CreateById=actorId,CreatedByStaffId=actorId,CreationChannel=form.Channel,SubmissionId=ticket.Id,
             GuestTokenHash=email==null?null:Convert.ToHexString(SHA256.HashData(secret)),
             ContactName=form.ContactName.Trim(),ContactEmail=email,ContactPhone=form.Phone.Trim(),
@@ -267,6 +278,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             DeliverySnapshot = DeliverySnapshotJson.Serialize(new
             {
                 d.Method, Currency = "EUR",
+                TermsPolicyVersion = acceptance?.Terms, PrivacyPolicyVersion = acceptance?.Privacy,
                 Payment = form.StorePos ? CheckoutPayment.StorePos : form.BankRequired ? CheckoutPayment.Transfer : CheckoutPayment.Receipt,
                 PaymentPlan = form.BankRequired || form.StorePos ? "v1" : null, MerchantN = merchantN,
                 SettlementCode = d.Method == DeliveryMethod.Pickup ? null : d.SettlementCode,
@@ -287,7 +299,8 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             db.Add(finalized);await db.SaveChangesAsync(ct);order.InquiryOfferN=finalized.N;
         }
         await new LeadTimes(db).CaptureAsync(order, ct);
-        await RegisterStaffOrderAsync(order, new { form.Channel,form.Reason,form.InquiryN,order.InquiryOfferN,form.CopiedFromOrderN,form.PartnerN,form.CustomerUserN,result.Quote.IsTest,CustomerAgreedAtUtc=now }, ct);
+        await RegisterStaffOrderAsync(order, new { form.Channel,form.Reason,form.InquiryN,order.InquiryOfferN,form.CopiedFromOrderN,form.PartnerN,form.CustomerUserN,result.Quote.IsTest,
+            AcceptedOfferN = acceptance?.OfferN, AcceptanceEventN = acceptance?.EventN, CustomerAgreedAtUtc=now }, ct);
         // Only the first successful storefront submission consumes the staff member's cart.
         // Duplicate submissions return above, and failures roll this change back with the order.
         if(form.Storefront)await AccountCartStore.ClearAsync(db,order.CreatedByStaffId!,now,ct);

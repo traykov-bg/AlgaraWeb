@@ -29,7 +29,7 @@
 <data name="ProductUnavailable" xml:space="preserve"><value>The product is no longer available. Open a new inquiry without a product.</value></data>
 <data name="EmailUnavailable" xml:space="preserve"><value>Email notifications are temporarily unavailable. Retry later or submit without email.</value></data>
 <data name="Retry" xml:space="preserve"><value>Could not save. Please retry.</value></data>
-<data name="Changed" xml:space="preserve"><value>The inquiry has changed. Review the current details before taking another action.</value></data>
+<data name="Changed" xml:space="preserve"><value>The inquiry or the terms have changed. Please review them again.</value></data>
 <data name="Agreement" xml:space="preserve"><value>Confirm agreement with the current offer before accepting.</value></data>
 <data name="Status" xml:space="preserve"><value>Status</value></data>
 <data name="NewStatus" xml:space="preserve"><value>New</value></data>
@@ -204,7 +204,11 @@
 <data name="FinalTotal" xml:space="preserve"><value>Total</value></data>
 <data name="DeliveryLater" xml:space="preserve"><value>We’ll agree the delivery cost with you before creating the order.</value></data>
 <data name="OfferTerms" xml:space="preserve"><value>Timing and terms</value></data>
-<data name="CustomerAgreement" xml:space="preserve"><value>I have reviewed the current offer and agree to its terms.</value></data>
+<data name="CustomerAgreement" xml:space="preserve"><value>I accept this offer and the</value></data>
+<data name="GeneralTerms" xml:space="preserve"><value>Terms and Conditions</value></data>
+<data name="PrivacyRead" xml:space="preserve"><value>I have read the</value></data>
+<data name="PrivacyPolicy" xml:space="preserve"><value>Privacy Policy</value></data>
+<data name="CustomTermsHelp" xml:space="preserve"><value>If the 14-day right of withdrawal does not apply to a made-to-measure or clearly personalised item, identify the item and explain the exception here.</value></data>
 <data name="AcceptanceNotice" xml:space="preserve"><value>Accepting the offer does not place an order or reserve stock. We’ll agree on delivery or collection and payment with you separately.</value></data>
 <data name="Withdraw" xml:space="preserve"><value>Withdraw inquiry</value></data>
 <data name="WithdrawTitle" xml:space="preserve"><value>Withdraw this inquiry?</value></data>
