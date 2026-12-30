@@ -132,6 +132,12 @@
   <data name="AddressDetails" xml:space="preserve">
     <value>Вход, етаж, апартамент и указания (незадължително)</value>
   </data>
+  <data name="EcontTest" xml:space="preserve">
+    <value>Еконт · тест</value>
+  </data>
+  <data name="EcontTestNotice" xml:space="preserve">
+    <value>Използвай тестови данни. Поръчката ще се запише в магазина с цена за доставка от тестовата система на Еконт.</value>
+  </data>
   <data name="Econt" xml:space="preserve">
     <value>Еконт</value>
   </data>
@@ -217,7 +223,9 @@
   <data name="DepositExempt" xml:space="preserve"><value>Освободени сте от капаро</value></data>
   <data name="DepositByBank" xml:space="preserve"><value>Капарото се превежда по банка преди потвърждение и се приспада от общата сума.</value></data>
   <data name="DepositIncluded" xml:space="preserve"><value>Превеждате цялата сума по банка преди потвърждение. Тя включва и капарото.</value></data>
-  <data name="CashDesk" xml:space="preserve"><value>В брой на касата</value></data>
+  <data name="StorePos" xml:space="preserve"><value>С карта на ПОС терминал в магазина</value></data>
+  <data name="StorePosHelp" xml:space="preserve"><value>При тази сума в магазина можеш да платиш само с карта на ПОС терминал.</value></data>
+  <data name="CashDesk" xml:space="preserve"><value>На място в магазина</value></data>
   <data name="CashTeam" xml:space="preserve"><value>В брой на екипа</value></data>
   <data name="PayCourier" xml:space="preserve"><value>Наложен платеж</value></data>
   <data name="AtPickup" xml:space="preserve"><value>При вземане от магазина</value></data>

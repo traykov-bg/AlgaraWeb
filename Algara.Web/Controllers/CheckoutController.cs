@@ -7,6 +7,7 @@ using Algara.Web.Services.Cart;
 using Algara.Web.Services.Checkout;
 using Algara.Web.Services.Email;
 using Algara.Web.Services.Shipping;
+using Algara.Web.Services.Payments;
 using Algara.Web.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -35,7 +36,7 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
                 await LoadSitesAsync(form, user.N);
             }
         }
-        form.EnabledCouriers = await EnabledCouriersAsync();
+        await LoadDeliveryOptionsAsync(form);
         return View(form);
     }
 
@@ -47,27 +48,40 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         if (ticket == null) return BadRequest(new { error = text["Expired"].Value });
         if (!ModelState.IsValid) return BadRequest(new { error = text["InvalidDetails"].Value });
         var snapshot = await cart.GetAsync();
-        var input = new CheckoutForm { Method = form.Method, City = form.City, PostalCode = form.PostalCode,
-            Address = form.Address, OfficeCode = form.OfficeCode, SiteN = form.SiteN, Payment = form.Payment };
+        var input = new CheckoutForm { Method = form.Method, City = form.City, SettlementCode = form.SettlementCode, PostalCode = form.PostalCode,
+            Address = form.Address, OfficeCode = form.OfficeCode, SiteN = form.SiteN, Payment = form.Payment,
+            TransportFallbackToken = form.Method == DeliveryMethod.OwnTransport ? form.TransportFallbackToken : null };
         var result = await checkout.PreviewAsync(snapshot, input, User, false, HttpContext.RequestAborted);
+        var cartCashRestricted = CashPaymentLimit.Reached(snapshot.GoodsSubtotal);
+        var cartStorePosAvailable = cartCashRestricted && result.Policy?.PickupPosEnabled == true;
         if (result.Quote == null || result.Policy is not { } policy || result.Fingerprint is not { } fingerprint ||
             result.Estimate is not { } estimate)
         {
             var key = result.ErrorKey ?? "InvalidCart";
-            return Json(new { error = text[key].ResourceNotFound ? shipping[key].Value : text[key].Value });
+            if (key == "Changed" && form.Payment == CheckoutPayment.StorePos && result.Policy != null)
+                return Json(new { error = text[key].Value, cartCashRestricted, cartStorePosAvailable,
+                    bankAvailable = result.Policy.BankAvailable });
+            if (key is "CashOnDeliveryLimit" or "CashOnDeliveryLimitNoBank" or "CashPaymentLimit" or "CashPaymentLimitNoBank")
+                return Json(new { error = shipping[key].Value, cashOnDeliveryLimit = true, cartCashRestricted, cartStorePosAvailable,
+                    bankAvailable = result.Policy?.BankAvailable == true });
+            return Json(new { error = text[key].ResourceNotFound ? shipping[key].Value : text[key].Value,
+                transportFallbackToken = DeliveryQuoteService.Provider(form.Method).HasValue ? input.TransportFallbackToken : null });
         }
         var quote = result.Quote;
         var minimum = policy.Deposit(quote.Total);
         var timing = StoreTiming.From(estimate, catalog);
         return Json(new
         {
-            token = quote.IsTest || !policy.Available ? null : tokens.Quote(ticket, fingerprint),
+            isTest = quote.IsTest,
+            cartCashRestricted, cartStorePosAvailable,
+            token = policy.Available ? tokens.Quote(ticket, fingerprint) : null,
             payment = new
             {
                 choice = input.Payment, percent = policy.Rate.ToString("0.##"),
                 deposit = minimum > 0m ? minimum.ToString("N2") : null,
                 rest = quote.Total > minimum ? (quote.Total - minimum).ToString("N2") : null,
-                exempt = policy.Exempt, bankAvailable = policy.BankAvailable, receiptAvailable = policy.ReceiptAvailable
+                exempt = policy.Exempt, bankAvailable = policy.BankAvailable, receiptAvailable = policy.ReceiptAvailable,
+                cashRestricted = policy.CashRestricted, storePosAvailable = policy.StorePosAvailable
             },
             goods = quote.GoodsAmount.ToString("N2"),
             delivery = quote.DeliveryAmount.ToString("N2"),
@@ -89,15 +103,14 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
                     ? StoreTiming.ProductionTime(catalog, estimate.Lines.First(e => e.ProductN == l.Entry.ProductN && e.VariantN == l.Entry.VariantN).ManufacturingDays)
                     : null
             }),
-            address = quote.ResolvedAddress ?? (quote.Office == null ? "" : quote.Office.Name + " — " + quote.Office.Address),
-            google = quote.DistanceKm.HasValue,
-            error = quote.IsTest ? text["TestNotOrder"].Value : null
+            address = quote.Office == null ? "" : quote.Office.Name + " — " + quote.Office.Address
         });
     }
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("DeliveryQuotes")]
     public async Task<IActionResult> Submit(CheckoutForm form)
     {
+        if (form.Method != DeliveryMethod.OwnTransport) form.TransportFallbackToken = null;
         CheckoutResult result = ModelState.IsValid ? await checkout.SubmitAsync(form, User, HttpContext.RequestAborted) : new(ErrorKey: "InvalidDetails");
         form.Password = form.ConfirmPassword = null;
         ModelState.Remove(nameof(form.Password)); ModelState.Remove(nameof(form.ConfirmPassword));
@@ -111,7 +124,6 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
                 !i.IsService && i.ProductN == l.Entry.ProductN && i.VariantN == l.Entry.VariantN && i.Quantity == l.Entry.Quantity))) cart.Clear();
             return RedirectToAction(nameof(Details), new { n = result.Order.N });
         }
-        form.EnabledCouriers = await EnabledCouriersAsync();
         form.Cart = await cart.GetAsync();
         var user = await StaffAccessService.FindAuthenticatedUserAsync(identity, User, HttpContext.RequestAborted);
         if (user != null)
@@ -123,9 +135,10 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         }
         if (DeliveryQuoteService.IsOffice(form.Method) && form.Cart.CanQuote)
         {
-            var offices = await delivery.OfficesAsync(form.Cart, form.Method, form.City, HttpContext.RequestAborted);
+            var offices = await delivery.OfficesAsync(form.Cart, form.Method, form.City, HttpContext.RequestAborted, form.SettlementCode);
             if (offices.Success) form.Offices = offices.Offices;
         }
+        await LoadDeliveryOptionsAsync(form);
         form.ErrorKey = result.ErrorKey ?? "Retry";
         form.QuoteToken = null; ModelState.Remove(nameof(form.QuoteToken));
         form.TermsAccepted = false; ModelState.Remove(nameof(form.TermsAccepted));
@@ -201,8 +214,19 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         return RedirectToAction(nameof(Details), null, new { n }, "rxAccount");
     }
 
-    private Task<List<int>> EnabledCouriersAsync() => identity.CourierConfigurations.AsNoTracking()
-        .Where(c => c.Enabled).Select(c => c.Id).ToListAsync(HttpContext.RequestAborted);
+    private async Task LoadDeliveryOptionsAsync(CheckoutForm form)
+    {
+        var options = await delivery.OptionsAsync(form.Cart, HttpContext.RequestAborted, form.SettlementCode, form.TransportFallbackToken);
+        form.CanOfferFallback = options.CanOfferFallback;
+        if (!options.CanOfferFallback || !options.AllowOwnTransport) form.TransportFallbackToken = null;
+        form.EnabledCouriers = options.EnabledCouriers;
+        form.AllowOwnTransport = options.AllowOwnTransport;
+        form.EcontSandbox = options.EcontSandbox;
+        // The discounted goods alone can rule out cash before any destination or tariff is known.
+        if (form.Cart.CanQuote && CashPaymentLimit.Reached(form.Cart.GoodsSubtotal))
+            form.InitialPaymentPolicy = (await CheckoutPayment.PolicyAsync(db, form.Cart, form.Method, null, HttpContext.RequestAborted))
+                .ForTotal(form.Cart.GoodsSubtotal);
+    }
 
     private async Task LoadSitesAsync(CheckoutForm form, int userN)
     {

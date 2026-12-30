@@ -69,7 +69,6 @@
         const agreement = form.querySelector('input[type="checkbox"][name="CustomerAgreed"]');
         if (agreement) agreement.checked = false;
     };
-    if (storefront) form.addEventListener("delivery-invalidated", invalidate);
     form.addEventListener("input", event => {
         if (!["CustomerAgreed", "ProductSearch", "PartnerSearch"].includes(event.target.name)) invalidate();
     });

@@ -1,6 +1,7 @@
 ﻿using Algara.Data.Models;
 using Algara.Web.Services.Cart;
 using Algara.Web.Services.Shipping.Carriers;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace Algara.Web.Services.Shipping;
 
@@ -17,22 +18,25 @@ public readonly record struct CourierPayment(bool Prepaid, decimal DepositPercen
 }
 
 public sealed record DeliveryQuote(decimal GoodsAmount, decimal DeliveryAmount, DateTimeOffset CalculatedAt,
-    double? DistanceKm = null, string? ResolvedAddress = null, bool IsTest = false, CourierOffice? Office = null)
+    bool IsTest = false, CourierOffice? Office = null)
 {
+    public string? SettlementName { get; init; }
     public decimal ServicesAmount { get; init; }
     public decimal? CashOnDelivery { get; init; }
     public bool? RecipientPaysShipping { get; init; }
     public decimal Total => GoodsAmount + DeliveryAmount + ServicesAmount;
 }
-public sealed record DeliveryQuoteResult(DeliveryQuote? Quote = null, string? ErrorKey = null);
+public sealed record DeliveryQuoteResult(DeliveryQuote? Quote = null, string? ErrorKey = null, string? TransportFallbackToken = null);
+public sealed record DeliveryOptions(bool AllowOwnTransport, List<int> EnabledCouriers, bool EcontSandbox = false, bool CanOfferFallback = false);
 
 public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICourierGateway couriers,
-    IAddressGeocoder geocoder, TimeProvider clock)
+    TimeProvider clock, ISettlementLookup directory, IHostEnvironment? environment = null, IDataProtectionProvider? protection = null)
 {
-    public const double FreeTransportRadiusKm = 50;
-    public const decimal OwnTransportFee = 100m;
-    public const decimal FreeCourierThreshold = 100m;
+    private readonly TransportFallback fallback = new(protection, clock);
 
+    internal bool AllowsTestQuotes => environment?.IsDevelopment() == true;
+
+    public static bool ValidPostalCode(string? value) => value is { Length: 4 } && value.All(char.IsAsciiDigit);
     public static bool IsOffice(DeliveryMethod method) => method is DeliveryMethod.EcontOffice or DeliveryMethod.SpeedyOffice;
     public static CourierProvider? Provider(DeliveryMethod method) => method switch
     {
@@ -50,55 +54,115 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
         foreach (var line in cart.Lines)
         {
             if (!ProductShippingRules.TryGetParcels(line.Product!, out var packages) ||
-                result.Count + packages.Count * line.Entry.Quantity > CourierGateway.MaxQuoteParcels) return false;
+                result.Count + (long)packages.Count * line.Entry.Quantity > CourierGateway.MaxQuoteParcels) return false;
             for (var unit = 0; unit < line.Entry.Quantity; unit++)
                 result.AddRange(packages.Select(p => new CourierParcel(p.WeightKg, p.WidthCm, p.HeightCm, p.DepthCm)));
         }
         return result.Count > 0;
     }
 
+    // Staff may need to populate the selector before they have added any products.
+    public async Task<DeliveryOptions> ConfiguredOptionsAsync(CancellationToken ct = default)
+        => await GetOptionsAsync(null, await settings.GetTransportAsync(ct) ?? new(), ct);
+
+    public async Task<DeliveryOptions> OptionsAsync(CartSnapshot cart, CancellationToken ct = default,
+        string? settlementCode = null, string? transportFallbackToken = null)
+        => !cart.CanQuote ? new(false, []) : await GetOptionsAsync(cart, await settings.GetTransportAsync(ct) ?? new(),
+            ct, settlementCode, transportFallbackToken);
+
+    private async Task<DeliveryOptions> GetOptionsAsync(CartSnapshot? cart, TransportQuoteSettings transport,
+        CancellationToken ct, string? settlementCode = null, string? transportFallbackToken = null)
+    {
+        var providers = new List<int>();
+        var econtSandbox = false;
+        IReadOnlyList<CourierParcel> parcels = [];
+        if (cart == null || TryBuildParcels(cart, out parcels))
+        {
+            foreach (var provider in Enum.GetValues<CourierProvider>())
+            {
+                if (cart != null && !CourierGateway.SupportsParcelCount(provider, parcels.Count)) continue;
+                var connection = await AvailableCourierAsync(provider, ct);
+                if (connection == null) continue;
+                providers.Add((int)provider);
+                if (provider == CourierProvider.Econt) econtSandbox = connection.UseSandbox;
+            }
+        }
+        var backup = TransportFallback.Enabled(transport);
+        var canOfferFallback = cart != null && providers.Count != 0 && backup;
+        var allowTransport = transport.Enabled && transport.IsConfigured &&
+            (cart == null || AllowsOwnTransport(cart) ||
+             (backup && (providers.Count == 0 || fallback.Matches(transportFallbackToken, cart, settlementCode, parcels))));
+        return new(allowTransport, providers, econtSandbox, canOfferFallback);
+    }
+
+    private async Task<CourierConnection?> AvailableCourierAsync(CourierProvider provider, CancellationToken ct)
+    {
+        var connection = await settings.GetCourierAsync(provider, ct);
+        if (connection == null || connection.Provider != provider) return null;
+        // Apply the same gate to the picker, office lookup and final price, including direct POSTs.
+        if (connection.UseSandbox && (provider != CourierProvider.Econt || !AllowsTestQuotes)) return null;
+        return connection;
+    }
+
+    private async Task<SettlementMatch?> SelectedSettlementAsync(string? city, string? code, CancellationToken ct)
+    {
+        var match = await directory.LookupAsync(code, ct);
+        city = city?.Trim();
+        return match != null && (string.Equals(city, match.Place.Name, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(city, match.Place.Label, StringComparison.OrdinalIgnoreCase)) ? match : null;
+    }
+
     public async Task<DeliveryQuoteResult> CalculateAsync(CartSnapshot cart, DeliveryMethod method, string? city,
         string? postalCode, string? address, string? officeCode, CancellationToken ct = default,
-        CourierPayment payment = default)
+        CourierPayment payment = default, string? settlementCode = null, string? transportFallbackToken = null)
     {
         if (!cart.CanQuote) return new(ErrorKey: "InvalidCart");
         if (!Enum.IsDefined(method)) return new(ErrorKey: "InvalidMethod");
         if (method == DeliveryMethod.Pickup) return Success(cart, 0m);
-        if (method == DeliveryMethod.OwnTransport && !AllowsOwnTransport(cart)) return new(ErrorKey: "OwnTransportNotAllowed");
-        city = city?.Trim(); postalCode = postalCode?.Trim(); address = address?.Trim(); officeCode = officeCode?.Trim();
-        if (string.IsNullOrWhiteSpace(city) || city.Length is < 2 or > 100 || city.Any(char.IsControl))
-            return new(ErrorKey: "InvalidAddress");
+        var match = await SelectedSettlementAsync(city, settlementCode, ct);
+        if (match == null) return new(ErrorKey: "InvalidAddress");
+        var settlement = match.Place;
+        postalCode = postalCode?.Trim(); address = address?.Trim(); officeCode = officeCode?.Trim();
         if (IsOffice(method))
         {
-            if (string.IsNullOrWhiteSpace(officeCode) || officeCode.Length > 40) return new(ErrorKey: "ChooseOffice");
+            if (string.IsNullOrWhiteSpace(officeCode) || officeCode.Length > 40 || officeCode.Any(char.IsControl))
+                return new(ErrorKey: "ChooseOffice");
         }
-        else if (method != DeliveryMethod.OwnTransport && ((!string.IsNullOrWhiteSpace(postalCode) && !GoogleAddressGeocoder.ValidPostalCode(postalCode)) || string.IsNullOrWhiteSpace(address) ||
-            address.Length > 500 || address.Any(char.IsControl))) return new(ErrorKey: "InvalidAddress");
+        else if ((!string.IsNullOrEmpty(postalCode) && !ValidPostalCode(postalCode)) ||
+            (method != DeliveryMethod.OwnTransport && string.IsNullOrEmpty(address)) ||
+            address is { Length: > 500 } || address?.Any(char.IsControl) == true)
+            return new(ErrorKey: "InvalidAddress");
         if (method == DeliveryMethod.OwnTransport)
         {
-            var transport = await settings.GetTransportAsync(ct);
-            if (transport == null) return new(ErrorKey: "TransportUnavailable");
-            var resolved = await geocoder.ResolveAsync(transport.ApiKey, city, postalCode ?? string.Empty, address ?? string.Empty, ct);
-            var destination = resolved.Address;
-            if (destination == null) return new(ErrorKey: resolved.Error == GeocodingError.ServiceUnavailable ? "GeocodingUnavailable" : "AddressUnresolved");
-            var distance = DistanceKm(transport.Latitude, transport.Longitude, destination.Latitude, destination.Longitude);
-            return new(new(cart.GoodsSubtotal, OwnTransportAmount(distance), clock.GetUtcNow(), distance, destination.DisplayAddress));
+            var transport = await settings.GetTransportAsync(ct) ?? new();
+            if (!transport.Enabled || !transport.IsConfigured) return new(ErrorKey: "TransportUnavailable");
+            if (!(await GetOptionsAsync(cart, transport, ct, settlement.Code, transportFallbackToken)).AllowOwnTransport)
+                return new(ErrorKey: "OwnTransportNotAllowed");
+            return Success(cart, transport.IsFree(settlement.Code) ? 0m : transport.OutsideFee, settlement.Name);
         }
         if (!AllowsCourier(cart)) return new(ErrorKey: "CourierNotAllowed");
+        if (!IsOffice(method) && string.IsNullOrEmpty(postalCode) &&
+            !match.MatchesOffice(settlement.Name))
+            return new(ErrorKey: "PostalCodeRequired");
         if (payment.DepositPercent is < 0 or > 100) return new(ErrorKey: "InvalidMethod");
         if (!TryBuildParcels(cart, out var parcels)) return new(ErrorKey: "IncompleteParcels");
         var provider = Provider(method)!.Value;
-        var connection = await settings.GetCourierAsync(provider, ct);
+        if (!CourierGateway.SupportsParcelCount(provider, parcels.Count)) return new(ErrorKey: "UnsupportedParcels");
+        var connection = await AvailableCourierAsync(provider, ct);
         if (connection == null) return new(ErrorKey: "CourierUnavailable");
-        var courierDestination = new CourierDestination(city, postalCode ?? string.Empty,
-            IsOffice(method) ? officeCode : null, IsOffice(method) ? null : address);
-        return await QuoteCourierAsync(connection, courierDestination, parcels, cart.GoodsSubtotal, payment, ct);
+        var rates = await settings.GetTransportAsync(ct) ?? new();
+        var free = rates.FreeCourierEnabled && cart.GoodsSubtotal > rates.FreeCourierThreshold;
+        var courierDestination = new CourierDestination(settlement.Name, IsOffice(method) ? string.Empty : postalCode ?? string.Empty,
+            IsOffice(method) ? officeCode : null, IsOffice(method) ? null : address) { SettlementCode = settlement.Code };
+        var result = await QuoteCourierAsync(connection, courierDestination, parcels, cart.GoodsSubtotal, payment, free, ct);
+        if (result.ErrorKey == "UnsupportedParcels")
+            return result with { TransportFallbackToken = fallback.Issue(cart, settlement.Code, parcels, rates) };
+        return result;
     }
 
     private async Task<DeliveryQuoteResult> QuoteCourierAsync(CourierConnection connection, CourierDestination destination,
-        IReadOnlyList<CourierParcel> parcels, decimal goods, CourierPayment payment, CancellationToken ct)
+        IReadOnlyList<CourierParcel> parcels, decimal goods, CourierPayment payment, bool free, CancellationToken ct)
     {
-        var free = goods > FreeCourierThreshold;
         // After any advance the shop pays the carrier and bills delivery in the order.
         // Otherwise the recipient pays any non-free transport separately from COD.
         var senderPays = free || payment.Prepaid || payment.DepositPercent > 0 || payment.Received > 0;
@@ -117,48 +181,34 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
             {
                 CourierErrorCode.InvalidDestination => "InvalidDestination",
                 CourierErrorCode.UnsupportedParcels => "UnsupportedParcels",
+                CourierErrorCode.CashOnDeliveryLimit => "CashOnDeliveryLimit",
                 _ => "CourierFailed"
             });
             var fee = free ? 0m : result.AmountEur.Value;
             var collection = payment.Collection(goods + (senderPays ? fee : 0m));
             if (collection == request.CashOnDelivery)
                 return new(new DeliveryQuote(goods, fee, clock.GetUtcNow(), IsTest: connection.UseSandbox, Office: result.Office)
-                    { CashOnDelivery = collection, RecipientPaysShipping = !senderPays });
+                    { SettlementName = destination.City, CashOnDelivery = collection, RecipientPaysShipping = !senderPays });
             request = request with { CashOnDelivery = collection };
         }
         return new(ErrorKey: "CourierFailed");
     }
 
-    public async Task<CourierOfficeResult> CitiesAsync(CartSnapshot cart, DeliveryMethod method, CancellationToken ct)
+    public async Task<CourierOfficeResult> OfficesAsync(CartSnapshot cart, DeliveryMethod method, string? city,
+        CancellationToken ct = default, string? settlementCode = null)
     {
-        if (!IsOffice(method) || !AllowsCourier(cart)) return CourierOfficeResult.Failure(CourierErrorCode.InvalidDestination);
-        var connection = await settings.GetCourierAsync(Provider(method)!.Value, ct);
-        return connection == null ? CourierOfficeResult.Failure(CourierErrorCode.NotConfigured) : await couriers.GetOfficeCitiesAsync(connection, ct);
-    }
-
-    public async Task<CourierOfficeResult> OfficesAsync(CartSnapshot cart, DeliveryMethod method, string? city, CancellationToken ct = default)
-    {
-        city = city?.Trim();
-        if (!IsOffice(method) || !AllowsCourier(cart) || string.IsNullOrWhiteSpace(city) || city.Length is < 2 or > 100 || city.Any(char.IsControl))
+        if (!IsOffice(method) || !AllowsCourier(cart) ||
+            await SelectedSettlementAsync(city, settlementCode, ct) is not { Place: var settlement })
             return CourierOfficeResult.Failure(CourierErrorCode.InvalidDestination);
-        var connection = await settings.GetCourierAsync(Provider(method)!.Value, ct);
-        return connection == null ? CourierOfficeResult.Failure(CourierErrorCode.NotConfigured) :
-            await couriers.GetOfficesAsync(connection, city, ct);
+        var provider = Provider(method)!.Value;
+        if (!TryBuildParcels(cart, out var parcels) || !CourierGateway.SupportsParcelCount(provider, parcels.Count))
+            return CourierOfficeResult.Failure(CourierErrorCode.UnsupportedParcels);
+        var connection = await AvailableCourierAsync(provider, ct);
+        if (connection == null) return CourierOfficeResult.Failure(CourierErrorCode.NotConfigured);
+        // An office lookup has no parcel details and cannot establish a shipment refusal.
+        return await couriers.GetOfficesAsync(connection, settlement.Name, ct, settlement.Code);
     }
 
-    private DeliveryQuoteResult Success(CartSnapshot cart, decimal amount) => new(new(cart.GoodsSubtotal, amount, clock.GetUtcNow()));
-    public static decimal OwnTransportAmount(double distanceKm) => !double.IsFinite(distanceKm) || distanceKm < 0
-        ? throw new ArgumentOutOfRangeException(nameof(distanceKm)) : distanceKm <= FreeTransportRadiusKm ? 0m : OwnTransportFee;
-    public static double DistanceKm(decimal latitude, decimal longitude, decimal destinationLatitude, decimal destinationLongitude)
-    {
-        if (latitude is < -90 or > 90 || destinationLatitude is < -90 or > 90 || longitude is < -180 or > 180 || destinationLongitude is < -180 or > 180)
-            throw new ArgumentOutOfRangeException(nameof(latitude));
-        const double radians = Math.PI / 180;
-        var lat1 = (double)latitude * radians;
-        var lat2 = (double)destinationLatitude * radians;
-        var dlat = lat2 - lat1;
-        var dlon = (double)(destinationLongitude - longitude) * radians;
-        var a = Math.Pow(Math.Sin(dlat / 2), 2) + Math.Cos(lat1) * Math.Cos(lat2) * Math.Pow(Math.Sin(dlon / 2), 2);
-        return 6371.0088 * 2 * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1)));
-    }
+    private DeliveryQuoteResult Success(CartSnapshot cart, decimal amount, string? settlementName = null) =>
+        new(new DeliveryQuote(cart.GoodsSubtotal, amount, clock.GetUtcNow()) { SettlementName = settlementName });
 }

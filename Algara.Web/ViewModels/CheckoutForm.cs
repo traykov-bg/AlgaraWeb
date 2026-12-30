@@ -17,6 +17,8 @@ public sealed class CheckoutForm
     [Required, StringLength(24)] public string Payment { get; set; } = "OnReceipt";
     [EnumDataType(typeof(DeliveryMethod))] public DeliveryMethod Method { get; set; }
     [StringLength(100)] public string? City { get; set; }
+    [StringLength(5)] public string? SettlementCode { get; set; }
+    [StringLength(1024)] public string? TransportFallbackToken { get; set; }
     [StringLength(10)] public string? PostalCode { get; set; }
     [StringLength(500)] public string? Address { get; set; }
     [StringLength(200)] public string? AddressDetails { get; set; }
@@ -31,7 +33,11 @@ public sealed class CheckoutForm
     public bool TermsAccepted { get; set; }
     [StringLength(10000)] public string? SubmissionToken { get; set; }
     [StringLength(10000)] public string? QuoteToken { get; set; }
+    internal CheckoutPaymentPolicy? InitialPaymentPolicy { get; set; }
     [BindNever, ValidateNever] public IReadOnlyList<int> EnabledCouriers { get; set; } = [];
+    [BindNever, ValidateNever] public bool AllowOwnTransport { get; set; }
+    [BindNever, ValidateNever] public bool CanOfferFallback { get; set; }
+    [BindNever, ValidateNever] public bool EcontSandbox { get; set; }
     [BindNever, ValidateNever] public IReadOnlyList<CustomerSite> Sites { get; set; } = [];
     [BindNever, ValidateNever] public CartSnapshot Cart { get; set; } = new();
     [BindNever, ValidateNever] public IReadOnlyList<Algara.Web.Services.Shipping.Carriers.CourierOffice> Offices { get; set; } = [];

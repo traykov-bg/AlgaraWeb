@@ -52,7 +52,7 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
         var preview = await cart.GetAsync();
         var result = await PreviewAsync(preview, form, actor, true, ct);
         if (result.Quote == null || result.Fingerprint is not { } fingerprint) return new(ErrorKey: result.ErrorKey);
-        if (result.Quote.IsTest) return new(ErrorKey: "TestNotOrder");
+        if (result.Quote.IsTest && !delivery.AllowsTestQuotes) return new(ErrorKey: "TestNotOrder");
         if (!tokens.Matches(form.QuoteToken, ticket, fingerprint)) return new(ErrorKey: "Changed");
         try
         {
@@ -90,7 +90,9 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
             var snapshot = await cart.GetAsync();
             // Recheck all quote inputs inside the inventory transaction, without network waits under locks.
             if (!snapshot.CanQuote || snapshot.Lines.Any(l => l.IndividualManufacture)) return new(ErrorKey: "Changed");
-            var policy = await CheckoutPayment.PolicyAsync(db, snapshot, form.Method, partner, ct);
+            var policy = (await CheckoutPayment.PolicyAsync(db, snapshot, form.Method, partner, ct))
+                .ForTotal(result.Quote.Total);
+            if (policy.CashError(form.Payment) is { } cashError) return new(ErrorKey: cashError);
             var estimate = await new LeadTimes(db).EstimateAsync(snapshot, form.Method, ct);
             // This preference doesn't change pricing. Check eligibility against the
             // same quantities that must match the signed quote at submission.
@@ -120,11 +122,12 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
                 DeliverySnapshot = DeliverySnapshotJson.Serialize(new
                 {
                     form.Method, Currency = "EUR", form.Payment, PaymentPlan = "v1", MerchantN = policy.MerchantN, TermsPolicyVersion = "1.0",
-                    City = form.Method == DeliveryMethod.Pickup ? null : form.City?.Trim(),
+                    SettlementCode = form.Method == DeliveryMethod.Pickup ? null : form.SettlementCode,
+                    City = result.Quote.SettlementName,
                     PostalCode = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.PostalCode?.Trim(),
                     Address = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.Address?.Trim(),
                     AddressDetails = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.AddressDetails?.Trim(),
-                    result.Quote.Office, result.Quote.ResolvedAddress, result.Quote.DistanceKm, result.Quote.RecipientPaysShipping
+                    result.Quote.Office, result.Quote.RecipientPaysShipping, result.Quote.IsTest
                 })
             };
             foreach (var line in snapshot.Lines)
@@ -155,7 +158,8 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
                 });
             await db.SaveChangesAsync(ct);
             var plan = await OrderPaymentPlan.LoadAsync(db, order, ct);
-            identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, "Algara / Алгара — #" + order.N,
+            identity.EmailOutboxMessages.Add(outbox.Create(order.ContactEmail!, (result.Quote.IsTest ? "[TEST] " : "") + "Algara / Алгара — #" + order.N,
+                (result.Quote.IsTest ? "Тестова доставка с Еконт. / Econt test delivery. " : "") +
                 "Поръчката е получена и очаква потвърждение. / Your order was received and awaits confirmation." +
                 estimate.EmailText(order, form.RequestSplit) + plan?.EmailText() + OrderStatusEmail.PendingNotice(order, plan),
                 site + "/Checkout/Access#" + ticket.GuestSecret, null, null));

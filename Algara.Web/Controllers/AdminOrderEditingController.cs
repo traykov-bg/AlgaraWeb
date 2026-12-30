@@ -21,7 +21,7 @@ namespace Algara.Web.Controllers;
 [RequirePermission("Orders.View", "Orders.Edit")]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
 [Route("admin/orders/{n:int}/edit")]
-public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbContext identity, OrderEditingService service,
+public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbContext identity, OrderEditingService service, DeliveryQuoteService delivery,
     IStringLocalizer<OrderEditingResources> text, TimeProvider clock) : Controller
 {
     [HttpGet("")]
@@ -142,7 +142,10 @@ public sealed class AdminOrderEditingController(ShopDbContext db, IdentityDbCont
         var access = new StaffAccessService(identity);
         form.CanViewPayments = await access.HasPermissionAsync(User, PermissionCatalog.Payments.View, HttpContext.RequestAborted);
         if (form.CanViewPayments) form.Paid = await db.OrderPayments.Where(p => p.OrderN == form.Order.N).SumAsync(p => (decimal?)p.Amount, HttpContext.RequestAborted) ?? 0;
-        form.EnabledCouriers = await identity.CourierConfigurations.AsNoTracking().Where(c => c.Enabled).Select(c => c.Id).ToListAsync(HttpContext.RequestAborted);
+        var options = await delivery.ConfiguredOptionsAsync(HttpContext.RequestAborted);
+        form.EnabledCouriers = options.EnabledCouriers;
+        form.AllowOwnTransport = options.AllowOwnTransport;
+        ViewData["EcontSandbox"] = options.EcontSandbox;
         var destination = form.Details.Destination;
         form.CourierDelivery = DeliveryQuoteService.Provider(destination.Method).HasValue;
         form.Pickup = destination.Method == DeliveryMethod.Pickup;

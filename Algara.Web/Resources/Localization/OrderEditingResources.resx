@@ -93,4 +93,5 @@
   <data name="AvailabilityUnknown" xml:space="preserve"><value>неизвестна</value></data>
   <data name="AgreementHelp" xml:space="preserve"><value>Отметката се активира след „Изчисли и прегледай“, когато крайната сума е известна.</value></data>
   <data name="WarehouseReservation" xml:space="preserve"><value>Има запазени бройки в склад. Преди да промените или премахнете този ред, освободете съответната резервация от „Сверяване“.</value></data>
+  <data name="CashPaymentLimit" xml:space="preserve"><value>Новата обща стойност не позволява плащане в брой или с наложен платеж. Съгласувайте банков превод с клиента преди промяна на поръчката.</value></data>
 </root>

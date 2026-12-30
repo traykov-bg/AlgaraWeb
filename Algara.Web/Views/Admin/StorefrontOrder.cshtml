@@ -26,7 +26,7 @@
         </a>
     </div>
     <form method="post" asp-action="OrderCreate" id="staff-order-form" data-store-staff
-          data-search-url="@Url.Action("StaffOrderSearch")" data-cities-url="@Url.Action("StaffCities")"
+          data-search-url="@Url.Action("StaffOrderSearch")"
           data-offices-url="@Url.Action("StaffOffices")" data-choose="@S["Choose"]" data-add="@S["Add"]"
           data-language-error="@S["LanguageError"]" data-stock="@S["Stock"]" data-empty="@S["NoMatches"]" data-failed="@S["Failed"]" data-pick-partner="@S["PickPartner"]">
         @* Implicit Enter must never remove a line or save an order. *@

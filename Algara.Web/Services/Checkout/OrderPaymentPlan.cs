@@ -18,6 +18,7 @@ public sealed record OrderPaymentPlan(DeliveryMethod Method, string Choice, deci
     public decimal CourierCollection(decimal delivery) => IsBank ? 0m :
         Math.Max(0m, Remaining - UpfrontDue - (RecipientPaysShipping ? delivery : 0m));
     public bool IsBank => CheckoutPayment.Bank(Choice);
+    public bool IsPickupPos => Method == DeliveryMethod.Pickup && Choice == CheckoutPayment.StorePos;
 
     public static async Task<OrderPaymentPlan?> LoadAsync(ShopDbContext db, Order order, CancellationToken ct)
     {
@@ -85,7 +86,8 @@ public sealed record OrderPaymentPlan(DeliveryMethod Method, string Choice, deci
         if (rest > 0)
         {
             var how = IsBank ? "по банка при готовност / by transfer when ready" :
-                Method == DeliveryMethod.Pickup ? "на касата / cash at the store" :
+                IsPickupPos ? "с карта на ПОС терминал в магазина / by card at the in-store POS terminal" :
+                Method == DeliveryMethod.Pickup ? "на място в магазина / in store" :
                 Method == DeliveryMethod.OwnTransport ? "на екипа / to the delivery team" :
                 "при куриера / to the courier";
             text += $"\nОстатък / Balance {Eur(rest)} · {how}.";

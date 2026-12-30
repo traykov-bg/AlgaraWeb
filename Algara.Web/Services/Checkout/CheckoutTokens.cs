@@ -41,8 +41,8 @@ public sealed class CheckoutTokens(IDataProtectionProvider protection, TimeProvi
         {
             Lines = cart.Lines.Select(l => new { l.Entry, l.UnitPrice, l.Name, l.VariantName, l.Sku, l.Availability, l.ManufactureQuantity, l.Product!.OrderMode, l.Product.AllowsCourier, l.Product.UseCatalogDimensionsForShipping, l.Product.WidthCm, l.Product.HeightCm, l.Product.DepthCm,
                 Parcels = l.Product.ShippingParcels.OrderBy(p => p.Position).Select(p => new { p.WeightKg, p.WidthCm, p.HeightCm, p.DepthCm }) }),
-            form.Method, form.SiteN, form.Payment, paymentTerms, quote.CashOnDelivery, quote.RecipientPaysShipping, City = form.City?.Trim(), PostalCode = form.PostalCode?.Trim(), Address = form.Address?.Trim(), OfficeCode = form.OfficeCode?.Trim(),
-            quote.GoodsAmount, quote.DeliveryAmount, quote.ResolvedAddress, quote.Office, quote.IsTest
+            form.Method, form.SiteN, form.Payment, paymentTerms, quote.CashOnDelivery, quote.RecipientPaysShipping, form.SettlementCode, City = form.City?.Trim(), PostalCode = form.PostalCode?.Trim(), Address = form.Address?.Trim(), OfficeCode = form.OfficeCode?.Trim(),
+            quote.GoodsAmount, quote.DeliveryAmount, quote.Office, quote.IsTest
         }))));
     private static T? Read<T>(IDataProtector protector, string? value)
     {

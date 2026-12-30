@@ -7,10 +7,14 @@
     Layout = "_AdminLayout";
     ViewData["Title"] = E["Title", Model.Order.N];
     ViewData["EnabledCouriers"] = Model.EnabledCouriers;
+    ViewData["AllowOwnTransport"] = Model.AllowOwnTransport;
     var channel = Model.Order.CreationChannel switch { "Phone" => "PhoneChannel", "InStore" => "StoreChannel", _ => "OnlineChannel" };
     var preview = Model.PreviewTotal.HasValue && Model.PreviewToken != null;
 }
-@section Styles { <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" /> }
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/delivery-quote.css" asp-append-version="true" />
+}
 <div class="aw-heading"><h1>@ViewData["Title"]</h1></div>
 <div class="oe" data-admin-editor>
     <div class="oe-notice">
@@ -172,6 +176,10 @@
                         <div><dt>Срок за получаване</dt><dd>@(timing.OfferTerms ?? timing.ExpectedBy?.ToString("dd.MM.yyyy") ?? $"до {timing.TotalDays} раб. дни след потвърждение")</dd></div>
                     }
                 </dl>
+                @if (Model.CanViewPayments && Model.PreviewPayment == CheckoutPayment.StorePos)
+                { <p class="oe-hint">@C["StorePos"]</p> }
+                @if (Model.CanViewPayments && Model.PreviewPayment == CheckoutPayment.Receipt && CheckoutPayment.Choice(Model.Order) == CheckoutPayment.StorePos)
+                { <p class="oe-hint">@C[Model.Details.Destination.Method == Algara.Web.Services.Shipping.DeliveryMethod.OwnTransport ? "CashTeam" : "PayCourier"]</p> }
                 @if (Model.CanViewPayments && Model.DepositShortfall > 0)
                 { <div class="alert alert-warning">@E["DepositShortfall", Model.DepositShortfall.ToString("N2")]</div> }
                 @if (Model.CanViewPayments && Model.Paid > Model.PreviewTotal.Value)
@@ -196,5 +204,6 @@
 @section Scripts {
     <script src="~/js/order-editing.js" asp-append-version="true"></script>
     <script src="~/js/admin-order-editor.js" asp-append-version="true"></script>
+    <script src="~/js/delivery-quote.js" asp-append-version="true"></script>
     <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
 }

@@ -1,10 +1,18 @@
 ﻿@model Algara.Web.ViewModels.CheckoutForm
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CheckoutResources> C
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.ShippingResources> Shipping
 @{
-    var payment = Model.Payment is "BankSplit" or "BankTransfer" ? Model.Payment : "OnReceipt";
+    var restricted = Model.InitialPaymentPolicy?.CashRestricted == true;
+    var bankAvailable = Model.InitialPaymentPolicy?.BankAvailable != false;
+    var storePosAvailable = Model.InitialPaymentPolicy?.PickupPosEnabled == true;
+    var pos = Model.InitialPaymentPolicy?.StorePosAvailable == true;
+    var payment = bankAvailable && Model.Payment is ("BankSplit" or "BankTransfer")
+        ? Model.Payment : pos ? "StorePos" : restricted ? "" : "OnReceipt";
 }
 <section class="checkout-section checkout-choice" id="checkout-payment">
-    <input type="hidden" name="Payment" value="@payment" />
+    <input type="hidden" name="Payment" value="@payment"
+           data-store-pos-available="@(storePosAvailable ? "true" : "false")"
+           data-cash-restricted="@(restricted ? "true" : "false")" data-bank-available="@(bankAvailable ? "true" : "false")" />
     <h2 id="payment-title" data-normal="@C["PaymentMethod"]" data-balance="@C["PaymentBalance"]">@C["PaymentMethod"]</h2>
     <div id="payment-deposit" class="payment-deposit" hidden aria-live="polite">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.5"/></svg>
@@ -16,15 +24,17 @@
     </div>
     <div id="payment-choices" role="radiogroup" aria-labelledby="payment-title">
         <label class="checkout-mode">
-            <input id="pay-receipt" name="PaymentChoice" value="OnReceipt" type="radio" checked="@(payment == "OnReceipt")" />
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 9a4 4 0 0 0 4-4M2 15a4 4 0 0 1 4 4M18 5a4 4 0 0 0 4 4M18 19a4 4 0 0 1 4-4"/><circle cx="12" cy="12" r="3"/></svg>
+            <input id="pay-receipt" name="PaymentChoice" value="@(pos ? "StorePos" : "OnReceipt")" type="radio"
+                   checked="@(payment is "OnReceipt" or "StorePos")" disabled="@(restricted && !pos)" />
+            <svg class="pos-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>
+            <svg class="cash-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20v14H2zM2 9a4 4 0 0 0 4-4M2 15a4 4 0 0 1 4 4M18 5a4 4 0 0 0 4 4M18 19a4 4 0 0 1 4-4"/><circle cx="12" cy="12" r="3"/></svg>
             <span>
-                <b id="pay-receipt-label" data-pickup="@C["CashDesk"]" data-own="@C["CashTeam"]" data-courier="@C["PayCourier"]"></b>
+                <b id="pay-receipt-label" data-pos="@C["StorePos"]" data-pickup="@C["CashDesk"]" data-own="@C["CashTeam"]" data-courier="@C["PayCourier"]"></b>
                 <small id="pay-receipt-when" data-pickup="@C["AtPickup"]" data-own="@C["AtAddress"]" data-courier="@C["AtCourier"]"></small>
             </span>
         </label>
         <label class="checkout-mode">
-            <input id="pay-bank" name="PaymentChoice" value="BankTransfer" type="radio" checked="@(payment != "OnReceipt")" />
+            <input id="pay-bank" name="PaymentChoice" value="BankTransfer" type="radio" checked="@(payment is "BankTransfer" or "BankSplit")" disabled="@(!bankAvailable)" />
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8 12 2l10 6H2ZM5 11v7m5-7v7m4-7v7m5-7v7M2 21h20"/></svg>
             <span>
                 <b>@C["BankTransfer"]</b>
@@ -44,5 +54,8 @@
         </label>
     </fieldset>
     <p id="payment-help" class="checkout-small" hidden data-transfer="@C["BankInstructions"]"
+       data-cash-restricted="@Shipping["CashPaymentRestricted"]" data-choose-bank="@Shipping["CashPaymentLimit"]"
+       data-pos="@C["StorePosHelp"]" data-limit-no-bank="@Shipping["CashPaymentLimitNoBank"]"
        data-unavailable="@C["BankUnavailable"]" data-receipt="@C["ReceiptUnavailable"]" data-none="@C["PaymentUnavailable"]"></p>
+    <a id="payment-contact" class="order-link" asp-controller="Home" asp-action="Contact" target="_blank" rel="noopener" hidden>@C["ContactUs"]</a>
 </section>

@@ -5,6 +5,7 @@ using Algara.Web.Services.Cart;
 using Algara.Web.Services.Shipping;
 using Algara.Web.Services.Shipping.Carriers;
 using Algara.Web.ViewModels;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -15,6 +16,9 @@ namespace Algara.UnitTests.Services;
 
 public class DeliveryQuoteTests
 {
+    private const string PlovdivCode = "56784";
+    private const string SofiaCode = "68134";
+
     [Theory]
     [InlineData("100", false, "8.75")]
     [InlineData("100.01", true, "0")]
@@ -28,11 +32,14 @@ public class DeliveryQuoteTests
         fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
             .Callback<CourierConnection, CourierQuoteRequest, CancellationToken>((_, value, _) => request = value)
             .ReturnsAsync(new CourierQuoteResult(true, 8.75m));
-        var result = await fixture.Service.CalculateAsync(Cart(Product(goods)), DeliveryMethod.SpeedyAddress, "Plovdiv", "4000", "Test street 1", null);
+        var result = await fixture.Service.CalculateAsync(Cart(Product(goods)), DeliveryMethod.SpeedyAddress, "Пловдив", "4000", "Test street 1", null, settlementCode: PlovdivCode);
         Assert.Null(result.ErrorKey);
         Assert.Equal(expected, result.Quote!.DeliveryAmount);
         Assert.Equal(goods + expected, result.Quote.Total);
         Assert.Equal(goods, request!.GoodsAmount);
+        Assert.Equal(PlovdivCode, request.Destination.SettlementCode);
+        Assert.Equal("Пловдив", request.Destination.City);
+        Assert.Equal("4000", request.Destination.PostalCode);
         Assert.Equal(senderPays, request.SenderPays);
         Assert.Equal(!senderPays, result.Quote!.RecipientPaysShipping);
         Assert.Equal(goods, request.CashOnDelivery);
@@ -55,7 +62,7 @@ public class DeliveryQuoteTests
             .Callback<CourierConnection, CourierQuoteRequest, CancellationToken>((_, request, _) => requests.Add(request))
             .ReturnsAsync(new CourierQuoteResult(true, 8.75m));
         var result = await fixture.Service.CalculateAsync(Cart(Product(goods)), DeliveryMethod.SpeedyAddress,
-            "Plovdiv", "4000", "Street 1", null, payment: new(prepaid, percent));
+            "Пловдив", "4000", "Street 1", null, payment: new(prepaid, percent), settlementCode: PlovdivCode);
         var request = Assert.Single(requests);
         Assert.True(request.SenderPays);
         Assert.Equal((decimal)goods, request.GoodsAmount);
@@ -71,7 +78,7 @@ public class DeliveryQuoteTests
     public async Task PaidDeliveryDepositIncludesTransportOnceAndUsesFinalCarrierSurcharge(DeliveryMethod method)
     {
         var fixture = new Fixture(); fixture.ConfigureCourier();
-        var office = new CourierOffice("7", "Verified", "Plovdiv", "Street 1");
+        var office = new CourierOffice("7", "Verified", "Пловдив", "Street 1");
         var requests = new List<CourierQuoteRequest>();
         fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
                 It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
@@ -81,10 +88,10 @@ public class DeliveryQuoteTests
                 var price = request.CashOnDelivery == 40m ? 8.75m : 8.79m;
                 return new CourierQuoteResult(true, price, Office: office);
             });
-        var result = await fixture.Service.CalculateAsync(Cart(Product(80m)), method,
-            "Plovdiv", null, null, "7", payment: new(false, 50));
+        var result = await fixture.Service.CalculateAsync(Cart(Product(40m), 2), method,
+            "Пловдив", null, null, "7", payment: new(false, 50), settlementCode: PlovdivCode);
         Assert.Equal(new[] { 40m, 44.37m, 44.39m }, requests.Select(r => r.CashOnDelivery));
-        Assert.All(requests, r => Assert.True(r.SenderPays));
+        Assert.All(requests, r => { Assert.True(r.SenderPays); Assert.Equal(2, r.Parcels.Count); });
         Assert.Equal(88.79m, result.Quote!.Total);
         Assert.Equal(44.39m, result.Quote.CashOnDelivery);
         Assert.False(result.Quote.RecipientPaysShipping);
@@ -98,6 +105,7 @@ public class DeliveryQuoteTests
     public async Task InconsistentOrFailedRequotesNeverReturnAnEarlierPrice(bool fail)
     {
         var fixture = new Fixture(); fixture.ConfigureCourier();
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
         var calls = 0;
         fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
                 It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
@@ -105,9 +113,10 @@ public class DeliveryQuoteTests
                 ? CourierQuoteResult.Failure(CourierErrorCode.Unavailable)
                 : new CourierQuoteResult(true, calls % 2 == 0 ? 8m : 10m));
         var result = await fixture.Service.CalculateAsync(Cart(Product(80m)), DeliveryMethod.SpeedyAddress,
-            "Plovdiv", "4000", "Street 1", null, payment: new(false, 50));
+            "Пловдив", "4000", "Street 1", null, payment: new(false, 50), settlementCode: PlovdivCode);
         Assert.Null(result.Quote);
         Assert.Equal("CourierFailed", result.ErrorKey);
+        Assert.Null(result.TransportFallbackToken);
         Assert.InRange(calls, 2, 4);
     }
 
@@ -118,7 +127,7 @@ public class DeliveryQuoteTests
     {
         var fixture = new Fixture();
         var result = await fixture.Service.CalculateAsync(Cart(Product(80m)), DeliveryMethod.SpeedyAddress,
-            "Plovdiv", "4000", "Street 1", null, payment: new(false, percent));
+            "Пловдив", "4000", "Street 1", null, payment: new(false, percent), settlementCode: PlovdivCode);
         Assert.Null(result.Quote);
         Assert.Equal("InvalidMethod", result.ErrorKey);
         fixture.Settings.VerifyNoOtherCalls();
@@ -131,7 +140,7 @@ public class DeliveryQuoteTests
         var fixture = new Fixture(); fixture.ConfigureCourier();
         fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(CourierQuoteResult.Failure(CourierErrorCode.Unavailable));
-        var result = await fixture.Service.CalculateAsync(Cart(Product(200)), DeliveryMethod.SpeedyOffice, "Plovdiv", null, null, "7");
+        var result = await fixture.Service.CalculateAsync(Cart(Product(200)), DeliveryMethod.SpeedyOffice, "Пловдив", null, null, "7", settlementCode: PlovdivCode);
         Assert.Null(result.Quote);
         Assert.Equal("CourierFailed", result.ErrorKey);
     }
@@ -142,7 +151,7 @@ public class DeliveryQuoteTests
         var fixture = new Fixture(); fixture.ConfigureCourier();
         fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(CourierQuoteResult.Failure(CourierErrorCode.InvalidDestination));
-        var result = await fixture.Service.CalculateAsync(Cart(Product()), DeliveryMethod.SpeedyOffice, "Plovdiv", null, null, "forged-office");
+        var result = await fixture.Service.CalculateAsync(Cart(Product()), DeliveryMethod.SpeedyOffice, "Пловдив", null, null, "forged-office", settlementCode: PlovdivCode);
         Assert.Null(result.Quote);
         Assert.Equal("InvalidDestination", result.ErrorKey);
     }
@@ -166,7 +175,7 @@ public class DeliveryQuoteTests
         var cart = new CartSnapshot { Lines = [Line(Product()), Line(large)] };
         var fixture = new Fixture();
         Assert.False(DeliveryQuoteService.AllowsCourier(cart));
-        var result = await fixture.Service.CalculateAsync(cart, DeliveryMethod.EcontOffice, "Plovdiv", null, null, "7");
+        var result = await fixture.Service.CalculateAsync(cart, DeliveryMethod.EcontOffice, "Пловдив", null, null, "7", settlementCode: PlovdivCode);
         Assert.Equal("CourierNotAllowed", result.ErrorKey);
         Assert.Null(result.Quote);
         fixture.Couriers.VerifyNoOtherCalls();
@@ -179,7 +188,7 @@ public class DeliveryQuoteTests
         var product = Product(); product.ShippingParcels.Clear();
         product.WidthCm = 10; product.HeightCm = 10; product.DepthCm = 10;
         var fixture = new Fixture();
-        var result = await fixture.Service.CalculateAsync(Cart(product), DeliveryMethod.SpeedyAddress, "Plovdiv", "4000", "Street 1", null);
+        var result = await fixture.Service.CalculateAsync(Cart(product), DeliveryMethod.SpeedyAddress, "Пловдив", "4000", "Street 1", null, settlementCode: PlovdivCode);
         Assert.Equal("IncompleteParcels", result.ErrorKey);
         Assert.Null(result.Quote);
         fixture.Couriers.VerifyNoOtherCalls();
@@ -206,7 +215,7 @@ public class DeliveryQuoteTests
         Assert.Equal(0m, result.Quote!.DeliveryAmount);
         Assert.Equal(product.Price, result.Quote.Total);
         Assert.False(result.Quote.IsTest);
-        fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls(); fixture.Geocoder.VerifyNoOtherCalls();
+        fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -216,7 +225,7 @@ public class DeliveryQuoteTests
     public async Task InvalidDeliveryMethodsAreRejected(int method)
     {
         var fixture = new Fixture();
-        var result = await fixture.Service.CalculateAsync(Cart(Product()), (DeliveryMethod)method, "Plovdiv", "4000", "Street", null);
+        var result = await fixture.Service.CalculateAsync(Cart(Product()), (DeliveryMethod)method, "Пловдив", "4000", "Street", null, settlementCode: PlovdivCode);
         Assert.Equal("InvalidMethod", result.ErrorKey);
         Assert.Null(result.Quote);
         fixture.Settings.VerifyNoOtherCalls();
@@ -225,13 +234,13 @@ public class DeliveryQuoteTests
     [Theory]
     [InlineData(null, "4000", "Street")]
     [InlineData("X", "4000", "Street")]
-    [InlineData("Plovdiv", "invalid", "Street")]
-    [InlineData("Plovdiv", "4000", null)]
-    [InlineData("Plovdiv\nOther", "4000", "Street")]
+    [InlineData("Пловдив", "invalid", "Street")]
+    [InlineData("Пловдив", "4000", null)]
+    [InlineData("Пловдив\nOther", "4000", "Street")]
     public async Task InvalidAddressCannotStartAnExternalRequest(string? city, string? post, string? address)
     {
         var fixture = new Fixture();
-        var result = await fixture.Service.CalculateAsync(Cart(Product()), DeliveryMethod.SpeedyAddress, city, post, address, null);
+        var result = await fixture.Service.CalculateAsync(Cart(Product()), DeliveryMethod.SpeedyAddress, city, post, address, null, settlementCode: PlovdivCode);
         Assert.Equal("InvalidAddress", result.ErrorKey);
         fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
@@ -251,108 +260,475 @@ public class DeliveryQuoteTests
     {
         var fixture = new Fixture();
         fixture.Settings.Setup(s => s.GetCourierAsync(CourierProvider.Speedy, It.IsAny<CancellationToken>())).ReturnsAsync((CourierConnection?)null);
-        var result = await fixture.Service.CalculateAsync(Cart(Product()), DeliveryMethod.SpeedyOffice, "Plovdiv", null, null, "7");
+        var result = await fixture.Service.CalculateAsync(Cart(Product()), DeliveryMethod.SpeedyOffice, "Пловдив", null, null, "7", settlementCode: PlovdivCode);
         Assert.Equal("CourierUnavailable", result.ErrorKey);
         Assert.Null(result.Quote);
         fixture.Couriers.VerifyNoOtherCalls();
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(49.999999, 0)]
-    [InlineData(50, 0)]
-    [InlineData(50.000001, 100)]
-    [InlineData(600, 100)]
-    public void OwnTransportIncludesTheFiftyKilometreBoundary(double distance, int amount)
-        => Assert.Equal((decimal)amount, DeliveryQuoteService.OwnTransportAmount(distance));
-
-    [Fact]
-    public void OwnTransportRejectsInvalidDistanceAndUsesRadius()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => DeliveryQuoteService.OwnTransportAmount(double.NaN));
-        Assert.Throws<ArgumentOutOfRangeException>(() => DeliveryQuoteService.OwnTransportAmount(double.PositiveInfinity));
-        Assert.Throws<ArgumentOutOfRangeException>(() => DeliveryQuoteService.OwnTransportAmount(-1));
-        Assert.Equal(0, DeliveryQuoteService.DistanceKm(42, 24, 42, 24));
-        Assert.InRange(DeliveryQuoteService.DistanceKm(0, 0, 1, 0), 111.19, 111.20);
-    }
-
-    [Fact]
-    public async Task OwnTransportNeedsConfiguredOriginAndResolvedAddress()
+    [InlineData(true, 200, 200, false)]
+    [InlineData(true, 200, 201, true)]
+    [InlineData(true, 60, 61, true)]
+    [InlineData(false, 60, 500, false)]
+    public async Task CourierThresholdAndSwitchAreIndependentOfOwnTransport(bool enabled, int threshold, int goods, bool free)
     {
         var fixture = new Fixture();
-        fixture.Settings.Setup(s => s.GetTransportAsync(It.IsAny<CancellationToken>())).ReturnsAsync((TransportQuoteSettings?)null);
-        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct()), DeliveryMethod.OwnTransport, "Plovdiv", "4000", "Street 1", null);
+        fixture.ConfigureCourier();
+        fixture.ConfigureTransport(new(Enabled: false, FreeCourierEnabled: enabled, FreeCourierThreshold: threshold));
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.Is<CourierQuoteRequest>(r => r.SenderPays == free && r.Destination.PostalCode == ""),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CourierQuoteResult(true, 8.75m));
+        var result = await fixture.Service.CalculateAsync(Cart(Product(goods)), DeliveryMethod.SpeedyAddress,
+            "Пловдив", null, "Street 1", null, settlementCode: PlovdivCode);
+        Assert.Equal(free ? 0m : 8.75m, result.Quote!.DeliveryAmount);
+        Assert.Equal(!free, result.Quote.RecipientPaysShipping);
+    }
+
+    [Theory]
+    [InlineData(PlovdivCode, null, null, 0)]
+    [InlineData(PlovdivCode, "", "Street 1", 0)]
+    [InlineData(PlovdivCode, "8001", "Street 1", 0)]
+    [InlineData(SofiaCode, "4000", "Street 1", 12750)]
+    [InlineData(SofiaCode, null, null, 12750)]
+    public async Task OwnTransportUsesOnlySelectedSettlementAndConfiguredFee(string code, string? post,
+        string? address, int cents)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureTransport(new(OutsideFee: 127.50m, FreeSettlementCodes: PlovdivCode));
+        var city = TestSettlements.Find(code)!.Label;
+        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct(5000)), DeliveryMethod.OwnTransport,
+            city, post, address, null, settlementCode: code);
+        Assert.Null(result.ErrorKey);
+        Assert.Equal(cents / 100m, result.Quote!.DeliveryAmount);
+        Assert.Equal(5000m + cents / 100m, result.Quote.Total);
+        Assert.False(result.Quote.IsTest);
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(DeliveryMethod.EcontAddress)]
+    [InlineData(DeliveryMethod.SpeedyAddress)]
+    public async Task HomonymousSettlementsNeedAPostalCodeForCourierAddressOnly(DeliveryMethod method)
+    {
+        const string code = "00014";
+        const string city = "Абланица";
+        var fixture = new Fixture();
+        var result = await fixture.Service.CalculateAsync(Cart(Product()), method, city, null, "Street 1", null,
+            settlementCode: code);
+        Assert.Equal("PostalCodeRequired", result.ErrorKey);
+        fixture.Settings.VerifyNoOtherCalls();
+        fixture.Couriers.VerifyNoOtherCalls();
+
+        fixture.ConfigureCourier();
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.Is<CourierQuoteRequest>(r => r.Destination.SettlementCode == code && r.Destination.PostalCode == "1234"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CourierQuoteResult(true, 7m));
+        result = await fixture.Service.CalculateAsync(Cart(Product()), method, city, "1234", "Street 1", null,
+            settlementCode: code);
+        Assert.Equal(7m, result.Quote!.DeliveryAmount);
+
+        fixture.ConfigureTransport(new(FreeSettlementCodes: code));
+        foreach (var (selected, expectedFee) in new[] { (code, 0m), ("00028", 100m) })
+        {
+            var own = await fixture.Service.CalculateAsync(Cart(LargeProduct()), DeliveryMethod.OwnTransport,
+                city, null, null, null, settlementCode: selected);
+            Assert.Equal(expectedFee, own.Quote!.DeliveryAmount);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, PlovdivCode)]
+    [InlineData(true, "")]
+    [InlineData(false, "")]
+    public async Task OwnTransportRequiresAnEnabledAndConfiguredList(bool enabled, string codes)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureTransport(new(Enabled: enabled, FreeSettlementCodes: codes));
+        var cart = Cart(LargeProduct());
+        var options = await fixture.Service.OptionsAsync(cart);
+        Assert.False(options.AllowOwnTransport);
+        Assert.Empty(options.EnabledCouriers);
+        var result = await fixture.Service.CalculateAsync(cart, DeliveryMethod.OwnTransport,
+            "Пловдив", "4000", "Street 1", null, settlementCode: PlovdivCode);
         Assert.Equal("TransportUnavailable", result.ErrorKey);
         Assert.Null(result.Quote);
-        fixture.Geocoder.VerifyNoOtherCalls();
-        fixture.Settings.Setup(s => s.GetTransportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new TransportQuoteSettings(42.15m, 24.75m, "synthetic-key"));
-        fixture.Geocoder.Setup(g => g.ResolveAsync("synthetic-key", "Plovdiv", "4000", "Street 1", It.IsAny<CancellationToken>())).ReturnsAsync(new GeocodingResult(Error: GeocodingError.AddressUnresolved));
-        result = await fixture.Service.CalculateAsync(Cart(LargeProduct()), DeliveryMethod.OwnTransport, "Plovdiv", "4000", "Street 1", null);
-        Assert.Equal("AddressUnresolved", result.ErrorKey);
-        Assert.Null(result.Quote);
+        fixture.Couriers.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task OwnTransportUsesTheResolvedCoordinatesAndFixedTariff()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("invalid")]
+    [InlineData(SofiaCode)]
+    public async Task EveryDeliveryAndOfficeLookupRequiresMatchingLocalSettlement(string? invalidCode)
     {
         var fixture = new Fixture();
-        fixture.Settings.Setup(s => s.GetTransportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new TransportQuoteSettings(42.15m, 24.75m, "synthetic-key"));
-        fixture.Geocoder.Setup(g => g.ResolveAsync("synthetic-key", "Far city", "1000", "Street 1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new GeocodingResult(new GeocodedAddress(43.15m, 24.75m, "Resolved destination")));
-        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct(5000)), DeliveryMethod.OwnTransport, "Far city", "1000", "Street 1", null);
-        Assert.Equal(100m, result.Quote!.DeliveryAmount);
-        Assert.Equal(5100m, result.Quote.Total);
-        Assert.False(result.Quote.IsTest);
-        Assert.Equal("Resolved destination", result.Quote.ResolvedAddress);
-        Assert.InRange(result.Quote.DistanceKm!.Value, 111.19, 111.20);
+        foreach (var method in Enum.GetValues<DeliveryMethod>().Where(m => m != DeliveryMethod.Pickup))
+        {
+            var cart = Cart(method == DeliveryMethod.OwnTransport ? LargeProduct() : Product());
+            var result = await fixture.Service.CalculateAsync(cart, method, "Пловдив", "4000", "Street 1", "7",
+                settlementCode: invalidCode);
+            Assert.Equal("InvalidAddress", result.ErrorKey);
+            Assert.Null(result.Quote);
+            if (DeliveryQuoteService.IsOffice(method))
+            {
+                var offices = await fixture.Service.OfficesAsync(cart, method, "Пловдив", settlementCode: invalidCode);
+                Assert.Equal(CourierErrorCode.InvalidDestination, offices.ErrorCode);
+            }
+        }
+        fixture.Settings.VerifyNoOtherCalls();
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("123")]
+    [InlineData("12345")]
+    [InlineData("١٢٣٤")]
+    [InlineData("12.4")]
+    public async Task AddressQuotesRejectMalformedPostalCodeBeforeAnyLookup(string postalCode)
+    {
+        var fixture = new Fixture();
+        foreach (var method in new[] { DeliveryMethod.OwnTransport, DeliveryMethod.SpeedyAddress, DeliveryMethod.EcontAddress })
+        {
+            var cart = Cart(method == DeliveryMethod.OwnTransport ? LargeProduct() : Product());
+            var result = await fixture.Service.CalculateAsync(cart, method, "Пловдив", postalCode, "Street 1", null,
+                settlementCode: PlovdivCode);
+            Assert.Equal("InvalidAddress", result.ErrorKey);
+        }
+        fixture.Settings.VerifyNoOtherCalls();
         fixture.Couriers.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task CalculateControllerDiscardsPostedCartAndRecalculatesCurrentCatalogPrice()
+    public async Task EmptyCartDoesNotOfferDelivery()
     {
-        var product = Product(99);
-        var repository = new Mock<IProductRepository>(MockBehavior.Strict);
-        repository.Setup(p => p.GetByNAsync(1)).ReturnsAsync(product);
-        var store = new Mock<ICartStore>(MockBehavior.Strict);
-        store.Setup(s => s.Read()).Returns(new[] { new CartEntry(1, null, 2) });
         var fixture = new Fixture();
-        var controller = new ShippingController(new CartService(repository.Object, store.Object, TimeProvider.System), fixture.Service)
+        var options = await fixture.Service.OptionsAsync(new());
+        Assert.False(options.AllowOwnTransport);
+        Assert.Empty(options.EnabledCouriers);
+        fixture.Settings.VerifyNoOtherCalls();
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("Development", true)]
+    [InlineData("development", true)]
+    [InlineData("Staging", false)]
+    [InlineData("Production", false)]
+    public async Task OnlyDevelopmentAllowsEcontTestPricesAndOffices(string environment, bool allow)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureCourier(useSandbox: true);
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        var host = Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(e => e.EnvironmentName == environment);
+        var delivery = new DeliveryQuoteService(fixture.Settings.Object, fixture.Couriers.Object, TimeProvider.System, TestSettlements.Instance, host);
+        var cart = Cart(Product(40m), 2);
+        var choices = await delivery.OptionsAsync(cart);
+        Assert.Equal(allow, choices.EcontSandbox);
+        Assert.Equal(allow, (await delivery.ConfiguredOptionsAsync()).EcontSandbox);
+        Assert.Equal(!allow, choices.AllowOwnTransport);
+        Assert.DoesNotContain((int)CourierProvider.Speedy, choices.EnabledCouriers);
+        Assert.Equal(allow, choices.EnabledCouriers.Contains((int)CourierProvider.Econt));
+        Assert.Equal(choices.EnabledCouriers, (await delivery.OptionsAsync(Cart(Product()))).EnabledCouriers);
+        var office = new CourierOffice("7", "Demo", "Пловдив", "Demo street 1");
+        if (allow)
         {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
-        };
-        var form = new DeliveryQuoteForm { Method = DeliveryMethod.Pickup, Cart = Cart(Product(1)) };
-        var result = Assert.IsType<ViewResult>(await controller.Calculate(form));
-        var returned = Assert.IsType<DeliveryQuoteForm>(result.Model);
-        Assert.Equal(198m, returned.Quote!.GoodsAmount);
-        product.Price = 101;
-        returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await controller.Calculate(form)).Model);
-        Assert.Equal(202m, returned.Quote!.GoodsAmount);
-        store.Verify(s => s.Read(), Times.Exactly(2));
-        store.VerifyNoOtherCalls();
+            fixture.Couriers.Setup(c => c.GetOfficesAsync(It.Is<CourierConnection>(x => x.UseSandbox),
+                "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode)).ReturnsAsync(new CourierOfficeResult(true, [office]));
+            fixture.Couriers.Setup(c => c.CalculateAsync(It.Is<CourierConnection>(x => x.UseSandbox),
+                It.Is<CourierQuoteRequest>(r => r.Parcels.Count == 2), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new CourierQuoteResult(true, 7m, Office: office));
+        }
+        var offices = await delivery.OfficesAsync(cart, DeliveryMethod.EcontOffice, "Пловдив", settlementCode: PlovdivCode);
+        Assert.Equal(allow, offices.Success);
+        var result = await delivery.CalculateAsync(cart, DeliveryMethod.EcontOffice, "Пловдив", null,
+            null, "7", settlementCode: PlovdivCode);
+        if (!allow)
+        {
+            Assert.Null(result.Quote);
+            Assert.Equal("CourierUnavailable", result.ErrorKey);
+            fixture.Couriers.VerifyNoOtherCalls();
+            return;
+        }
+        Assert.True(result.Quote!.IsTest);
+        Assert.Equal(7m, result.Quote.DeliveryAmount);
+        Assert.False((await delivery.CalculateAsync(cart, DeliveryMethod.Pickup, null, null, null, null)).Quote!.IsTest);
+        fixture.Couriers.VerifyAll();
     }
 
     [Fact]
-    public async Task FailedFormValidationClearsAnyPreviousCalculatedOutput()
+    public async Task RegistrationAndCheckoutIncludeOnlyLiveCouriers()
     {
-        var store = new Mock<ICartStore>(MockBehavior.Strict);
-        store.Setup(s => s.Read()).Returns(Array.Empty<CartEntry>());
         var fixture = new Fixture();
-        var controller = new ShippingController(new CartService(Mock.Of<IProductRepository>(MockBehavior.Strict), store.Object, TimeProvider.System), fixture.Service)
+        fixture.ConfigureCourier();
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        fixture.Settings.Setup(s => s.GetCourierAsync(CourierProvider.Econt, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CourierConnection { Provider = CourierProvider.Econt, UseSandbox = true });
+
+        var configured = await fixture.Service.ConfiguredOptionsAsync();
+        Assert.True(configured.AllowOwnTransport);
+        Assert.Equal((int)CourierProvider.Speedy, Assert.Single(configured.EnabledCouriers));
+        var cart = Cart(Product());
+        var options = await fixture.Service.OptionsAsync(cart);
+        Assert.False(options.AllowOwnTransport);
+        Assert.Equal((int)CourierProvider.Speedy, Assert.Single(options.EnabledCouriers));
+        var forged = await fixture.Service.CalculateAsync(cart, DeliveryMethod.OwnTransport,
+            "Пловдив", null, null, null, settlementCode: PlovdivCode);
+        Assert.Equal("OwnTransportNotAllowed", forged.ErrorKey);
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DemoProvidersNeverReceiveCustomerDataAndFallbackFollowsSetting(bool fallback)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureCourier(useSandbox: true);
+        fixture.ConfigureTransport(new(OfferTransportFallback: fallback, FreeSettlementCodes: PlovdivCode));
+        var cart = Cart(Product(180));
+        var options = await fixture.Service.OptionsAsync(cart);
+        Assert.Equal(fallback, options.AllowOwnTransport);
+        Assert.Empty(options.EnabledCouriers);
+        Assert.Empty((await fixture.Service.ConfiguredOptionsAsync()).EnabledCouriers);
+        foreach (var method in Enum.GetValues<DeliveryMethod>().Where(m => DeliveryQuoteService.Provider(m) != null))
         {
-            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
-        };
-        controller.ModelState.AddModelError(nameof(DeliveryQuoteForm.City), "Invalid city");
+            var quote = await fixture.Service.CalculateAsync(cart, method, "Пловдив", "4000", "Private address", "7",
+                settlementCode: PlovdivCode);
+            Assert.Null(quote.Quote);
+            Assert.Equal("CourierUnavailable", quote.ErrorKey);
+            if (DeliveryQuoteService.IsOffice(method))
+            {
+                var offices = await fixture.Service.OfficesAsync(cart, method, "Пловдив", settlementCode: PlovdivCode);
+                Assert.Equal(CourierErrorCode.NotConfigured, offices.ErrorCode);
+            }
+        }
+        var own = await fixture.Service.CalculateAsync(cart, DeliveryMethod.OwnTransport, "София", null, null, null,
+            settlementCode: SofiaCode);
+        if (fallback) Assert.Equal(100m, own.Quote!.DeliveryAmount);
+        else Assert.Equal("OwnTransportNotAllowed", own.ErrorKey);
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(DeliveryMethod.EcontOffice, 50, false)]
+    [InlineData(DeliveryMethod.EcontAddress, 50, true)]
+    [InlineData(DeliveryMethod.EcontAddress, 650, false)]
+    [InlineData(DeliveryMethod.SpeedyOffice, 50, true)]
+    [InlineData(DeliveryMethod.SpeedyAddress, 50, false)]
+    [InlineData(DeliveryMethod.SpeedyOffice, 650, false)]
+    public async Task MultipleUnitsWithSeveralBoxesAreQuotedAsOneOrder(DeliveryMethod method, int price, bool prepaid)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureCourier();
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        var product = Product(price);
+        product.ShippingParcels.Add(new() { ProductN = 1, Position = 2, WeightKg = 0.325m, WidthCm = 10, HeightCm = 20, DepthCm = 30 });
+        var cart = Cart(product, 2);
+        var options = await fixture.Service.OptionsAsync(cart);
+        Assert.Equal(new[] { (int)CourierProvider.Econt, (int)CourierProvider.Speedy }, options.EnabledCouriers);
+        Assert.True(options.CanOfferFallback);
+        Assert.False(options.AllowOwnTransport);
+        var provider = DeliveryQuoteService.Provider(method);
+        var office = DeliveryQuoteService.IsOffice(method) ? new CourierOffice("7", "Central", "Пловдив", "Street 1") : null;
+        CourierQuoteRequest? sent = null;
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.Is<CourierConnection>(x => x.Provider == provider),
+            It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CourierConnection, CourierQuoteRequest, CancellationToken>((_, request, _) => sent = request)
+            .ReturnsAsync(new CourierQuoteResult(true, 8.75m, Office: office));
+        var result = await fixture.Service.CalculateAsync(cart, method, "Пловдив", "4000", "Street 1", office?.Code,
+            payment: new(prepaid, 0), settlementCode: PlovdivCode);
+        var goods = 2m * price;
+        Assert.Equal(new[] { 2.5m, 0.325m, 2.5m, 0.325m }, sent!.Parcels.Select(p => p.WeightKg));
+        Assert.Equal(goods, sent.GoodsAmount);
+        Assert.Equal(prepaid ? 0m : goods, sent.CashOnDelivery);
+        Assert.Equal(prepaid || goods > 100m, sent.SenderPays);
+        Assert.Equal(goods > 100m ? 0m : 8.75m, result.Quote!.DeliveryAmount);
+        Assert.Same(office, result.Quote.Office);
+        Assert.Null(result.TransportFallbackToken);
+        Assert.Single(fixture.Couriers.Invocations);
+    }
+
+    [Theory]
+    [InlineData(PlovdivCode, 0)]
+    [InlineData(SofiaCode, 125)]
+    public async Task UnsupportedParcelsOfferANewPriceForTheSameDestination(string code, int fee)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureCourier();
+        var rates = new TransportQuoteSettings(FreeSettlementCodes: PlovdivCode);
+        fixture.ConfigureTransport(rates);
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync(CourierQuoteResult.Failure(CourierErrorCode.UnsupportedParcels));
+        var cart = Cart(Product(650), 2);
+        var failed = await fixture.Service.CalculateAsync(cart, DeliveryMethod.EcontAddress,
+            TestSettlements.Find(code)!.Name, null, "Street 1", null, settlementCode: code);
+        Assert.Null(failed.Quote);
+        Assert.Equal("UnsupportedParcels", failed.ErrorKey);
+        var token = Assert.IsType<string>(failed.TransportFallbackToken);
+        Assert.True((await fixture.Service.OptionsAsync(cart, settlementCode: code, transportFallbackToken: token)).AllowOwnTransport);
+        fixture.ConfigureTransport(rates with { OutsideFee = 125m });
+        var own = await fixture.OwnAsync(cart, token, code);
+        Assert.Equal((decimal)fee, own.Quote!.DeliveryAmount);
+        Assert.Equal(1300m + fee, own.Quote.Total);
+        Assert.Single(fixture.Couriers.Invocations);
+    }
+
+    [Fact]
+    public async Task UnsupportedParcelsGrantOnlyTheOriginalShipmentForThirtyMinutes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var clock = new Mock<TimeProvider>();
+        clock.Setup(x => x.GetUtcNow()).Returns(() => now);
+        var fixture = new Fixture(clock.Object);
+        fixture.ConfigureCourier();
+        var rates = new TransportQuoteSettings(FreeSettlementCodes: PlovdivCode);
+        fixture.ConfigureTransport(rates);
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync(CourierQuoteResult.Failure(CourierErrorCode.UnsupportedParcels));
+        var cart = Cart(Product(), 2);
+        var failed = await fixture.Service.CalculateAsync(cart, DeliveryMethod.SpeedyOffice, "Пловдив", null,
+            null, "7", settlementCode: PlovdivCode);
+        Assert.Equal("UnsupportedParcels", failed.ErrorKey);
+        var token = Assert.IsType<string>(failed.TransportFallbackToken);
+        async Task Denied(CartSnapshot changed, string? grant, string code = PlovdivCode)
+        {
+            var options = await fixture.Service.OptionsAsync(changed, settlementCode: code, transportFallbackToken: grant);
+            Assert.False(options.AllowOwnTransport);
+            Assert.Equal("OwnTransportNotAllowed", (await fixture.OwnAsync(changed, grant, code)).ErrorKey);
+        }
+        await Denied(cart, null);
+        await Denied(cart, token[..10] + (token[10] == 'A' ? "B" : "A") + token[11..]);
+        await Denied(cart, token, SofiaCode);
+        await Denied(Cart(Product(), 3), token);
+        await Denied(Cart(Product(81), 2), token);
+        var resized = Product();
+        resized.ShippingParcels.Single().WidthCm = 21;
+        await Denied(Cart(resized, 2), token);
+        fixture.ConfigureTransport(rates with { OfferTransportFallback = false });
+        await Denied(cart, token);
+        fixture.ConfigureTransport(rates);
+        now = now.AddMinutes(29);
+        Assert.Equal(0m, (await fixture.OwnAsync(cart, token)).Quote!.DeliveryAmount);
+        now = now.AddMinutes(1);
+        await Denied(cart, token);
+        Assert.Single(fixture.Couriers.Invocations);
+    }
+
+    [Theory]
+    [InlineData(CourierErrorCode.CashOnDeliveryLimit, "CashOnDeliveryLimit")]
+    [InlineData(CourierErrorCode.InvalidDestination, "InvalidDestination")]
+    [InlineData(CourierErrorCode.InvalidParcels, "CourierFailed")]
+    [InlineData(CourierErrorCode.NotConfigured, "CourierFailed")]
+    [InlineData(CourierErrorCode.Unavailable, "CourierFailed")]
+    [InlineData(CourierErrorCode.Rejected, "CourierFailed")]
+    [InlineData(CourierErrorCode.InvalidResponse, "CourierFailed")]
+    [InlineData(CourierErrorCode.UnsupportedCurrency, "CourierFailed")]
+    public async Task OtherQuoteFailuresNeverGrantOwnTransport(CourierErrorCode failure, string error)
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureCourier();
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync(CourierQuoteResult.Failure(failure));
+        var cart = Cart(Product(650), 2);
+        var result = await fixture.Service.CalculateAsync(cart, DeliveryMethod.EcontOffice, "Пловдив", null,
+            null, "7", settlementCode: PlovdivCode);
+        Assert.Null(result.Quote);
+        Assert.Equal(error, result.ErrorKey);
+        Assert.Null(result.TransportFallbackToken);
+        Assert.Equal("OwnTransportNotAllowed", (await fixture.OwnAsync(cart, result.TransportFallbackToken)).ErrorKey);
+    }
+
+    [Fact]
+    public async Task InvalidInputAndDisabledFallbackCannotGrantOwnTransport()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureCourier();
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        var cart = Cart(Product(), 2);
+        var invalid = await fixture.Service.OfficesAsync(cart, DeliveryMethod.EcontOffice, "София", settlementCode: PlovdivCode);
+        Assert.Equal(CourierErrorCode.InvalidDestination, invalid.ErrorCode);
+        var missing = await fixture.Service.CalculateAsync(cart, DeliveryMethod.EcontOffice, "Пловдив", null,
+            null, null, settlementCode: PlovdivCode);
+        Assert.Equal("ChooseOffice", missing.ErrorKey);
+        Assert.Null(missing.TransportFallbackToken);
+        fixture.Couriers.VerifyNoOtherCalls();
+        fixture.ConfigureTransport(new(OfferTransportFallback: false, FreeSettlementCodes: PlovdivCode));
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(),
+            It.IsAny<CancellationToken>())).ReturnsAsync(CourierQuoteResult.Failure(CourierErrorCode.UnsupportedParcels));
+        var refused = await fixture.Service.CalculateAsync(cart, DeliveryMethod.EcontOffice, "Пловдив", null,
+            null, "7", settlementCode: PlovdivCode);
+        Assert.Null(refused.Quote);
+        Assert.Equal("UnsupportedParcels", refused.ErrorKey);
+        Assert.Null(refused.TransportFallbackToken);
+    }
+
+    [Fact]
+    public async Task MissingParcelsCanOfferConfiguredAlternativeWithoutAProviderCall()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        var product = Product();
+        product.ShippingParcels.Clear();
+        var options = await fixture.Service.OptionsAsync(Cart(product));
+        Assert.True(options.AllowOwnTransport);
+        Assert.Empty(options.EnabledCouriers);
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task MixedFurnitureCartAllowsConfiguredOwnTransportEvenWithFallbackDisabled()
+    {
+        var fixture = new Fixture();
+        fixture.ConfigureTransport(new(OfferTransportFallback: false, FreeSettlementCodes: PlovdivCode));
+        var large = LargeProduct();
+        large.N = 2;
+        var cart = new CartSnapshot { Lines = [Line(Product()), Line(large)] };
+        var options = await fixture.Service.OptionsAsync(cart);
+        Assert.True(options.AllowOwnTransport);
+        Assert.Empty(options.EnabledCouriers);
+        var result = await fixture.Service.CalculateAsync(cart, DeliveryMethod.OwnTransport,
+            "София", null, "Street 1", null, settlementCode: SofiaCode);
+        Assert.Equal(100m, result.Quote!.DeliveryAmount);
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public void LegacyCalculatorRedirectsToCheckoutWithoutRepostingAddresses()
+    {
+        var fixture = new Fixture();
+        var controller = OfficeController(fixture);
         var form = new DeliveryQuoteForm
         {
-            Quote = new DeliveryQuote(1, 0, DateTimeOffset.UtcNow),
-            Offices = [new CourierOffice("7", "Previous office", "Plovdiv", "Street")]
+            Method = DeliveryMethod.EcontAddress, City = "Пловдив", SettlementCode = PlovdivCode,
+            Address = "Private address", Quote = new DeliveryQuote(1, 0, DateTimeOffset.UtcNow)
         };
-        var result = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await controller.Calculate(form)).Model);
-        Assert.Null(result.Quote);
-        Assert.Empty(result.Offices);
-        Assert.Equal("InvalidAddress", result.ErrorKey);
-        fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
+        foreach (var response in new[] { controller.Index(), controller.Calculate(form) })
+        {
+            var redirect = Assert.IsType<RedirectToActionResult>(response);
+            Assert.Equal("Index", redirect.ActionName);
+            Assert.Equal("Checkout", redirect.ControllerName);
+            Assert.Null(redirect.RouteValues);
+            Assert.False(redirect.PreserveMethod);
+        }
+        fixture.Settings.VerifyNoOtherCalls();
+        fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task SettlementsEndpointUsesOnlyTheLocalDirectory()
+    {
+        var fixture = new Fixture();
+        var controller = OfficeController(fixture);
+        var results = Assert.IsType<JsonResult>(await controller.Settlements("Пловдив"));
+        var data = System.Text.Json.JsonSerializer.SerializeToElement(results.Value);
+        Assert.Contains(PlovdivCode, data.GetRawText());
+        fixture.Settings.VerifyNoOtherCalls();
+        fixture.Couriers.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -380,18 +756,18 @@ public class DeliveryQuoteTests
     {
         var fixture = new Fixture();
         var product = Product(); product.AllowsCourier = false;
-        Assert.False((await fixture.Service.OfficesAsync(Cart(product), DeliveryMethod.SpeedyOffice, "Plovdiv")).Success);
-        Assert.False((await fixture.Service.OfficesAsync(Cart(Product()), DeliveryMethod.SpeedyAddress, "Plovdiv")).Success);
+        Assert.False((await fixture.Service.OfficesAsync(Cart(product), DeliveryMethod.SpeedyOffice, "Пловдив", settlementCode: PlovdivCode)).Success);
+        Assert.False((await fixture.Service.OfficesAsync(Cart(Product()), DeliveryMethod.SpeedyAddress, "Пловдив", settlementCode: PlovdivCode)).Success);
         fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
 
     [Theory]
     [InlineData("   s   ")]
-    [InlineData("Plovdiv\nOther")]
+    [InlineData("Пловдив\nOther")]
     public async Task OfficeLookupRejectsInvalidNormalizedCityBeforeCallingGateway(string city)
     {
         var fixture = new Fixture();
-        Assert.False((await fixture.Service.OfficesAsync(Cart(Product()), DeliveryMethod.SpeedyOffice, city)).Success);
+        Assert.False((await fixture.Service.OfficesAsync(Cart(Product()), DeliveryMethod.SpeedyOffice, city, settlementCode: PlovdivCode)).Success);
         fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -405,7 +781,7 @@ public class DeliveryQuoteTests
         var fixture = new Fixture();
         var http = new DefaultHttpContext();
         http.Request.QueryString = new QueryString("?City=PrivateCity&Address=PrivateAddress&OfficeCode=77");
-        var controller = new ShippingController(new CartService(repository.Object, store.Object, TimeProvider.System), fixture.Service)
+        var controller = new ShippingController(new CartService(repository.Object, store.Object, TimeProvider.System), fixture.Service, TestSettlements.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };
@@ -419,7 +795,7 @@ public class DeliveryQuoteTests
         Assert.Null(result.RouteValues);
         Assert.False(result.PreserveMethod);
         repository.VerifyNoOtherCalls(); store.VerifyNoOtherCalls();
-        fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls(); fixture.Geocoder.VerifyNoOtherCalls();
+        fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -431,26 +807,19 @@ public class DeliveryQuoteTests
     public async Task OfficeControllerUsesOfficeErrorsAndDiscardsAnyPartialOrPreviousResults(CourierErrorCode failure, string expected)
     {
         var fixture = new Fixture(); fixture.ConfigureCourier();
-        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Plovdiv", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CourierOfficeResult(false, [new CourierOffice("unverified", "Unverified office", "Plovdiv", "Street")], failure));
+        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode))
+            .ReturnsAsync(new CourierOfficeResult(false, [new CourierOffice("unverified", "Unverified office", "Пловдив", "Street")], failure));
         var controller = OfficeController(fixture);
         controller.ModelState.SetModelValue(nameof(DeliveryQuoteForm.OfficeCode), "previous-office", "previous-office");
         var form = new DeliveryQuoteForm
         {
-            Method = DeliveryMethod.EcontOffice, City = "Plovdiv", OfficeCode = "previous-office",
+            Method = DeliveryMethod.EcontOffice, City = "Пловдив", SettlementCode = PlovdivCode, OfficeCode = "previous-office",
             Quote = new DeliveryQuote(80, 3, DateTimeOffset.UtcNow),
-            Offices = [new CourierOffice("previous-office", "Previous office", "Plovdiv", "Street")]
+            Offices = [new CourierOffice("previous-office", "Previous office", "Пловдив", "Street")]
         };
-        var result = Assert.IsType<ViewResult>(await controller.Offices(form));
-        Assert.Equal("Index", result.ViewName);
-        var returned = Assert.IsType<DeliveryQuoteForm>(result.Model);
-        Assert.Equal(expected, returned.ErrorKey);
-        Assert.NotEqual("CourierFailed", returned.ErrorKey);
-        Assert.Null(returned.Quote);
-        Assert.Empty(returned.Offices);
-        Assert.Null(returned.OfficeCode);
+        AssertOfficeResponse(await controller.Offices(form), expected);
         Assert.False(controller.ModelState.ContainsKey(nameof(DeliveryQuoteForm.OfficeCode)));
-        fixture.Couriers.Verify(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Plovdiv", It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Couriers.Verify(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode), Times.Once);
         fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -460,16 +829,13 @@ public class DeliveryQuoteTests
     public async Task OfficeLookupJsonReturnsOnlyOfficesAndSafeError(bool failure)
     {
         var fixture = new Fixture(); fixture.ConfigureCourier();
-        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Plovdiv", It.IsAny<CancellationToken>()))
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode))
             .ReturnsAsync(failure ? CourierOfficeResult.Failure(CourierErrorCode.Unavailable) :
-                new CourierOfficeResult(true, [new CourierOffice("7", "Central", "Plovdiv", "Street")]));
-        var result = Assert.IsType<JsonResult>(await OfficeController(fixture).Offices(
-            new DeliveryQuoteForm { Method = DeliveryMethod.EcontOffice, City = "Plovdiv" }, json: true));
-        var data = System.Text.Json.JsonSerializer.SerializeToElement(result.Value);
-        Assert.Equal(2, data.EnumerateObject().Count());
-        Assert.Equal(failure ? 0 : 1, data.GetProperty("offices").GetArrayLength());
-        Assert.Equal(failure ? "OfficeLookupFailed" : null, data.GetProperty("errorKey").GetString());
-        fixture.Couriers.Verify(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Plovdiv", It.IsAny<CancellationToken>()), Times.Once);
+                new CourierOfficeResult(true, [new CourierOffice("7", "Central", "Пловдив", "Street")]));
+        var result = await OfficeController(fixture).Offices(OfficeForm(), json: true);
+        AssertOfficeResponse(result, failure ? "OfficeLookupFailed" : null, failure ? 0 : 1);
+        fixture.Couriers.Verify(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode), Times.Once);
         fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -478,11 +844,7 @@ public class DeliveryQuoteTests
     {
         var fixture = new Fixture();
         fixture.Settings.Setup(s => s.GetCourierAsync(CourierProvider.Econt, It.IsAny<CancellationToken>())).ReturnsAsync((CourierConnection?)null);
-        var result = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await OfficeController(fixture).Offices(
-            new DeliveryQuoteForm { Method = DeliveryMethod.EcontOffice, City = "Plovdiv" })).Model);
-        Assert.Equal("OfficeLookupUnavailable", result.ErrorKey);
-        Assert.Empty(result.Offices);
-        Assert.Null(result.Quote);
+        AssertOfficeResponse(await OfficeController(fixture).Offices(OfficeForm()), "OfficeLookupUnavailable");
         fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -490,21 +852,19 @@ public class DeliveryQuoteTests
     public async Task OfficeControllerLoadsByCityWithoutRequiringHiddenAddressOrPreviousOfficeFields()
     {
         var fixture = new Fixture(); fixture.ConfigureCourier();
-        var office = new CourierOffice("7", "Central office", "Plovdiv", "Street 1");
-        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Plovdiv", It.IsAny<CancellationToken>()))
+        var office = new CourierOffice("7", "Central office", "Пловдив", "Street 1");
+        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode))
             .ReturnsAsync(new CourierOfficeResult(true, [office]));
         var controller = OfficeController(fixture);
         controller.ModelState.AddModelError(nameof(DeliveryQuoteForm.PostalCode), "Hidden postal code is invalid");
         controller.ModelState.AddModelError(nameof(DeliveryQuoteForm.Address), "Hidden address is invalid");
         controller.ModelState.AddModelError(nameof(DeliveryQuoteForm.OfficeCode), "Previous office is invalid");
-        var form = new DeliveryQuoteForm { Method = DeliveryMethod.EcontOffice, City = " Plovdiv ", OfficeCode = "old" };
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await controller.Offices(form)).Model);
-        Assert.Null(returned.ErrorKey);
-        Assert.Equal(office, Assert.Single(returned.Offices));
-        Assert.Null(returned.OfficeCode);
-        Assert.Null(returned.Quote);
+        var form = OfficeForm();
+        form.City = $" {TestSettlements.Find(PlovdivCode)!.Label} ";
+        form.OfficeCode = "old";
+        AssertOfficeResponse(await controller.Offices(form), null, 1);
         Assert.True(controller.ModelState.IsValid);
-        fixture.Couriers.Verify(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Plovdiv", It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Couriers.Verify(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode), Times.Once);
         fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -512,13 +872,10 @@ public class DeliveryQuoteTests
     public async Task OfficeControllerKeepsEmptySuccessfulResultsDistinctFromLookupFailures()
     {
         var fixture = new Fixture(); fixture.ConfigureCourier();
-        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Plovdiv", It.IsAny<CancellationToken>()))
+        fixture.ConfigureTransport(new(FreeSettlementCodes: PlovdivCode));
+        fixture.Couriers.Setup(c => c.GetOfficesAsync(It.IsAny<CourierConnection>(), "Пловдив", It.IsAny<CancellationToken>(), PlovdivCode))
             .ReturnsAsync(new CourierOfficeResult(true, []));
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await OfficeController(fixture).Offices(
-            new DeliveryQuoteForm { Method = DeliveryMethod.EcontOffice, City = "Plovdiv" })).Model);
-        Assert.Equal("NoOffices", returned.ErrorKey);
-        Assert.Empty(returned.Offices);
-        Assert.Null(returned.Quote);
+        AssertOfficeResponse(await OfficeController(fixture).Offices(OfficeForm()), "NoOffices");
     }
 
     [Theory]
@@ -529,10 +886,9 @@ public class DeliveryQuoteTests
     {
         var fixture = new Fixture();
         var controller = OfficeController(fixture);
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await controller.Offices(
-            new DeliveryQuoteForm { Method = DeliveryMethod.EcontOffice, City = city, OfficeCode = "old" })).Model);
-        Assert.Equal("InvalidOfficeCity", returned.ErrorKey);
-        Assert.Null(returned.OfficeCode);
+        var form = OfficeForm();
+        form.City = city;
+        AssertOfficeResponse(await controller.Offices(form), "InvalidOfficeCity");
         fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -542,11 +898,7 @@ public class DeliveryQuoteTests
         var fixture = new Fixture();
         var controller = OfficeController(fixture);
         controller.ModelState.AddModelError(nameof(DeliveryQuoteForm.City), "City too long");
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await controller.Offices(
-            new DeliveryQuoteForm { Method = DeliveryMethod.SpeedyOffice, City = new string('a', 101), OfficeCode = "old" })).Model);
-        Assert.Equal("InvalidOfficeCity", returned.ErrorKey);
-        Assert.Null(returned.OfficeCode);
-        Assert.Empty(returned.Offices);
+        AssertOfficeResponse(await controller.Offices(OfficeForm()), "InvalidOfficeCity");
         Assert.True(controller.ModelState.ContainsKey(nameof(DeliveryQuoteForm.City)));
         fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
@@ -558,9 +910,9 @@ public class DeliveryQuoteTests
     public async Task OfficeControllerRejectsNonOfficeMethodsBeforeLookup(DeliveryMethod method)
     {
         var fixture = new Fixture();
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await OfficeController(fixture).Offices(
-            new DeliveryQuoteForm { Method = method, City = "Plovdiv" })).Model);
-        Assert.Equal("InvalidMethod", returned.ErrorKey);
+        var form = OfficeForm();
+        form.Method = method;
+        AssertOfficeResponse(await OfficeController(fixture).Offices(form), "InvalidMethod");
         fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -569,13 +921,9 @@ public class DeliveryQuoteTests
     {
         var fixture = new Fixture();
         var product = Product(); product.AllowsCourier = false;
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await OfficeController(fixture, product).Offices(
-            new DeliveryQuoteForm { Method = DeliveryMethod.EcontOffice, City = "Plovdiv" })).Model);
-        Assert.Equal("CourierNotAllowed", returned.ErrorKey);
+        AssertOfficeResponse(await OfficeController(fixture, product).Offices(OfficeForm()), "CourierNotAllowed");
         product.StockQuantity = null;
-        returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await OfficeController(fixture, product).Offices(
-            new DeliveryQuoteForm { Method = DeliveryMethod.EcontOffice, City = "Plovdiv" })).Model);
-        Assert.Equal("InvalidCart", returned.ErrorKey);
+        AssertOfficeResponse(await OfficeController(fixture, product).Offices(OfficeForm()), "InvalidCart");
         fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
     }
 
@@ -598,77 +946,74 @@ public class DeliveryQuoteTests
     }
 
     [Theory]
-    [InlineData(false, 80)]
-    [InlineData(true, 80)]
-    [InlineData(false, 150)]
-    [InlineData(true, 150)]
-    public async Task SuccessfulCourierQuoteUsesServerEnvironmentAndIgnoresAnyPreviousClientQuote(bool sandbox, int goodsAmount)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QuoteRetainsOnlyTheSuccessfullyVerifiedOffice(bool success)
     {
-        var fixture = new Fixture(); fixture.ConfigureCourier(sandbox);
-        fixture.Couriers.Setup(c => c.CalculateAsync(It.Is<CourierConnection>(connection => connection.UseSandbox == sandbox),
-                It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CourierQuoteResult(true, 8.75m));
-        var controller = OfficeController(fixture, Product(goodsAmount));
-        var form = new DeliveryQuoteForm
+        var verified = new CourierOffice("4033", "Verified central office", "Пловдив", "Verified street 12");
+        var fixture = new Fixture();
+        fixture.ConfigureCourier();
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.Is<CourierQuoteRequest>(r => r.Destination.SettlementCode == PlovdivCode &&
+                    r.Destination.OfficeCode == "4033" && r.Destination.City == "Пловдив" &&
+                    r.Destination.Address == null && r.Destination.PostalCode == ""),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CourierQuoteResult(success, success ? 4.39m : null,
+                success ? null : CourierErrorCode.Rejected, verified));
+        var result = await fixture.Service.CalculateAsync(Cart(Product()), DeliveryMethod.EcontOffice,
+            TestSettlements.Find(PlovdivCode)!.Label, "4000", "Private address", "4033", settlementCode: PlovdivCode);
+        if (success)
         {
-            Method = DeliveryMethod.EcontOffice, City = "Plovdiv", OfficeCode = "7",
-            Quote = new DeliveryQuote(1, 0, DateTimeOffset.UtcNow, IsTest: !sandbox)
-        };
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await controller.Calculate(form)).Model);
-        Assert.Null(returned.ErrorKey);
-        Assert.Equal(sandbox, returned.Quote!.IsTest);
-        Assert.Equal((decimal)goodsAmount, returned.Quote.GoodsAmount);
-        Assert.Equal(goodsAmount > 100 ? 0m : 8.75m, returned.Quote.DeliveryAmount);
-        Assert.Null(typeof(DeliveryQuoteForm).GetProperty("IsTest"));
-    }
-
-    [Fact]
-    public void TestQuoteNoticeResolvesInBothLanguages()
-    {
-        var resources = new System.Resources.ResourceManager("Algara.Web.Resources.Localization.ShippingResources", typeof(Algara.Web.Localization.ShippingResources).Assembly);
-        foreach (var key in new[] { "TestQuoteTitle", "TestQuoteNotice" })
+            Assert.Null(result.ErrorKey);
+            Assert.Same(verified, result.Quote!.Office);
+        }
+        else
         {
-            var bg = resources.GetString(key, System.Globalization.CultureInfo.GetCultureInfo("bg"));
-            var en = resources.GetString(key, System.Globalization.CultureInfo.GetCultureInfo("en"));
-            Assert.False(string.IsNullOrWhiteSpace(bg));
-            Assert.False(string.IsNullOrWhiteSpace(en));
-            Assert.NotEqual(bg, en);
+            Assert.Null(result.Quote);
+            Assert.Equal("CourierFailed", result.ErrorKey);
         }
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task QuoteRetainsOnlyTheSuccessfullyVerifiedOfficeAndIgnoresPreviousClientLabel(bool success)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ProductClassificationBeforeApplyingDeliverySettings(bool hasLarge, bool mixed)
     {
-        var verified = new CourierOffice("4033", "Verified central office", "Plovdiv", "Verified street 12");
-        var fixture = new Fixture(); fixture.ConfigureCourier();
-        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CourierQuoteResult(success, success ? 4.39m : null,
-                success ? null : CourierErrorCode.Rejected, verified));
-        var controller = OfficeController(fixture);
-        var form = new DeliveryQuoteForm
-        {
-            Method = DeliveryMethod.EcontOffice, City = "Plovdiv", OfficeCode = "4033",
-            Quote = new DeliveryQuote(1, 0, DateTimeOffset.UtcNow,
-                Office: new CourierOffice("4033", "Untrusted previous label", "Plovdiv", "Untrusted address"))
-        };
-        var returned = Assert.IsType<DeliveryQuoteForm>(Assert.IsType<ViewResult>(await controller.Calculate(form)).Model);
-        if (success)
-        {
-            Assert.Null(returned.ErrorKey);
-            Assert.Same(verified, returned.Quote!.Office);
-            Assert.Equal("Verified central office", returned.Quote.Office!.Name);
-            Assert.Equal("Verified street 12", returned.Quote.Office.Address);
-        }
-        else
-        {
-            Assert.Null(returned.Quote);
-            Assert.Equal("CourierFailed", returned.ErrorKey);
-        }
-        Assert.Empty(returned.Offices);
-        fixture.Couriers.Verify(c => c.CalculateAsync(It.IsAny<CourierConnection>(), It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()), Times.Once);
-        fixture.Couriers.VerifyNoOtherCalls();
+        var large = LargeProduct(); large.N = 2;
+        var cart = mixed ? new CartSnapshot { Lines = [Line(Product()), Line(large)] }
+            : Cart(hasLarge ? large : Product());
+        Assert.Equal(!hasLarge, DeliveryQuoteService.AllowsCourier(cart));
+        Assert.Equal(hasLarge, DeliveryQuoteService.AllowsOwnTransport(cart));
+        Assert.False(DeliveryQuoteService.AllowsOwnTransport(new CartSnapshot()));
+    }
+
+    [Theory]
+    [InlineData(DeliveryMethod.EcontOffice)]
+    [InlineData(DeliveryMethod.EcontAddress)]
+    [InlineData(DeliveryMethod.SpeedyOffice)]
+    [InlineData(DeliveryMethod.SpeedyAddress)]
+    public async Task LargeItemsCannotUseAnyCourierMethod(DeliveryMethod method)
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct()), method, "Пловдив", "4000", "Street 1", "7", settlementCode: PlovdivCode);
+        Assert.Equal("CourierNotAllowed", result.ErrorKey);
+        Assert.Null(result.Quote);
+        fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
+    }
+
+    private static DeliveryQuoteForm OfficeForm() => new()
+    {
+        Method = DeliveryMethod.EcontOffice, City = "Пловдив", SettlementCode = PlovdivCode
+    };
+
+    private static void AssertOfficeResponse(IActionResult response, string? errorKey, int expectedCount = 0)
+    {
+        var result = Assert.IsType<JsonResult>(response);
+        var data = System.Text.Json.JsonSerializer.SerializeToElement(result.Value);
+        Assert.Equal(2, data.EnumerateObject().Count());
+        Assert.Equal(expectedCount, data.GetProperty("offices").GetArrayLength());
+        Assert.Equal(errorKey, data.GetProperty("errorKey").GetString());
     }
 
     private static ShippingController OfficeController(Fixture fixture, Product? product = null)
@@ -678,7 +1023,7 @@ public class DeliveryQuoteTests
         repository.Setup(p => p.GetByNAsync(product.N)).ReturnsAsync(product);
         var store = new Mock<ICartStore>(MockBehavior.Strict);
         store.Setup(s => s.Read()).Returns(new[] { new CartEntry(product.N, null, 1) });
-        return new ShippingController(new CartService(repository.Object, store.Object, TimeProvider.System), fixture.Service)
+        return new ShippingController(new CartService(repository.Object, store.Object, TimeProvider.System), fixture.Service, TestSettlements.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };
@@ -699,104 +1044,27 @@ public class DeliveryQuoteTests
     private static CartLine Line(Product product, int quantity = 1)
         => CartService.Evaluate(new(product.N, null, quantity), product, DateTime.Now);
     private static CartSnapshot Cart(Product product, int quantity = 1) => new() { Lines = [Line(product, quantity)] };
-    [Fact]
-    public async Task OwnTransportCanQuoteCityBeforeDeliveryAddressIsEntered()
-    {
-        var fixture = new Fixture();
-        fixture.Settings.Setup(s => s.GetTransportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new TransportQuoteSettings(42.15m, 24.75m, "synthetic-key"));
-        fixture.Geocoder.Setup(g => g.ResolveAsync("synthetic-key", "Plovdiv", "", "", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new GeocodingResult(new GeocodedAddress(42.15m, 24.75m, "Plovdiv, Bulgaria")));
-        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct()), DeliveryMethod.OwnTransport, "Plovdiv", null, null, null);
-        Assert.NotNull(result.Quote);
-        Assert.Equal(0, result.Quote.DeliveryAmount);
-        Assert.False(result.Quote.IsTest);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("8001")]
-    public async Task OwnTransportAllowsMissingOrDifferentPostalCode(string? postalCode)
-    {
-        var fixture = new Fixture();
-        fixture.Settings.Setup(s => s.GetTransportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new TransportQuoteSettings(42.15m, 24.75m, "synthetic-key"));
-        fixture.Geocoder.Setup(g => g.ResolveAsync("synthetic-key", "Plovdiv", postalCode ?? "", "Street 1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new GeocodingResult(new GeocodedAddress(42.15m, 24.75m, "Resolved address")));
-        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct()), DeliveryMethod.OwnTransport, "Plovdiv", postalCode, "Street 1", null);
-        Assert.Null(result.ErrorKey);
-        Assert.Equal(0m, result.Quote!.DeliveryAmount);
-        Assert.Equal("Resolved address", result.Quote.ResolvedAddress);
-    }
-
-    [Fact]
-    public async Task OwnTransportServiceFailureDoesNotBlameCustomerAddress()
-    {
-        var fixture = new Fixture();
-        fixture.Settings.Setup(s => s.GetTransportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new TransportQuoteSettings(42.15m, 24.75m, "synthetic-key"));
-        fixture.Geocoder.Setup(g => g.ResolveAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new GeocodingResult(Error: GeocodingError.ServiceUnavailable));
-        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct()), DeliveryMethod.OwnTransport, "Plovdiv", null, "Street 1", null);
-        Assert.Equal("GeocodingUnavailable", result.ErrorKey);
-        Assert.Null(result.Quote);
-    }
-
-    [Theory]
-    [InlineData(DeliveryMethod.EcontAddress)]
-    [InlineData(DeliveryMethod.SpeedyAddress)]
-    public async Task CourierAddressAllowsMissingPostalCode(DeliveryMethod method)
-    {
-        var fixture = new Fixture();fixture.ConfigureCourier();
-        fixture.Couriers.Setup(c=>c.CalculateAsync(It.IsAny<CourierConnection>(),It.Is<CourierQuoteRequest>(r=>r.Destination.PostalCode==""),It.IsAny<CancellationToken>())).ReturnsAsync(new CourierQuoteResult(true,8m));
-        var result = await fixture.Service.CalculateAsync(Cart(Product()), method, "Plovdiv", null, "Street 1", null);
-        Assert.NotNull(result.Quote);Assert.Equal(8m,result.Quote.DeliveryAmount);
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void DeliveryMethodsAreMutuallyExclusiveForSmallLargeAndMixedCarts(bool hasLarge, bool mixed)
-    {
-        var large = LargeProduct(); large.N = 2;
-        var cart = mixed ? new CartSnapshot { Lines = [Line(Product()), Line(large)] }
-            : Cart(hasLarge ? large : Product());
-        Assert.Equal(!hasLarge, DeliveryQuoteService.AllowsCourier(cart));
-        Assert.Equal(hasLarge, DeliveryQuoteService.AllowsOwnTransport(cart));
-        Assert.False(DeliveryQuoteService.AllowsOwnTransport(new CartSnapshot()));
-    }
-
-    [Fact]
-    public async Task ForgedOwnTransportRequestForSmallItemsDoesNotCallSettingsOrGeocoding()
-    {
-        var fixture = new Fixture();
-        var result = await fixture.Service.CalculateAsync(Cart(Product(10)), DeliveryMethod.OwnTransport, "Burgas", "8001", "Street 1", null);
-        Assert.Equal("OwnTransportNotAllowed", result.ErrorKey);
-        Assert.Null(result.Quote);
-        fixture.Settings.VerifyNoOtherCalls();
-        fixture.Geocoder.VerifyNoOtherCalls();
-        fixture.Couriers.VerifyNoOtherCalls();
-    }
-
-    [Theory]
-    [InlineData(DeliveryMethod.EcontOffice)]
-    [InlineData(DeliveryMethod.EcontAddress)]
-    [InlineData(DeliveryMethod.SpeedyOffice)]
-    [InlineData(DeliveryMethod.SpeedyAddress)]
-    public async Task LargeItemsCannotUseAnyCourierMethod(DeliveryMethod method)
-    {
-        var fixture = new Fixture();
-        var result = await fixture.Service.CalculateAsync(Cart(LargeProduct()), method, "Plovdiv", "4000", "Street 1", "7");
-        Assert.Equal("CourierNotAllowed", result.ErrorKey);
-        Assert.Null(result.Quote);
-        fixture.Settings.VerifyNoOtherCalls(); fixture.Couriers.VerifyNoOtherCalls();
-    }
 
     private sealed class Fixture
     {
         public Mock<IDeliverySettingsReader> Settings { get; } = new(MockBehavior.Strict);
         public Mock<ICourierGateway> Couriers { get; } = new(MockBehavior.Strict);
-        public Mock<IAddressGeocoder> Geocoder { get; } = new(MockBehavior.Strict);
-        public DeliveryQuoteService Service => new(Settings.Object, Couriers.Object, Geocoder.Object, TimeProvider.System);
+        public DeliveryQuoteService Service { get; }
+
+        public Fixture(TimeProvider? clock = null)
+        {
+            Service = new(Settings.Object, Couriers.Object, clock ?? TimeProvider.System, TestSettlements.Instance,
+                protection: new EphemeralDataProtectionProvider());
+            ConfigureTransport(new());
+        }
+
+        public Task<DeliveryQuoteResult> OwnAsync(CartSnapshot cart, string? token, string code = PlovdivCode) =>
+            Service.CalculateAsync(cart, DeliveryMethod.OwnTransport, TestSettlements.Find(code)!.Name,
+                null, "Street 1", null, settlementCode: code, transportFallbackToken: token);
+
+        public void ConfigureTransport(TransportQuoteSettings transport) =>
+            Settings.Setup(s => s.GetTransportAsync(It.IsAny<CancellationToken>())).ReturnsAsync(transport);
+
         public void ConfigureCourier(bool useSandbox = false) => Settings.Setup(s => s.GetCourierAsync(It.IsAny<CourierProvider>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((CourierProvider provider, CancellationToken _) => new CourierConnection { Provider = provider, UseSandbox = useSandbox });
     }

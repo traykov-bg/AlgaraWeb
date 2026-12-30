@@ -5,6 +5,8 @@ using Algara.UnitTests.Controllers;
 using Algara.Web.Controllers;
 using Algara.Web.Services;
 using Algara.Web.Services.Checkout;
+using Algara.Web.Services.Shipping;
+using Algara.Web.Services.Shipping.Carriers;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -129,7 +131,12 @@ public sealed class PartnerOrderIntegrationTests
         identity.CourierConfigurations = StaffAccessTestContext.CreateSet<CourierConfiguration>([]);
         identity.Users = StaffAccessTestContext.CreateSet<ApplicationUser>([identity.PrimaryUser,
             new() { N = 41, FirstName = "Иван", IsActive = true }, new() { N = 42, FirstName = "Мария", IsActive = true }]);
-        using var services = new ServiceCollection().AddSingleton(TimeProvider.System).BuildServiceProvider();
+        var delivery = new Mock<IDeliverySettingsReader>();
+        delivery.Setup(x => x.GetTransportAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TransportQuoteSettings(FreeSettlementCodes: "56784"));
+        using var services = new ServiceCollection().AddSingleton(TimeProvider.System)
+            .AddSingleton(delivery.Object).AddSingleton(Mock.Of<ICourierGateway>())
+            .AddSingleton<ISettlementLookup>(TestSettlements.Instance).AddScoped<DeliveryQuoteService>().BuildServiceProvider();
         var http = new DefaultHttpContext { User = StaffAccessTestContext.Principal(), RequestServices = services };
         using var controller = new AdminController(db, identity, null!, null!, null!, null!, null!, null!, null!, null!)
         {
@@ -143,6 +150,8 @@ public sealed class PartnerOrderIntegrationTests
         }
         Assert.Equal(30, (await Draft(null)).PartnerN);
         var main = await Draft(company.N);
+        Assert.True(main.AllowOwnTransport);
+        Assert.Empty(main.EnabledCouriers);
         Assert.Equal((10, (int?)41, "Иван"), (main.PartnerN, main.CustomerUserN, main.ContactName));
         var site = await Draft(branch.N);
         Assert.Equal((20, (int?)42, "Мария"), (site.PartnerN, site.CustomerUserN, site.ContactName));

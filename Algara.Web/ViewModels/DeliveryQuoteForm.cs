@@ -13,6 +13,8 @@ public sealed class DeliveryQuoteForm
     [Required, StringLength(24)] public string Payment { get; set; } = "OnReceipt";
     [EnumDataType(typeof(DeliveryMethod))] public DeliveryMethod Method { get; set; }
     [StringLength(100)] public string? City { get; set; }
+    [StringLength(5)] public string? SettlementCode { get; set; }
+    [StringLength(1024)] public string? TransportFallbackToken { get; set; }
     [StringLength(10)] public string? PostalCode { get; set; }
     [StringLength(500)] public string? Address { get; set; }
     [StringLength(40)] public string? OfficeCode { get; set; }

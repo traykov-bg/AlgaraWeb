@@ -686,6 +686,57 @@ namespace Algara.Web.Migrations
                     b.ToTable("ExternalLoginGrants", (string)null);
                 });
 
+            modelBuilder.Entity("Algara.Identity.Models.Settlement", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(5)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(5)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("LatinName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Cyrillic_General_100_CI_AS");
+
+                    b.Property<string>("Municipality")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Cyrillic_General_100_CI_AS");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Cyrillic_General_100_CI_AS");
+
+                    b.Property<string>("Region")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Cyrillic_General_100_CI_AS");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("LatinName");
+
+                    b.HasIndex("Name");
+
+                    b.HasIndex("Region", "Municipality");
+
+                    b.ToTable("Settlements", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Settlements_Code", "[Code] LIKE '[0-9][0-9][0-9][0-9][0-9]'");
+                        });
+                });
+
             modelBuilder.Entity("Algara.Identity.Models.SmtpConfiguration", b =>
                 {
                     b.Property<int>("Id")
@@ -806,20 +857,36 @@ namespace Algara.Web.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("int");
 
-                    b.Property<bool>("GeocodingEnabled")
-                        .HasColumnType("bit");
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
-                    b.Property<decimal?>("OriginLatitude")
-                        .HasPrecision(10, 7)
-                        .HasColumnType("decimal(10,7)");
+                    b.Property<bool>("FreeCourierEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
-                    b.Property<decimal?>("OriginLongitude")
-                        .HasPrecision(10, 7)
-                        .HasColumnType("decimal(10,7)");
+                    b.Property<decimal>("FreeCourierThreshold")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasDefaultValue(100m);
 
-                    b.Property<string>("ProtectedGeocodingKey")
-                        .HasMaxLength(8192)
-                        .HasColumnType("nvarchar(max)");
+                    b.Property<string>("FreeSettlementCodes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("");
+
+                    b.Property<bool>("OfferTransportFallback")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<decimal>("OutsideFee")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasDefaultValue(100m);
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -831,9 +898,7 @@ namespace Algara.Web.Migrations
 
                     b.ToTable("TransportConfigurations", null, t =>
                         {
-                            t.HasCheckConstraint("CK_TransportConfigurations_EnabledSecret", "[GeocodingEnabled] = 0 OR ([OriginLatitude] IS NOT NULL AND [OriginLongitude] IS NOT NULL AND [ProtectedGeocodingKey] IS NOT NULL AND LEN([ProtectedGeocodingKey]) > 0)");
-
-                            t.HasCheckConstraint("CK_TransportConfigurations_Origin", "([OriginLatitude] IS NULL AND [OriginLongitude] IS NULL) OR ([OriginLatitude] IS NOT NULL AND [OriginLongitude] IS NOT NULL AND [OriginLatitude] BETWEEN -90 AND 90 AND [OriginLongitude] BETWEEN -180 AND 180)");
+                            t.HasCheckConstraint("CK_TransportConfigurations_Amounts", "[OutsideFee] >= 0 AND [FreeCourierThreshold] >= 0");
 
                             t.HasCheckConstraint("CK_TransportConfigurations_Singleton", "[Id] = 1");
                         });

@@ -33,7 +33,7 @@
             <p>@C["StaffOrderHint"]</p>
         </form>
         <form asp-action="Submit" method="post" id="delivery-quote-form"
-              data-quote-url="@Url.Action("Quote")" data-cities-url="@Url.Action("Cities", "Shipping")"
+              data-quote-url="@Url.Action("Quote")"
               data-offices-url="@Url.Action("Offices", "Shipping")" data-loading="@C["Calculating"]"
               data-failed="@C["QuoteFailed"]" data-bad-password="@C["InvalidPassword"]">
             <input asp-for="SubmissionToken" type="hidden" />
@@ -124,7 +124,7 @@
                     <div class="order-bill">
                         <partial name="_OrderAmounts" model="Model.Cart" />
                         <div class="checkout-shipping-info">
-                            <span id="quote-address"></span> <span id="quote-google" hidden translate="no">Google Maps</span>
+                            <span id="quote-address"></span>
                         </div>
                         <p id="quote-status" role="status"></p>
                         <button id="quote-retry" type="button" class="order-link" hidden>@C["RetryQuote"]</button>
@@ -144,7 +144,7 @@
                                 <small id="plan-final-when" data-breakdown="@C["PayCourierBreakdown"]"></small>
                             </div>
                         </div>
-                        @await Component.InvokeAsync("StoreTiming", new { cart = Model.Cart, couriers = Model.EnabledCouriers, requestSplit = Model.RequestSplit })
+                        @await Component.InvokeAsync("StoreTiming", new { cart = Model.Cart, couriers = Model.EnabledCouriers, allowOwnTransport = Model.AllowOwnTransport, requestSplit = Model.RequestSplit })
                         <button id="checkout-review-button" type="button" class="order-primary" disabled>
                             @C["ReviewTitle"]<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
                         </button>

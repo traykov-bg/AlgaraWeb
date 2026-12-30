@@ -1,6 +1,6 @@
 ﻿(() => {
     const forms = () => document.querySelectorAll('.admin-main form[method="post"]');
-    const fields = form => [...form.querySelectorAll('input:not([type="hidden"]), select, textarea')];
+    const fields = form => [...form.querySelectorAll('input:not([type="hidden"], [data-settings-search]), [data-settings-field], select:not([data-settings-search]), textarea')];
     const value = field => ['checkbox', 'radio'].includes(field.type) ? field.checked : field.value;
     const initial = new WeakMap();
     const dirty = form => fields(form).some(field => initial.has(field) && value(field) !== initial.get(field));
@@ -48,10 +48,12 @@
         }
         form.addEventListener('change', event => {
             const section = event.target.closest('.cfg-ship');
-            if (!section || !event.target.closest('.cfg-switch')) return;
+            if (!section || (!event.target.closest('.cfg-switch') && event.target.id !== 'Econt_UseSandbox')) return;
+            const enabled = section.querySelector('.cfg-switch input').checked;
+            const sandbox = section.querySelector('#Econt_UseSandbox')?.value === 'true';
             const status = section.querySelector('.cfg-status');
-            status.classList.toggle('on', event.target.checked);
-            status.textContent = event.target.checked ? 'Включено' : 'Изключено';
+            status.classList.toggle('on', enabled);
+            status.textContent = enabled ? sandbox ? 'Тестова система' : 'Включено' : 'Изключено';
         }, true);
         form.addEventListener('invalid', event => {
             const section = event.target.closest('.cfg-ship');

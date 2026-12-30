@@ -35,7 +35,7 @@ public sealed record VisitResult(int? VisitN, string? Field = null, string? Erro
 
 public static class VisitRules
 {
-    private sealed record Destination(int Method, string City, string PostalCode, string Address, string AddressDetails);
+    private sealed record Destination(int Method, string SettlementCode, string City, string PostalCode, string Address, string AddressDetails);
 
     private static Destination? ReadDestination(string? snapshot)
     {
@@ -48,7 +48,7 @@ public static class VisitRules
                 method.ValueKind != JsonValueKind.Number || !method.TryGetInt32(out var value)) return null;
             string Text(string key) => root.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.String
                 ? field.GetString()!.Trim() : "";
-            return new(value, Text("City"), Text("PostalCode"), Text("Address"), Text("AddressDetails"));
+            return new(value, Text("SettlementCode"), Text("City"), Text("PostalCode"), Text("Address"), Text("AddressDetails"));
         }
         catch (JsonException) { return null; }
     }

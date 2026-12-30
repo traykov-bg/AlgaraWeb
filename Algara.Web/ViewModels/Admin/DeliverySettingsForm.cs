@@ -1,4 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using Algara.Web.Services.Inquiries;
+using Algara.Web.Services.Shipping;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
@@ -9,6 +12,8 @@ public sealed class DeliverySettingsForm
     [Required] public CourierSettingsForm Econt { get; set; } = new();
     [Required] public CourierSettingsForm Speedy { get; set; } = new();
     [Required] public TransportSettingsForm Transport { get; set; } = new();
+    [BindNever, ValidateNever] public IReadOnlyList<string> Regions { get; set; } = [];
+    [BindNever, ValidateNever] public IReadOnlyDictionary<string, Settlement>? FreeSettlements { get; set; }
     [BindNever, ValidateNever] public IReadOnlyList<string> History { get; set; } = [];
 }
 
@@ -30,11 +35,12 @@ public sealed class CourierSettingsForm
 
 public sealed class TransportSettingsForm
 {
-    [Required, StringLength(24)] public string ExpectedVersion { get; set; } = "none";
-    [Range(typeof(decimal), "-90", "90", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal? OriginLatitude { get; set; }
-    [Range(typeof(decimal), "-180", "180", ParseLimitsInInvariantCulture = true, ConvertValueInInvariantCulture = true)] public decimal? OriginLongitude { get; set; }
-    public bool GeocodingEnabled { get; set; }
-    [StringLength(1024), DataType(DataType.Password)] public string? GeocodingKey { get; set; }
-    public bool RemoveGeocodingKey { get; set; }
-    [BindNever, ValidateNever] public bool HasReadableKey { get; set; }
+    [BindRequired, Required, StringLength(24)] public string ExpectedVersion { get; set; } = "none";
+    [BindRequired] public bool Enabled { get; set; } = true;
+    [BindRequired, ModelBinder(typeof(InquiryPriceBinder))] public decimal OutsideFee { get; set; } = 100m;
+    [BindRequired, ModelBinder(typeof(InquiryPriceBinder))] public decimal FreeCourierThreshold { get; set; } = 100m;
+    [BindRequired] public bool FreeCourierEnabled { get; set; } = true;
+    [BindRequired] public bool OfferTransportFallback { get; set; } = true;
+    [BindRequired, StringLength(36000), DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string? FreeSettlementCodes { get; set; }
 }

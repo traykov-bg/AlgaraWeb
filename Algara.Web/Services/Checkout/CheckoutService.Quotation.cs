@@ -39,13 +39,23 @@ public sealed partial class CheckoutService
         }
         else if (form.SiteN.HasValue) return new(ErrorKey: "SelectCompanySite");
 
-        var policy = await CheckoutPayment.PolicyAsync(db, snapshot, form.Method, partner, ct);
+        // A deposit does not reduce the value of the sale. Never request COD for a
+        // basket already at the threshold. Recheck once the delivery fee is known.
+        var policy = (await CheckoutPayment.PolicyAsync(db, snapshot, form.Method, partner, ct))
+            .ForTotal(snapshot.GoodsSubtotal);
+        if (policy.CashError(form.Payment) is { } cashError) return new(Policy: policy, ErrorKey: cashError);
         if (submitting && !policy.Available) return new(ErrorKey: "BankUnavailable");
         var selected = policy.Normalize(form.Payment);
         if (submitting && form.Payment != selected) return new(ErrorKey: "Changed");
         var result = await delivery.CalculateAsync(snapshot, form.Method, form.City, form.PostalCode, form.Address,
-            form.OfficeCode, ct, policy.Courier(selected));
+            form.OfficeCode, ct, policy.Courier(selected), form.SettlementCode, form.TransportFallbackToken);
+        if (form.Method != DeliveryMethod.OwnTransport || result.ErrorKey == "OwnTransportNotAllowed")
+            form.TransportFallbackToken = result.TransportFallbackToken;
+        if (result.ErrorKey == "CashOnDeliveryLimit")
+            return new(Policy: policy, ErrorKey: policy.BankAvailable ? "CashOnDeliveryLimit" : "CashOnDeliveryLimitNoBank");
         if (result.Quote == null) return new(ErrorKey: result.ErrorKey ?? "InvalidCart");
+        policy = policy.ForTotal(result.Quote.Total);
+        if (policy.CashError(selected) is { } totalError) return new(Policy: policy, ErrorKey: totalError);
         var effective = policy.Normalize(selected, result.Quote.Total);
         if (submitting && effective != form.Payment) return new(ErrorKey: "Changed");
         form.Payment = effective;

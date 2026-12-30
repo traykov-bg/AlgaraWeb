@@ -61,19 +61,13 @@
   <data name="DeliveryMethodsTitle" xml:space="preserve"><value>Начини на получаване</value></data>
   <data name="DeliveryOwnTransportTitle" xml:space="preserve"><value>Транспорт от Алгара</value></data>
   <data name="DeliveryToAddress" xml:space="preserve"><value>До адрес</value></data>
-  <data name="DeliveryOwnTransportEligibility" xml:space="preserve"><value>Когато поръчката включва голяма мебел или изработка по размер, доставяме всичко с наш транспорт. Измерваме разстоянието по права линия от отправната точка в Пловдив до населеното място.</value></data>
-  <data name="DeliveryWithinRadius" xml:space="preserve"><value>До {0} км включително</value></data>
-  <data name="DeliveryBeyondRadius" xml:space="preserve"><value>Над {0} км</value></data>
+  <data name="DeliveryOwnTransportEligibility" xml:space="preserve"><value>При доставка с наш транспорт избери населеното място от списъка, за да видиш цената при оформяне на поръчката. Ще уточним деня и часа с теб.</value></data>
   <data name="DeliveryFree" xml:space="preserve"><value>Безплатно</value></data>
-  <data name="DeliveryPrice" xml:space="preserve"><value>{0} €</value></data>
   <data name="DeliveryQuestion" xml:space="preserve"><value>Въпрос за доставката</value></data>
   <data name="DeliveryCourier" xml:space="preserve"><value>С куриер</value></data>
   <data name="DeliverySmallParcels" xml:space="preserve"><value>За малки пратки</value></data>
   <data name="DeliveryCourierTitle" xml:space="preserve"><value>До офис или адрес</value></data>
-  <data name="DeliveryCourierEligibility" xml:space="preserve"><value>Когато всички артикули са подходящи за куриер, избираш от наличните куриери при поръчката. За безплатна доставка се взема предвид стойността на стоките след отстъпките, без допълнителните услуги.</value></data>
-  <data name="DeliveryUpToThreshold" xml:space="preserve"><value>До {0} € включително</value></data>
-  <data name="DeliveryAboveThreshold" xml:space="preserve"><value>Над {0} €</value></data>
-  <data name="DeliveryCourierRate" xml:space="preserve"><value>По тарифа на куриера</value></data>
+  <data name="DeliveryCourierEligibility" xml:space="preserve"><value>Когато всички артикули са подходящи за куриер, избери куриер и офис или адрес за доставка. Ще видиш цената преди да изпратиш поръчката.</value></data>
   <data name="DeliveryBrowseCatalog" xml:space="preserve"><value>Към каталога</value></data>
   <data name="DeliveryPickup" xml:space="preserve"><value>От магазина</value></data>
   <data name="DeliveryPickupTitle" xml:space="preserve"><value>Вземане на място</value></data>
@@ -92,7 +86,7 @@
   <data name="DeliveryAdditionalServicesTitle" xml:space="preserve"><value>Мога ли да заявя качване и монтаж?</value></data>
   <data name="DeliveryAdditionalServicesDescription" xml:space="preserve"><value>При транспорт от Алгара посочи в коментара към поръчката етажа, дали има асансьор и какъв е достъпът. Уточняваме цената на тези услуги отделно от транспорта. Плащаш ги при доставката.</value></data>
   <data name="DeliveryPaymentQuestion" xml:space="preserve"><value>Как мога да платя?</value></data>
-  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>Според възможностите при поръчка можеш да платиш по банков път или при получаване на каса, на екипа на Алгара или с наложен платеж на куриера. При изработка или транспорт от Алгара обичайно се изисква капаро по банков път преди потвърждение. Ако избереш и остатъкът да е по банка, ще ти пишем при готовност, за да го преведеш преди получаване или изпращане. Можеш да преведеш и цялата сума предварително.</value></data>
+  <data name="DeliveryPaymentOnReceipt" xml:space="preserve"><value>Според възможностите при поръчка можеш да платиш по банков път или при получаване на място в магазина, на екипа на Алгара или с наложен платеж на куриера. При изработка или транспорт от Алгара обичайно се изисква капаро по банков път преди потвърждение. Ако избереш и остатъкът да е по банка, ще ти пишем при готовност, за да го преведеш преди получаване или изпращане. Можеш да преведеш и цялата сума предварително.</value></data>
   <data name="DeliveryVariantQuestion" xml:space="preserve"><value>Важи ли срокът за всички цветове?</value></data>
   <data name="DeliveryVariantStock" xml:space="preserve"><value>Наличността е за избрания цвят или съчетание от дамаска и цвят. Когато няма посочена наличност, попитай ни за срока на конкретния вариант.</value></data>
   <data name="AvailabilityUnknown" xml:space="preserve"><value>Наличността не е уточнена</value></data>

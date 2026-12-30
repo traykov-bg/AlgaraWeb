@@ -5,19 +5,19 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<CheckoutResources> C
 @{
-    var ownTransport = DeliveryQuoteService.AllowsOwnTransport(Model.Cart);
-    var completeParcels = DeliveryQuoteService.TryBuildParcels(Model.Cart, out var parcels);
+    var ownTransport = Model.AllowOwnTransport;
+    var granted = ownTransport && !string.IsNullOrEmpty(Model.TransportFallbackToken);
+    var conditional = granted || !ownTransport && Model.CanOfferFallback;
     var carriers = new[]
     {
-        (Id: CourierProvider.Econt, Office: DeliveryMethod.EcontOffice, Address: DeliveryMethod.EcontAddress, Name: C["Econt"].Value),
+        (Id: CourierProvider.Econt, Office: DeliveryMethod.EcontOffice, Address: DeliveryMethod.EcontAddress, Name: C[Model.EcontSandbox ? "EcontTest" : "Econt"].Value),
         (Id: CourierProvider.Speedy, Office: DeliveryMethod.SpeedyOffice, Address: DeliveryMethod.SpeedyAddress, Name: C["Speedy"].Value)
-    }.Where(c => completeParcels && Model.EnabledCouriers.Contains((int)c.Id)
-        && (c.Id != CourierProvider.Econt || parcels.Count == 1)).ToArray();
+    }.Where(c => Model.EnabledCouriers.Contains((int)c.Id)).ToArray();
     var staff = ViewData.TemplateInfo.HtmlFieldPrefix == "Destination";
     var needsChoice = staff && (ViewData["StaffMethodUnset"] is true ||
         Model.Method != DeliveryMethod.Pickup && !(Model.Method == DeliveryMethod.OwnTransport && ownTransport) &&
         !carriers.Any(c => Model.Method == c.Office || Model.Method == c.Address));
-    var officeErrors = new[] { "InvalidCart", "InvalidMethod", "CourierNotAllowed", "InvalidOfficeCity", "NoOffices", "OfficeLookupUnavailable", "OfficeLookupRejected", "OfficeLookupInvalidResponse", "OfficeLookupFailed" }
+    var officeErrors = new[] { "InvalidCart", "InvalidMethod", "CourierNotAllowed", "InvalidOfficeCity", "UnsupportedParcels", "NoOffices", "OfficeLookupUnavailable", "OfficeLookupRejected", "OfficeLookupInvalidResponse", "OfficeLookupFailed" }
         .ToDictionary(key => key, key => T[key].Value);
 }
 <section class="checkout-section checkout-choice" id="checkout-delivery">
@@ -29,10 +29,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v11h16V10M2 8l2-5h16l2 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0ZM9 21v-7h6v7"/></svg>
             <span><b>@T["Pickup"]</b><small>@DeliverySettingsService.OriginAddress</small></span>
         </label>
-        @if (ownTransport)
+        @if (ownTransport || conditional)
         {
-            <label class="checkout-mode">
-                <input type="radio" name="DeliveryChoice" value="1" data-label="@T["StoreDelivery"]" />
+            <label id="delivery-own-choice" class="checkout-mode" hidden="@(!ownTransport)">
+                <input type="radio" name="DeliveryChoice" value="1" data-label="@T["StoreDelivery"]" disabled="@(!ownTransport)" />
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h12v12H9m-4 0H2V5m12 4h4l4 5v3h-2m-4 0h-2M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm11 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z"/></svg>
                 <span><b>@T["StoreDelivery"]</b><small>@T["StoreDeliveryHint"]</small></span>
             </label>
@@ -46,6 +46,14 @@
             </label>
         }
     </div>
+    @if (conditional)
+    {
+        <input type="hidden" id="delivery-fallback-token" name="@Html.NameFor(m => m.TransportFallbackToken)"
+               value="@(granted ? Model.TransportFallbackToken : null)" autocomplete="off" />
+        <p id="delivery-fallback-notice" class="checkout-delivery-note checkout-fallback" role="status"
+           hidden="@(!granted || Model.Method is DeliveryMethod.Pickup or DeliveryMethod.OwnTransport)">@T["TransportAlternative"]</p>
+        <p id="delivery-fallback-reset" class="checkout-delivery-note checkout-fallback" role="status" hidden>@T["TransportRetry"]</p>
+    }
     <input type="hidden" name="@Html.NameFor(m => m.Method)" id="delivery-method" value="@(needsChoice ? "" : ((int)Model.Method).ToString())" data-pickup-address="@DeliverySettingsService.OriginAddress" />
     @if (staff)
     {
@@ -90,26 +98,15 @@
                 </div>
             </fieldset>
         </div>
-    }
-    else if (!ownTransport && Model.EnabledCouriers.Count > 0)
-    {
-        <p class="checkout-delivery-note">@(completeParcels ? T["SingleParcelOnly"] : T["IncompleteParcels"])</p>
+        @if (Model.EcontSandbox)
+        {
+            <p id="econt-test-notice" class="checkout-delivery-note" role="status" hidden>@C["EcontTestNotice"]</p>
+        }
     }
 
     <div class="guest-fields" data-delivery-destination hidden>
         <div class="order-field">
-            <label for="delivery-city">@T["City"]</label>
-            <div id="delivery-city-picker" class="delivery-city-picker">
-                <input asp-for="City" id="delivery-city" maxlength="100" autocomplete="address-level2" aria-describedby="delivery-city-status" />
-                <button type="button" id="delivery-city-toggle" aria-label="@T["ToggleCities"]" aria-controls="delivery-cities" aria-expanded="false" hidden>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
-                </button>
-                <div id="delivery-city-popup" class="delivery-city-popup" hidden>
-                    <div id="delivery-cities" role="listbox" aria-label="@T["City"]"></div>
-                    <p id="delivery-city-empty" class="small text-muted p-3 mb-0" hidden>@T["NoCitiesFound"]</p>
-                </div>
-            </div>
-            <p id="delivery-city-status" role="status" data-loading="@T["CitiesLoading"]" data-error="@T["CitiesFailed"]" data-select="@T["ChooseCity"]"></p>
+            <partial name="_DeliverySettlement" />
         </div>
         <div class="order-field" data-delivery-office hidden>
             <label for="delivery-office" id="delivery-office-label" data-carrier-label="@T["CarrierOffice"].Value">@T["Office"]</label>
@@ -127,6 +124,10 @@
             {
                 <button type="submit" class="order-link" id="delivery-office-retry" name="command" value="offices" formnovalidate disabled hidden>@T["LoadOffices"]</button>
             }
+            else
+            {
+                <button type="button" class="order-link" id="delivery-office-retry" aria-controls="delivery-office" disabled hidden>@T["RetryOffices"]</button>
+            }
         </div>
         <label class="order-field" data-delivery-address hidden>
             <span>@T["PostalCode"] @T["Optional"]</span>
@@ -141,6 +142,4 @@
             <input asp-for="AddressDetails" id="AddressDetails" maxlength="@(staff ? 500 : 200)" autocomplete="address-line2" />
         </label>
     </div>
-    <p class="checkout-delivery-note" data-delivery-own hidden>@T["OwnPolicy"] @T["GeocodingNotice"]</p>
-    <p class="checkout-delivery-note" data-delivery-courier hidden>@T["CourierPolicy"]</p>
 </section>

@@ -19,6 +19,8 @@
 <input asp-for="InvoiceDetails" type="hidden" />
 <input asp-for="Destination.Method" type="hidden" />
 <input asp-for="Destination.City" type="hidden" />
+<input asp-for="Destination.SettlementCode" type="hidden" />
+<input type="hidden" name="@Html.NameFor(m => m.Destination.TransportFallbackToken)" value="@destination.TransportFallbackToken" />
 <input asp-for="Destination.OfficeCode" type="hidden" />
 <input asp-for="Destination.Address" type="hidden" />
 <input asp-for="Destination.AddressDetails" type="hidden" />
@@ -35,6 +37,8 @@
         </section>
         <section class="checkout-section">
             <h2>@T[destination.Method.ToString()]</h2>
+            @if (Model.StorePos) { <p class="alert alert-info"><strong>@C["StorePos"]</strong></p> }
+            @if (Model.BankRequired) { <p class="alert alert-info"><strong>@C["BankTransfer"]</strong> · @T["CashPaymentRestricted"]</p> }
             @if (destination.Method == DeliveryMethod.Pickup)
             {
                 <p>@DeliverySettingsService.OriginAddress</p>
@@ -46,7 +50,6 @@
             else
             {
                 <p>@string.Join(", ", new[] { destination.City, destination.PostalCode, destination.Address, destination.AddressDetails }.Where(v => !string.IsNullOrWhiteSpace(v)))</p>
-                @if (quote.DistanceKm.HasValue) { <p class="checkout-small">@quote.ResolvedAddress · <span translate="no">Google Maps</span></p> }
             }
         </section>
         @if (Model.Services.Count > 0)

@@ -103,7 +103,8 @@ public partial class AdminController
         {
             form.Cart=await service.ReadCartAsync(form);
             var delivery=HttpContext.RequestServices.GetRequiredService<Algara.Web.Services.Shipping.DeliveryQuoteService>();
-            var result=await delivery.OfficesAsync(form.Cart,form.Destination.Method,form.Destination.City,HttpContext.RequestAborted);
+            var result=await delivery.OfficesAsync(form.Cart,form.Destination.Method,form.Destination.City,HttpContext.RequestAborted,form.Destination.SettlementCode);
+            form.Destination.TransportFallbackToken=null;
             if(result.Success) { form.Destination.Offices=result.Offices; if(!result.Offices.Any(o=>o.Code==form.Destination.OfficeCode))form.Destination.OfficeCode=null; }
             else form.Error = !Algara.Web.Services.Shipping.DeliveryQuoteService.IsOffice(form.Destination.Method)
                 ? "Изберете доставка до офис на Еконт или Спиди, а не до адрес."
@@ -264,7 +265,16 @@ public partial class AdminController
             form.Stock = await OrderStock.LoadAsync(_shopDb, form.Lines.Select(l=>l.ProductN), null,
                 HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime, ct);
         }
-        form.EnabledCouriers=await _identityDb.CourierConfigurations.AsNoTracking().Where(c=>c.Enabled).Select(c=>c.Id).ToListAsync(ct);
+        var delivery = HttpContext.RequestServices.GetRequiredService<Algara.Web.Services.Shipping.DeliveryQuoteService>();
+        var options = form.Storefront
+            ? await delivery.OptionsAsync(form.Cart, ct, form.Destination.SettlementCode, form.Destination.TransportFallbackToken)
+            : await delivery.ConfiguredOptionsAsync(ct);
+        form.CanOfferFallback = options.CanOfferFallback;
+        if (form.Storefront && (!options.CanOfferFallback || !options.AllowOwnTransport))
+            form.Destination.TransportFallbackToken = null;
+        form.EnabledCouriers = options.EnabledCouriers;
+        form.AllowOwnTransport = options.AllowOwnTransport;
+        form.EcontSandbox = options.EcontSandbox;
         if (inquiryCustomerId != null)
         {
             var customer = form.InquiryCustomer ??= await InquiryOrderCustomer.LoadAsync(_shopDb, _identityDb, inquiryCustomerId, User, ct);

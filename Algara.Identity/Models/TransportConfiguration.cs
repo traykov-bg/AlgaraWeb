@@ -3,9 +3,11 @@
 public sealed class TransportConfiguration
 {
     public int Id { get; set; } = 1;
-    public decimal? OriginLatitude { get; set; }
-    public decimal? OriginLongitude { get; set; }
-    public bool GeocodingEnabled { get; set; }
-    public string? ProtectedGeocodingKey { get; set; }
+    public bool Enabled { get; set; } = true;
+    public decimal OutsideFee { get; set; } = 100m;
+    public decimal FreeCourierThreshold { get; set; } = 100m;
+    public bool FreeCourierEnabled { get; set; } = true;
+    public bool OfferTransportFallback { get; set; } = true;
+    public string FreeSettlementCodes { get; set; } = string.Empty;
     public byte[] RowVersion { get; set; } = [];
 }

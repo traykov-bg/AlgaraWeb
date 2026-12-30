@@ -132,6 +132,12 @@
   <data name="AddressDetails" xml:space="preserve">
     <value>Entrance, floor, apartment and directions (optional)</value>
   </data>
+  <data name="EcontTest" xml:space="preserve">
+    <value>Econt · test</value>
+  </data>
+  <data name="EcontTestNotice" xml:space="preserve">
+    <value>Use test data for Econt. The order will be saved in the store, and the delivery price comes from Econt’s test system.</value>
+  </data>
   <data name="Econt" xml:space="preserve">
     <value>Econt</value>
   </data>
@@ -217,7 +223,9 @@
   <data name="DepositExempt" xml:space="preserve"><value>You are exempt from the deposit</value></data>
   <data name="DepositByBank" xml:space="preserve"><value>Transfer the deposit before confirmation. It counts towards your order total.</value></data>
   <data name="DepositIncluded" xml:space="preserve"><value>Transfer the full amount before confirmation. The deposit is included.</value></data>
-  <data name="CashDesk" xml:space="preserve"><value>Cash at the till</value></data>
+  <data name="StorePos" xml:space="preserve"><value>By card at the store terminal</value></data>
+  <data name="StorePosHelp" xml:space="preserve"><value>For this amount, in-store payment is only available by card at the terminal.</value></data>
+  <data name="CashDesk" xml:space="preserve"><value>In store</value></data>
   <data name="CashTeam" xml:space="preserve"><value>Cash to the delivery team</value></data>
   <data name="PayCourier" xml:space="preserve"><value>Cash on delivery</value></data>
   <data name="AtPickup" xml:space="preserve"><value>When you collect your order</value></data>

@@ -325,7 +325,7 @@ test('quantity changes hide stale prices until every quantity matches the server
     assert.equal(recalculate.hidden, true);
     assert.equal(fields.PreviewToken.value, '');
     fields.PreviewToken.value = 'new';
-    await form.fire('delivery-invalidated');
+    await form.fire('input', { target: { name: 'Destination.SettlementCode' } });
     assert.equal(fields.PreviewToken.value, '');
 });
 

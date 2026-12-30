@@ -15,26 +15,55 @@ namespace Algara.Web.Services.Shipping;
 public interface IDeliverySettingsReader
 {
     Task<CourierConnection?> GetCourierAsync(CourierProvider provider, CancellationToken ct = default);
-    Task<TransportQuoteSettings?> GetTransportAsync(CancellationToken ct = default);
+    Task<TransportQuoteSettings> GetTransportAsync(CancellationToken ct = default);
 }
 
-public sealed class TransportQuoteSettings(decimal latitude, decimal longitude, string apiKey)
+public sealed record TransportQuoteSettings(bool Enabled = true, decimal OutsideFee = 100m, decimal FreeCourierThreshold = 100m,
+    bool FreeCourierEnabled = true, bool OfferTransportFallback = true, string FreeSettlementCodes = "")
 {
-    public decimal Latitude { get; } = latitude;
-    public decimal Longitude { get; } = longitude;
-    public string ApiKey { get; } = apiKey;
-    public override string ToString() => "Transport quote settings";
+    // A migrated or new installation must never charge every settlement by default.
+    public bool IsConfigured => !string.IsNullOrEmpty(FreeSettlementCodes);
+    public bool IsFree(string code) => code is { Length: 5 } && IsConfigured &&
+        FreeSettlementCodes.Split(',').Contains(code, StringComparer.Ordinal);
 }
 
-public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecretProtector secrets) : IDeliverySettingsReader
+public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecretProtector secrets, ISettlementDirectory directory) : IDeliverySettingsReader
 {
     public const string OriginAddress = "кв. Тракия, бул. „Освобождение“ 39, 4023 Пловдив, България";
     public static string Version(byte[]? version) => version is { Length: > 0 } ? Convert.ToBase64String(version) : "none";
 
     public async Task<DeliverySettingsForm> GetFormAsync(CancellationToken ct = default)
     {
+        var form = await ReadFormAsync(ct);
+        await LoadDirectoryAsync(form, ct);
+        return form;
+    }
+
+    public async Task ReloadFormAsync(DeliverySettingsForm form, bool restoreCodes, CancellationToken ct = default)
+    {
+        var saved = await ReadFormAsync(ct);
+        form.Econt.HasReadablePassword = saved.Econt.HasReadablePassword;
+        form.Speedy.HasReadablePassword = saved.Speedy.HasReadablePassword;
+        form.History = saved.History;
+        if (restoreCodes)
+        {
+            form.Transport.FreeSettlementCodes = saved.Transport.FreeSettlementCodes;
+            form.FreeSettlements = null;
+        }
+        await LoadDirectoryAsync(form, ct);
+    }
+
+    private async Task LoadDirectoryAsync(DeliverySettingsForm form, CancellationToken ct)
+    {
+        form.Regions = await directory.RegionsAsync(ct);
+        // SaveAsync may already have looked up the submitted list before returning a validation error.
+        form.FreeSettlements ??= await directory.FindManyAsync(Codes(form.Transport.FreeSettlementCodes), ct);
+    }
+
+    private async Task<DeliverySettingsForm> ReadFormAsync(CancellationToken ct)
+    {
         var couriers = await db.CourierConfigurations.AsNoTracking().ToListAsync(ct);
-        var origin = await db.TransportConfigurations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
+        var transport = await ReadTransportAsync(ct);
         var events = await db.AccessAuditEvents.AsNoTracking().Where(x => x.Action == "DeliverySettingsSaved")
             .OrderByDescending(x => x.Id).Take(10).Select(x => new { x.ActorName, x.OccurredAtUtc }).ToListAsync(ct);
         return new()
@@ -43,9 +72,10 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
             Speedy = ToForm(couriers.SingleOrDefault(x => x.Id == 2)),
             Transport = new()
             {
-                ExpectedVersion = Version(origin?.RowVersion), OriginLatitude = origin?.OriginLatitude,
-                OriginLongitude = origin?.OriginLongitude, GeocodingEnabled = origin?.GeocodingEnabled ?? false,
-                HasReadableKey = secrets.TryUnprotect(origin?.ProtectedGeocodingKey, out _)
+                ExpectedVersion = Version(transport.RowVersion), Enabled = transport.Enabled,
+                OutsideFee = transport.OutsideFee, FreeCourierThreshold = transport.FreeCourierThreshold,
+                FreeCourierEnabled = transport.FreeCourierEnabled, OfferTransportFallback = transport.OfferTransportFallback,
+                FreeSettlementCodes = transport.FreeSettlementCodes
             },
             History = events.Select(x => $"{x.OccurredAtUtc:u} — {x.ActorName}").ToArray()
         };
@@ -61,12 +91,16 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
         return CourierGateway.IsConfigured(connection) ? connection : null;
     }
 
-    public async Task<TransportQuoteSettings?> GetTransportAsync(CancellationToken ct = default)
+    private async Task<TransportConfiguration> ReadTransportAsync(CancellationToken ct) =>
+        await db.TransportConfigurations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct) ?? new();
+
+    public async Task<TransportQuoteSettings> GetTransportAsync(CancellationToken ct = default)
     {
-        var saved = await db.TransportConfigurations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct);
-        return saved is { GeocodingEnabled: true, OriginLatitude: not null, OriginLongitude: not null } &&
-            secrets.TryUnprotect(saved.ProtectedGeocodingKey, out var key)
-            ? new(saved.OriginLatitude.Value, saved.OriginLongitude.Value, key) : null;
+        var saved = await ReadTransportAsync(ct);
+        var codes = Codes(saved.FreeSettlementCodes);
+        var configured = codes.Length > 0 && ValidCodes(codes) && (await directory.FindManyAsync(codes, ct)).Count == codes.Length;
+        return new(saved.Enabled, saved.OutsideFee, saved.FreeCourierThreshold, saved.FreeCourierEnabled,
+            saved.OfferTransportFallback, configured ? saved.FreeSettlementCodes : string.Empty);
     }
 
     public async Task<string?> SaveAsync(ClaimsPrincipal actor, DeliverySettingsForm form, CancellationToken ct = default)
@@ -75,6 +109,9 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
         {
             var error = Validate(form);
             if (error != null) return error;
+            var codes = Codes(form.Transport.FreeSettlementCodes);
+            form.FreeSettlements = await directory.FindManyAsync(codes, ct);
+            if (form.FreeSettlements.Count != codes.Length) return InvalidSettlements;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await db.Database.ExecuteSqlRawAsync("""
                 DECLARE @r int;
@@ -87,9 +124,9 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
             var staff = await db.Users.AsNoTracking().SingleAsync(x => x.Id == userId, ct);
             var existing = await db.CourierConfigurations.ToListAsync(ct);
             foreach (var row in existing) await db.Entry(row).ReloadAsync(ct);
-            var origin = await db.TransportConfigurations.SingleOrDefaultAsync(x => x.Id == 1, ct);
-            if (origin != null) await db.Entry(origin).ReloadAsync(ct);
-            var before = Audit(existing, origin);
+            var transport = await db.TransportConfigurations.SingleOrDefaultAsync(x => x.Id == 1, ct);
+            if (transport != null) await db.Entry(transport).ReloadAsync(ct);
+            var before = Audit(existing, transport);
             var pending = new List<CourierConfiguration>();
             foreach (var (id, entry) in new[] { (1, form.Econt), (2, form.Speedy) })
             {
@@ -111,12 +148,7 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
                     return "За включване на куриер попълнете валиден API профил, парола и данни за подателя и услугата.";
                 pending.Add(next);
             }
-            if (Version(origin?.RowVersion) != form.Transport.ExpectedVersion) return Stale;
-            var protectedKey = form.Transport.RemoveGeocodingKey ? null : origin?.ProtectedGeocodingKey;
-            if (!string.IsNullOrEmpty(form.Transport.GeocodingKey)) protectedKey = secrets.Protect(form.Transport.GeocodingKey);
-            if (form.Transport.GeocodingEnabled && (!secrets.TryUnprotect(protectedKey, out _) ||
-                form.Transport.OriginLatitude == null || form.Transport.OriginLongitude == null))
-                return "За автоматичен собствен транспорт въведете потвърдени координати на отправната точка и Google Geocoding API ключ.";
+            if (Version(transport?.RowVersion) != form.Transport.ExpectedVersion) return Stale;
             foreach (var next in pending)
             {
                 var saved = existing.SingleOrDefault(x => x.Id == next.Id);
@@ -128,18 +160,20 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
                     saved.RowVersion = token;
                 }
             }
-            origin ??= new TransportConfiguration();
-            if (db.Entry(origin).State == EntityState.Detached) db.TransportConfigurations.Add(origin);
-            origin.OriginLatitude = form.Transport.OriginLatitude;
-            origin.OriginLongitude = form.Transport.OriginLongitude;
-            origin.GeocodingEnabled = form.Transport.GeocodingEnabled;
-            origin.ProtectedGeocodingKey = protectedKey;
+            transport ??= new TransportConfiguration();
+            if (db.Entry(transport).State == EntityState.Detached) db.TransportConfigurations.Add(transport);
+            transport.Enabled = form.Transport.Enabled;
+            transport.OutsideFee = form.Transport.OutsideFee;
+            transport.FreeCourierThreshold = form.Transport.FreeCourierThreshold;
+            transport.FreeCourierEnabled = form.Transport.FreeCourierEnabled;
+            transport.OfferTransportFallback = form.Transport.OfferTransportFallback;
+            transport.FreeSettlementCodes = string.Join(',', codes.Order(StringComparer.Ordinal));
             var actorName = string.IsNullOrWhiteSpace(staff.DisplayName) ? staff.UserName : staff.DisplayName;
             db.AccessAuditEvents.Add(new()
             {
                 ActorId = staff.Id, ActorName = actorName[..Math.Min(actorName.Length, 256)],
                 Action = "DeliverySettingsSaved", Target = "Delivery", TargetName = "Доставка",
-                BeforeJson = before, AfterJson = Audit(pending, origin), OccurredAtUtc = DateTime.UtcNow
+                BeforeJson = before, AfterJson = Audit(pending, transport), OccurredAtUtc = DateTime.UtcNow
             });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -153,7 +187,6 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
         {
             if (form.Econt != null) form.Econt.Password = null;
             if (form.Speedy != null) form.Speedy.Password = null;
-            if (form.Transport != null) form.Transport.GeocodingKey = null;
         }
     }
 
@@ -175,15 +208,24 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
         if (form.Speedy.UseSandbox) return "Тестова среда е налична само за Econt. За Speedy използвайте предоставения API профил.";
         if (form.Econt.Enabled && IsPublicDemoInProduction(1, form.Econt.UseSandbox, form.Econt.UserName))
             return "Публичният тестов API потребител iasp-dev работи само в тестовата среда на Econt. Изберете „Тестова среда“ или въведете реалния си API профил.";
-        var origin = form.Transport;
-        if (!ValidVersion(origin.ExpectedVersion)) return Stale;
-        if (origin.OriginLatitude.HasValue != origin.OriginLongitude.HasValue) return "Попълнете и двете координати на отправната точка.";
-        if (origin.OriginLatitude is { } lat && decimal.Round(lat, 7) != lat ||
-            origin.OriginLongitude is { } lon && decimal.Round(lon, 7) != lon) return "Координатите позволяват до 7 десетични знака.";
-        if (origin.RemoveGeocodingKey && !string.IsNullOrEmpty(origin.GeocodingKey)) return "Изберете въвеждане или премахване на API ключа.";
-        if (!string.IsNullOrEmpty(origin.GeocodingKey) && origin.GeocodingKey.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
-            return "Въведете API ключ без интервали или нови редове.";
+        var transport = form.Transport;
+        if (!ValidVersion(transport.ExpectedVersion)) return Stale;
+        if (!ValidAmount(transport.OutsideFee) || !ValidAmount(transport.FreeCourierThreshold))
+            return "Въведете цена и праг от 0 до 9 999 999 999,99 € с най-много два знака след десетичната запетая.";
+        if (!ValidCodes(Codes(transport.FreeSettlementCodes))) return InvalidSettlements;
         return null;
+    }
+
+    private static bool ValidAmount(decimal amount) => amount is >= 0 and <= 9999999999.99m && decimal.Round(amount, 2) == amount;
+
+    private const string InvalidSettlements = "Изберете населени места от картотеката без повторения.";
+
+    private static string[] Codes(string? value) => string.IsNullOrEmpty(value) ? [] : value.Split(',');
+
+    private static bool ValidCodes(string[] codes)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return codes.All(code => code.Length == 5 && code.All(char.IsAsciiDigit) && seen.Add(code));
     }
 
     public static string? ValidateCredentialTransition(CourierConfiguration? saved, CourierSettingsForm entry)
@@ -223,9 +265,10 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
         SenderName = row.SenderName, SenderPhone = row.SenderPhone, ServiceId = row.ServiceId
     };
     // Credentials and ciphertext are deliberately absent, including from configuration history.
-    private static string Audit(IEnumerable<CourierConfiguration> rows, TransportConfiguration? origin) => JsonSerializer.Serialize(new
+    private static string Audit(IEnumerable<CourierConfiguration> rows, TransportConfiguration? transport) => JsonSerializer.Serialize(new
     {
         Couriers = rows.Select(x => new { x.Id, x.Enabled, x.UseSandbox, x.SenderClientNumber, x.SenderOfficeCode, x.SenderName, x.SenderPhone, x.ServiceId, HasPassword = x.ProtectedPassword != null }),
-        Origin = origin == null ? null : new { origin.OriginLatitude, origin.OriginLongitude, origin.GeocodingEnabled, HasKey = origin.ProtectedGeocodingKey != null }
+        Transport = transport == null ? null : new { transport.Enabled, transport.OutsideFee, transport.FreeCourierThreshold,
+            transport.FreeCourierEnabled, transport.OfferTransportFallback, transport.FreeSettlementCodes }
     });
 }

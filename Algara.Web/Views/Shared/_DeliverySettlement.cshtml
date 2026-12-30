@@ -1,0 +1,29 @@
+﻿@using Algara.Web.Localization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<ShippingResources> T
+@{
+    // Keep the MVC field prefix, including the two independent destinations in a split.
+    var admin = ViewData.Model is Algara.Web.ViewModels.Admin.SplitDestination;
+    var cityId = admin ? Html.Id("City") : "delivery-city";
+    var listId = admin ? cityId + "-options" : "delivery-cities";
+    var statusId = cityId + "-status";
+}
+<label for="@cityId">@T["City"]</label>
+<div id="@(cityId)-picker" class="delivery-city-picker" data-settlements-url="@Url.Action("Settlements", "Shipping")">
+    @Html.TextBox("City", null, new {
+        id = cityId, @class = admin ? "form-control" : null, maxlength = 100, autocomplete = "off",
+        role = "combobox", aria_autocomplete = "list", aria_controls = listId,
+        aria_expanded = "false", aria_describedby = statusId
+    })
+    @Html.Hidden("SettlementCode")
+    @if (!admin)
+    {
+        <button type="button" id="delivery-city-toggle" aria-label="@T["ToggleCities"]" aria-controls="@listId" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+        </button>
+    }
+    <div id="@(cityId)-popup" class="delivery-city-popup" hidden>
+        <div id="@listId" role="listbox" aria-label="@T["City"]"></div>
+        <p id="@(cityId)-empty" class="small text-muted p-3 mb-0" hidden>@T["NoCitiesFound"]</p>
+    </div>
+</div>
+<p id="@statusId" class="delivery-city-status" role="status" data-loading="@T["CitiesLoading"]" data-error="@T["CitiesFailed"]" data-select="@T["ChooseCity"]" data-area="@T["SettlementArea"]"></p>

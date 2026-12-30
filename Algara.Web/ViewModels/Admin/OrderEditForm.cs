@@ -15,6 +15,7 @@ public sealed class OrderEditForm
     [StringLength(1000)] public string Reason { get; set; } = "";
     public bool CustomerAgreed { get; set; }
     [BindNever, ValidateNever] public Order Order { get; set; } = null!;
+    internal string? PreviewPayment { get; set; }
     [BindNever, ValidateNever] public decimal? PreviewTotal { get; set; }
     [BindNever, ValidateNever] public Services.Checkout.LeadEstimate? PreviewTiming { get; set; }
     [BindNever, ValidateNever] public decimal Paid { get; set; }
@@ -23,6 +24,7 @@ public sealed class OrderEditForm
     [BindNever, ValidateNever] public bool CourierDelivery { get; set; }
     [BindNever, ValidateNever] public bool Pickup { get; set; }
     [BindNever, ValidateNever] public IReadOnlyList<int> EnabledCouriers { get; set; } = [];
+    [BindNever, ValidateNever] public bool AllowOwnTransport { get; set; }
     [BindNever, ValidateNever] public IReadOnlyDictionary<string, Product> Services { get; set; } = new Dictionary<string, Product>();
 }
 

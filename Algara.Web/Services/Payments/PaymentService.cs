@@ -82,6 +82,7 @@ public sealed partial class PaymentService(ShopDbContext db, TimeProvider clock,
    if(o.Status==OrderStatus.Cancelled || amount>(sale?.Available ?? o.AmountDue-paid)) return "Сумата надвишава остатъка или поръчката е отказана. / Amount exceeds balance or order is cancelled.";
    var method=await db.PaymentMethods.SingleOrDefaultAsync(m=>m.N==f.MethodN && m.IsActive,ct);
    if(method==null)return "Изберете активен начин на плащане. / Select an active payment method.";
+   if(await CashReceiptRules.OrderErrorAsync(db,method.N,amount,[o.N],ct) is { } limit) return limit;
    methodName=method.Name;methodN=method.N;
   } else {
    if(f.Kind is not (PaymentEntryKind.Correction or PaymentEntryKind.Refund) || string.IsNullOrWhiteSpace(f.Note)) return "Посочете вид и причина за обратния запис. / A reversal needs a reason.";

@@ -26,6 +26,7 @@ namespace Algara.Identity.Data
         public DbSet<EmailOutboxMessage> EmailOutboxMessages { get; set; }
         public DbSet<CourierConfiguration> CourierConfigurations { get; set; }
         public DbSet<TransportConfiguration> TransportConfigurations { get; set; }
+        public DbSet<Settlement> Settlements { get; set; }
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
         {

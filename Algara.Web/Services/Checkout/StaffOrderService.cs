@@ -81,10 +81,10 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
     public static string Fingerprint(StaffOrderForm form, CartSnapshot cart, DeliveryQuote quote, string partnerSnapshot, string? linkVersion)
     {
         var destination = form.Destination;
-        var priced = CheckoutTokens.Fingerprint(cart,new CheckoutForm { Method=destination.Method,City=destination.City,
+        var priced = CheckoutTokens.Fingerprint(cart,new CheckoutForm { Method=destination.Method,SettlementCode=destination.SettlementCode,City=destination.City,
             PostalCode=destination.PostalCode,Address=destination.Address,OfficeCode=destination.OfficeCode },quote);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
-            priced, Services=form.InquiryN.HasValue?form.AgreedServices:form.Services, form.InquiryN,form.InquiryOfferN,form.InquiryVersion,quote.ServicesAmount,form.Storefront,form.CopiedFromOrderN,form.Channel,form.PartnerN,form.CustomerUserN,form.ContactName,form.Email,form.Phone,form.Reason,
+            priced, form.BankRequired, form.StorePos, Services=form.InquiryN.HasValue?form.AgreedServices:form.Services, form.InquiryN,form.InquiryOfferN,form.InquiryVersion,quote.ServicesAmount,form.Storefront,form.CopiedFromOrderN,form.Channel,form.PartnerN,form.CustomerUserN,form.ContactName,form.Email,form.Phone,form.Reason,
             form.Comment,form.InvoiceDetails,form.Specifications,destination.AddressDetails,partnerSnapshot,linkVersion
         }))));
     }
@@ -189,24 +189,47 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         var d=form.Destination;
         if(DeliveryQuoteService.IsOffice(d.Method)&&!string.IsNullOrWhiteSpace(d.City))
         {
-            var offices=await delivery.OfficesAsync(form.Cart,d.Method,d.City,ct);
+            var offices=await delivery.OfficesAsync(form.Cart,d.Method,d.City,ct,d.SettlementCode);
             if(offices.Success)d.Offices=offices.Offices;
         }
-        DeliveryQuoteResult result;
-        if(acceptedOffer?.DeliveryAmount is {} fixedDelivery && d.Method is DeliveryMethod.Pickup or DeliveryMethod.OwnTransport) {
-            if(d.Method==DeliveryMethod.Pickup && fixedDelivery!=0) return Fail("Договорената доставка не е нула. Променете и съгласувайте офертата за вземане от магазин.");
-            if(d.Method==DeliveryMethod.OwnTransport && (!DeliveryQuoteService.AllowsOwnTransport(form.Cart) || string.IsNullOrWhiteSpace(d.City) || string.IsNullOrWhiteSpace(d.Address) || d.City.Any(char.IsControl) || d.Address.Any(char.IsControl)))
-                return Fail("Проверете транспорта, населеното място и адреса.");
-            result=new(new DeliveryQuote(form.Cart.GoodsSubtotal,fixedDelivery,clock.GetUtcNow()));
-        } else result=await delivery.CalculateAsync(form.Cart,d.Method,d.City,d.PostalCode,d.Address,d.OfficeCode,ct);
+        if (d.Method == DeliveryMethod.Pickup && acceptedOffer?.DeliveryAmount is > 0)
+            return Fail("Договорената доставка не е нула. Променете и съгласувайте офертата за вземане от магазин.");
         var serviceInputs=acceptedOffer==null?form.Services:form.AgreedServices;
         var serviceRows=await BuildServiceRowsAsync(serviceInputs,acceptedOffer!=null,ct);
+        var servicesAmount = serviceRows.Sum(x => x.UnitPrice);
+        form.StorePos = false;
+        form.BankRequired = Payments.CashPaymentLimit.Reached(
+            form.Cart.GoodsSubtotal + servicesAmount + (acceptedOffer?.DeliveryAmount ?? 0m));
+        Task<DeliveryQuoteResult> QuoteAsync() => delivery.CalculateAsync(form.Cart,d.Method,d.City,d.PostalCode,d.Address,d.OfficeCode,ct,
+            payment:new CourierPayment(form.BankRequired, 0), settlementCode:d.SettlementCode, transportFallbackToken:d.TransportFallbackToken);
+        var result = await QuoteAsync();
+        if (!form.BankRequired && result.Quote is { } first &&
+            Payments.CashPaymentLimit.Reached(first.GoodsAmount + servicesAmount + (acceptedOffer?.DeliveryAmount ?? first.DeliveryAmount)))
+        {
+            form.BankRequired = true;
+            if (DeliveryQuoteService.Provider(d.Method).HasValue) result = await QuoteAsync();
+        }
+        if (d.Method != DeliveryMethod.OwnTransport || result.ErrorKey == "OwnTransportNotAllowed")
+            d.TransportFallbackToken = result.TransportFallbackToken;
         var resolvedServices=serviceRows.Select(i=>new AgreedService(i.ProductName!,i.UnitPrice,i.ServiceRole!,i.ProductN)).ToList();
         if(acceptedOffer==null) form.Services=resolvedServices; else form.AgreedServices=resolvedServices;
         if(result.Quote!=null) result=new(result.Quote with {
             DeliveryAmount=acceptedOffer?.DeliveryAmount??result.Quote.DeliveryAmount,
-            ServicesAmount=serviceRows.Sum(x=>x.UnitPrice) });
+            ServicesAmount=servicesAmount });
+        if (result.ErrorKey == "CashOnDeliveryLimit")
+            return Fail("Сумата надвишава лимита на Еконт за наложен платеж. Съгласувайте плащането с клиента.");
         if(result.Quote==null) return Fail("Доставката не може да бъде изчислена. Проверете транспорта, адреса и офиса.");
+        var merchantN = (int?)null;
+        if (form.BankRequired)
+        {
+            var policy = (await CheckoutPayment.PolicyAsync(db, form.Cart, d.Method, partner, ct))
+                .ForTotal(result.Quote.Total);
+            form.StorePos = policy.StorePosAvailable;
+            form.BankRequired = !form.StorePos;
+            if (form.BankRequired && !policy.BankAvailable) return Fail("За тази стойност е необходим банков превод. Проверете банковата сметка и активните начини на плащане.");
+            merchantN = policy.MerchantN;
+        }
+        else if (acceptedOffer != null) merchantN = (await TransferAccount.MerchantAsync(db, ct))?.N;
         OrderItem? deliveryRow=null;
         if(d.Method!=DeliveryMethod.Pickup) {
             var registry=await OrderServiceLines.LoadRegistryAsync(db,ct);
@@ -237,13 +260,15 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
             Comment=form.Comment?.Trim(),InvoiceDetails=form.InvoiceDetails?.Trim(),CreatedAt=now,
             DeliverySnapshot = DeliverySnapshotJson.Serialize(new
             {
-                d.Method, Currency = "EUR", Payment = "OnReceipt",
-                MerchantN = acceptedOffer == null ? null : (await TransferAccount.MerchantAsync(db, ct))?.N,
-                City = d.Method == DeliveryMethod.Pickup ? null : d.City,
+                d.Method, Currency = "EUR",
+                Payment = form.StorePos ? CheckoutPayment.StorePos : form.BankRequired ? CheckoutPayment.Transfer : CheckoutPayment.Receipt,
+                PaymentPlan = form.BankRequired || form.StorePos ? "v1" : null, MerchantN = merchantN,
+                SettlementCode = d.Method == DeliveryMethod.Pickup ? null : d.SettlementCode,
+                City = result.Quote.SettlementName,
                 PostalCode = d.Method == DeliveryMethod.Pickup ? null : d.PostalCode,
                 Address = d.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(d.Method) ? null : d.Address,
                 AddressDetails = d.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(d.Method) ? null : d.AddressDetails,
-                result.Quote.Office, result.Quote.ResolvedAddress, result.Quote.DistanceKm, result.Quote.IsTest
+                result.Quote.Office, result.Quote.IsTest
             }),DeliveryAmount=result.Quote.DeliveryAmount,TotalAmount=result.Quote.Total };
         foreach(var pair in form.Cart.Lines.Select((line,index)=>(line,index)))
         {

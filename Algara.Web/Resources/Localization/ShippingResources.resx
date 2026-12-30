@@ -21,45 +21,43 @@
   <data name="LoadOffices" xml:space="preserve"><value>Зареди офиси в населеното място</value></data>
   <data name="Office" xml:space="preserve"><value>Офис</value></data>
   <data name="SelectOffice" xml:space="preserve"><value>Изберете офис от списъка</value></data>
-  <data name="OwnPolicy" xml:space="preserve"><value>Разстоянието се изчислява по права линия от отправната точка в Пловдив до координатите на населеното място, а не до конкретната сграда. До 50 км включително: безплатно; над 50 км: 100 €. Качване и монтаж се уточняват и плащат отделно.</value></data>
-  <data name="GeocodingNotice" xml:space="preserve"><value>За изчислението на Google Maps се изпраща само населеното място, без подробния адрес.</value></data>
-  <data name="CourierPolicy" xml:space="preserve"><value>Куриерът е безплатен при стоки над 100 € след отстъпки. При сума до 100 € включително се начислява изчислената куриерска цена.</value></data>
   <data name="Calculate" xml:space="preserve"><value>Изчисли доставката</value></data>
   <data name="QuoteTitle" xml:space="preserve"><value>Предварително изчисление</value></data>
   <data name="Delivery" xml:space="preserve"><value>Доставка</value></data>
   <data name="Total" xml:space="preserve"><value>Общо</value></data>
-  <data name="Distance" xml:space="preserve"><value>Разстояние по права линия</value></data>
   <data name="QuoteTime" xml:space="preserve"><value>Изчислено на</value></data>
   <data name="QuoteNotice" xml:space="preserve"><value>Цената е към този момент. При промяна на количката или адреса изчислете отново. При бъдещото подаване на поръчка е нужна повторна проверка.</value></data>
   <data name="PaymentNotice" xml:space="preserve"><value>За изработка и доставка със собствен транспорт се изисква капаро преди потвърждаване, освен при договорено освобождаване. Остатъкът се плаща при получаване или в договорения с контрагента срок. Налична стока с лично получаване и обикновени куриерски поръчки не изискват капаро.</value></data>
   <data name="InvalidMethod" xml:space="preserve"><value>Изберете валиден начин на получаване.</value></data>
-  <data name="InvalidAddress" xml:space="preserve"><value>Въведете населено място и пълен адрес с номер. Пощенският код е по избор; ако го попълните, използвайте четири цифри.</value></data>
+  <data name="InvalidAddress" xml:space="preserve"><value>Изберете населено място от списъка и въведете пълен адрес с номер. Ако попълвате пощенски код, използвайте четири цифри.</value></data>
   <data name="ChooseOffice" xml:space="preserve"><value>Заредете офисите за населеното място и изберете конкретен офис.</value></data>
-  <data name="TransportUnavailable" xml:space="preserve"><value>Автоматичното изчисляване за собствен транспорт още не е настроено. Можете да изберете вземане от магазина или да се свържете с нас.</value></data>
-  <data name="AddressUnresolved" xml:space="preserve"><value>Не успяхме да разпознаем еднозначно населеното място в България. Проверете полето „Населено място“; при еднакви имена добавете област или община. Цена не е изчислена.</value></data>
-  <data name="CourierNotAllowed" xml:space="preserve"><value>Поне един артикул не позволява куриер. За цялата количка изберете собствен транспорт или вземане от магазина.</value></data>
+  <data name="TransportUnavailable" xml:space="preserve"><value>Доставката с наш транспорт в момента не е достъпна. Изберете друг начин на получаване или се свържете с нас.</value></data>
+  <data name="AddressUnresolved" xml:space="preserve"><value>Изберете населено място от списъка. При еднакви имена проверете общината и областта.</value></data>
+  <data name="CourierNotAllowed" xml:space="preserve"><value>Поне един артикул не позволява доставка с куриер. Изберете друг начин на получаване.</value></data>
   <data name="IncompleteParcels" xml:space="preserve"><value>Липсват пълни транспортни данни или броят колети надхвърля поддържаната калкулация. Свържете се с нас или изберете друг начин на получаване.</value></data>
   <data name="CourierUnavailable" xml:space="preserve"><value>Избраният куриер още не е настроен за автоматична калкулация. Изберете друг начин на получаване или се свържете с нас.</value></data>
   <data name="InvalidDestination" xml:space="preserve"><value>Куриерът не потвърди адреса/офиса. Проверете населеното място и адреса или заредете офисите отново.</value></data>
-  <data name="CourierFailed" xml:space="preserve"><value>Куриерът не върна надеждна цена. Опитайте отново по-късно или изберете друг начин на получаване. Не е начислена доставка.</value></data>
-  <data name="NoOffices" xml:space="preserve"><value>Не са намерени офиси. Въведете пълното име на населеното място.</value></data>
-  <data name="UnsupportedParcels" xml:space="preserve"><value>За този брой колети Еконт не поддържа автоматичната ни калкулация. Изберете Спиди, собствен транспорт или вземане от магазина.</value></data>
+  <data name="CourierFailed" xml:space="preserve"><value>Временно не можем да получим цена от куриера. Опитай отново след малко.</value></data>
+  <data name="NoOffices" xml:space="preserve"><value>За избраното населено място не са намерени офиси на този куриер. Можеш да избереш доставка до адрес.</value></data>
+  <data name="UnsupportedParcels" xml:space="preserve"><value>Куриерът не приема тази пратка с избрания начин на доставка. Избери друг начин на получаване.</value></data>
+  <data name="TransportAlternative" xml:space="preserve"><value>Можеш да избереш „Доставка от Алгара“. Ще преизчислим сумата за доставка до адрес.</value></data>
+  <data name="TransportRetry" xml:space="preserve"><value>След промяната избери отново доставка с куриер или вземане от магазина.</value></data>
+  <data name="StaffTransportAlternative" xml:space="preserve"><value>Може да изберете собствен транспорт до адрес и да изчислите доставката отново.</value></data>
   <data name="OfficeLookupUnavailable" xml:space="preserve"><value>Офисите на избрания куриер не са достъпни в момента. Изберете друг куриер или се свържете с нас.</value></data>
-  <data name="OfficeLookupFailed" xml:space="preserve"><value>Не успяхме да заредим офисите на избрания куриер. Опитайте отново по-късно или изберете друг куриер.</value></data>
-  <data name="InvalidOfficeCity" xml:space="preserve"><value>Проверете пълното име на населеното място и заредете офисите отново.</value></data>
+  <data name="OfficeLookupFailed" xml:space="preserve"><value>Временно не можем да заредим офисите на куриера. Опитай отново след малко.</value></data>
+  <data name="InvalidOfficeCity" xml:space="preserve"><value>Изберете населено място от списъка и заредете офисите отново.</value></data>
   <data name="OfficeLookupRejected" xml:space="preserve"><value>Куриерът не прие заявката за списъка с офиси. Изберете друг куриер или се свържете с нас.</value></data>
   <data name="OfficeLookupInvalidResponse" xml:space="preserve"><value>Полученият списък с офиси не може да бъде използван. Опитайте отново по-късно или се свържете с нас.</value></data>
   <data name="TestQuoteTitle" xml:space="preserve"><value>Тестово изчисление</value></data>
   <data name="TestQuoteNotice" xml:space="preserve"><value>Изчислено в тестовата среда на куриера. Показаната доставка и обща сума са за тест и не са валидна оферта за реална поръчка.</value></data>
 <data name="CitiesLoading" xml:space="preserve"><value>Зареждане на населени места…</value></data>
-<data name="CitiesFailed" xml:space="preserve"><value>Населените места не могат да се заредят. Изберете отново начина на доставка, за да опитате пак.</value></data>
-<data name="ChooseCity" xml:space="preserve"><value>Започнете да пишете и изберете населено място от списъка.</value></data>
+<data name="CitiesFailed" xml:space="preserve"><value>Не успяхме да заредим населените места. Натисни полето, за да опиташ отново.</value></data>
+<data name="ChooseCity" xml:space="preserve"><value>Започни да пишеш и избери населено място от списъка.</value></data>
   <data name="ToggleCities" xml:space="preserve"><value>Покажи или скрий населените места</value></data>
   <data name="NoCitiesFound" xml:space="preserve"><value>Няма намерени населени места.</value></data>
   <data name="OfficesLoading" xml:space="preserve"><value>Зареждане на офиси…</value></data>
   <data name="Optional" xml:space="preserve"><value>(незадължителен)</value></data>
-  <data name="GeocodingUnavailable" xml:space="preserve"><value>Услугата за намиране на населено място временно не е достъпна. Опитайте по-късно или се свържете с нас. Цена не е изчислена.</value></data>
-  <data name="OwnTransportNotAllowed" xml:space="preserve"><value>За количка само с артикули, позволяващи куриер, изберете куриер или вземане от магазина. Собствен транспорт не се предлага.</value></data>
+  <data name="OwnTransportNotAllowed" xml:space="preserve"><value>За тази количка не се предлага доставка с наш транспорт. Изберете друг начин на получаване.</value></data>
   <data name="CourierOnlyCart" xml:space="preserve"><value>Всички артикули позволяват куриер. Можете да изберете куриерска доставка или вземане от магазина.</value></data>
   <data name="DepositPercentLabel" xml:space="preserve"><value>Капаро</value></data>
   <data name="DepositExemptLabel" xml:space="preserve"><value>Освободен от капаро</value></data>
@@ -73,5 +71,12 @@
   <data name="ChooseCarrier" xml:space="preserve"><value>Избери куриер</value></data>
   <data name="DeliveryDestination" xml:space="preserve"><value>Място на доставка</value></data>
   <data name="CarrierOffice" xml:space="preserve"><value>Офис на {0}</value></data>
-  <data name="SingleParcelOnly" xml:space="preserve"><value>Доставката с Еконт е достъпна за един колет. Артикулите в тази количка се изпращат в няколко колета.</value></data>
+  <data name="PostalCodeRequired" xml:space="preserve"><value>Има няколко населени места с това име. Въведи пощенски код за доставка с куриер.</value></data>
+  <data name="SettlementArea" xml:space="preserve"><value>общ. {0}, обл. {1}</value></data>
+  <data name="RetryOffices" xml:space="preserve"><value>Зареди офисите отново</value></data>
+  <data name="CashOnDeliveryLimit" xml:space="preserve"><value>Сумата надвишава лимита на Еконт за наложен платеж. Избери банков превод, за да запазиш доставката с Еконт.</value></data>
+  <data name="CashOnDeliveryLimitNoBank" xml:space="preserve"><value>Сумата надвишава лимита на Еконт за наложен платеж. Свържи се с магазина, за да уточним плащането и доставката.</value></data>
+  <data name="CashPaymentLimit" xml:space="preserve"><value>При тази обща стойност плащането в брой и наложеният платеж не са достъпни. Избери банков превод.</value></data>
+  <data name="CashPaymentLimitNoBank" xml:space="preserve"><value>При тази обща стойност плащането в брой и наложеният платеж не са достъпни. Свържи се с магазина, за да уточним плащането.</value></data>
+  <data name="CashPaymentRestricted" xml:space="preserve"><value>При тази обща стойност плащането в брой и наложеният платеж не са достъпни.</value></data>
 </root>

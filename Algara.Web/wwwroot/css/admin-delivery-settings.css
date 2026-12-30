@@ -1,0 +1,63 @@
+﻿.delivery-settings { container-type:inline-size }
+.delivery-settings h3 { margin:0 }
+.delivery-settings .cfg-head { gap:8px 18px }
+.delivery-settings :is(.cfg-switch, .delivery-fee label, #free-picker label) { font-weight:600 }
+.delivery-settings .cfg-switch { justify-content:space-between; gap:16px }
+.delivery-settings small { font-size:13px; font-weight:400; margin-top:3px }
+.delivery-places, .delivery-fee, .delivery-rule { border-top:1px solid var(--admin-line); padding-top:14px; margin-top:14px }
+.delivery-fee { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 18px }
+.delivery-fee>div:first-child { flex:1 1 270px; min-width:0 }
+.delivery-fee .input-group { width:150px; max-width:100% }
+.delivery-fee input { text-align:right; font-variant-numeric:tabular-nums }
+.delivery-rule { width:100% }
+.delivery-places :is(#free-picker, .delivery-list, #free-empty) { margin-top:12px; border-radius:10px }
+#free-picker { background:var(--admin-soft); padding:14px }
+.free-filters { display:grid; grid-template-columns:1fr 1fr 1.25fr; gap:12px }
+.free-filters>* { min-width:0 }
+.free-filters :is(.input-group,.form-select) { margin-top:6px }
+.free-filters .input-group { flex-wrap:nowrap }
+#free-dropdown { background:white; color:var(--admin-accent); padding:0 12px; border:1px solid #d5d1cb }
+#free-dropdown[aria-expanded=true] .bi { display:block; transform:rotate(180deg) }
+#free-status { margin-top:8px }
+#free-visible { white-space:nowrap; flex:none }
+#free-menu { background:white; border:1px solid var(--admin-line); border-radius:8px; margin-top:8px }
+#free-results { overflow:auto; max-height:min(37vh,19rem); overscroll-behavior:contain }
+.free-check { display:flex; gap:10px; align-items:center; padding:10px 12px; min-height:44px; cursor:pointer }
+.free-check input { flex:none; height:18px; width:18px; accent-color:var(--admin-accent); cursor:pointer }
+#free-results .free-check { border-top:1px solid var(--admin-line); font-weight:500 }
+#free-results .free-check:is(:hover,:focus-within,:has(:checked)) { background:#f0f7f3 }
+#free-results small { margin:0 }
+.free-actions { margin-top:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.free-actions>span { margin-right:auto }
+.free-actions .btn-link { font-size:14px; padding-inline:4px }
+@container (width <= 760px) {
+    .free-filters { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .free-filters>div { grid-column:1/-1 }
+}
+@container (width <= 470px) {
+    #free-query::placeholder { font-size:13px }
+    #free-picker { padding:10px }
+    .free-filters { grid-template-columns:minmax(0,1fr) }
+    .free-actions .btn-primary { width:100% }
+    .free-check { padding:8px; gap:8px }
+}
+.delivery-list { overflow:auto; max-height:20rem; border:1px solid var(--admin-line) }
+.delivery-list table { width:100%; table-layout:fixed }
+.delivery-list :is(th,td) { text-align:left; padding:8px 12px; line-height:1.35 }
+.delivery-list th { font-weight:600 }
+.delivery-list thead { position:sticky; top:0; background:var(--admin-soft); color:var(--admin-muted); font-size:13px }
+.delivery-list tr+tr { border-top:1px solid var(--admin-line) }
+.delivery-list :is(th,td):last-child { width:56px; padding:3px; text-align:center }
+.delivery-list .btn { padding:8px 11px; color:var(--admin-muted) }
+.delivery-list .btn:is(:focus-visible, :hover) { color:var(--bs-danger); background:#fff0eb }
+@container (width <= 520px) {
+    .delivery-settings header .cfg-switch { width:100% }
+    .delivery-list :is(table,tbody) { display:block }
+    .delivery-list thead { display:none }
+    .delivery-list tr { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px; padding:10px }
+    .delivery-list :is(th,td) { display:block; grid-column:1; padding:0 }
+    .delivery-list td:not(:last-child) { font-size:13px; color:var(--admin-muted) }
+    .delivery-list td:nth-child(2)::before { content:"Община " }
+    .delivery-list td:nth-child(3)::before { content:"Област " }
+    .delivery-list td:last-child { grid-column:2; grid-row:1/4; width:auto; align-self:center }
+}

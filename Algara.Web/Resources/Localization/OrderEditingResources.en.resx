@@ -93,4 +93,5 @@
   <data name="AvailabilityUnknown" xml:space="preserve"><value>unknown</value></data>
   <data name="AgreementHelp" xml:space="preserve"><value>Review the calculated total first to enable this checkbox.</value></data>
   <data name="WarehouseReservation" xml:space="preserve"><value>These units have a warehouse reservation. Release it in Reconciliation before changing or removing the line.</value></data>
+  <data name="CashPaymentLimit" xml:space="preserve"><value>The revised total cannot be paid in cash or collected on delivery. Agree a bank transfer with the customer before changing the order.</value></data>
 </root>

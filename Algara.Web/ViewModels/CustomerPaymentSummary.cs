@@ -27,6 +27,7 @@ public sealed class CustomerPaymentSummary
 
     public string CollectionKey => Plan.IsBank ? "PayBalance" : Plan.Method switch
     {
+        DeliveryMethod.Pickup when Plan.IsPickupPos => "StorePos",
         DeliveryMethod.Pickup => "CashDesk",
         DeliveryMethod.OwnTransport => "CashTeam",
         _ => "PayCourier"

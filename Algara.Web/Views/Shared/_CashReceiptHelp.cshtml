@@ -1,0 +1,14 @@
+﻿@using Algara.Web.Services.Payments
+@{
+    var threshold = CashPaymentLimit.Threshold.ToString("N2");
+}
+<small class="form-text d-block">
+    @if (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en")
+    {
+        <text>Cash and COD require an order or invoice total below @threshold €. Split orders are checked separately. For related payments on the same basis, check their combined value.</text>
+    }
+    else
+    {
+        <text>За плащане в брой или с наложен платеж стойността на поръчката или фактурата трябва да е под @threshold €. Разделените поръчки се проверяват поотделно. При свързани плащания на едно основание проверете общата им стойност.</text>
+    }
+</small>

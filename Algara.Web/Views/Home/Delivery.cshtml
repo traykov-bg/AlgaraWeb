@@ -1,5 +1,4 @@
-﻿@using Algara.Web.Services.Shipping
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
+﻿@inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.CatalogResources> T
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Algara.Web.Localization.InformationResources> Info
 @using Algara.Web.ViewModels
 @inject Algara.Web.Services.Checkout.LeadTimes LeadTimes
@@ -37,16 +36,6 @@
                     <div class="ixKicker">@T["DeliveryToAddress"]</div>
                     <h2 id="vanTitle">@T["DeliveryOwnTransportTitle"]</h2>
                     <p>@T["DeliveryOwnTransportEligibility"]</p>
-                    <dl>
-                        <div>
-                            <dt>@T["DeliveryWithinRadius", DeliveryQuoteService.FreeTransportRadiusKm]</dt>
-                            <dd>@T["DeliveryFree"]</dd>
-                        </div>
-                        <div>
-                            <dt>@T["DeliveryBeyondRadius", DeliveryQuoteService.FreeTransportRadiusKm]</dt>
-                            <dd>@T["DeliveryPrice", DeliveryQuoteService.OwnTransportFee]</dd>
-                        </div>
-                    </dl>
                     <a class="ixText" asp-controller="Home" asp-action="Contact" asp-route-topic="delivery">
                         @T["DeliveryQuestion"] <partial name="_InfoIcon" model='"arrow"' />
                     </a>
@@ -59,16 +48,6 @@
                     <div class="ixKicker">@T["DeliverySmallParcels"]</div>
                     <h2 id="courierTitle">@T["DeliveryCourierTitle"]</h2>
                     <p>@T["DeliveryCourierEligibility"]</p>
-                    <dl>
-                        <div>
-                            <dt>@T["DeliveryUpToThreshold", DeliveryQuoteService.FreeCourierThreshold]</dt>
-                            <dd>@T["DeliveryCourierRate"]</dd>
-                        </div>
-                        <div>
-                            <dt>@T["DeliveryAboveThreshold", DeliveryQuoteService.FreeCourierThreshold]</dt>
-                            <dd>@T["DeliveryFree"]</dd>
-                        </div>
-                    </dl>
                     <a class="ixText" asp-controller="Product" asp-action="Index">
                         @T["DeliveryBrowseCatalog"] <partial name="_InfoIcon" model='"arrow"' />
                     </a>

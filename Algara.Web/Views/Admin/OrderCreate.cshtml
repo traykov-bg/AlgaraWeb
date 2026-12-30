@@ -9,9 +9,14 @@
     ViewData["Title"] = agreed ? $"Поръчка от запитване № {Model.InquiryN}" :
         Model.CopiedFromOrderN.HasValue ? $"Копие на поръчка № {Model.CopiedFromOrderN}" : "Нова служебна поръчка";
     ViewData["EnabledCouriers"] = Model.EnabledCouriers;
+    ViewData["AllowOwnTransport"] = Model.AllowOwnTransport;
+    ViewData["EcontSandbox"] = Model.EcontSandbox;
     var preview = Model.Quote != null && Model.PreviewToken != null;
 }
-@section Styles { <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" /> }
+@section Styles {
+    <link rel="stylesheet" href="~/css/admin-order-editor.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/delivery-quote.css" asp-append-version="true" />
+}
 <div class="aw-heading"><h1>@ViewData["Title"]</h1></div>
 <div class="oe" data-admin-editor>
     <div class="oe-notice">
@@ -297,8 +302,9 @@
             var quote = Model.Quote!;
             <section class="oe-builder" data-preview tabindex="-1">
                 <h2>Преглед преди запис</h2>
+                @if (Model.BankRequired) { <p class="alert alert-info">Плащане с банков превод за цялата сума. Съгласувайте с клиента преди запис.</p> }
                 @if (quote.IsTest) { <p class="alert alert-warning">TEST — Тестова куриерска цена (Development). Записът създава поръчка в текущата база и при имейл подготвя TEST уведомление.</p> }
-                <p class="oe-hint">@quote.ResolvedAddress @quote.Office?.Name @quote.Office?.Address</p>
+                <p class="oe-hint">@quote.Office?.Name @quote.Office?.Address</p>
                 <dl class="aw-labels">
                     <div><dt>Стоки</dt><dd>@quote.GoodsAmount.ToString("N2") €</dd></div>
                     <div><dt>Услуги</dt><dd>@quote.ServicesAmount.ToString("N2") €</dd></div>
@@ -339,6 +345,7 @@
 @section Scripts {
     <script src="~/js/order-editing.js" asp-append-version="true"></script>
     <script src="~/js/admin-order-editor.js" asp-append-version="true"></script>
+    <script src="~/js/delivery-quote.js" asp-append-version="true"></script>
     <script src="~/js/staff-order.js" asp-append-version="true"></script>
     <script src="~/js/admin-form-errors.js" asp-append-version="true"></script>
 }

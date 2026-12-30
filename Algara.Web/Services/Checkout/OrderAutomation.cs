@@ -16,13 +16,9 @@ public static class OrderAutomation
 
     internal static OrderPaymentAssessment Assess(Order order, decimal paid, bool exempt)
     {
-        var choice = CheckoutPayment.Choice(order);
+        var choice = CheckoutPayment.Choice(order, includeStaff: true);
         var snapshot = OrderSnapshotJson.Read(order.DeliverySnapshot);
-        // Staff orders (including proforma conversions) record OnReceipt without a
-        // storefront checkout version. Don't infer payment terms for historic orders.
-        var staff = order.CreatedByStaffId != null && snapshot.Method() != null &&
-            snapshot.Text("Payment") == CheckoutPayment.Receipt && snapshot.Text("PaymentPlan") == null;
-        var known = (choice != null || staff) && order.DepositPercent is >= 0m and <= 100m &&
+        var known = choice != null && order.DepositPercent is >= 0m and <= 100m &&
             snapshot.Field("IsTest").ValueKind != JsonValueKind.True;
         var fullTransfer = choice == CheckoutPayment.Transfer;
         var required = known ? fullTransfer ? order.AmountDue : PaymentRules.Deposit(order, exempt) : 0m;

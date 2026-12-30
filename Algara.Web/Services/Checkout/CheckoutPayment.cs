@@ -52,19 +52,32 @@ internal static class TransferAccount
 internal static class CheckoutPayment
 {
     internal const string Receipt = "OnReceipt";
+    internal const string StorePos = "StorePos";
     internal const string Transfer = "BankTransfer";
     internal const string Split = "BankSplit";
     internal const string OnlineCard = "OnlineCard";
 
-    internal static bool Supported(string? choice) => choice is Receipt or Transfer or Split;
+    internal static bool Supported(string? choice) => choice is Receipt or StorePos or Transfer or Split;
     internal static bool Bank(string? choice) => choice is Transfer or Split;
 
-    internal static string? Choice(Order order)
+    internal static string? Choice(Order order, bool includeStaff = false)
     {
         var data = OrderSnapshotJson.Read(order.DeliverySnapshot);
         var choice = data.Text("Payment");
-        if (!Supported(choice) || data.Method() == null) return null;
-        return data.Text("PaymentPlan") == "v1" || order.InquiryN > 0 && order.InquiryOfferN > 0 ? choice : null;
+        if (!Supported(choice) || data.Method() is not { } method ||
+            choice == StorePos && method != DeliveryMethod.Pickup) return null;
+        var plan = data.Text("PaymentPlan");
+        // Staff orders and proformas may specify OnReceipt without a storefront payment plan.
+        if (includeStaff && order.CreatedByStaffId != null && plan == null && choice == Receipt) return Receipt;
+        return plan == "v1" || order.InquiryN > 0 && order.InquiryOfferN > 0 ? choice : null;
+    }
+
+    // A revised on-receipt agreement follows the destination. Never move a bank agreement to collection.
+    internal static string? RevisedChoice(string? choice, DeliveryMethod method, decimal total, bool posActive)
+    {
+        if (choice is not (Receipt or StorePos)) return choice;
+        if (method != DeliveryMethod.Pickup) return Receipt;
+        return choice == StorePos || posActive && Payments.CashPaymentLimit.Reached(total) ? StorePos : Receipt;
     }
 
     internal static CourierPayment RevisedCourier(Order order, decimal received, decimal services, bool manufacture)
@@ -83,29 +96,54 @@ internal static class CheckoutPayment
     {
         var policy = await db.PaymentPolicies.AsNoTracking().SingleAsync(p => p.N == 1, ct);
         // IDs from the seeded accounting catalogue are stable even if labels are translated or renamed.
-        var active = await db.PaymentMethods.Where(m => m.IsActive && (m.N == 1 || m.N == 2 || m.N == 4))
+        var active = await db.PaymentMethods.Where(m => m.IsActive && (m.N == 1 || m.N == 2 || m.N == 3 || m.N == 4))
             .Select(m => m.N).ToListAsync(ct);
         var merchant = await TransferAccount.MerchantAsync(db, ct);
         bool required = RequiresDeposit(cart, method);
-        return new(required, policy.DepositPercent, required && partner?.DepositExempt == true,
-            active.Contains(2) && TransferAccount.Valid(merchant?.TransferRecipient, merchant?.TransferIban),
+        var bank = active.Contains(2) && TransferAccount.Valid(merchant?.TransferRecipient, merchant?.TransferIban);
+        var pickupDeposit = RequiresDeposit(cart, DeliveryMethod.Pickup) && partner?.DepositExempt != true
+            ? policy.DepositPercent : 0m;
+        return new(required, policy.DepositPercent, required && partner?.DepositExempt == true, bank,
             active.Contains(DeliveryQuoteService.Provider(method).HasValue ? 4 : 1),
             Convert.ToBase64String(policy.RowVersion) + "/" + merchant?.N + "/" +
-                Convert.ToBase64String(merchant?.RowVersion ?? []), partner?.N, merchant?.N);
+                Convert.ToBase64String(merchant?.RowVersion ?? []), partner?.N, merchant?.N)
+        {
+            Pickup = method == DeliveryMethod.Pickup,
+            // A deposit still needs a bank transfer. The terminal is for the balance at collection.
+            PickupPosEnabled = active.Contains(3) && (pickupDeposit == 0m || bank && pickupDeposit < 100m)
+        };
     }
 }
 
 internal sealed record CheckoutPaymentPolicy(bool Required, decimal Percent, bool Exempt,
     bool BankAvailable, bool ReceiptAvailable, string Version, int? PartnerN, int? MerchantN = null)
 {
+    internal bool CashRestricted { get; init; }
+    internal bool Pickup { get; init; }
+    internal bool PickupPosEnabled { get; init; }
+    internal bool StorePosAvailable => CashRestricted && Pickup && PickupPosEnabled;
+
+    internal CheckoutPaymentPolicy ForTotal(decimal total) =>
+        Payments.CashPaymentLimit.Reached(total) ? this with { CashRestricted = true, ReceiptAvailable = false } : this;
+
+    internal string? CashError(string choice)
+    {
+        if (choice == CheckoutPayment.StorePos)
+            return StorePosAvailable ? null : "Changed";
+        if (!CashRestricted) return null;
+        if (!BankAvailable) return "CashPaymentLimitNoBank";
+        return CheckoutPayment.Bank(choice) ? null : "CashPaymentLimit";
+    }
+
     internal decimal Rate => Required && !Exempt ? Percent : 0m;
     internal decimal Deposit(decimal total) => CourierPayment.Minimum(total, Rate);
-    internal bool Available => BankAvailable || ReceiptAvailable && Rate == 0;
+    internal bool Available => BankAvailable || (ReceiptAvailable || StorePosAvailable) && Rate == 0;
 
     // Preview can change a no-longer-applicable selection. Submit must match it exactly.
     internal string Normalize(string choice, decimal? total = null)
     {
         if (Rate == 100m || total is > 0m && Deposit(total.Value) >= total) return CheckoutPayment.Transfer;
+        if (choice == CheckoutPayment.StorePos && StorePosAvailable) return choice;
         if (!BankAvailable) return CheckoutPayment.Receipt;
         if (choice == CheckoutPayment.Split && Rate == 0m ||
             choice == CheckoutPayment.Receipt && !ReceiptAvailable) return CheckoutPayment.Transfer;

@@ -11,10 +11,21 @@ namespace Algara.Web.Controllers;
 [RequirePermission(PermissionCatalog.Settings.Manage)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("admin/settings/delivery")]
-public sealed class AdminDeliverySettingsController(DeliverySettingsService settings) : Controller
+public sealed class AdminDeliverySettingsController(DeliverySettingsService settings, ISettlementDirectory directory) : Controller
 {
     [HttpGet("")]
     public async Task<IActionResult> Index() => View(await settings.GetFormAsync(HttpContext.RequestAborted));
+
+    [HttpGet("settlements")]
+    public async Task<IActionResult> Settlements(string? region, string? municipality, string? term, CancellationToken ct = default)
+    {
+        var (municipalities, places) = await directory.BrowseAsync(region, municipality, term, ct);
+        return Json(new
+        {
+            municipalities,
+            places = places.Select(s => new { s.Code, s.Name, s.Type, s.Municipality, s.Region })
+        });
+    }
 
     [HttpPost(""), ValidateAntiForgeryToken]
     public async Task<IActionResult> Index(DeliverySettingsForm form)
@@ -43,20 +54,22 @@ public sealed class AdminDeliverySettingsController(DeliverySettingsService sett
         {
             form.Econt.Password = null;
             form.Speedy.Password = null;
-            form.Transport.GeocodingKey = null;
-            foreach (var key in ModelState.Keys.Where(k => k.EndsWith(".Password", StringComparison.OrdinalIgnoreCase) ||
-                         k.EndsWith(".GeocodingKey", StringComparison.OrdinalIgnoreCase)).ToArray())
+            foreach (var key in ModelState.Keys.Where(k => k.EndsWith(".Password", StringComparison.OrdinalIgnoreCase)).ToArray())
             {
                 var hadError = ModelState[key]?.Errors.Count > 0;
                 ModelState.Remove(key);
-                if (hadError) ModelState.AddModelError(string.Empty, "Проверете и въведете отново API паролата (до 1000 знака) или ключа (до 1024 знака).");
+                if (hadError) ModelState.AddModelError(string.Empty, "Проверете и въведете отново API паролата (до 1000 знака).");
             }
         }
-        var saved = await settings.GetFormAsync(HttpContext.RequestAborted);
-        form.Econt.HasReadablePassword = saved.Econt.HasReadablePassword;
-        form.Speedy.HasReadablePassword = saved.Speedy.HasReadablePassword;
-        form.Transport.HasReadableKey = saved.Transport.HasReadableKey;
-        form.History = saved.History;
+        const string codes = "Transport.FreeSettlementCodes";
+        var restoreCodes = ModelState.TryGetValue(codes, out var selection) && selection.Errors.Count > 0;
+        if (restoreCodes)
+        {
+            // Never render an oversized hidden field as a table or lose the saved list on a partial post.
+            ModelState.Remove(codes);
+            ModelState.AddModelError(string.Empty, "Списъкът с населени места е непълен или невалиден. Възстановен е записаният списък.");
+        }
+        await settings.ReloadFormAsync(form, restoreCodes, HttpContext.RequestAborted);
         return View(form);
     }
 }

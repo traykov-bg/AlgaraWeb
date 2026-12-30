@@ -6,6 +6,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<OrderEditingResources> E
 @{
     var couriers = (IReadOnlyList<int>)ViewData["EnabledCouriers"]!;
+    var ownTransport = ViewData["AllowOwnTransport"] is true;
     var staff = ViewData.TemplateInfo.HtmlFieldPrefix == "Destination";
     var officeDelivery = DeliveryQuoteService.IsOffice(Model.Method);
 }
@@ -20,19 +21,26 @@
             @foreach (var method in Enum.GetValues<DeliveryMethod>())
             {
                 var provider = DeliveryQuoteService.Provider(method);
-                var enabled = provider == null || couriers.Contains((int)provider.Value);
+                var enabled = method == DeliveryMethod.OwnTransport ? ownTransport
+                    : provider == null || couriers.Contains((int)provider.Value);
+                var test = enabled && provider == Algara.Web.Services.Shipping.Carriers.CourierProvider.Econt && ViewData["EcontSandbox"] is true;
                 if (enabled || method == Model.Method)
                 {
-                    <option value="@((int)method)">@S[method.ToString()]@(!enabled ? " · " + E["Unavailable"].Value : "")</option>
+                    <option value="@((int)method)">@S[method.ToString()]@(!enabled ? " · " + E["Unavailable"].Value : test ? " · " + S["TestQuoteTitle"].Value : "")</option>
                 }
             }
         </select>
         <span asp-validation-for="Method" class="text-danger"></span>
+        <input type="hidden" name="@Html.NameFor(m => m.TransportFallbackToken)" value="@Model.TransportFallbackToken" data-transport-fallback />
+        @if (ownTransport && !string.IsNullOrEmpty(Model.TransportFallbackToken))
+        {
+            <p class="oe-hint" data-fallback-notice hidden="@(Model.Method is DeliveryMethod.OwnTransport or DeliveryMethod.Pickup)">@S["StaffTransportAlternative"]</p>
+        }
     </div>
     <div data-city hidden="@(Model.Method == DeliveryMethod.Pickup)">
-        <label asp-for="City">@S["City"]</label>
-        <input asp-for="City" class="form-control" maxlength="100" />
+        <partial name="_DeliverySettlement" />
         <span asp-validation-for="City" class="text-danger"></span>
+        <span asp-validation-for="SettlementCode" class="text-danger"></span>
     </div>
     <div class="oe-wide" data-staff-office hidden="@(!officeDelivery)">
         <label asp-for="OfficeCode">@S["Office"]</label>

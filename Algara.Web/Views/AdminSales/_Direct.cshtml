@@ -59,4 +59,8 @@
                value="@input.DueOn?.ToString("yyyy-MM-dd")" class="form-control" required disabled="@(!hasBalance)" />
     </label>
 </div>
+@if (canPay)
+{
+    <partial name="_CashReceiptHelp" />
+}
 <p class="sale-remainder" data-sale-remainder aria-live="polite"></p>

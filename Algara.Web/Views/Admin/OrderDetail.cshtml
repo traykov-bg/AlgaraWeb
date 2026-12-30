@@ -307,7 +307,8 @@
                     {
                         var courier = Algara.Web.Services.Shipping.DeliveryQuoteService.Provider(payment.Method).HasValue;
                         var how = payment.IsBank ? "Банков превод" : courier ? "Наложен платеж" :
-                            payment.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "В брой на касата" : "В брой на екипа";
+                            payment.IsPickupPos ? "С карта на ПОС терминал в магазина" :
+                            payment.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "На място в магазина" : "В брой на екипа";
                         <div class="mb-3 p-3 border rounded-3 bg-light">
                             <strong>@(payment.Choice == "BankSplit" ? "Банков превод на две части" : how)</strong>
                             @if (payment.BankDue > 0)
@@ -318,6 +319,10 @@
                                 {
                                     <div class="text-danger">Проверете банковите данни на собствената фирма в „Контрагенти“.</div>
                                 }
+                            }
+                            @if (payment.IsPickupPos && payment.Remaining > payment.BankDue)
+                            {
+                                <div>За плащане на ПОС · <b>@((payment.Remaining - payment.BankDue).ToString("N2")) €</b></div>
                             }
                             @if (courier)
                             {

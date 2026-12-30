@@ -140,13 +140,12 @@ try
     builder.Services.AddScoped<Algara.Web.Services.Checkout.GuestOrderLinkService>();
     builder.Services.AddHostedService<Algara.Web.Services.Checkout.ReservationExpiryWorker>();
     builder.Services.AddSingleton<Algara.Web.Services.Shipping.DeliverySecretProtector>();
+    builder.Services.AddScoped<Algara.Web.Services.Shipping.ISettlementDirectory, Algara.Web.Services.Shipping.SettlementDirectory>();
+    builder.Services.AddScoped<Algara.Web.Services.Shipping.ISettlementLookup>(sp => sp.GetRequiredService<Algara.Web.Services.Shipping.ISettlementDirectory>());
     builder.Services.AddScoped<Algara.Web.Services.Shipping.DeliverySettingsService>();
     builder.Services.AddScoped<Algara.Web.Services.Shipping.IDeliverySettingsReader>(sp => sp.GetRequiredService<Algara.Web.Services.Shipping.DeliverySettingsService>());
     builder.Services.AddScoped<Algara.Web.Services.Shipping.DeliveryQuoteService>();
     builder.Services.AddHttpClient<Algara.Web.Services.Shipping.Carriers.ICourierGateway, Algara.Web.Services.Shipping.Carriers.CourierGateway>()
-        .RemoveAllLoggers()
-        .ConfigurePrimaryHttpMessageHandler(Algara.Web.Services.Shipping.Carriers.CourierGateway.CreateHandler);
-    builder.Services.AddHttpClient<Algara.Web.Services.Shipping.IAddressGeocoder, Algara.Web.Services.Shipping.GoogleAddressGeocoder>()
         .RemoveAllLoggers()
         .ConfigurePrimaryHttpMessageHandler(Algara.Web.Services.Shipping.Carriers.CourierGateway.CreateHandler);
     builder.Services.AddRateLimiter(options =>

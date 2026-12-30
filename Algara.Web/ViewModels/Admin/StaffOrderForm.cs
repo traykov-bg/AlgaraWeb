@@ -43,12 +43,17 @@ public sealed class StaffOrderForm
     [StringLength(100)] public string? PartnerSearch { get; set; }
     [BindNever, ValidateNever] public CartSnapshot Cart { get; set; } = new();
     [BindNever, ValidateNever] public DeliveryQuote? Quote { get; set; }
+    [BindNever, ValidateNever] public bool BankRequired { get; set; }
+    [BindNever, ValidateNever] public bool StorePos { get; set; }
     [BindNever, ValidateNever] public string? Error { get; set; }
     [BindNever, ValidateNever] public Partner? Partner { get; set; }
     [BindNever, ValidateNever] public List<Partner> Partners { get; set; } = [];
     [BindNever, ValidateNever] public List<Product> Products { get; set; } = [];
     [BindNever, ValidateNever] public List<StaffOrderCustomer> Customers { get; set; } = [];
     [BindNever, ValidateNever] public IReadOnlyList<int> EnabledCouriers { get; set; } = [];
+    [BindNever, ValidateNever] public bool AllowOwnTransport { get; set; }
+    [BindNever, ValidateNever] public bool CanOfferFallback { get; set; }
+    [BindNever, ValidateNever] public bool EcontSandbox { get; set; }
 
     public void ChangePartner(int partnerN)
     {

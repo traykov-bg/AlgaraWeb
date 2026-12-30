@@ -10,7 +10,7 @@ namespace Algara.Web.Services.Shipping.Carriers;
 /// Read-only courier integration: office nomenclatures and calculation only.
 /// Register its HttpClient with CreateHandler so redirects never forward credentials.
 /// </summary>
-public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
+public sealed partial class CourierGateway(HttpClient client, ISettlementLookup settlements) : ICourierGateway
 {
     public const int MaxQuoteParcels = 500;
     public const int MaxResponseBytes = 4 * 1024 * 1024;
@@ -43,32 +43,23 @@ public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
         };
     }
 
-    public async Task<CourierOfficeResult> GetOfficeCitiesAsync(CourierConnection connection, CancellationToken cancellationToken = default)
-    {
-        if (!IsConfigured(connection, false))
-            return CourierOfficeResult.Failure(CourierErrorCode.NotConfigured);
-        try { return connection.Provider == CourierProvider.Econt
-            ? await GetEcontOfficesAsync(connection, string.Empty, cancellationToken, true)
-            : await GetSpeedyOfficesAsync(connection, string.Empty, cancellationToken, true); }
-        catch (CourierRequestException ex) { return CourierOfficeResult.Failure(ex.ErrorCode); }
-        catch (JsonException) { return CourierOfficeResult.Failure(CourierErrorCode.InvalidResponse); }
-        catch (HttpRequestException) { return CourierOfficeResult.Failure(CourierErrorCode.Unavailable); }
-        catch (IOException) { return CourierOfficeResult.Failure(CourierErrorCode.Unavailable); }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        { return CourierOfficeResult.Failure(CourierErrorCode.Unavailable); }
-    }
-
     public async Task<CourierOfficeResult> GetOfficesAsync(CourierConnection connection, string city,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? settlementCode = null)
     {
         if (!IsConfigured(connection, false)) return CourierOfficeResult.Failure(CourierErrorCode.NotConfigured);
-        if (!IsText(city, 100) || city.Trim().Length < 2)
-            return CourierOfficeResult.Failure(CourierErrorCode.InvalidDestination);
+        var (valid, match) = await ResolveCityAsync(city, settlementCode, cancellationToken);
+        if (!valid) return CourierOfficeResult.Failure(CourierErrorCode.InvalidDestination);
+        return await FetchOfficesAsync(connection, city, match, cancellationToken);
+    }
+
+    private async Task<CourierOfficeResult> FetchOfficesAsync(CourierConnection connection, string city,
+        SettlementMatch? match, CancellationToken cancellationToken)
+    {
         try
         {
             return connection.Provider == CourierProvider.Econt
-                ? await GetEcontOfficesAsync(connection, city.Trim(), cancellationToken)
-                : await GetSpeedyOfficesAsync(connection, city.Trim(), cancellationToken);
+                ? await GetEcontOfficesAsync(connection, city.Trim(), match, cancellationToken)
+                : await GetSpeedyOfficesAsync(connection, city.Trim(), match, cancellationToken);
         }
         catch (CourierRequestException ex) { return CourierOfficeResult.Failure(ex.ErrorCode); }
         catch (JsonException) { return CourierOfficeResult.Failure(CourierErrorCode.InvalidResponse); }
@@ -78,12 +69,17 @@ public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
         { return CourierOfficeResult.Failure(CourierErrorCode.Unavailable); }
     }
 
+    internal static bool SupportsParcelCount(CourierProvider provider, int count) =>
+        provider is CourierProvider.Econt or CourierProvider.Speedy && count is > 0 and <= MaxQuoteParcels;
+
     public async Task<CourierQuoteResult> CalculateAsync(CourierConnection connection, CourierQuoteRequest request,
         CancellationToken cancellationToken = default)
     {
         if (!IsConfigured(connection)) return CourierQuoteResult.Failure(CourierErrorCode.NotConfigured);
-        if (!ValidDestination(request.Destination)) return CourierQuoteResult.Failure(CourierErrorCode.InvalidDestination);
-        if (request.Parcels is not { Count: > 0 and <= MaxQuoteParcels } ||
+        var (valid, match) = await ResolveCityAsync(request.Destination.City, request.Destination.SettlementCode, cancellationToken);
+        if (!valid || !ValidDestination(request.Destination, match))
+            return CourierQuoteResult.Failure(CourierErrorCode.InvalidDestination);
+        if (request.Parcels == null || !SupportsParcelCount(connection.Provider, request.Parcels.Count) ||
             request.Parcels.Any(p => p.WeightKg is <= 0 or > 100000 ||
                 p.WidthCm is <= 0 or > 100000 || p.HeightCm is <= 0 or > 100000 || p.DepthCm is <= 0 or > 100000) ||
             request.GoodsAmount is <= 0 or > 1_000_000_000m ||
@@ -91,18 +87,12 @@ public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
             decimal.Round(request.CashOnDelivery, 2) != request.CashOnDelivery)
             return CourierQuoteResult.Failure(CourierErrorCode.InvalidParcels);
 
-        // Econt documents per-pack dimensions explicitly for pallets, but PACK
-        // dimensions at shipment level. Do not fabricate a combined box or quote
-        // multiple PACKs by weight alone; Speedy supports the complete parcel list.
-        if (connection.Provider == CourierProvider.Econt && request.Parcels.Count != 1)
-            return CourierQuoteResult.Failure(CourierErrorCode.UnsupportedParcels);
-
         // A posted identifier alone is not an office selection. Recheck current carrier
         // nomenclatures, including the OFFICE (not locker) restriction, before every quote.
         CourierOffice? selectedOffice = null;
         if (!string.IsNullOrEmpty(request.Destination.OfficeCode))
         {
-            var offices = await GetOfficesAsync(connection, request.Destination.City, cancellationToken);
+            var offices = await FetchOfficesAsync(connection, request.Destination.City, match, cancellationToken);
             if (!offices.Success) return CourierQuoteResult.Failure(offices.ErrorCode!.Value);
             selectedOffice = offices.Offices.FirstOrDefault(o => o.Code == request.Destination.OfficeCode);
             if (selectedOffice is null)
@@ -125,7 +115,7 @@ public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
     }
 
     private async Task<JsonDocument> PostAsync(Uri uri, JsonObject payload, CourierConnection connection,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, CourierQuoteRequest? quote = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(RequestTimeout);
@@ -137,10 +127,13 @@ public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
             message.Headers.Authorization = new AuthenticationHeaderValue("Basic",
                 Convert.ToBase64String(Encoding.UTF8.GetBytes(connection.UserName + ":" + connection.Password)));
         using var response = await client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-        if (!response.IsSuccessStatusCode)
-            throw new CourierRequestException(response.StatusCode is System.Net.HttpStatusCode.BadRequest or
-                System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
-                ? CourierErrorCode.Rejected : CourierErrorCode.Unavailable);
+        var status = (int)response.StatusCode;
+        var httpError = status is 400 or 401 or 403 ? CourierErrorCode.Rejected : CourierErrorCode.Unavailable;
+        // Econt also returns structured business errors with HTTP 500 and 517.
+        // Never accept a price from a failed response, even if it contains a label.
+        if (!response.IsSuccessStatusCode && (quote == null || connection.Provider != CourierProvider.Econt ||
+            status is not (400 or 422 or 500 or 517)))
+            throw new CourierRequestException(httpError);
         if (response.Content.Headers.ContentLength > MaxResponseBytes)
             throw new CourierRequestException(CourierErrorCode.InvalidResponse);
         await using var input = await response.Content.ReadAsStreamAsync(timeout.Token);
@@ -153,14 +146,34 @@ public sealed partial class CourierGateway(HttpClient client) : ICourierGateway
                 throw new CourierRequestException(CourierErrorCode.InvalidResponse);
             output.Write(buffer, 0, count);
         }
-        return JsonDocument.Parse(output.ToArray(), new JsonDocumentOptions { MaxDepth = 32 });
+        var options = new JsonDocumentOptions { MaxDepth = 32 };
+        if (response.IsSuccessStatusCode) return JsonDocument.Parse(output.ToArray(), options);
+        try
+        {
+            using var error = JsonDocument.Parse(output.ToArray(), options);
+            throw new CourierRequestException(EcontQuoteError(error.RootElement, quote!) ?? httpError);
+        }
+        catch (JsonException) { throw new CourierRequestException(httpError); }
     }
 
-    private static bool ValidDestination(CourierDestination destination) =>
-        IsText(destination.City, 100) && destination.City.Trim().Length >= 2 &&
-        (string.IsNullOrEmpty(destination.OfficeCode)
-            ? (string.IsNullOrWhiteSpace(destination.PostalCode) || IsText(destination.PostalCode, 10)) && IsText(destination.Address, 500)
-            : IsCode(destination.OfficeCode));
+    private async Task<(bool Valid, SettlementMatch? Match)> ResolveCityAsync(string city, string? code, CancellationToken ct)
+    {
+        if (!IsText(city, 100) || city.Trim().Length < 2) return default;
+        // A caller may omit the code. A supplied code must resolve before sending anything to a carrier.
+        if (code == null) return (true, null);
+        var match = await settlements.LookupAsync(code, ct);
+        return (match != null && match.Place.Code == code &&
+            string.Equals(match.Place.Name, city.Trim(), StringComparison.OrdinalIgnoreCase), match);
+    }
+
+    private static bool ValidDestination(CourierDestination destination, SettlementMatch? match)
+    {
+        if (!string.IsNullOrEmpty(destination.OfficeCode)) return IsCode(destination.OfficeCode);
+        if (!IsText(destination.Address, 500)) return false;
+        if (!string.IsNullOrWhiteSpace(destination.PostalCode))
+            return DeliveryQuoteService.ValidPostalCode(destination.PostalCode.Trim());
+        return match == null || match.MatchesOffice(destination.City);
+    }
 
     private static bool IsText(string? value, int maximum) => !string.IsNullOrWhiteSpace(value) &&
         value.Length <= maximum && !value.Any(char.IsControl);

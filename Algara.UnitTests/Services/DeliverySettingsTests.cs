@@ -12,27 +12,38 @@ using Algara.Web.Services.Shipping;
 using Algara.Web.Services.Shipping.Carriers;
 using Algara.Web.ViewModels.Admin;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Query;
 using Moq;
+using Place = Algara.Web.Services.Shipping.Settlement;
 
 namespace Algara.UnitTests.Services;
 
 public sealed class DeliverySettingsTests
 {
     [Fact]
-    public void DisabledSettingsDoNotInventOriginCoordinates()
+    public async Task MissingSettingsDoNotInventFreeDestinationsOrEnableAutomaticPricing()
     {
-        var form = new DeliverySettingsForm();
+        using var db = new SettingsReadContext(new CourierConfiguration { Id = 1 });
+        var settings = new DeliverySettingsService(db, Protector(), DirectoryMock().Object);
+        var form = await settings.GetFormAsync();
         Assert.Null(DeliverySettingsService.Validate(form));
         Assert.False(form.Econt.Enabled);
         Assert.False(form.Speedy.Enabled);
-        Assert.False(form.Transport.GeocodingEnabled);
-        Assert.Null(form.Transport.OriginLatitude);
-        Assert.Null(form.Transport.OriginLongitude);
+        Assert.True(form.Transport.Enabled);
+        Assert.Equal("none", form.Transport.ExpectedVersion);
+        Assert.Empty(form.Transport.FreeSettlementCodes!);
+        Assert.Empty(form.FreeSettlements!);
+        Assert.Contains("Пловдив", form.Regions);
+        var quote = await settings.GetTransportAsync();
+        Assert.Equal(new TransportQuoteSettings(true, 100m, 100m, true, true, ""), quote);
+        Assert.False(quote.IsConfigured);
+        Assert.False(quote.IsFree("56784"));
     }
 
     [Theory]
@@ -47,12 +58,11 @@ public sealed class DeliverySettingsTests
         using var db = new IdentityDbContext(new DbContextOptions<IdentityDbContext>());
         var form = SecretForm();
         form.Econt.ExpectedVersion = version!;
-        var error = await new DeliverySettingsService(db, Protector()).SaveAsync(new ClaimsPrincipal(), form);
+        var error = await new DeliverySettingsService(db, Protector(), DirectoryMock().Object).SaveAsync(new ClaimsPrincipal(), form);
         Assert.NotEmpty(error!);
         Assert.DoesNotContain("synthetic", error!, StringComparison.Ordinal);
         Assert.Null(form.Econt.Password);
         Assert.Null(form.Speedy.Password);
-        Assert.Null(form.Transport.GeocodingKey);
     }
 
     [Theory]
@@ -64,40 +74,139 @@ public sealed class DeliverySettingsTests
         using var db = new IdentityDbContext(new DbContextOptions<IdentityDbContext>());
         var form = SecretForm();
         typeof(DeliverySettingsForm).GetProperty(section)!.SetValue(form, null);
-        var error = await new DeliverySettingsService(db, Protector()).SaveAsync(new ClaimsPrincipal(), form);
+        var error = await new DeliverySettingsService(db, Protector(), DirectoryMock().Object).SaveAsync(new ClaimsPrincipal(), form);
         Assert.NotEmpty(error!);
         Assert.Null(form.Econt?.Password);
         Assert.Null(form.Speedy?.Password);
-        Assert.Null(form.Transport?.GeocodingKey);
     }
 
     [Theory]
-    [InlineData(" ")]
-    [InlineData("synthetic\nkey")]
-    [InlineData("synthetic key")]
-    [InlineData("synthetic\0key")]
-    public void KeyRejectsWhitespaceAndControlCharacters(string key)
+    [InlineData("Пловдив")]
+    [InlineData("99999")]
+    [InlineData("56784,")]
+    [InlineData("56784,56784")]
+    [InlineData("56784, 68134")]
+    [InlineData("56784,99999")]
+    [InlineData("5678")]
+    [InlineData("５６７８４")]
+    public async Task OnlyDistinctKnownCodesCanEnableAutomaticPricing(string codes)
     {
-        var form = new DeliverySettingsForm();
-        form.Transport.GeocodingKey = key;
-        Assert.NotNull(DeliverySettingsService.Validate(form));
+        using var db = new SettingsReadContext(new CourierConfiguration { Id = 1 }, new() { FreeSettlementCodes = codes });
+        var settings = new DeliverySettingsService(db, Protector(), DirectoryMock().Object);
+        var form = await settings.GetFormAsync();
+        var error = await settings.SaveAsync(new ClaimsPrincipal(), form);
+        Assert.Contains("картотеката", error);
+        Assert.False((await settings.GetTransportAsync()).IsConfigured);
     }
 
     [Fact]
-    public void CoordinatesMustBeAPairWithinRangeAndCannotBeRounded()
+    public async Task StoredPricesAndSettlementIdentitiesReachFormAndQuoteWithoutLosingSwitchesOrVersion()
     {
-        var form = new DeliverySettingsForm();
-        form.Transport.OriginLatitude = 42.1234567m;
-        Assert.NotNull(DeliverySettingsService.Validate(form));
-        form.Transport.OriginLongitude = 24.1234567m;
+        var row = new TransportConfiguration
+        {
+            Enabled = false, OutsideFee = 0, FreeCourierThreshold = 85.49m, FreeCourierEnabled = false,
+            OfferTransportFallback = false, FreeSettlementCodes = "07079,56784,68134", RowVersion = [1,2,3,4,5,6,7,8]
+        };
+        using var db = new SettingsReadContext(new CourierConfiguration { Id = 1 }, row);
+        var settings = new DeliverySettingsService(db, Protector(), DirectoryMock().Object);
+        var form = await settings.GetFormAsync();
         Assert.Null(DeliverySettingsService.Validate(form));
-        form.Transport.OriginLongitude = 24.12345678m;
+        Assert.Equal(Convert.ToBase64String(row.RowVersion), form.Transport.ExpectedVersion);
+        Assert.Equal(row.FreeSettlementCodes, form.Transport.FreeSettlementCodes);
+        Assert.Equal("Бургас", form.FreeSettlements!["07079"].Name);
+        Assert.Equal(3, form.FreeSettlements.Count);
+        Assert.Equal(row.FreeCourierThreshold, form.Transport.FreeCourierThreshold);
+        Assert.False(form.Transport.FreeCourierEnabled);
+        Assert.False(form.Transport.Enabled);
+        Assert.False(form.Transport.OfferTransportFallback);
+        var quote = await settings.GetTransportAsync();
+        Assert.Equal(new TransportQuoteSettings(false, 0, 85.49m, false, false, row.FreeSettlementCodes), quote);
+        Assert.True(quote.IsConfigured);
+        Assert.True(quote.IsFree("07079"));
+        Assert.False(quote.IsFree("7079"));
+        Assert.True(quote.IsFree("56784"));
+        Assert.True(quote.IsFree("68134"));
+        Assert.False(quote.IsFree("5678"));
+        Assert.False(quote.IsFree("56784,68134"));
+        Assert.False(quote.IsFree("Пловдив"));
+        Assert.False(quote.IsFree(""));
+    }
+
+    [Theory]
+    [InlineData("Transport.FreeSettlementCodes", "56784", "Пловдив")]
+    [InlineData("Transport.OutsideFee", "07079", "Бургас")]
+    public async Task InvalidPostReloadsRegionsAndUsesSavedCodesOnlyForARejectedHiddenField(string errorField,
+        string expectedCode, string expectedName)
+    {
+        using var db = new SettingsReadContext(new CourierConfiguration { Id = 1 }, new() { FreeSettlementCodes = "56784" });
+        var directory = DirectoryMock();
+        var controller = SettingsController(db, directory.Object);
+        var form = SecretForm();
+        form.Transport.FreeSettlementCodes = "07079";
+        controller.ModelState.AddModelError(errorField, "Rejected");
+        var view = Assert.IsType<ViewResult>(await controller.Index(form));
+        var displayed = Assert.IsType<DeliverySettingsForm>(view.Model);
+        Assert.Contains("Пловдив", displayed.Regions);
+        Assert.Equal(expectedCode, displayed.Transport.FreeSettlementCodes);
+        Assert.Equal(expectedName, Assert.Single(displayed.FreeSettlements!).Value.Name);
+        Assert.Null(displayed.Econt.Password);
+        Assert.Null(displayed.Speedy.Password);
+        directory.Verify(d => d.FindManyAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SaveUsesOneFreshDirectoryReadAndKeepsMissingCodesVisibleOnError()
+    {
+        using var db = new SettingsReadContext(new CourierConfiguration { Id = 1 }, new() { FreeSettlementCodes = "68134" });
+        var directory = DirectoryMock();
+        var controller = SettingsController(db, directory.Object);
+        var form = SecretForm();
+        form.Transport.FreeSettlementCodes = "07079,56784,99999";
+        var view = Assert.IsType<ViewResult>(await controller.Index(form));
+        var displayed = Assert.IsType<DeliverySettingsForm>(view.Model);
+        Assert.False(controller.ModelState.IsValid);
+        Assert.Contains("Бургас", displayed.Regions);
+        Assert.Equal("07079,56784,99999", displayed.Transport.FreeSettlementCodes);
+        Assert.Equal("Пловдив", displayed.FreeSettlements!["56784"].Name);
+        Assert.Equal("Бургас", displayed.FreeSettlements["07079"].Name);
+        Assert.False(displayed.FreeSettlements.ContainsKey("99999"));
+        Assert.Null(displayed.Econt.Password);
+        Assert.Null(displayed.Speedy.Password);
+        directory.Verify(d => d.FindManyAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("12345,12345")]
+    [InlineData("５６７８４")]
+    [InlineData("1234")]
+    [InlineData("56784,")]
+    public async Task MalformedCodesAreRejectedBeforeQueryingTheDirectory(string codes)
+    {
+        using var db = new IdentityDbContext(new DbContextOptions<IdentityDbContext>());
+        var directory = new Mock<ISettlementDirectory>(MockBehavior.Strict);
+        var form = SecretForm();
+        form.Transport.FreeSettlementCodes = codes;
+        var error = await new DeliverySettingsService(db, Protector(), directory.Object).SaveAsync(new ClaimsPrincipal(), form);
+        Assert.Contains("картотеката", error);
+        Assert.Null(form.Econt.Password);
+        directory.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("-0.01")]
+    [InlineData("1.234")]
+    [InlineData("10000000000")]
+    public void AmountsCannotBeNegativeRoundedOrOverflowSql(string text)
+    {
+        var amount = decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var form = new DeliverySettingsForm();
+        form.Transport.OutsideFee = amount;
         Assert.NotNull(DeliverySettingsService.Validate(form));
-        form.Transport.OriginLongitude = 181;
+        form.Transport.OutsideFee = 0;
+        form.Transport.FreeCourierThreshold = amount;
         Assert.NotNull(DeliverySettingsService.Validate(form));
-        form.Transport.OriginLongitude = 24;
-        form.Transport.OriginLatitude = -91;
-        Assert.NotNull(DeliverySettingsService.Validate(form));
+        form.Transport.FreeCourierThreshold = 0;
+        Assert.Null(DeliverySettingsService.Validate(form));
     }
 
     [Fact]
@@ -109,9 +218,6 @@ public sealed class DeliverySettingsTests
         Assert.NotNull(DeliverySettingsService.Validate(form));
         form.Econt.Password = null;
         Assert.Null(DeliverySettingsService.Validate(form));
-        form.Transport.GeocodingKey = "synthetic-key";
-        form.Transport.RemoveGeocodingKey = true;
-        Assert.NotNull(DeliverySettingsService.Validate(form));
     }
 
     [Fact]
@@ -164,11 +270,10 @@ public sealed class DeliverySettingsTests
         using var db = new IdentityDbContext(new DbContextOptions<IdentityDbContext>());
         var form = SecretForm();
         form.Speedy.UseSandbox = true;
-        var error = await new DeliverySettingsService(db, Protector()).SaveAsync(new ClaimsPrincipal(), form);
+        var error = await new DeliverySettingsService(db, Protector(), DirectoryMock().Object).SaveAsync(new ClaimsPrincipal(), form);
         Assert.Contains("Speedy", error);
         Assert.Null(form.Econt.Password);
         Assert.Null(form.Speedy.Password);
-        Assert.Null(form.Transport.GeocodingKey);
     }
 
     [Theory]
@@ -195,7 +300,7 @@ public sealed class DeliverySettingsTests
         using var db = new IdentityDbContext(new DbContextOptions<IdentityDbContext>());
         var form = SecretForm();
         form.Econt.UserName = username;
-        var error = await new DeliverySettingsService(db, Protector()).SaveAsync(new ClaimsPrincipal(), form);
+        var error = await new DeliverySettingsService(db, Protector(), DirectoryMock().Object).SaveAsync(new ClaimsPrincipal(), form);
         Assert.Contains("API", error);
         Assert.DoesNotContain(username, error);
         Assert.Null(form.Econt.Password);
@@ -209,7 +314,7 @@ public sealed class DeliverySettingsTests
         var protector = Protector();
         var saved = ConfiguredCourier(protector, sandbox);
         using var db = new SettingsReadContext(saved);
-        var service = new DeliverySettingsService(db, protector);
+        var service = new DeliverySettingsService(db, protector, DirectoryMock().Object);
         var form = await service.GetFormAsync();
         Assert.Equal(sandbox, form.Econt.UseSandbox);
         Assert.True(form.Econt.HasReadablePassword);
@@ -231,7 +336,7 @@ public sealed class DeliverySettingsTests
         saved.Id = provider;
         saved.UserName = username;
         using var db = new SettingsReadContext(saved);
-        Assert.Null(await new DeliverySettingsService(db, protector).GetCourierAsync((CourierProvider)provider));
+        Assert.Null(await new DeliverySettingsService(db, protector, DirectoryMock().Object).GetCourierAsync((CourierProvider)provider));
     }
 
     [Fact]
@@ -239,9 +344,12 @@ public sealed class DeliverySettingsTests
     {
         var saved = ConfiguredCourier(Protector(), true);
         var audit = (string)typeof(DeliverySettingsService).GetMethod("Audit", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, [new[] { saved }, null])!;
+            .Invoke(null, [new[] { saved }, new TransportConfiguration { FreeSettlementCodes = "56784", OutsideFee = 123.45m }])!;
         using var parsed = JsonDocument.Parse(audit);
         Assert.True(parsed.RootElement.GetProperty("Couriers")[0].GetProperty("UseSandbox").GetBoolean());
+        var transport = parsed.RootElement.GetProperty("Transport");
+        Assert.Equal("56784", transport.GetProperty("FreeSettlementCodes").GetString());
+        Assert.Equal(123.45m, transport.GetProperty("OutsideFee").GetDecimal());
         Assert.DoesNotContain(saved.UserName, audit);
         Assert.DoesNotContain(saved.ProtectedPassword!, audit);
         Assert.DoesNotContain("synthetic-password", audit);
@@ -257,7 +365,6 @@ public sealed class DeliverySettingsTests
         Assert.DoesNotContain(password, encrypted);
         Assert.True(protector.TryUnprotect(encrypted, out var plain));
         Assert.Equal(password, plain);
-        Assert.DoesNotContain(password, new TransportQuoteSettings(42, 24, password).ToString());
     }
 
     [Theory]
@@ -318,7 +425,7 @@ public sealed class DeliverySettingsTests
     }
 
     [Fact]
-    public void SqlMappingUsesRowVersionsSingletonAndExactCoordinatePrecision()
+    public void SqlMappingUsesRowVersionsSingletonAndExactMoneyPrecision()
     {
         using var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
             .UseSqlServer("Server=(local);Database=NeverOpenedDeliveryUnitTest;Integrated Security=True;TrustServerCertificate=True").Options);
@@ -328,12 +435,47 @@ public sealed class DeliverySettingsTests
         Assert.True(courier.FindProperty(nameof(CourierConfiguration.RowVersion))!.IsConcurrencyToken);
         Assert.True(transport.FindProperty(nameof(TransportConfiguration.RowVersion))!.IsConcurrencyToken);
         Assert.Equal(ValueGenerated.OnAddOrUpdate, courier.FindProperty(nameof(CourierConfiguration.RowVersion))!.ValueGenerated);
-        Assert.Equal(7, transport.FindProperty(nameof(TransportConfiguration.OriginLatitude))!.GetScale());
+        foreach (var name in new[] { nameof(TransportConfiguration.OutsideFee), nameof(TransportConfiguration.FreeCourierThreshold) })
+        {
+            var amount = transport.FindProperty(name)!;
+            Assert.Equal(12, amount.GetPrecision());
+            Assert.Equal(2, amount.GetScale());
+            Assert.Equal(100m, amount.GetDefaultValue());
+            Assert.Equal(ValueGenerated.Never, amount.ValueGenerated);
+        }
         Assert.Contains(courier.GetCheckConstraints(), check => check.Name == "CK_CourierConfigurations_Provider");
         Assert.Contains(courier.GetCheckConstraints(), check => check.Name == "CK_CourierConfigurations_Sandbox");
         Assert.Equal(false, courier.FindProperty(nameof(CourierConfiguration.UseSandbox))!.GetDefaultValue());
         Assert.Contains(transport.GetCheckConstraints(), check => check.Name == "CK_TransportConfigurations_Singleton");
-        Assert.Contains(transport.GetCheckConstraints(), check => check.Name == "CK_TransportConfigurations_EnabledSecret");
+        Assert.Contains(transport.GetCheckConstraints(), check => check.Name == "CK_TransportConfigurations_Amounts");
+        Assert.Equal("", transport.FindProperty(nameof(TransportConfiguration.FreeSettlementCodes))!.GetDefaultValue());
+    }
+
+    private static AdminDeliverySettingsController SettingsController(IdentityDbContext db, ISettlementDirectory directory)
+    {
+        var http = new DefaultHttpContext();
+        return new AdminDeliverySettingsController(new DeliverySettingsService(db, Protector(), directory), directory)
+        {
+            ControllerContext = new ControllerContext { HttpContext = http },
+            TempData = new TempDataDictionary(http, Mock.Of<ITempDataProvider>())
+        };
+    }
+
+    private static Mock<ISettlementDirectory> DirectoryMock()
+    {
+        Place[] places =
+        [
+            new("07079", "гр.", "Бургас", "Бургас", "Бургас", "Burgas"),
+            new("56784", "гр.", "Пловдив", "Пловдив", "Пловдив", "Plovdiv"),
+            new("68134", "гр.", "София", "Столична", "София", "Sofia")
+        ];
+        var directory = new Mock<ISettlementDirectory>(MockBehavior.Strict);
+        directory.Setup(d => d.RegionsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(places.Select(p => p.Region).ToArray());
+        directory.Setup(d => d.FindManyAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
+            .Returns((IEnumerable<string> codes, CancellationToken _) => Task.FromResult<IReadOnlyDictionary<string, Place>>(
+                places.Where(p => codes.Contains(p.Code)).ToDictionary(p => p.Code)));
+        return directory;
     }
 
     private static DeliverySecretProtector Protector() => new(new EphemeralDataProtectionProvider());
@@ -346,10 +488,10 @@ public sealed class DeliverySettingsTests
 
     private sealed class SettingsReadContext : IdentityDbContext
     {
-        public SettingsReadContext(CourierConfiguration row) : base(new DbContextOptions<IdentityDbContext>())
+        public SettingsReadContext(CourierConfiguration row, TransportConfiguration? transport = null) : base(new DbContextOptions<IdentityDbContext>())
         {
             CourierConfigurations = ReadSet(new[] { row });
-            TransportConfigurations = ReadSet(Array.Empty<TransportConfiguration>());
+            TransportConfigurations = ReadSet<TransportConfiguration>(transport == null ? [] : [transport]);
             AccessAuditEvents = ReadSet(Array.Empty<AccessAuditEvent>());
         }
 
@@ -399,7 +541,6 @@ public sealed class DeliverySettingsTests
     private static DeliverySettingsForm SecretForm() => new()
     {
         Econt = new() { Password = "synthetic-econt-password" },
-        Speedy = new() { Password = "synthetic-speedy-password" },
-        Transport = new() { GeocodingKey = "synthetic-geocoding-key" }
+        Speedy = new() { Password = "synthetic-speedy-password" }
     };
 }

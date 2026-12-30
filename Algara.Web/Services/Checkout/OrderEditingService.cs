@@ -194,7 +194,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         {
             if (DeliveryQuoteService.IsOffice(destination.Method) && string.IsNullOrWhiteSpace(destination.OfficeCode))
             {
-                var offices = await delivery.OfficesAsync(cart, destination.Method, destination.City, ct);
+                var offices = await delivery.OfficesAsync(cart, destination.Method, destination.City, ct, destination.SettlementCode);
+                destination.TransportFallbackToken = null;
                 if (!offices.Success) return Fail("DeliveryUnavailable", "Details.Destination.OfficeCode");
                 destination.Offices = offices.Offices;
                 return Fail("ChooseOffice", "Details.Destination.OfficeCode");
@@ -202,7 +203,11 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             var payment = CheckoutPayment.RevisedCourier(order, paid,
                 candidates.Where(c => c.Target.IsService).Sum(c => c.Target.Quantity * c.Target.UnitPrice),
                 candidates.Any(c => c.Target.RequiresManufacturing || c.Target.IndividualManufacture));
-            var quoted = await delivery.CalculateAsync(cart, destination.Method, destination.City, destination.PostalCode, destination.Address, destination.OfficeCode, ct, payment);
+            var quoted = await delivery.CalculateAsync(cart, destination.Method, destination.City, destination.PostalCode, destination.Address, destination.OfficeCode,
+                ct, payment, destination.SettlementCode, destination.TransportFallbackToken);
+            if (destination.Method != DeliveryMethod.OwnTransport || quoted.ErrorKey == "OwnTransportNotAllowed")
+                destination.TransportFallbackToken = quoted.TransportFallbackToken;
+            if (quoted.ErrorKey == "CashOnDeliveryLimit") return Fail("CashPaymentLimit");
             if (quoted.Quote == null) return Fail("DeliveryUnavailable", nameof(form.DeliveryAmount));
             quote = quoted.Quote;
             if (quote.IsTest && !OrderSplitService.AllowsSandbox(environment?.EnvironmentName)) return Fail("TestDeliveryUnavailable");
@@ -219,7 +224,6 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
             updated.Remove("BalanceRequested");
             deliverySnapshot = DeliverySnapshotJson.Serialize(updated);
         }
-        if (deliverySnapshot?.Length > 4000) return Fail("DeliveryUnavailable", nameof(form.DeliveryAmount));
         var oldDelivery = order.OrderItems.SingleOrDefault(OrderServiceLines.IsDelivery);
         OrderItem? deliveryLine = null;
         if (destination.Method != DeliveryMethod.Pickup || (!changed && oldDelivery != null))
@@ -234,6 +238,21 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         }
         var total = candidates.Sum(c => c.Target.Quantity * c.Target.UnitPrice) + (deliveryLine?.UnitPrice ?? 0m);
         if (!AgreedOffer.Money(total)) return Fail("InvalidTotal");
+        var originalPayment = CheckoutPayment.Choice(order, includeStaff: true);
+        var sale = total + order.DebitedAmount;
+        var posActive = originalPayment == CheckoutPayment.Receipt && destination.Method == DeliveryMethod.Pickup &&
+            CashPaymentLimit.Reached(sale) && await db.PaymentMethods.AnyAsync(m => m.N == 3 && m.IsActive, ct);
+        form.PreviewPayment = CheckoutPayment.RevisedChoice(originalPayment, destination.Method, sale, posActive);
+        if (form.PreviewPayment == CheckoutPayment.Receipt && CashPaymentLimit.Reached(sale))
+            return Fail("CashPaymentLimit");
+        if (form.PreviewPayment != originalPayment && deliverySnapshot != null)
+        {
+            var updated = JsonNode.Parse(deliverySnapshot)!.AsObject();
+            updated["Payment"] = form.PreviewPayment;
+            updated["PaymentPlan"] = "v1";
+            deliverySnapshot = DeliverySnapshotJson.Serialize(updated);
+        }
+        if (deliverySnapshot?.Length > 4000) return Fail("DeliveryUnavailable", nameof(form.DeliveryAmount));
         var targets = candidates.Select(c => c.Target).ToList();
         if (deliveryLine != null) targets.Add(deliveryLine);
         var preview = new Order { TotalAmount = total, DepositPercent = order.DepositPercent, DepositExempt = order.DepositExempt,
@@ -417,7 +436,7 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         if (original.Method != selected.Method) return true;
         if (selected.Method == DeliveryMethod.Pickup) return false;
         static string Value(string? field) => field?.Trim() ?? "";
-        if (Value(original.City) != Value(selected.City)) return true;
+        if (Value(original.SettlementCode) != Value(selected.SettlementCode) || Value(original.City) != Value(selected.City)) return true;
         if (DeliveryQuoteService.IsOffice(selected.Method)) return Value(original.OfficeCode) != Value(selected.OfficeCode);
         return Value(original.PostalCode) != Value(selected.PostalCode) || Value(original.Address) != Value(selected.Address)
             || Value(original.AddressDetails) != Value(selected.AddressDetails);
@@ -428,6 +447,8 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         // Keep checkout terms and payment metadata as recorded at purchase.
         var stored = OrderSnapshotJson.Read(original);
         var current = stored.ValueKind == JsonValueKind.Object ? JsonNode.Parse(stored.GetRawText())!.AsObject() : new JsonObject();
+        current.Remove("DistanceKm");
+        current.Remove("ResolvedAddress");
         var next = JsonNode.Parse(OrderSplitService.DestinationSnapshot(destination, quote))!.AsObject();
         foreach (var field in next)
             if (field.Key is not ("TermsPolicyVersion" or "Currency" or "Payment")) current[field.Key] = field.Value?.DeepClone();
@@ -457,6 +478,6 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         {
             n, form.Version, form.Details, Reason = form.Reason.Trim(), Actor = actor.FindFirstValue(ClaimTypes.NameIdentifier),
             Session = actor.FindFirstValue("SessionId"), Stamp = actor.FindFirstValue("SecurityStamp"), Lines = Snapshot(targets),
-            quote?.Office, quote?.IsTest, quote?.DistanceKm, quote?.ResolvedAddress, form.PreviewTiming
+            quote?.Office, quote?.IsTest, form.PreviewTiming, form.PreviewPayment
         }))));
 }

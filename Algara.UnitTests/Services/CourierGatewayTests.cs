@@ -1,7 +1,9 @@
 ﻿using System.Net;
 using System.Text;
 using System.Text.Json;
+using Algara.Web.Services.Shipping;
 using Algara.Web.Services.Shipping.Carriers;
+using Moq;
 
 namespace Algara.UnitTests.Services;
 
@@ -39,7 +41,7 @@ public sealed class CourierGatewayTests
             return Json("""{"calculations":[{"serviceId":505,"price":{"total":8.79,"currency":"EUR"}}]}""");
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(provider),
+        var result = await Gateway(client).CalculateAsync(Connection(provider),
             Quote(senderPays: true) with { CashOnDelivery = amount });
         Assert.True(result.Success);
         Assert.Equal(8.79m, result.AmountEur);
@@ -51,7 +53,7 @@ public sealed class CourierGatewayTests
     {
         using var handler = new StubHandler((_, _) => throw new InvalidOperationException("No carrier request expected"));
         using var client = new HttpClient(handler);
-        var courier = new CourierGateway(client);
+        var courier = Gateway(client);
         foreach (var amount in new[] { -0.01m, 1000000000.01m, 1.234m })
         {
             var result = await courier.CalculateAsync(Connection(CourierProvider.Speedy),
@@ -73,49 +75,113 @@ public sealed class CourierGatewayTests
         });
         using var client=new HttpClient(handler);
         var quote=Quote();
-        var result=await new CourierGateway(client).CalculateAsync(Connection(provider),quote with {Destination=quote.Destination with {PostalCode=""}});
+        var result = await Gateway(client).CalculateAsync(Connection(provider),
+            quote with { Destination = quote.Destination with { PostalCode = "" } });
         Assert.Single(handler.Requests);
         Assert.True(result.Success);
         Assert.Equal(7.92m,result.AmountEur);
     }
 
-    [Fact]
-    public async Task CityDirectoryIncludesOfficesBeyondThePerCityLimit()
+    [Theory]
+    [InlineData(CourierProvider.Econt)]
+    [InlineData(CourierProvider.Speedy)]
+    public async Task OfficesAreFilteredByExactLocalSettlementBeforeLimitingResults(CourierProvider provider)
     {
-        var rows = Enumerable.Range(1, 250).Select(i => new
+        var rows = Enumerable.Range(1, 450).Select(i =>
         {
-            code = i.ToString(), name = "Office " + i, shipmentTypes = new[] { "courier" },
-            address = new { city = new { name = "City " + i }, fullAddress = "Street 1" }
+            var name = i <= 250 ? "Пловдивски" : "PLOVDIV";
+            return new
+            {
+                id = i, code = i.ToString(), type = "OFFICE", name = "Office " + i,
+                address = new { siteName = name, city = new { name } }
+            };
         });
-        using var handler = new StubHandler((_, _) => Json(JsonSerializer.Serialize(new { offices = rows })));
-        using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).GetOfficeCitiesAsync(Connection(CourierProvider.Econt));
-        Assert.True(result.Success);
-        Assert.Equal(250, result.Offices.Select(o => o.City).Distinct().Count());
-        Assert.Single(handler.Requests);
-    }
-
-    [Fact]
-    public async Task SpeedyCityDirectoryRequestsAllCountryOfficesWithoutCityOrLimit()
-    {
-        var rows = Enumerable.Range(1, 250).Select(i => new
+        using var handler = new StubHandler((_, body) =>
         {
-            id = i, name = "Office " + i, type = "OFFICE",
-            address = new { countryId = 100, siteName = "City " + i, fullAddressString = "Street 1" }
-        });
-        using var handler = new StubHandler((message, body) =>
-        {
-            Assert.Equal("https://api.speedy.bg/v1/location/office", message.RequestUri!.AbsoluteUri);
             using var request = JsonDocument.Parse(body);
-            Assert.False(request.RootElement.TryGetProperty("siteName", out _));
-            Assert.False(request.RootElement.TryGetProperty("limit", out _));
-            Assert.Equal(100, request.RootElement.GetProperty("countryId").GetInt32());
+            if (provider == CourierProvider.Speedy)
+            {
+                Assert.Equal("Пловдив", request.RootElement.GetProperty("siteName").GetString());
+                Assert.Equal(CourierGateway.MaxOfficeResults, request.RootElement.GetProperty("limit").GetInt32());
+            }
+            Assert.DoesNotContain("56784", body);
             return Json(JsonSerializer.Serialize(new { offices = rows }));
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).GetOfficeCitiesAsync(Connection(CourierProvider.Speedy));
+        using var cancellation = new CancellationTokenSource();
+        var pending = new TaskCompletionSource<SettlementMatch?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lookup = new Mock<ISettlementLookup>(MockBehavior.Strict);
+        lookup.Setup(s => s.LookupAsync("56784", cancellation.Token)).Returns(pending.Task);
+        var offices = new CourierGateway(client, lookup.Object)
+            .GetOfficesAsync(Connection(provider), "Пловдив", cancellation.Token, "56784");
+        Assert.Empty(handler.Requests);
+        ISettlementLookup directory = TestSettlements.Instance;
+        pending.SetResult(await directory.LookupAsync("56784", cancellation.Token));
+        var result = await offices;
         Assert.True(result.Success);
-        Assert.Equal(250, result.Offices.Count);
+        Assert.Equal(CourierGateway.MaxOfficeResults, result.Offices.Count);
+        Assert.All(result.Offices, office => Assert.Equal("PLOVDIV", office.City));
+        Assert.Single(handler.Requests);
+        lookup.Verify(s => s.LookupAsync("56784", cancellation.Token), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(CourierProvider.Econt)]
+    [InlineData(CourierProvider.Speedy)]
+    public async Task SameNamedVillagesMustBeDisambiguatedForLookupAndOfficeRecheck(CourierProvider provider)
+    {
+        using var handler = new StubHandler((_, _) => Json("""
+            {"offices":[
+              {"id":1,"code":"1","name":"Ambiguous","type":"OFFICE",
+               "address":{"siteName":"Абланица","city":{"name":"Абланица"}}},
+              {"id":2,"code":"2","name":"Other village","type":"OFFICE",
+               "address":{"siteName":"Абланица","region":"Ловеч","city":{"name":"Абланица","regionName":"Ловеч"}}},
+              {"id":3,"code":"3","name":"Selected village","type":"OFFICE",
+               "address":{"siteName":"Абланица","region":"Благоевград","city":{"name":"Абланица","regionName":"Благоевград"}}}
+            ]}
+            """));
+        using var client = new HttpClient(handler);
+        ISettlementLookup directory = TestSettlements.Instance;
+        var lookup = new Mock<ISettlementLookup>(MockBehavior.Strict);
+        lookup.Setup(s => s.LookupAsync("00014", CancellationToken.None))
+            .Returns(() => directory.LookupAsync("00014", CancellationToken.None));
+        var gateway = new CourierGateway(client, lookup.Object);
+        var result = await gateway.GetOfficesAsync(Connection(provider), "Абланица", settlementCode: "00014");
+        Assert.True(result.Success);
+        Assert.Equal("3", Assert.Single(result.Offices).Code);
+        lookup.Verify(s => s.LookupAsync("00014", CancellationToken.None), Times.Once);
+        var forged = Quote() with { Destination = new("Абланица", "", OfficeCode: "2") { SettlementCode = "00014" } };
+        var quote = await gateway.CalculateAsync(Connection(provider), forged);
+        Assert.False(quote.Success);
+        Assert.Equal(CourierErrorCode.InvalidDestination, quote.ErrorCode);
+        Assert.Equal(2, handler.Requests.Count);
+        lookup.Verify(s => s.LookupAsync("00014", CancellationToken.None), Times.Exactly(2));
+    }
+
+    [Theory]
+    [InlineData(CourierProvider.Econt)]
+    [InlineData(CourierProvider.Speedy)]
+    public async Task UnknownOrInconsistentSelectionNeverReachesTheCarrier(CourierProvider provider)
+    {
+        using var handler = new StubHandler((_, _) => throw new InvalidOperationException("No carrier request expected"));
+        using var client = new HttpClient(handler);
+        var gateway = Gateway(client);
+        var connection = Connection(provider);
+        foreach (var code in new[] { "68134", "99999", "wrong", "" })
+        {
+            var lookup = await gateway.GetOfficesAsync(connection, "Пловдив", settlementCode: code);
+            Assert.Equal(CourierErrorCode.InvalidDestination, lookup.ErrorCode);
+            var request = Quote() with { Destination = new("Пловдив", "4000", Address: "Street 1") { SettlementCode = code } };
+            var result = await gateway.CalculateAsync(connection, request);
+            Assert.Equal(CourierErrorCode.InvalidDestination, result.ErrorCode);
+        }
+        foreach (var post in new[] { "", "123", "abcd" })
+        {
+            var request = Quote() with { Destination = new("Абланица", post, Address: "Street 1") { SettlementCode = "00014" } };
+            var result = await gateway.CalculateAsync(connection, request);
+            Assert.Equal(CourierErrorCode.InvalidDestination, result.ErrorCode);
+        }
+        Assert.Empty(handler.Requests);
     }
 
     [Theory]
@@ -149,7 +215,7 @@ public sealed class CourierGatewayTests
             return Json("""{"label":{"totalPrice":7.92,"currency":"EUR"}}""");
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote(senderPays));
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote(senderPays));
         Assert.True(result.Success);
         Assert.Equal(7.92m, result.AmountEur);
         Assert.Null(result.Office);
@@ -186,7 +252,7 @@ public sealed class CourierGatewayTests
             return Json("""{"calculations":[{"serviceId":505,"price":{"amount":6.60,"vat":1.32,"total":7.92,"currency":"EUR"}}]}""");
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(CourierProvider.Speedy),
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Speedy),
             Quote(senderPays) with { Parcels = TwoParcels() });
         Assert.True(result.Success);
         Assert.Equal(7.92m, result.AmountEur);
@@ -213,7 +279,7 @@ public sealed class CourierGatewayTests
                 """);
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).GetOfficesAsync(Connection(CourierProvider.Econt), "Plovdiv");
+        var result = await Gateway(client).GetOfficesAsync(Connection(CourierProvider.Econt), "Plovdiv");
         Assert.True(result.Success);
         Assert.Equal("1", Assert.Single(result.Offices).Code);
     }
@@ -247,7 +313,7 @@ public sealed class CourierGatewayTests
             }
         })));
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).GetOfficesAsync(Connection(CourierProvider.Econt), "Plovdiv");
+        var result = await Gateway(client).GetOfficesAsync(Connection(CourierProvider.Econt), "Plovdiv");
         Assert.True(result.Success);
         if (supported)
         {
@@ -280,7 +346,7 @@ public sealed class CourierGatewayTests
                 """);
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).GetOfficesAsync(Connection(CourierProvider.Speedy), "Plovdiv");
+        var result = await Gateway(client).GetOfficesAsync(Connection(CourierProvider.Speedy), "Plovdiv");
         Assert.True(result.Success);
         Assert.Equal("1", Assert.Single(result.Offices).Code);
     }
@@ -293,7 +359,7 @@ public sealed class CourierGatewayTests
         using var handler = new StubHandler((_, _) => Json("""{"offices":[]}"""));
         using var client = new HttpClient(handler);
         var request = Quote() with { Destination = new("Plovdiv", "", "999") };
-        var result = await new CourierGateway(client).CalculateAsync(Connection(provider), request);
+        var result = await Gateway(client).CalculateAsync(Connection(provider), request);
         Assert.False(result.Success);
         Assert.Null(result.AmountEur);
         Assert.Equal(CourierErrorCode.InvalidDestination, result.ErrorCode);
@@ -327,7 +393,7 @@ public sealed class CourierGatewayTests
             return Json("""{"calculations":[{"serviceId":505,"price":{"total":5,"currency":"EUR"}}]}""");
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(provider),
+        var result = await Gateway(client).CalculateAsync(Connection(provider),
             Quote() with { Destination = new("Plovdiv", "", "12") });
         Assert.True(result.Success);
         Assert.Equal(new CourierOffice("12", "Verified office", "Plovdiv", "Verified street 5"), result.Office);
@@ -351,7 +417,7 @@ public sealed class CourierGatewayTests
             return Json("""{"error":{"message":"Synthetic quote rejection"}}""");
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(provider),
+        var result = await Gateway(client).CalculateAsync(Connection(provider),
             Quote() with { Destination = new("Plovdiv", "", "12") });
         Assert.False(result.Success);
         Assert.Null(result.AmountEur);
@@ -372,7 +438,7 @@ public sealed class CourierGatewayTests
     {
         using var handler = new StubHandler((_, _) => Json(response));
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote());
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote());
         Assert.False(result.Success);
         Assert.Null(result.AmountEur);
         Assert.Equal(code, result.ErrorCode);
@@ -389,7 +455,7 @@ public sealed class CourierGatewayTests
     {
         using var handler = new StubHandler((_, _) => Json(response));
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(CourierProvider.Speedy), Quote());
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Speedy), Quote());
         Assert.False(result.Success);
         Assert.Null(result.AmountEur);
         Assert.Equal(code, result.ErrorCode);
@@ -400,7 +466,7 @@ public sealed class CourierGatewayTests
     {
         using var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be attempted."));
         using var client = new HttpClient(handler);
-        var gateway = new CourierGateway(client);
+        var gateway = Gateway(client);
         var result = await gateway.CalculateAsync(new CourierConnection { Provider = CourierProvider.Econt }, Quote());
         Assert.Equal(CourierErrorCode.NotConfigured, result.ErrorCode);
         Assert.Empty(handler.Requests);
@@ -412,8 +478,11 @@ public sealed class CourierGatewayTests
     {
         using var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be attempted."));
         using var client = new HttpClient(handler);
-        var gateway = new CourierGateway(client);
+        var gateway = Gateway(client);
         var invalid = Quote() with { Parcels = [new CourierParcel(0m, 1m, 1m, 1m)] };
+        Assert.Equal(CourierErrorCode.InvalidParcels,
+            (await gateway.CalculateAsync(Connection(CourierProvider.Econt), invalid)).ErrorCode);
+        invalid = Quote() with { Parcels = [.. TwoParcels(), new(1m, 1m, 1m, 0m)], Destination = new("Plovdiv", "", "12") };
         Assert.Equal(CourierErrorCode.InvalidParcels,
             (await gateway.CalculateAsync(Connection(CourierProvider.Econt), invalid)).ErrorCode);
         invalid = Quote() with { Parcels = Enumerable.Repeat(new CourierParcel(1m, 1m, 1m, 1m), 501).ToArray() };
@@ -425,17 +494,167 @@ public sealed class CourierGatewayTests
         Assert.Empty(handler.Requests);
     }
 
-    [Fact]
-    public async Task Econt_MultipleParcelsCannotSilentlyQuoteWithoutDocumentedPackVolumeMapping()
+    [Theory]
+    [InlineData(true, false, 8000)]
+    [InlineData(false, false, 8000)]
+    [InlineData(true, true, 4439)]
+    [InlineData(false, true, 0)]
+    public async Task Econt_QuotesAllBoxesInOneShipmentWithOneCollection(bool office, bool senderPays, int collectionCents)
     {
-        using var handler = new StubHandler((_, _) => throw new InvalidOperationException("Network must not be attempted."));
+        var collection = collectionCents / 100m;
+        using var handler = new StubHandler((message, body) =>
+        {
+            if (message.RequestUri!.AbsoluteUri.Contains("getOffices"))
+            {
+                Assert.True(office);
+                return Json("""{"offices":[{"code":"12","name":"Verified","address":{"city":{"name":"Пловдив"}}}]}""");
+            }
+            Assert.EndsWith("/Shipments/LabelService.createLabel.json", message.RequestUri.AbsoluteUri);
+            using var json = JsonDocument.Parse(body);
+            Assert.Equal("calculate", json.RootElement.GetProperty("mode").GetString());
+            var label = json.RootElement.GetProperty("label");
+            Assert.Equal("pack", label.GetProperty("shipmentType").GetString());
+            Assert.Equal(2, label.GetProperty("packCount").GetInt32());
+            Assert.Equal(3.625m, label.GetProperty("weight").GetDecimal());
+            Assert.False(label.TryGetProperty("shipmentDimensionsW", out _));
+            Assert.False(label.TryGetProperty("shipmentDimensionsH", out _));
+            Assert.False(label.TryGetProperty("shipmentDimensionsL", out _));
+            var packs = label.GetProperty("packs");
+            Assert.Equal(2, packs.GetArrayLength());
+            var expected = TwoParcels();
+            for (int i = 0; i < expected.Count; i++)
+            {
+                Assert.Equal(4, packs[i].EnumerateObject().Count());
+                Assert.Equal(expected[i].WidthCm, packs[i].GetProperty("width").GetDecimal());
+                Assert.Equal(expected[i].HeightCm, packs[i].GetProperty("height").GetDecimal());
+                Assert.Equal(expected[i].DepthCm, packs[i].GetProperty("length").GetDecimal());
+                Assert.Equal(expected[i].WeightKg, packs[i].GetProperty("weight").GetDecimal());
+            }
+            Assert.Equal(senderPays ? 0 : 100, label.GetProperty("paymentReceiverAmount").GetInt32());
+            if (collection > 0)
+            {
+                Assert.Equal(collection, label.GetProperty("services").GetProperty("cdAmount").GetDecimal());
+                Assert.Equal("EUR", label.GetProperty("services").GetProperty("cdCurrency").GetString());
+            }
+            else Assert.False(label.TryGetProperty("services", out _));
+            if (office)
+            {
+                Assert.Equal("12", label.GetProperty("receiverOfficeCode").GetString());
+                Assert.False(label.TryGetProperty("receiverAddress", out _));
+            }
+            else
+            {
+                Assert.False(label.TryGetProperty("receiverOfficeCode", out _));
+                Assert.Equal("Main street 1", label.GetProperty("receiverAddress").GetProperty("fullAddress").GetString());
+            }
+            return Json("""{"label":{"currency":"EUR","totalPrice":12.37}}""");
+        });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(CourierProvider.Econt),
+        var destination = new CourierDestination("Пловдив", office ? "" : "4000", office ? "12" : null,
+            office ? null : "Main street 1") { SettlementCode = "56784" };
+        var request = Quote(senderPays) with { Destination = destination, Parcels = TwoParcels(), CashOnDelivery = collection };
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt), request);
+        Assert.True(result.Success);
+        Assert.Equal(12.37m, result.AmountEur);
+        Assert.Equal(office ? "12" : null, result.Office?.Code);
+        Assert.Equal(office ? 2 : 1, handler.Requests.Count);
+        Assert.Single(handler.Requests, r => r.Uri.Contains("createLabel"));
+    }
+
+    [Fact]
+    public async Task Econt_RepeatedBoxesAtTheSharedLimitAreNotMergedOrTruncated()
+    {
+        var parcels = Enumerable.Repeat(new CourierParcel(0.125m, 22.01m, 11.09m, 18.5m), CourierGateway.MaxQuoteParcels).ToArray();
+        using var handler = new StubHandler((_, body) =>
+        {
+            using var json = JsonDocument.Parse(body);
+            var label = json.RootElement.GetProperty("label");
+            Assert.Equal(parcels.Length, label.GetProperty("packCount").GetInt32());
+            Assert.Equal(parcels.Length * 0.125m, label.GetProperty("weight").GetDecimal());
+            Assert.Equal(parcels.Length, label.GetProperty("packs").GetArrayLength());
+            Assert.All(label.GetProperty("packs").EnumerateArray(), p => Assert.Equal(11.09m, p.GetProperty("height").GetDecimal()));
+            return Json("""{"label":{"currency":"EUR","totalPrice":40}}""");
+        });
+        using var client = new HttpClient(handler);
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt),
+            Quote() with { Parcels = parcels });
+        Assert.True(result.Success);
+        Assert.Equal(40m, result.AmountEur);
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("""{"error":{"message":"Rejected packs"},"label":{"currency":"EUR","totalPrice":0}}""", CourierErrorCode.Rejected)]
+    [InlineData("""{"label":{"currency":"EUR"}}""", CourierErrorCode.InvalidResponse)]
+    public async Task Econt_FailedMultiParcelQuoteDoesNotRetryWithPartialDimensions(string response, CourierErrorCode expected)
+    {
+        using var handler = new StubHandler((_, _) => Json(response));
+        using var client = new HttpClient(handler);
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt),
             Quote() with { Parcels = TwoParcels() });
         Assert.False(result.Success);
         Assert.Null(result.AmountEur);
-        Assert.Equal(CourierErrorCode.UnsupportedParcels, result.ErrorCode);
-        Assert.Empty(handler.Requests);
+        Assert.Equal(expected, result.ErrorCode);
+        Assert.Single(handler.Requests);
+    }
+
+    private const string EcontCollectionError = """
+        {"type":"ExException","fields":[],"message":"Сумата дължима към подател превишава допустимото по закона за плащанията в брой в размер на 5112.92€."}
+        """;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Econt_TheSameFifteenBoxesCanBePricedWithoutCollection(bool collect)
+    {
+        var boxes = Enumerable.Repeat(new CourierParcel(15m, 30m, 120m, 10m), 14)
+            .Append(new CourierParcel(30m, 60m, 60m, 100m)).ToArray();
+        using var handler = new StubHandler((request, body) =>
+        {
+            using var json = JsonDocument.Parse(body);
+            var label = json.RootElement.GetProperty("label");
+            Assert.Equal(240m, label.GetProperty("weight").GetDecimal());
+            Assert.Equal(15, label.GetProperty("packs").GetArrayLength());
+            if (!collect)
+            {
+                Assert.False(label.TryGetProperty("services", out _));
+                return Json("""{"label":{"currency":"EUR","totalPrice":75.61}}""");
+            }
+            Assert.Equal(5130m, label.GetProperty("services").GetProperty("cdAmount").GetDecimal());
+            var error = Json(EcontCollectionError);
+            error.StatusCode = HttpStatusCode.InternalServerError;
+            return error;
+        });
+        using var client = new HttpClient(handler);
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt),
+            Quote() with { GoodsAmount = 5130m, CashOnDelivery = collect ? 5130m : 0m, Parcels = boxes, SenderPays = true });
+        Assert.Equal(!collect, result.Success);
+        Assert.Equal(collect ? CourierErrorCode.CashOnDeliveryLimit : (CourierErrorCode?)null, result.ErrorCode);
+        Assert.Equal(collect ? null : (decimal?)75.61m, result.AmountEur);
+        Assert.DoesNotContain("5112", result.ToString());
+        Assert.Single(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(200, "Размерите на колета превишават допустимите за този офис.", CourierErrorCode.UnsupportedParcels)]
+    [InlineData(517, "Теглото на пратката надвишава максималното за този офис.", CourierErrorCode.UnsupportedParcels)]
+    [InlineData(500, "Грешка при изчисляване на теглото на пратката.", CourierErrorCode.Unavailable)]
+    [InlineData(401, "Теглото на пратката надвишава максималното.", CourierErrorCode.Rejected)]
+    [InlineData(400, "Невалидни данни за подател.", CourierErrorCode.Rejected)]
+    public async Task Econt_OnlyExplicitPackageLimitsRefuseShipment(int status, string message, CourierErrorCode expected)
+    {
+        using var handler = new StubHandler((_, _) =>
+        {
+            var response = Json(JsonSerializer.Serialize(new { type = "ExInvalidParam", message }));
+            response.StatusCode = (HttpStatusCode)status;
+            return response;
+        });
+        using var client = new HttpClient(handler);
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote());
+        Assert.False(result.Success);
+        Assert.Null(result.AmountEur);
+        Assert.Equal(expected, result.ErrorCode);
+        Assert.DoesNotContain(message, result.ToString());
     }
 
     [Fact]
@@ -447,7 +666,7 @@ public sealed class CourierGatewayTests
             return Json("""{"offices":[]}""");
         });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).GetOfficesAsync(new CourierConnection
+        var result = await Gateway(client).GetOfficesAsync(new CourierConnection
         {
             Provider = CourierProvider.Econt, UseSandbox = true, UserName = "synthetic-user", Password = "synthetic-secret"
         }, "Plovdiv");
@@ -463,7 +682,7 @@ public sealed class CourierGatewayTests
         using var handler = new StubHandler((_, _) => new HttpResponseMessage(status)
         { Content = new StringContent("synthetic-secret and private account data") });
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote());
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote());
         Assert.False(result.Success);
         Assert.Null(result.AmountEur);
         Assert.Equal(error, result.ErrorCode);
@@ -475,7 +694,7 @@ public sealed class CourierGatewayTests
     {
         using var handler = new StubHandler((_, _) => Json(new string('x', CourierGateway.MaxResponseBytes + 1)));
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).GetOfficesAsync(Connection(CourierProvider.Econt), "Plovdiv");
+        var result = await Gateway(client).GetOfficesAsync(Connection(CourierProvider.Econt), "Plovdiv");
         Assert.Equal(CourierErrorCode.InvalidResponse, result.ErrorCode);
     }
 
@@ -484,7 +703,7 @@ public sealed class CourierGatewayTests
     {
         using var handler = new StubHandler((_, _) => throw new HttpRequestException("synthetic-secret"));
         using var client = new HttpClient(handler);
-        var result = await new CourierGateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote());
+        var result = await Gateway(client).CalculateAsync(Connection(CourierProvider.Econt), Quote());
         Assert.Equal(CourierErrorCode.Unavailable, result.ErrorCode);
         Assert.DoesNotContain("synthetic-secret", result.ToString());
     }
@@ -496,7 +715,7 @@ public sealed class CourierGatewayTests
         cancellation.Cancel();
         using var handler = new StubHandler((_, _) => throw new OperationCanceledException(cancellation.Token));
         using var client = new HttpClient(handler);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new CourierGateway(client)
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Gateway(client)
             .CalculateAsync(Connection(CourierProvider.Econt), Quote(), cancellation.Token));
     }
 
@@ -507,6 +726,8 @@ public sealed class CourierGatewayTests
         Assert.False(handler.AllowAutoRedirect);
         Assert.False(handler.UseCookies);
     }
+
+    private static CourierGateway Gateway(HttpClient client) => new(client, TestSettlements.Instance);
 
     private static CourierConnection Connection(CourierProvider provider) => new()
     {

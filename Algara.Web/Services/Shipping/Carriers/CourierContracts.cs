@@ -17,7 +17,10 @@ public sealed class CourierConnection
     public override string ToString() => $"Courier connection: {Provider}";
 }
 
-public sealed record CourierDestination(string City, string PostalCode, string? OfficeCode = null, string? Address = null);
+public sealed record CourierDestination(string City, string PostalCode, string? OfficeCode = null, string? Address = null)
+{
+    public string? SettlementCode { get; init; }
+}
 public sealed record CourierParcel(decimal WeightKg, decimal WidthCm, decimal HeightCm, decimal DepthCm);
 public sealed record CourierQuoteRequest(CourierDestination Destination, IReadOnlyList<CourierParcel> Parcels,
     decimal GoodsAmount, bool SenderPays)
@@ -30,7 +33,7 @@ public sealed record CourierOffice(string Code, string Name, string City, string
 public enum CourierErrorCode
 {
     NotConfigured, InvalidDestination, InvalidParcels, Unavailable, Rejected, InvalidResponse, UnsupportedCurrency,
-    UnsupportedParcels
+    UnsupportedParcels, CashOnDeliveryLimit
 }
 
 public sealed record CourierOfficeResult(bool Success, IReadOnlyList<CourierOffice> Offices, CourierErrorCode? ErrorCode = null)
@@ -46,7 +49,6 @@ public sealed record CourierQuoteResult(bool Success, decimal? AmountEur, Courie
 
 public interface ICourierGateway
 {
-    Task<CourierOfficeResult> GetOfficeCitiesAsync(CourierConnection connection, CancellationToken cancellationToken = default) => Task.FromResult(CourierOfficeResult.Failure(CourierErrorCode.NotConfigured));
-    Task<CourierOfficeResult> GetOfficesAsync(CourierConnection connection, string city, CancellationToken cancellationToken = default);
+    Task<CourierOfficeResult> GetOfficesAsync(CourierConnection connection, string city, CancellationToken cancellationToken = default, string? settlementCode = null);
     Task<CourierQuoteResult> CalculateAsync(CourierConnection connection, CourierQuoteRequest request, CancellationToken cancellationToken = default);
 }

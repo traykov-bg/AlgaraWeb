@@ -12,7 +12,7 @@ public sealed partial class CourierGateway
         (offices ? "Nomenclatures/NomenclaturesService.getOffices.json" : "Shipments/LabelService.createLabel.json"));
 
     private async Task<CourierOfficeResult> GetEcontOfficesAsync(CourierConnection connection, string city,
-        CancellationToken cancellationToken, bool allCities = false)
+        SettlementMatch? match, CancellationToken cancellationToken)
     {
         using var document = await PostAsync(EcontEndpoint(connection, true),
             new JsonObject { ["countryCode"] = "BGR" }, connection, cancellationToken);
@@ -27,8 +27,14 @@ public sealed partial class CourierGateway
             var location = Property(address, "city");
             var localCity = Text(Property(location, "name"));
             var englishCity = Text(Property(location, "nameEn"));
-            if (!allCities && !localCity.Contains(city, StringComparison.OrdinalIgnoreCase) &&
-                !englishCity.Contains(city, StringComparison.OrdinalIgnoreCase)) continue;
+            if (match == null)
+            {
+                if (!localCity.Equals(city, StringComparison.OrdinalIgnoreCase) &&
+                    !englishCity.Equals(city, StringComparison.OrdinalIgnoreCase)) continue;
+            }
+            else if (!match.MatchesOffice(localCity,
+                municipality: Text(Property(location, "municipalityName")),
+                region: Text(Property(location, "regionName")))) continue;
             var country = Text(Property(Property(location, "country"), "code3"));
             if (country.Length > 0 && country != "BGR") continue;
             var types = Property(row, "shipmentTypes");
@@ -47,7 +53,28 @@ public sealed partial class CourierGateway
             offices.Add(new(code, name, localCity, fullAddress));
         }
         return new(true, offices.DistinctBy(o => o.Code).OrderBy(o => o.Name)
-            .Take(allCities ? 10000 : MaxOfficeResults).ToArray());
+            .Take(MaxOfficeResults).ToArray());
+    }
+
+    // Only classify specific carrier messages. A general validation or transport
+    // error is not proof of a parcel limit. Never return raw provider text.
+    private static CourierErrorCode? EcontQuoteError(JsonElement root, CourierQuoteRequest request)
+    {
+        var error = Property(root, "error");
+        if (error.ValueKind != JsonValueKind.Object) error = root;
+        if (Text(Property(error, "type")) is not ("ExException" or "ExInvalidParam")) return null;
+        var message = Text(Property(error, "message")).Trim().ToLowerInvariant();
+        if (request.CashOnDelivery > 0 &&
+            message.StartsWith("сумата дължима към подател превишава допустимото по закона за плащанията в брой", StringComparison.Ordinal))
+            return CourierErrorCode.CashOnDeliveryLimit;
+
+        string[] prefixes = ["теглото на пратката", "теглото на колета", "размерите на пратката",
+            "размерите на колета", "броят на колетите", "броят колети"];
+        if (prefixes.Any(prefix => message.StartsWith(prefix + " надвишава", StringComparison.Ordinal) ||
+            message.StartsWith(prefix + " превишава", StringComparison.Ordinal)) &&
+            (message.Contains("допустим") || message.Contains("максимал")))
+            return CourierErrorCode.UnsupportedParcels;
+        return null;
     }
 
     private async Task<CourierQuoteResult> CalculateEcontAsync(CourierConnection connection, CourierQuoteRequest request,
@@ -66,14 +93,34 @@ public sealed partial class CourierGateway
             ["shipmentDescription"] = "Home goods",
             ["packCount"] = request.Parcels.Count,
             ["weight"] = request.Parcels.Sum(p => p.WeightKg),
-            ["shipmentDimensionsW"] = request.Parcels[0].WidthCm,
-            ["shipmentDimensionsH"] = request.Parcels[0].HeightCm,
-            ["shipmentDimensionsL"] = request.Parcels[0].DepthCm,
             ["paymentSenderMethod"] = "cash",
             ["paymentReceiverMethod"] = "cash",
             ["paymentReceiverAmountIsPercent"] = true,
             ["paymentReceiverAmount"] = request.SenderPays ? 0 : 100
         };
+        if (request.Parcels.Count == 1)
+        {
+            var parcel = request.Parcels[0];
+            label["shipmentDimensionsW"] = parcel.WidthCm;
+            label["shipmentDimensionsH"] = parcel.HeightCm;
+            label["shipmentDimensionsL"] = parcel.DepthCm;
+        }
+        else
+        {
+            // Econt's packs array uses cm and kg per box. COD applies once to the whole shipment.
+            var packs = new JsonArray();
+            foreach (var parcel in request.Parcels)
+            {
+                packs.Add(new JsonObject
+                {
+                    ["width"] = parcel.WidthCm,
+                    ["height"] = parcel.HeightCm,
+                    ["length"] = parcel.DepthCm,
+                    ["weight"] = parcel.WeightKg
+                });
+            }
+            label["packs"] = packs;
+        }
         if (request.CashOnDelivery > 0)
             label["services"] = new JsonObject
             {
@@ -97,8 +144,9 @@ public sealed partial class CourierGateway
 
         if(string.IsNullOrWhiteSpace(request.Destination.PostalCode) && label["receiverAddress"]?["city"] is JsonObject receiverCity) receiverCity.Remove("postCode");
         using var document = await PostAsync(EcontEndpoint(connection, false),
-            new JsonObject { ["label"] = label, ["mode"] = "calculate" }, connection, cancellationToken);
-        if (HasError(document.RootElement)) return CourierQuoteResult.Failure(CourierErrorCode.Rejected);
+            new JsonObject { ["label"] = label, ["mode"] = "calculate" }, connection, cancellationToken, request);
+        if (HasError(document.RootElement))
+            return CourierQuoteResult.Failure(EcontQuoteError(document.RootElement, request) ?? CourierErrorCode.Rejected);
         var result = Property(document.RootElement, "label");
         if (result.ValueKind != JsonValueKind.Object) return CourierQuoteResult.Failure(CourierErrorCode.InvalidResponse);
         return ParsePrice(Property(result, "totalPrice"), Property(result, "currency"));

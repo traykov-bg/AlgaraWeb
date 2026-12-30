@@ -96,6 +96,19 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if(o.DepositPercent==null) {o.DepositPercent=await db.PaymentPolicies.Select(p=>p.DepositPercent).SingleAsync();o.DepositRequired=PaymentRules.RequiresDeposit(o);}
   f.RequiredDeposit=PaymentRules.Deposit(o,o.DepositExempt??partner?.DepositExempt??false);return true;
  }
+ internal static void SuggestReceipt(PaymentForm f, OrderPaymentPlan plan)
+ {
+  if (f.Kind != PaymentEntryKind.Receipt || f.MethodN.HasValue || f.ReceiptLimit <= 0m || plan.Remaining <= 0m) return;
+  var courier = Algara.Web.Services.Shipping.DeliveryQuoteService.Provider(plan.Method).HasValue;
+  int method = plan.IsBank || plan.BankDue > 0m ? 2 : plan.IsPickupPos ? 3 : courier ? 4 : 1;
+  if (!f.Methods.Any(m => m.N == method && m.IsActive)) return;
+  f.MethodN = method;
+  f.Location = method == 2 ? "Банкова сметка" : method == 3 ? "ПОС терминал в магазина" : courier ? "Куриер" :
+     plan.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "Каса в магазина" : "При доставка";
+  if (!plan.WaitingForReadiness)
+   f.Amount = Math.Min(f.ReceiptLimit, plan.BankDue > 0m ? plan.BankDue : plan.Remaining)
+       .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+ }
  [HttpGet("orders/{n:int}")]
  public async Task<IActionResult> Order([FromRoute] int n, [FromQuery] long? refundPaymentN = null,
      [FromQuery] int? settlementDocumentN = null)
@@ -115,20 +128,8 @@ public sealed partial class AdminPaymentsController(ShopDbContext db,PaymentServ
   if (!Request.Query.ContainsKey(nameof(refundPaymentN)))
   {
    if (f.Kind == PaymentEntryKind.Receipt && f.ReceiptLimit > 0m &&
-       await Algara.Web.Services.Checkout.OrderPaymentPlan.LoadAsync(db, f.Order, HttpContext.RequestAborted) is { Remaining: > 0m } plan)
-   {
-    bool courier = Algara.Web.Services.Shipping.DeliveryQuoteService.Provider(plan.Method).HasValue;
-    int method = plan.IsBank || plan.BankDue > 0m ? 2 : courier ? 4 : 1;
-    if (f.Methods.Any(m => m.N == method))
-    {
-     f.MethodN = method;
-     f.Location = method == 2 ? "Банкова сметка" : courier ? "Куриер" :
-        plan.Method == Algara.Web.Services.Shipping.DeliveryMethod.Pickup ? "Каса в магазина" : "При доставка";
-     if (!plan.WaitingForReadiness)
-      f.Amount = Math.Min(f.ReceiptLimit, plan.BankDue > 0m ? plan.BankDue : plan.Remaining)
-          .ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-    }
-   }
+       await OrderPaymentPlan.LoadAsync(db, f.Order, HttpContext.RequestAborted) is { } plan)
+    SuggestReceipt(f, plan);
    return View(f);
   }
   if (refundPaymentN is not long paymentN || paymentN <= 0 ||

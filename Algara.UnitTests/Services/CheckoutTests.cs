@@ -65,6 +65,7 @@ public class CheckoutTests
     [InlineData("eligibility")]
     [InlineData("packaging")]
     [InlineData("destination")]
+    [InlineData("settlement")]
     [InlineData("delivery")]
     public void ChangedOrderInputsRequireFreshConsent(string change)
     {
@@ -82,6 +83,7 @@ public class CheckoutTests
             case "eligibility": product.AllowsCourier = false; break;
             case "packaging": product.ShippingParcels.Single().WeightKg = 2; break;
             case "destination": form.Address = "Street 2"; break;
+            case "settlement": form.SettlementCode = "02693"; break;
             case "delivery": quote = quote with { DeliveryAmount = 6 }; break;
         }
         Assert.NotEqual(before, CheckoutTokens.Fingerprint(Cart(), form, quote));

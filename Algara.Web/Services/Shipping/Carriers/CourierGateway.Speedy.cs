@@ -17,14 +17,14 @@ public sealed partial class CourierGateway
     };
 
     private async Task<CourierOfficeResult> GetSpeedyOfficesAsync(CourierConnection connection, string city,
-        CancellationToken cancellationToken, bool allCities = false)
+        SettlementMatch? match, CancellationToken cancellationToken)
     {
         var payload = SpeedyCredentials(connection);
         payload["countryId"] = 100;
-        if (!allCities) payload["siteName"] = city;
+        payload["siteName"] = city;
         payload["officeType"] = "OFFICE";
         payload["officeFeatures"] = new JsonArray("CASH_PAYMENT", "PICK_UP", "CARGO_TYPE_PARCEL");
-        if (!allCities) payload["limit"] = MaxOfficeResults;
+        payload["limit"] = MaxOfficeResults;
         using var document = await PostAsync(SpeedyOfficesEndpoint, payload, connection, cancellationToken);
         if (HasError(document.RootElement)) return CourierOfficeResult.Failure(CourierErrorCode.Rejected);
         var rows = Property(document.RootElement, "offices");
@@ -39,13 +39,17 @@ public sealed partial class CourierGateway
             var name = Text(Property(row, "name"));
             var address = Property(row, "address");
             var localCity = Text(Property(address, "siteName"));
+            if (match == null
+                ? !localCity.Equals(city, StringComparison.OrdinalIgnoreCase)
+                : !match.MatchesOffice(localCity, Text(Property(address, "siteType")),
+                    Text(Property(address, "municipality")), Text(Property(address, "region")))) continue;
             var fullAddress = Text(Property(address, "fullAddressString"));
             var country = Text(Property(address, "countryId"));
             if (country.Length > 0 && country != "100") continue;
             if (!PositiveInt(code) || !IsText(name, 300) || !IsText(localCity, 100) || fullAddress.Length > 1000) continue;
             offices.Add(new(code, name, localCity, fullAddress));
         }
-        return new(true, offices.DistinctBy(o => o.Code).Take(allCities ? int.MaxValue : MaxOfficeResults).ToArray());
+        return new(true, offices.DistinctBy(o => o.Code).Take(MaxOfficeResults).ToArray());
     }
 
     private async Task<CourierQuoteResult> CalculateSpeedyAsync(CourierConnection connection, CourierQuoteRequest request,

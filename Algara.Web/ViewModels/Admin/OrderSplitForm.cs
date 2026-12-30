@@ -9,6 +9,9 @@ public sealed class SplitDestination
 {
  public DeliveryMethod Method { get; set; }
  [StringLength(100)] public string? City { get; set; }
+ [StringLength(5)] public string? SettlementCode { get; set; }
+ [System.Text.Json.Serialization.JsonIgnore]
+ [StringLength(1024)] public string? TransportFallbackToken { get; set; }
  [StringLength(20)] public string? PostalCode { get; set; }
  [StringLength(500)] public string? Address { get; set; }
  [StringLength(500)] public string? AddressDetails { get; set; }
@@ -32,7 +35,10 @@ public sealed class OrderSplitForm
  public bool CustomerAgreed { get; set; }
  public string? PreviewToken { get; set; }
  [BindNever, ValidateNever] public IReadOnlyList<int> EnabledCouriers { get; set; } = [];
+ [BindNever, ValidateNever] public bool AllowOwnTransport { get; set; }
  [BindNever, ValidateNever] public Order Order { get; set; } = null!;
+ internal string? RemainingPayment { get; set; }
+ internal string? SeparatedPayment { get; set; }
  [BindNever, ValidateNever] public DeliveryQuote? RemainingQuote { get; set; }
  [BindNever, ValidateNever] public DeliveryQuote? SeparatedQuote { get; set; }
  [BindNever, ValidateNever] public DateOnly? RemainingBy { get; set; }

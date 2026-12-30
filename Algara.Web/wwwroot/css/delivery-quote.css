@@ -2,6 +2,14 @@
     position: relative;
 }
 
+.oe-form .delivery-city-status {
+    margin: .35rem 0 0;
+    font-size: .875rem;
+    color: var(--bs-secondary-color);
+}
+
+.delivery-city-status:empty { display: none; }
+
 .delivery-city-popup {
     position: absolute;
     top: 100%;
@@ -20,6 +28,13 @@
     padding: 0.65rem 0.85rem;
     cursor: pointer;
     overflow-wrap: anywhere;
+}
+
+.delivery-city-option > small {
+    display: block;
+    margin-top: .15rem;
+    color: var(--store-dim, var(--bs-secondary-color, #52575b));
+    font-size: .85em;
 }
 
 .delivery-city-option:hover,

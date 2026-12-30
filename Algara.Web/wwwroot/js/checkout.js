@@ -9,6 +9,7 @@
     const value = name => field(name).disabled ? '' : field(name).value.trim();
     const method = field('Method');
     const token = field('QuoteToken');
+    const fallback = field('TransportFallbackToken');
     const terms = field('TermsAccepted');
     const review = byId('checkout-review');
     const next = byId('checkout-review-button');
@@ -16,7 +17,27 @@
     const status = byId('quote-status');
     const retry = byId('quote-retry');
     const payment = field('Payment');
-    const quoteFields = ['Method', 'City', 'PostalCode', 'Address', 'OfficeCode', 'Payment'];
+    // Keep the goods-only restriction between quotes. A fee or carrier refusal belongs to one destination.
+    let cartPolicy = payment.dataset.cashRestricted === 'true'
+        ? cashLimitPolicy(payment.dataset.bankAvailable === 'true', payment.dataset.storePosAvailable === 'true') : undefined;
+
+    function cashLimitPolicy(bankAvailable, storePosAvailable) {
+        return { cashRestricted: true, receiptAvailable: false, bankAvailable, storePosAvailable };
+    }
+
+    function storePos(plan) {
+        return method.value === '0' && plan?.cashRestricted === true && plan.storePosAvailable === true;
+    }
+
+    function bankSelected() {
+        return payment.value === 'BankTransfer' || payment.value === 'BankSplit';
+    }
+
+    function cashAvailable(plan) {
+        return !plan?.cashRestricted && plan?.receiptAvailable !== false;
+    }
+
+    const quoteFields = ['Method', 'City', 'SettlementCode', 'PostalCode', 'Address', 'OfficeCode', 'Payment'];
     if (field('SiteN')) quoteFields.push('SiteN');
     const editButtons = document.querySelectorAll('[data-edit-checkout]');
     let version = 0, timer, request, submitting = false;
@@ -24,7 +45,8 @@
     const euro = amount => amount + ' €';
 
     function paymentBlocked(plan) {
-        return !plan.bankAvailable && (!!plan.deposit || !plan.receiptAvailable);
+        // Card at the store can cover a balance, never a required advance payment.
+        return !plan.bankAvailable && (!!plan.deposit || !storePos(plan) && !cashAvailable(plan));
     }
 
     function showPaymentOptions(plan, total) {
@@ -32,17 +54,21 @@
         const deposit = plan?.deposit;
         const fullDeposit = !!deposit && !plan.rest;
         splitAvailable = !!deposit && !!plan.rest;
-        const bank = payment.value !== 'OnReceipt';
+        const bank = bankSelected();
+        const pos = storePos(plan);
         const title = byId('payment-title');
         title.textContent = splitAvailable ? title.dataset.balance : title.dataset.normal;
         byId('payment-choices').hidden = fullDeposit;
-        byId('pay-receipt').checked = !bank;
+        const receipt = byId('pay-receipt');
+        receipt.value = pos ? 'StorePos' : 'OnReceipt';
+        receipt.disabled = !pos && !cashAvailable(plan);
+        receipt.checked = !receipt.disabled && payment.value === receipt.value;
         byId('pay-bank').checked = bank;
-        byId('pay-receipt').disabled = plan?.receiptAvailable === false;
         byId('pay-bank').disabled = plan?.bankAvailable === false;
         for (const id of ['pay-receipt-label', 'pay-receipt-when', 'pay-bank-when']) {
             const label = byId(id);
-            label.textContent = id === 'pay-bank-when' && !splitAvailable ? label.dataset.advance : label.dataset[kind];
+            if (id === 'pay-receipt-label' && pos) label.textContent = label.dataset.pos;
+            else label.textContent = id === 'pay-bank-when' && !splitAvailable ? label.dataset.advance : label.dataset[kind];
         }
         byId('payment-deposit').hidden = !deposit && !plan?.exempt;
         const heading = byId('payment-deposit-label');
@@ -62,15 +88,34 @@
         byId('pay-full-amount').textContent = total ? euro(total) : '';
         const help = byId('payment-help');
         const messages = [];
-        if (plan && !plan.bankAvailable) messages.push(plan.receiptAvailable ? help.dataset.unavailable : help.dataset.none);
-        else if (plan) {
-            if (!plan.receiptAvailable && !fullDeposit) messages.push(help.dataset.receipt);
-            if (deposit || bank) messages.push(help.dataset.transfer);
+        if (pos && !fullDeposit) {
+            messages.push(help.dataset.pos);
+            if (!plan.bankAvailable && deposit) messages.push(help.dataset.unavailable);
+        } else if (plan?.cashRestricted) {
+            messages.push(!plan.bankAvailable ? help.dataset.limitNoBank :
+                bank ? help.dataset.cashRestricted : help.dataset.chooseBank);
         }
+        else if (plan && !plan.bankAvailable) messages.push(plan.receiptAvailable ? help.dataset.unavailable : help.dataset.none);
+        else if (plan && !plan.receiptAvailable && !fullDeposit) messages.push(help.dataset.receipt);
+        if (plan?.bankAvailable && (deposit || bank)) messages.push(help.dataset.transfer);
+        byId('payment-contact').hidden = !plan?.cashRestricted || !paymentBlocked(plan);
         help.hidden = !messages.length;
         help.textContent = messages.join(' ');
         if (plan && paymentBlocked(plan)) help.setAttribute('role', 'alert');
         else help.removeAttribute('role');
+    }
+
+    function showCashLimit(data) {
+        // Keep the chosen delivery. Only the customer may request a bank transfer quote.
+        if (fallback && Number(method.value) >= 2) method.dispatchEvent(new Event('delivery:courier'));
+        showPaymentOptions({ receiptAvailable: false, bankAvailable: data.bankAvailable === true });
+        byId('pay-receipt').checked = byId('pay-bank').checked = false;
+        byId('payment-pending').hidden = retry.hidden = true;
+        byId('payment-contact').hidden = data.bankAvailable === true;
+        const help = byId('payment-help');
+        help.removeAttribute('role');
+        help.hidden = false;
+        help.textContent = status.textContent = data.error;
     }
 
     function showPaymentPlan(data) {
@@ -150,8 +195,7 @@
         const shipping = byId('quote-delivery');
         shipping.textContent = data.freeDelivery ? shipping.dataset.free : euro(data.delivery);
         byId('quote-total').textContent = euro(data.total);
-        byId('quote-address').textContent = data.address;
-        byId('quote-google').hidden = !data.google;
+        byId('quote-address').textContent = data.address || '';
         showPaymentPlan(data);
         const badge = document.querySelector('.algara-cart-btn .badge');
         if (badge) badge.textContent = data.itemCount;
@@ -159,6 +203,8 @@
 
     function schedule(paymentChange = false) {
         ++version;
+        // A retry or new courier quote supersedes the last refusal, even during the debounce.
+        if (fallback?.value && method.value !== '1') method.dispatchEvent(new Event('delivery:courier'));
         clearTimeout(timer);
         request?.abort();
         if (!review.hidden) edit();
@@ -168,33 +214,39 @@
         field('Address').required = method.value === '1' || method.dataset.destination === 'address';
         byId('quote-delivery').textContent = byId('quote-total').textContent = '—';
         byId('quote-address').textContent = '';
-        byId('quote-google').hidden = true;
         byId('payment-plan').hidden = true;
-        byId('payment-pending').hidden = false;
         const note = byId('payment-note');
         note.textContent = note.dataset.default;
-        if (paymentChange !== true) showPaymentOptions();
+        // Preserve an explicit transfer, otherwise only pickup can default to a card terminal.
+        if (cartPolicy && (!cartPolicy.bankAvailable || !bankSelected())) {
+            payment.value = storePos(cartPolicy) ? 'StorePos' : '';
+        } else if (!cartPolicy && (!payment.value || payment.value === 'StorePos')) {
+            payment.value = 'OnReceipt';
+        }
+        byId('payment-pending').hidden = !payment.value;
+        if (paymentChange !== true) showPaymentOptions(cartPolicy);
         else {
             // Keep the focused radio available while the new quote is loading.
-            byId('payment-deposit').hidden = byId('payment-help').hidden = true;
+            byId('payment-deposit').hidden = byId('payment-help').hidden = byId('payment-contact').hidden = true;
             byId('pay-split-amount').textContent = byId('pay-full-amount').textContent = '—';
             const timing = byId('payment-timing');
-            if (payment.value === 'OnReceipt') timing.hidden = timing.disabled = true;
+            if (!bankSelected()) timing.hidden = timing.disabled = true;
         }
         status.textContent = '';
-        timer = setTimeout(calculate, 700);
+        if (payment.value) timer = setTimeout(calculate, 700);
     }
 
     async function calculate() {
         const current = version;
         const office = method.dataset.destination === 'office';
-        if (!method.value || (method.value !== '0' && (!value('City') ||
+        if (!method.value || (method.value !== '0' && (!value('City') || !value('SettlementCode') ||
             (office ? !value('OfficeCode') : method.value !== '1' && !value('Address'))))) return;
         // Only the quote inputs are sent here. Contacts and optional account details stay in the form.
         const body = new URLSearchParams();
         for (const name of [...quoteFields, 'SubmissionToken', '__RequestVerificationToken']) {
             body.set(name, value(name));
         }
+        if (method.value === '1' && fallback?.value && !fallback.disabled) body.set(fallback.name, fallback.value);
         status.textContent = form.dataset.loading;
         request = new AbortController();
         try {
@@ -204,14 +256,38 @@
             if (!response.ok) throw new Error('quote');
             const data = await response.json();
             if (current !== version) return;
+            // A fresh quote can reflect a basket edited in another tab.
+            if (typeof data.cartCashRestricted === 'boolean') {
+                cartPolicy = data.cartCashRestricted
+                    ? cashLimitPolicy((data.payment?.bankAvailable ?? data.bankAvailable) === true, data.cartStorePosAvailable === true)
+                    : undefined;
+            }
             if (data.error) {
+                if (typeof data.cartCashRestricted === 'boolean' && payment.value === 'StorePos' && !storePos(cartPolicy)) {
+                    // A reduced basket or a deactivated terminal invalidated the previous POS selection.
+                    schedule();
+                    return;
+                }
+                if (data.cashOnDeliveryLimit === true) {
+                    if (storePos(cartPolicy) && payment.value !== 'StorePos' && (!bankSelected() || !cartPolicy.bankAvailable)) {
+                        // The basket crossed the limit after rendering. Request the pickup price once with POS.
+                        schedule();
+                        return;
+                    }
+                    if (cartPolicy) payment.value = '';
+                    showCashLimit(data);
+                    return;
+                }
+                if (fallback && Number(method.value) >= 2)
+                    method.dispatchEvent(new CustomEvent('delivery:courier', { detail: data.transportFallbackToken }));
                 status.textContent = data.error;
                 retry.hidden = false;
                 return;
             }
             const plan = data.payment;
             if (!Array.isArray(data.lines) || !data.lines.length || !data.total ||
-                !['OnReceipt', 'BankTransfer', 'BankSplit'].includes(plan?.choice) ||
+                !['OnReceipt', 'StorePos', 'BankTransfer', 'BankSplit'].includes(plan?.choice) ||
+                plan.choice === 'StorePos' && !storePos(plan) ||
                 typeof plan.bankAvailable !== 'boolean' || typeof plan.receiptAvailable !== 'boolean' ||
                 plan.choice === 'BankSplit' && (!plan.deposit || !plan.rest))
                 throw new Error('quote');
@@ -221,7 +297,10 @@
                 retry.hidden = false;
                 return;
             }
-            const allowed = plan.choice === 'OnReceipt' ? plan.receiptAvailable && (!plan.deposit || plan.rest) : plan.bankAvailable;
+            const onCollection = plan.choice === 'StorePos' || plan.choice === 'OnReceipt';
+            const allowed = onCollection
+                ? (plan.choice === 'StorePos' || cashAvailable(plan) && !cartPolicy) && (!plan.deposit || plan.rest)
+                : plan.bankAvailable;
             if (!data.token || typeof data.token !== 'string' || !allowed)
                 throw new Error('quote');
             showQuote(data);
@@ -373,7 +452,6 @@
             if (name === 'Password' || name === 'ConfirmPassword') field('ConfirmPassword').setCustomValidity('');
         });
     }
-    form.addEventListener('delivery-invalidated', schedule);
     form.addEventListener('submit', e => {
         if (submitting || review.hidden || e.submitter !== submit || !terms.checked || !token.value) {
             e.preventDefault();

@@ -22,7 +22,7 @@ public sealed record StandalonePaymentInput(decimal Amount, int MethodN, DateOnl
             return "Датата на плащането трябва да е от издаването на фактурата до днес.";
         if (string.IsNullOrWhiteSpace(Location) || Location.Length > 200 || Note?.Length > 1000)
             return "Проверете мястото и бележката към плащането.";
-        return null;
+        return CashReceiptRules.Error(MethodN, Amount, row.AdjustedTotal);
     }
 }
 

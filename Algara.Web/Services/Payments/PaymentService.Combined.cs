@@ -78,6 +78,9 @@ public sealed partial class PaymentService
             if (input.PaidOn < page.InvoiceDate || input.PaidOn > page.Today ||
                 string.IsNullOrWhiteSpace(input.Location) || input.Location.Length > 200 || input.Note?.Length > 1000)
                 return "Проверете датата, мястото и бележката към плащането.";
+            if (await CashReceiptRules.OrderErrorAsync(db, method.N, input.Amount,
+                    page.Orders.Select(o => o.OrderN).ToArray(), ct) is { } limit)
+                return limit;
 
             var now = clock.GetUtcNow().UtcDateTime;
             var receipt = new OrderPayment

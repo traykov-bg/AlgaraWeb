@@ -4,8 +4,11 @@
     var destination = Model.Destination;
     var delivery = new CheckoutForm
     {
-        Cart = Model.Cart, EnabledCouriers = Model.EnabledCouriers,
-        Method = destination.Method, City = destination.City, OfficeCode = destination.OfficeCode,
+        Cart = Model.Cart, EnabledCouriers = Model.EnabledCouriers, AllowOwnTransport = Model.AllowOwnTransport,
+        CanOfferFallback = Model.CanOfferFallback, TransportFallbackToken = destination.TransportFallbackToken,
+        EcontSandbox = Model.EcontSandbox, Method = destination.Method,
+        City = destination.City, SettlementCode = destination.SettlementCode,
+        OfficeCode = destination.OfficeCode,
         Offices = destination.Offices, PostalCode = destination.PostalCode,
         Address = destination.Address, AddressDetails = destination.AddressDetails
     };

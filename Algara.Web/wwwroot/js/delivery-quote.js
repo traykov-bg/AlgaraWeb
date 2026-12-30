@@ -1,259 +1,289 @@
 ﻿(function () {
     'use strict';
-    const staff = document.getElementById('staff-order-form');
-    const form = document.getElementById('delivery-quote-form') || (staff?.hasAttribute('data-store-staff') && staff);
-    if (!form) return;
-    const method = document.getElementById('delivery-method');
-    const city = document.getElementById('delivery-city');
-    const office = document.getElementById('delivery-office');
-    const result = document.getElementById('delivery-quote-result');
-    const cities = document.getElementById('delivery-cities');
-    const status = document.getElementById('delivery-city-status');
-    const picker = document.getElementById('delivery-city-picker');
-    const toggle = document.getElementById('delivery-city-toggle');
-    const popup = document.getElementById('delivery-city-popup');
-    const empty = document.getElementById('delivery-city-empty');
-    const officeStatus = document.getElementById('delivery-office-status');
-    const officeRetry = document.getElementById('delivery-office-retry');
-    let savedOffice = staff && office.dataset.savedOffice;
-    let officeVersion = 0;
-    let names = null;
-    let filtered = [];
-    let activeIndex = -1;
-    let query = '';
-    let requestVersion = 0;
-    function lookupBody(fields) {
-        const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
-        const body = new URLSearchParams({ __RequestVerificationToken: token, method: method.value, ...fields });
-        if (staff) {
-            // Only product identities and edited quantities are needed, never customer data.
-            for (const input of form.querySelectorAll('input[name^="Lines["]')) {
-                if (/^Lines\[\d+\]\.(ProductN|VariantN|Quantity)$/.test(input.name)) body.set(input.name, input.value);
+
+    // Both checkout forms use the carrier only for offices, after a local settlement is chosen.
+    function bindOffices(form, method, city, code, office) {
+        const officeStatus = form.querySelector('#delivery-office-status');
+        const officeRetry = form.querySelector('#delivery-office-retry');
+        const fallback = form.querySelector('#delivery-fallback-token');
+        let savedOffice = office.dataset.savedOffice;
+        let officeVersion = 0;
+        function isOffice() { return method.dataset.destination === 'office'; }
+        function lookupBody(fields) {
+            const token = form.querySelector('input[name="__RequestVerificationToken"]').value;
+            const body = new URLSearchParams({ __RequestVerificationToken: token, method: method.value, ...fields });
+            if (form.hasAttribute('data-store-staff')) {
+                // Only product identities and edited quantities are needed, never customer data.
+                for (const input of form.querySelectorAll('input[name^="Lines["]')) {
+                    if (/^Lines\[\d+\]\.(ProductN|VariantN|Quantity)$/.test(input.name)) body.set(input.name, input.value);
+                }
+            }
+            return body;
+        }
+        function allowRetry(show) {
+            if (officeRetry) officeRetry.disabled = officeRetry.hidden = !show;
+        }
+        async function loadOffices() {
+            if (!isOffice() || !code.value || !city.value || office.options.length > 1) return;
+            if (fallback?.value) method.dispatchEvent(new Event('delivery:courier'));
+            const version = ++officeVersion;
+            const restore = savedOffice;
+            savedOffice = null;
+            allowRetry(false);
+            officeStatus.textContent = officeStatus.dataset.loading;
+            office.setAttribute('aria-busy', 'true');
+            try {
+                const response = await fetch(form.dataset.officesUrl, {
+                    method: 'POST', credentials: 'same-origin',
+                    body: lookupBody({ city: city.value, settlementCode: code.value, json: 'true' })
+                });
+                if (!response.ok) throw new Error('lookup');
+                const data = await response.json();
+                if (version !== officeVersion) return;
+                if (data.errorKey) {
+                    const messages = JSON.parse(officeStatus.dataset.errors);
+                    officeStatus.textContent = Object.hasOwn(messages, data.errorKey) ? messages[data.errorKey] : officeStatus.dataset.error;
+                    return;
+                }
+                if (!Array.isArray(data.offices) || data.offices.some(row => !row ||
+                    typeof row.code !== 'string' || typeof row.name !== 'string' || typeof row.address !== 'string')) throw new Error('format');
+                for (const row of data.offices) {
+                    const option = document.createElement('option');
+                    option.value = row.code;
+                    option.textContent = row.name + ' — ' + row.address;
+                    office.appendChild(option);
+                }
+                if (restore && data.offices.some(row => row.code === restore)) office.value = restore;
+                officeStatus.textContent = office.value ? '' : data.offices.length ? officeStatus.dataset.select : JSON.parse(officeStatus.dataset.errors).NoOffices;
+                office.setCustomValidity(office.value ? '' : officeStatus.dataset.select);
+            } catch {
+                if (version === officeVersion) officeStatus.textContent = officeStatus.dataset.error;
+            } finally {
+                if (version === officeVersion) {
+                    office.removeAttribute('aria-busy');
+                    allowRetry(office.options.length === 1);
+                }
             }
         }
-        return body;
-    }
-    function allowRetry(show) {
-        if (officeRetry) officeRetry.disabled = officeRetry.hidden = !show;
-    }
-    function isOffice() {
-        // Checkout supplies the explicit kind. The standalone quote page still uses a method select.
-        return method.dataset?.destination ? method.dataset.destination === 'office'
-            : method.value === '2' || method.value === '4';
-    }
-    function validateCity() {
-        if (!cities) return;
-        // A staff preview or a manual lookup can already supply the verified office list.
-        const valid = (names && names.includes(city.value)) || (staff && office.options.length > 1);
-        city.setCustomValidity(isOffice() && !valid ? status.dataset.select : '');
-        if (names && isOffice()) status.textContent = valid && (office.value || office.options.length > 1) ? '' : status.dataset.select;
-    }
-    function closeCities() {
-        popup.hidden = true;
-        city.setAttribute('aria-expanded', 'false');
-        toggle.setAttribute('aria-expanded', 'false');
-        city.removeAttribute('aria-activedescendant');
-        activeIndex = -1;
-    }
-    function selectCity(name) {
-        city.value = name;
-        clearOffice();
-        clearQuote();
-        validateCity();
-        closeCities();
-        loadOffices();
-        if (form.dataset.quoteUrl || staff) form.dispatchEvent(new Event('delivery-invalidated'));
-    }
-    async function loadOffices() {
-        const version = officeVersion;
-        const restore = savedOffice;
-        savedOffice = null;
-        allowRetry(false);
-        officeStatus.textContent = officeStatus.dataset.loading;
-        office.setAttribute('aria-busy', 'true');
-        try {
-            const response = await fetch(form.dataset.officesUrl, {
-                method: 'POST', credentials: 'same-origin',
-                body: lookupBody({ city: city.value, json: 'true' })
-            });
-            if (!response.ok) throw new Error('lookup');
-            const data = await response.json();
-            if (version !== officeVersion) return;
-            if (data.errorKey) {
-                const messages = JSON.parse(officeStatus.dataset.errors);
-                officeStatus.textContent = Object.hasOwn(messages, data.errorKey) ? messages[data.errorKey] : officeStatus.dataset.error;
-                return;
-            }
-            if (!Array.isArray(data.offices) || data.offices.some(row => !row ||
-                typeof row.code !== 'string' || typeof row.name !== 'string' || typeof row.address !== 'string')) throw new Error('format');
-            for (const row of data.offices) {
-                const option = document.createElement('option');
-                option.value = row.code;
-                option.textContent = row.name + ' — ' + row.address;
-                office.appendChild(option);
-            }
-            if (restore && data.offices.some(row => row.code === restore)) office.value = restore;
-            officeStatus.textContent = office.value ? '' : data.offices.length ? officeStatus.dataset.select : JSON.parse(officeStatus.dataset.errors).NoOffices;
-            validateCity();
-        } catch {
-            if (version === officeVersion) officeStatus.textContent = officeStatus.dataset.error;
-        } finally {
-            if (version === officeVersion) {
-                office.removeAttribute('aria-busy');
-                allowRetry(office.options.length === 1);
-            }
-        }
-    }
-    function renderCities() {
-        filtered = (names || []).filter(name => name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-        activeIndex = -1;
-        city.removeAttribute('aria-activedescendant');
-        cities.replaceChildren(...filtered.map((name, index) => {
-            const option = document.createElement('div');
-            option.id = 'delivery-city-option-' + index;
-            option.className = 'delivery-city-option';
-            option.setAttribute('role', 'option');
-            option.setAttribute('aria-selected', 'false');
-            option.textContent = name;
-            // Keep focus on the editable combobox while choosing with a mouse.
-            option.addEventListener('mousedown', event => event.preventDefault());
-            option.addEventListener('click', () => selectCity(name));
-            return option;
-        }));
-        empty.hidden = names === null || filtered.length !== 0;
-    }
-    function openCities() {
-        if (!isOffice()) return;
-        query = city.value;
-        renderCities();
-        popup.hidden = false;
-        city.setAttribute('aria-expanded', 'true');
-        toggle.setAttribute('aria-expanded', 'true');
-    }
-    function moveActive(step) {
-        if (!filtered.length) return;
-        activeIndex = activeIndex < 0 ? (step > 0 ? 0 : filtered.length - 1)
-            : (activeIndex + step + filtered.length) % filtered.length;
-        Array.from(cities.children).forEach((option, index) => option.setAttribute('aria-selected', String(index === activeIndex)));
-        const option = cities.children[activeIndex];
-        city.setAttribute('aria-activedescendant', option.id);
-        option.scrollIntoView({ block: 'nearest' });
-    }
-    async function loadCities() {
-        if (!cities) return;
-        allowRetry(false);
-        const enabled = isOffice();
-        const version = ++requestVersion;
-        const officesAtStart = officeVersion;
-        names = null;
-        closeCities();
-        cities.replaceChildren();
-        empty.hidden = true;
-        status.hidden = !enabled;
-        toggle.hidden = !enabled;
-        city.setAttribute('autocomplete', enabled ? 'off' : 'address-level2');
-        if (enabled) {
-            city.setAttribute('role', 'combobox');
-            city.setAttribute('aria-autocomplete', 'list');
-            city.setAttribute('aria-controls', cities.id);
-        } else {
-            ['role', 'aria-autocomplete', 'aria-controls', 'aria-expanded'].forEach(attribute => city.removeAttribute(attribute));
-        }
-        city.removeAttribute('aria-busy');
-        validateCity();
-        if (!enabled) return;
-        status.textContent = status.dataset.loading;
-        city.setAttribute('aria-busy', 'true');
-        try {
-            const response = await fetch(form.dataset.citiesUrl, { method: 'POST', credentials: 'same-origin', body: lookupBody() });
-            if (!response.ok) throw new Error('lookup');
-            const values = await response.json();
-            if (!Array.isArray(values) || values.some(x => typeof x !== 'string')) throw new Error('format');
-            if (version !== requestVersion) return;
-            names = values;
-            allowRetry(!names.length && office.options.length === 1);
-            renderCities();
-            // Keep a valid prefilled city usable when switching from an address to an office.
-            if ((form.dataset.quoteUrl || staff) && officeVersion === officesAtStart && office.options.length === 1 &&
-                names.includes(city.value)) loadOffices();
-        } catch {
-            if (version === requestVersion) {
-                status.textContent = staff && office.options.length > 1 ? '' : status.dataset.error;
-                allowRetry(office.options.length === 1);
-            }
-        }
-        finally {
-            if (version === requestVersion) {
-                city.removeAttribute('aria-busy');
-                validateCity();
-            }
-        }
-    }
-    function clearQuote() { if (result) result.hidden = true; }
-    function clearOffice() {
-        ++officeVersion;
-        savedOffice = null;
-        allowRetry(isOffice() && !names?.length);
-        if (officeStatus) {
+        function clearOffice() {
+            ++officeVersion;
+            savedOffice = null;
+            allowRetry(false);
             officeStatus.textContent = '';
             office.removeAttribute('aria-busy');
+            office.value = '';
+            while (office.options.length > 1) office.remove(1);
             office.setCustomValidity(isOffice() ? officeStatus.dataset.select : '');
         }
-        if (office) { office.value = ''; while (office.options.length > 1) office.remove(1); }
-    }
-    function display() {
-        const value = Number(method.value);
-        const toOffice = isOffice();
-        const visibility = {
-            'destination': value !== 0, 'address': value !== 0 && !toOffice,
-            'office': toOffice, 'own': value === 1, 'courier': value >= 2, 'pickup': method.value === '0'
-        };
-        Object.keys(visibility).forEach(key => {
-            form.querySelectorAll('[data-delivery-' + key + ']').forEach(element => { element.hidden = !visibility[key]; });
+        function display() {
+            const destination = !!method.value && method.value !== '0';
+            form.querySelector('[data-delivery-destination]').hidden = !destination && !method.dataset.pendingSettlement;
+            form.querySelector('[data-delivery-office]').hidden = !isOffice();
+            for (const block of form.querySelectorAll('[data-delivery-address]')) block.hidden = !destination || isOffice();
+            loadOffices();
+        }
+        if (!form.hasAttribute('data-store-staff')) officeRetry?.addEventListener('click', loadOffices);
+        office.addEventListener('change', () => {
+            const prompt = isOffice() && !office.value ? officeStatus.dataset.select : '';
+            office.setCustomValidity(prompt);
+            officeStatus.textContent = prompt;
         });
+        form.addEventListener('input', event => {
+            if (event.target.name?.startsWith('Lines[') && isOffice()) {
+                clearOffice();
+                allowRetry(!!code.value);
+            }
+        });
+        city.addEventListener('input', clearOffice);
+        code.addEventListener('input', () => { clearOffice(); loadOffices(); });
+        method.addEventListener('change', () => { clearOffice(); display(); });
+        display();
     }
-    form.addEventListener('input', clearQuote);
-    form.addEventListener('change', clearQuote);
-    method.addEventListener('change', function () { clearOffice(); display(); });
-    city.addEventListener('input', clearOffice);
-    if (officeStatus) office.addEventListener('change', () => {
-        const prompt = isOffice() && !office.value ? officeStatus.dataset.select : '';
-        office.setCustomValidity(prompt);
-        officeStatus.textContent = prompt;
-    });
-    if (cities) {
-        city.addEventListener('focus', () => openCities());
-        city.addEventListener('click', () => { if (popup.hidden) openCities(); });
-        city.addEventListener('input', function () { validateCity(); openCities(); });
-        city.addEventListener('keydown', function (event) {
-            if (!isOffice() || event.isComposing) return;
+
+    function bindPicker(picker) {
+        const city = picker.querySelector('[role="combobox"]');
+        const code = picker.querySelector('input[type="hidden"]');
+        const toggle = picker.querySelector('button');
+        const popup = picker.querySelector('.delivery-city-popup');
+        const list = popup.querySelector('[role="listbox"]');
+        const empty = popup.querySelector('p');
+        const status = picker.parentElement.querySelector('.delivery-city-status');
+        const admin = picker.closest('[data-destination]');
+        const method = admin ? admin.querySelector('[data-method]') : city.form.querySelector('#delivery-method');
+        const office = admin ? admin.querySelector('[data-office]') : city.form.querySelector('#delivery-office');
+        let rows = [], active = -1, timer, version = 0;
+        let selectedName = city.value;
+
+        function validate() {
+            const required = !city.disabled && !code.value;
+            city.setCustomValidity(required ? status.dataset.select : '');
+            status.textContent = required ? status.dataset.select : '';
+        }
+        function close() {
+            ++version;
+            clearTimeout(timer);
+            rows = [];
+            active = -1;
+            list.replaceChildren();
+            popup.hidden = empty.hidden = true;
+            city.setAttribute('aria-expanded', 'false');
+            toggle?.setAttribute('aria-expanded', 'false');
+            city.removeAttribute('aria-activedescendant');
+            city.removeAttribute('aria-busy');
+            validate();
+        }
+        function select(row) {
+            city.value = selectedName = row.name;
+            code.value = row.code;
+            close();
+            // The chosen name may equal the previous name, while its municipality has changed.
+            code.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        function render(matches) {
+            rows = matches;
+            list.replaceChildren(...rows.map((row, index) => {
+                const option = document.createElement('div');
+                option.id = city.id + '-option-' + index;
+                option.className = 'delivery-city-option';
+                option.setAttribute('role', 'option');
+                option.setAttribute('aria-selected', 'false');
+                const name = document.createElement('span');
+                const area = document.createElement('small');
+                name.textContent = row.type + ' ' + row.name;
+                area.textContent = status.dataset.area.replace('{0}', row.municipality).replace('{1}', row.region);
+                option.append(name, area);
+                option.addEventListener('mousedown', event => event.preventDefault());
+                option.addEventListener('click', () => {
+                    if (rows[index] === row) select(row);
+                });
+                return option;
+            }));
+            empty.hidden = !!rows.length;
+            popup.hidden = false;
+            city.setAttribute('aria-expanded', 'true');
+            toggle?.setAttribute('aria-expanded', 'true');
+        }
+        async function search(term, current) {
+            try {
+                const response = await fetch(picker.dataset.settlementsUrl + '?term=' + encodeURIComponent(term),
+                    { method: 'GET', credentials: 'same-origin' });
+                if (!response.ok) throw new Error('lookup');
+                const data = await response.json();
+                if (current !== version) return;
+                if (!Array.isArray(data) || data.some(row => !row || typeof row.code !== 'string' || !/^\d{5}$/.test(row.code)
+                    || ['name', 'type', 'municipality', 'region'].some(key => typeof row[key] !== 'string' || !row[key])))
+                    throw new Error('format');
+                validate();
+                render(data);
+            } catch {
+                if (current === version) status.textContent = status.dataset.error;
+            } finally {
+                if (current === version) city.removeAttribute('aria-busy');
+            }
+        }
+        function open(debounce = false) {
+            if (city.disabled) return;
+            close();
+            const current = version;
+            const request = () => {
+                city.setAttribute('aria-busy', 'true');
+                status.textContent = status.dataset.loading;
+                search(city.value.trim(), current);
+            };
+            if (debounce) timer = setTimeout(request, 180);
+            else request();
+        }
+        function changeMethod() {
+            const enabled = Number(method.value) > 0 || !!method.dataset.pendingSettlement;
+            city.required = enabled;
+            city.disabled = code.disabled = !enabled;
+            close();
+        }
+        function clearSelection() {
+            selectedName = code.value = '';
+        }
+        function move(step) {
+            if (!rows.length) return;
+            active = active < 0 ? (step > 0 ? 0 : rows.length - 1) : (active + step + rows.length) % rows.length;
+            Array.from(list.children).forEach((option, index) => option.setAttribute('aria-selected', String(index === active)));
+            const choice = list.children[active];
+            city.setAttribute('aria-activedescendant', choice.id);
+            choice.scrollIntoView({ block: 'nearest' });
+        }
+        city.addEventListener('focus', () => open());
+        city.addEventListener('click', () => { if (popup.hidden && !city.hasAttribute('aria-busy')) open(); });
+        city.addEventListener('input', () => { clearSelection(); open(true); });
+        city.addEventListener('change', () => {
+            if (code.value && selectedName !== city.value) {
+                clearSelection();
+                close();
+                code.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        });
+        city.addEventListener('keydown', event => {
+            if (event.isComposing) return;
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
-                if (popup.hidden) openCities();
-                moveActive(event.key === 'ArrowDown' ? 1 : -1);
-            } else if (event.key === 'Enter' && !popup.hidden) {
+                if (popup.hidden && !city.hasAttribute('aria-busy')) open();
+                move(event.key === 'ArrowDown' ? 1 : -1);
+            } else if (event.key === 'Enter' && (!popup.hidden || !code.value)) {
                 event.preventDefault();
-                if (activeIndex >= 0) selectCity(filtered[activeIndex]);
-                else if (filtered.length === 1) selectCity(filtered[0]);
-            } else if (event.key === 'Escape' && !popup.hidden) {
+                if (active >= 0) select(rows[active]);
+                else if (rows.length === 1) select(rows[0]);
+            } else if (event.key === 'Escape') {
                 event.preventDefault();
-                closeCities();
-            } else if (event.key === 'Tab') closeCities();
+                close();
+            } else if (event.key === 'Tab') close();
         });
-        toggle.addEventListener('mousedown', event => event.preventDefault());
-        toggle.addEventListener('click', function () {
+        toggle?.addEventListener('mousedown', event => event.preventDefault());
+        toggle?.addEventListener('click', () => {
             const wasOpen = !popup.hidden;
             city.focus();
-            if (wasOpen) closeCities(); else openCities();
+            if (wasOpen) close();
+            else if (!city.hasAttribute('aria-busy')) open();
         });
         picker.addEventListener('focusout', event => {
-            if (!picker.contains(event.relatedTarget)) closeCities();
+            if (!picker.contains(event.relatedTarget)) close();
         });
-        document.addEventListener('pointerdown', event => {
-            if (!picker.contains(event.target)) closeCities();
-        });
-        method.addEventListener('change', loadCities);
-        loadCities();
+        method.addEventListener('change', changeMethod);
+        changeMethod();
+        if (admin) {
+            const clearOffice = () => office.replaceChildren(new Option(office.dataset.empty, ''));
+            city.addEventListener('input', clearOffice);
+            code.addEventListener('input', clearOffice);
+            const fallback = admin.querySelector('[data-transport-fallback]');
+            const notice = admin.querySelector('[data-fallback-notice]');
+            if (fallback?.value) {
+                const original = code.value;
+                function update() {
+                    fallback.disabled = !fallback.value || method.value !== '1';
+                    if (notice) notice.hidden = !fallback.value || Number(method.value) < 2;
+                }
+                function revoke() {
+                    fallback.value = '';
+                    update();
+                }
+                update();
+                method.addEventListener('change', () => method.value === '1' ? update() : revoke());
+                for (const type of ['input', 'change']) {
+                    admin.addEventListener(type, event => {
+                        if (method.value !== '1' && (event.target === office || /\.(Address|PostalCode)$/.test(event.target.name))) revoke();
+                    });
+                }
+                city.form.addEventListener('submit', () => { if (method.value !== '1') revoke(); }, true);
+                city.addEventListener('input', revoke);
+                code.addEventListener('input', () => { if (code.value !== original) revoke(); });
+                city.form.addEventListener('input', event => {
+                    if (/^(Lines|Quantities|Specifications)\[/.test(event.target.name)) revoke();
+                });
+                city.form.addEventListener('click', event => {
+                    if (event.target.closest('[data-remove], [data-product-results] button, [value^="add:"], [value^="remove:"]')) revoke();
+                }, true);
+            }
+        } else bindOffices(city.form, method, city, code, office);
     }
-    display();
+
+    const init = root => root.querySelectorAll('[data-settlements-url]').forEach(bindPicker);
+    init(document);
+    document.addEventListener('admin:editor', event => init(event.detail.root));
 }());

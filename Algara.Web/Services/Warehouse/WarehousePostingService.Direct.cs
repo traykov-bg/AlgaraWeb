@@ -79,8 +79,12 @@ public sealed partial class WarehousePostingService
         order.DeferredPaymentDays = order.PaymentDueOn.Value.DayNumber - doc.DocumentDate.DayNumber;
         PaymentMethod? method = null;
         if (doc.PaidAtIssue > 0)
+        {
             method = await db.PaymentMethods.SingleOrDefaultAsync(m => m.N == input.MethodN && m.IsActive, ct)
                 ?? throw new Rejected("Изберете активен начин на плащане.");
+            if (CashReceiptRules.Error(method.N, doc.PaidAtIssue, order.TotalAmount) is { } limit)
+                throw new Rejected(limit);
+        }
         return new(doc, order, method);
     }
 

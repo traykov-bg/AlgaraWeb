@@ -340,6 +340,10 @@
                         @foreach (var method in Model.Methods) { <option value="@method.N">@PaymentMovementText.MethodName(method)</option> }
                     </select>
                     <span asp-validation-for="MethodN" class="text-danger"></span>
+                    @if (canAddReceipt)
+                    {
+                        <partial name="_CashReceiptHelp" />
+                    }
                 </div>
                 <div>
                     <label for="ledger-location">@L("Място", "Location")</label>

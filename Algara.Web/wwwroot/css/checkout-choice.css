@@ -61,6 +61,9 @@
 
 .checkout-mode:has(:checked) :is(b, svg) { color: #843b23; }
 
+#pay-receipt[value="StorePos"] ~ .cash-icon,
+#pay-receipt:not([value="StorePos"]) ~ .pos-icon { display: none; }
+
 #payment-choices .checkout-mode:has(:disabled) {
     background: #f3efe8;
     color: var(--store-dim);
@@ -247,6 +250,14 @@
 }
 
 .checkout-choice .checkout-delivery-note { margin-top: 14px; }
+.checkout-choice .checkout-fallback {
+    padding: 11px 14px;
+    background: #faf0e7;
+    border-radius: 10px;
+    color: #843b23;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
 .checkout-choice [role="status"]:empty { display: none; }
 
 .store-order .checkout-choice .order-field #delivery-city[role="combobox"] { padding-inline-end: 46px; }

@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, '../../Algara.Web/wwwroot/js
 const econt = ['2', '3', 'Econt'];
 const speedy = ['4', '5', 'Speedy'];
 
-function fixture(initial, carriers = [econt, speedy], own = false, staff = false) {
+function fixture(initial, carriers = [econt, speedy], own = false, staff = false, grant = null) {
     const node = (value = '', label = '') => ({
         value, dataset: { label }, handlers: {},
         addEventListener(event, handler) { this.handlers[event] = handler; }
@@ -28,11 +28,18 @@ function fixture(initial, carriers = [econt, speedy], own = false, staff = false
             get selected() { return current?.value; }
         };
     }
-    const modes = radioGroup([['0', 'Pickup'], ...(own ? [['1', 'Delivery']] : []),
+    const modes = radioGroup([['0', 'Pickup'], ...(own || grant !== null ? [['1', 'Delivery']] : []),
         ...(carriers.length ? [['courier', 'Courier']] : [])]);
     const destinations = radioGroup([['office', 'To office'], ['address', 'To address']]);
     const method = node(String(initial));
     const city = node('Town');
+    const code = node('00014');
+    const fallback = grant === null ? null : node(grant);
+    const ownRadio = modes.querySelectorAll().find(radio => radio.value === '1');
+    const wrapper = node(), notice = node(), reset = node();
+    if (fallback) ownRadio.disabled = !grant;
+    city.form = node();
+    city.form.querySelector = s => s === '[name$="SettlementCode"]' ? code : null;
     const office = node();
     const officeLabel = { dataset: { carrierLabel: '{0} office' } };
     const postal = node();
@@ -47,7 +54,11 @@ function fixture(initial, carriers = [econt, speedy], own = false, staff = false
         provider.choose = value => { provider.value = value; provider.handlers.change(); };
     }
     const unavailable = staff ? node() : null;
+    const testNotice = node();
     const elements = {
+        'econt-test-notice': testNotice,
+        'delivery-fallback-token': fallback, 'delivery-own-choice': wrapper,
+        'delivery-fallback-notice': notice, 'delivery-fallback-reset': reset,
         'delivery-unavailable': unavailable,
         'checkout-choices': modes, 'delivery-method': method, 'checkout-courier': courier, 'checkout-provider': provider,
         'checkout-destination-kind': courier && destinations, 'delivery-city': city, 'delivery-office': office,
@@ -60,8 +71,141 @@ function fixture(initial, carriers = [econt, speedy], own = false, staff = false
         document: { getElementById: id => elements[id] }, window,
         Event: class { constructor(type, options) { this.type = type; this.bubbles = options.bubbles; } }
     });
-    return { modes, destinations, provider, courier, method, city, office, officeLabel, address, postal, extra, events, window, unavailable };
+    return { modes, destinations, provider, courier, method, city, office, officeLabel, address, postal, extra, events, window, unavailable, testNotice, code, fallback, ownRadio, wrapper, notice, reset };
 }
+
+for (const staff of [false, true]) {
+    for (const [service, carrier] of [[2, econt], [3, econt], [4, speedy], [5, speedy]]) {
+        test((staff ? 'staff' : 'customer') + ' must select own transport explicitly after courier failure ' + service, () => {
+            const ui = fixture(service, [carrier], false, staff, '');
+            assert.ok(ui.wrapper.hidden && ui.ownRadio.disabled && ui.notice.hidden && ui.reset.hidden);
+            for (const invalid of ['', null, undefined, {}, true, '   ']) {
+                ui.method.handlers['delivery:courier']({ detail: invalid });
+                assert.ok(ui.wrapper.hidden && ui.ownRadio.disabled && ui.notice.hidden);
+            }
+            ui.method.handlers['delivery:courier']({ detail: 'signed-alternative' });
+            assert.ok(!ui.wrapper.hidden && !ui.ownRadio.disabled && !ui.notice.hidden);
+            assert.equal(ui.fallback.value, 'signed-alternative');
+            assert.equal(ui.method.value, String(service));
+            assert.equal(ui.modes.selected, 'courier');
+            assert.deepEqual(ui.events, []);
+            ui.modes.choose('1');
+            assert.equal(ui.method.value, '1');
+            assert.ok(ui.notice.hidden && ui.office.disabled && !ui.address.disabled && ui.address.required);
+            assert.equal(ui.city.value, 'Town');
+            assert.equal(ui.code.value, '00014');
+            assert.equal(ui.fallback.disabled, false);
+            assert.deepEqual(ui.events, [['change', true, '1']]);
+            ui.method.handlers['delivery:courier']({ detail: 'stale' });
+            assert.equal(ui.fallback.value, 'signed-alternative');
+            ui.modes.choose('0');
+            assert.ok(ui.fallback.disabled && ui.wrapper.hidden && ui.notice.hidden);
+            assert.equal(ui.fallback.value, '');
+            ui.modes.choose('courier');
+            ui.method.handlers['delivery:courier']({});
+            assert.ok(ui.wrapper.hidden && ui.ownRadio.disabled && ui.notice.hidden);
+            assert.equal(ui.fallback.value, '');
+        });
+    }
+}
+
+for (const change of ['typing', 'settlement', 'quantity', 'add', 'remove']) {
+    test('a restored alternative is revoked after ' + change + ', without defaulting to pickup', () => {
+        const ui = fixture(1, [econt], false, true, 'accepted');
+        assert.equal(ui.method.value, '1');
+        assert.ok(!ui.ownRadio.disabled && !ui.wrapper.hidden && ui.notice.hidden);
+        ui.city.form.handlers.input({ target: ui.address });
+        ui.city.form.handlers.input({ target: ui.code });
+        assert.equal(ui.fallback.value, 'accepted');
+        if (change === 'typing') ui.city.form.handlers.input({ target: ui.city });
+        if (change === 'settlement') {
+            ui.code.value = '00028';
+            ui.city.form.handlers.input({ target: ui.code });
+        }
+        if (change === 'quantity') ui.city.form.handlers.input({ target: { name: 'Lines[0].Quantity' } });
+        if (change === 'add' || change === 'remove') ui.city.form.handlers.submit({ submitter: { value: change + ':3' } });
+        assert.equal(ui.method.value, '');
+        assert.equal(ui.modes.selected, undefined);
+        assert.equal(ui.fallback.value, '');
+        assert.ok(ui.wrapper.hidden && ui.ownRadio.disabled && ui.notice.hidden && !ui.reset.hidden);
+        assert.ok(!ui.city.disabled && ui.address.disabled && ui.office.disabled);
+        ui.modes.choose('courier');
+        assert.equal(ui.method.value, '2');
+        assert.ok(ui.reset.hidden && !ui.office.disabled);
+    });
+}
+
+test('expired alternative on validation return cannot silently turn into pickup', () => {
+    const ui = fixture(1, [econt], false, false, '');
+    assert.equal(ui.method.value, '');
+    assert.equal(ui.modes.selected, undefined);
+    assert.ok(ui.wrapper.hidden && ui.ownRadio.disabled && !ui.reset.hidden && !ui.city.disabled);
+});
+
+test('retyping during a courier retry revokes only the extra option', () => {
+    const ui = fixture(3, [econt], false, false, 'accepted');
+    assert.ok(!ui.notice.hidden);
+    ui.city.form.handlers.input({ target: ui.city });
+    assert.ok(ui.wrapper.hidden && ui.ownRadio.disabled && ui.notice.hidden && ui.reset.hidden);
+    assert.equal(ui.method.value, '3');
+    assert.equal(ui.fallback.value, '');
+    assert.deepEqual(ui.events, []);
+});
+
+for (const action of ['provider', 'address-kind', 'office-kind', 'address', 'postal', 'office', 'staff-retry']) {
+    test('only the current rejected courier quote can offer a backup after ' + action, () => {
+        const initial = ['office', 'address-kind'].includes(action) ? 2 : 3;
+        const ui = fixture(initial, [econt, speedy], false, true, 'refusal');
+        assert.ok(!ui.wrapper.hidden && !ui.notice.hidden);
+        assert.ok(ui.fallback.disabled, 'Courier submissions never include the grant');
+        if (action === 'provider') ui.provider.choose('4');
+        if (action === 'address-kind') ui.destinations.choose('address');
+        if (action === 'office-kind') ui.destinations.choose('office');
+        if (action === 'staff-retry') ui.city.form.handlers.submit({submitter: { value: 'preview' }});
+        if (['address', 'postal', 'office'].includes(action)) {
+            const field = ui[action];
+            field.value = 'new';
+            ui.city.form.handlers.input({target: field, type: 'input'});
+        }
+        assert.ok(ui.wrapper.hidden && ui.notice.hidden && ui.ownRadio.disabled);
+        assert.equal(ui.fallback.value, '');
+        assert.equal(ui.modes.selected, 'courier');
+    });
+}
+
+test('address blur after a refusal keeps the offer available until the direct switch to own transport', () => {
+    const ui = fixture(3, [econt], false, false, '');
+    ui.address.value = 'Street 3';
+    ui.method.handlers['delivery:courier']({detail: 'new'});
+    ui.city.form.handlers.change({target: ui.address, type: 'change'});
+    assert.equal(ui.fallback.value, 'new');
+    ui.modes.choose('1');
+    ui.address.value = 'Street 5';
+    ui.city.form.handlers.input({target: ui.address, type: 'input'});
+    ui.city.form.handlers.submit({submitter: {value:'preview'}});
+    assert.equal(ui.fallback.value, 'new');
+    assert.ok(!ui.fallback.disabled);
+    ui.modes.choose('courier');
+    assert.equal(ui.fallback.value, '');
+    assert.ok(ui.wrapper.hidden);
+});
+
+test('when sandbox is configured, its warning is visible only for Econt', () => {
+    const ui = fixture(0);
+    assert.equal(ui.testNotice.hidden, true);
+    ui.modes.choose('courier');
+    assert.equal(ui.testNotice.hidden, true);
+    ui.provider.choose('2');
+    assert.equal(ui.testNotice.hidden, false);
+    ui.destinations.choose('address');
+    assert.equal(ui.testNotice.hidden, false);
+    ui.provider.choose('4');
+    assert.equal(ui.testNotice.hidden, true);
+    ui.provider.choose('2');
+    ui.modes.choose('0');
+    assert.equal(ui.testNotice.hidden, true);
+    assert.equal(fixture(2, [econt]).testNotice.hidden, false);
+});
 
 for (const initial of [0, 1, 2, 3, 4, 5]) {
     test('restores allowed checkout method ' + initial + ' after validation', () => {
@@ -101,7 +245,7 @@ for (const [office, address, name] of [econt, speedy]) {
     });
 }
 
-test('multiple carriers require a provider before quoting and discard the old city', () => {
+test('multiple carriers require a provider before quoting and retain the locally selected city', () => {
     const ui = fixture(0);
     ui.modes.choose('courier');
     assert.equal(ui.method.value, '');
@@ -109,14 +253,14 @@ test('multiple carriers require a provider before quoting and discard the old ci
     assert.ok(ui.city.disabled && ui.office.disabled && ui.address.disabled);
     ui.provider.choose('2');
     assert.equal(ui.method.value, '2');
-    assert.equal(ui.city.value, '');
+    assert.equal(ui.city.value, 'Town');
     ui.city.value = 'Varna';
     ui.destinations.choose('address');
     assert.equal(ui.city.value, 'Varna');
     ui.provider.choose('4');
     assert.equal(ui.method.value, '5');
     assert.equal(ui.method.dataset.label, 'Speedy · To address');
-    assert.equal(ui.city.value, '');
+    assert.equal(ui.city.value, 'Varna');
     ui.provider.choose('');
     assert.deepEqual(ui.events.at(-1), ['change', true, '']);
 });
