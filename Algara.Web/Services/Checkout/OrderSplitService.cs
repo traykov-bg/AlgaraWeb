@@ -98,8 +98,9 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    return Fail("Първо запазете отделяните бройки в склада от „Сверяване“.");
   if(!activeWarehouse && goods.Any(i => i.Quantity - form.Quantities.GetValueOrDefault(i.N) < warehouseHeld.GetValueOrDefault(i.N)))
    return Fail("Първо освободете складовата резервация за отделяните бройки от „Сверяване“.");
-  var childNeedsDeposit=form.Separated.Method==DeliveryMethod.OwnTransport || moved.Any(l=>l.IndividualManufacture);
-  var parentNeedsDeposit=form.Remaining.Method==DeliveryMethod.OwnTransport || goods.Any(i=>i.Quantity>form.Quantities.GetValueOrDefault(i.N) && (i.IndividualManufacture || i.RequiresManufacturing));
+  var childNeedsDeposit = moved.Any(l => l.IndividualManufacture);
+  var parentNeedsDeposit = Payments.PaymentRules.RequiresManufacture(
+      goods.Where(i => i.Quantity > form.Quantities.GetValueOrDefault(i.N)));
   var leftCart=new CartSnapshot{Lines=retained};var rightCart=new CartSnapshot{Lines=moved};
   async Task<DeliveryQuoteResult> Quote(CartSnapshot cart, SplitDestination destination)
   {
@@ -109,8 +110,10 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
     if(offices.Success) destination.Offices=offices.Offices;
    }
    var separating = ReferenceEquals(cart, rightCart);
+   // Both parts are confirmed. The allocation must cover each minimum below
+   // unless explicitly waived. Do not subtract an unpaid advance from either COD.
    var payment = CheckoutPayment.RevisedCourier(order, separating ? paymentAmount : paid - paymentAmount,
-       allocation.Sum(s => separating ? s.Separated : s.Remaining), separating ? childNeedsDeposit : parentNeedsDeposit);
+       allocation.Sum(s => separating ? s.Separated : s.Remaining), manufacture: false);
    var result=await delivery.CalculateAsync(cart,destination.Method,destination.City,destination.PostalCode,destination.Address,
        destination.OfficeCode,ct,payment,destination.SettlementCode,destination.TransportFallbackToken);
    if (destination.Method != DeliveryMethod.OwnTransport || result.ErrorKey == "OwnTransportNotAllowed")
@@ -153,6 +156,7 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    LeftDelivery=leftDelivery==null?null:new {leftDelivery.ProductN,leftDelivery.ProductName,leftDelivery.Sku,leftDelivery.ServiceRole,leftDelivery.UnitPrice,leftDelivery.CatalogUnitPrice},
    RightDelivery=rightDelivery==null?null:new {rightDelivery.ProductN,rightDelivery.ProductName,rightDelivery.Sku,rightDelivery.ServiceRole,rightDelivery.UnitPrice,rightDelivery.CatalogUnitPrice},
    Left=DestinationSnapshot(form.Remaining,left.Quote),Right=DestinationSnapshot(form.Separated,right.Quote!),
+   LeftCollection=left.Quote.CashOnDelivery,RightCollection=right.Quote.CashOnDelivery,
    LeftTotal=left.Quote.Total,RightTotal=right.Quote!.Total,form.RemainingPayment,form.SeparatedPayment
   }))));
   if(!submit){form.PreviewToken=protector.Protect(JsonSerializer.Serialize(new Ticket(fingerprint,clock.GetUtcNow().AddMinutes(15))));return null;}
@@ -173,7 +177,10 @@ public sealed class OrderSplitService(ShopDbContext db, DeliveryQuoteService del
    DeliverySnapshot=RevisedDestination(order,form.Separated,right.Quote,posActive)};
   child.DepositPercent=order.DepositPercent;child.DepositExempt=order.DepositExempt;child.DeferredPaymentDays=order.DeferredPaymentDays;
   if(paymentAmount>right.Quote.Total || paid-paymentAmount>left.Quote.Total) return Fail("Разпределеното плащане надвишава стойността на една от поръчките.");
-  var insufficient=order.DepositExempt!=true && ((childNeedsDeposit && paymentAmount<Math.Ceiling(right.Quote.Total*(order.DepositPercent??50m))/100m) || (parentNeedsDeposit && paid-paymentAmount<Math.Ceiling(left.Quote.Total*(order.DepositPercent??50m))/100m));
+  var percent = order.DepositPercent ?? 50m;
+  var insufficient = order.DepositExempt != true &&
+      ((childNeedsDeposit && paymentAmount < CourierPayment.Minimum(right.Quote.Total, percent)) ||
+       (parentNeedsDeposit && paid - paymentAmount < CourierPayment.Minimum(left.Quote.Total, percent)));
   if(insufficient && (string.IsNullOrWhiteSpace(form.PaymentException) || form.PaymentException.Length>1000 || !await access.HasPermissionAsync(actor,PermissionCatalog.Payments.Override,ct))) {
    form.FieldErrors[nameof(form.PaymentException)]="Недостатъчно капаро след разделянето. Нужно е право за изключение и причина до 1000 знака.";
    return Fail("Недостатъчно капаро след разделянето. Нужно е право за изключение и причина.");

@@ -51,6 +51,7 @@ function fixture({ guest = true, hash = '', site = false, fallback = false,
     nodes['payment-title'].dataset = { normal: 'Payment', balance: 'Balance' };
     nodes['payment-deposit-label'].dataset = { deposit: 'Deposit {0}% · {1}', exempt: 'Exempt' };
     nodes['payment-deposit-help'].dataset = { standard: 'Minimum', full: 'Included' };
+    nodes['payment-deposit-reason'].dataset = { made: 'Items need to be made' };
     nodes['payment-help'].dataset = {
         transfer: 'Reference', unavailable: 'No bank details', receipt: 'No cash.', none: 'No method',
         cashRestricted: 'This total excludes cash.', limitNoBank: 'Cash limit, contact us.',
@@ -691,7 +692,7 @@ test('delivery changes abort pending quotes and ignore late responses including 
     assert.equal(ui.calls.length, 2, 'missing carrier must not quote as pickup');
 });
 
-test('courier refusal includes an optional signed offer, own transport is requoted with a deposit after selection', async () => {
+test('courier refusal allows an explicit switch to own transport without a deposit for stocked goods', async () => {
     const ui = fixture({ fallback: true });
     const { Method, City, Address, SettlementCode, TransportFallbackToken, QuoteToken } = ui.fields;
     Method.value = '3';
@@ -717,10 +718,13 @@ test('courier refusal includes an optional signed offer, own transport is requot
     assert.equal(ui.calls[1].options.body.get('TransportFallbackToken'), 'grant');
     assert.equal(ui.calls[1].options.body.get('SettlementCode'), '56784');
     assert.equal(ui.calls[1].options.body.get('Method'), '1');
-    await ui.respond(1, quote('own', { deposit: '17.45', percent: '50', rest: '17.45' }));
+    await ui.respond(1, quote('own', { bankAvailable: false }));
     assert.equal(TransportFallbackToken.value, 'grant');
     assert.equal(QuoteToken.value, 'own');
-    assert.equal(ui.nodes['payment-deposit-label'].textContent, 'Deposit 50% · 17.45 €');
+    assert.ok(ui.nodes['payment-deposit'].hidden && ui.nodes['plan-first'].hidden);
+    assert.ok(ui.nodes['pay-bank'].disabled && ui.nodes['pay-receipt'].checked);
+    assert.equal(ui.nodes['plan-final-label'].textContent, 'Team');
+    assert.equal(ui.nodes['plan-final-amount'].textContent, '34.90 €');
     assert.ok(!ui.next.disabled);
     Method.value = '3';
     Method.dataset.destination = 'address';
@@ -1018,6 +1022,48 @@ for (const method of ['1', '2', '3', '4', '5']) {
         assert.equal(ui.calls[1].options.body.get('SettlementCode'), '12345');
     });
 }
+
+test('own transport for stocked items keeps the full transfer optional and skips the deposit step', async () => {
+    const ui = fixture();
+    const { nodes, fields } = ui;
+    fields.Method.value = '1';
+    fields.City.value = 'Plovdiv';
+    fields.SettlementCode.value = '56784';
+    fields.Address.value = 'Street 3';
+    ui.change(fields.Method);
+    ui.tick();
+    await ui.respond(0, quote('own'));
+    assert.equal(fields.Payment.value, 'OnReceipt');
+    assert.ok(nodes['payment-deposit'].hidden && nodes['payment-timing'].hidden);
+    assert.equal(nodes['payment-deposit-reason'].textContent, '');
+    assert.equal(nodes['plan-final-amount'].textContent, '34.90 €');
+    ui.choose('pay-bank');
+    ui.tick();
+    assert.equal(ui.calls[1].options.body.get('Payment'), 'BankTransfer');
+    await ui.respond(1, quote('bank', { choice: 'BankTransfer' }));
+    assert.ok(nodes['payment-timing'].hidden && nodes['payment-deposit'].hidden && nodes['plan-final'].hidden);
+    assert.equal(nodes['plan-first-amount'].textContent, '34.90 €');
+    assert.ok(!ui.next.disabled);
+});
+
+test('own transport with a made-to-order unit shows manufacture as the reason for the deposit', async () => {
+    const ui = fixture();
+    const { nodes, fields } = ui;
+    fields.Method.value = '1';
+    fields.City.value = 'Plovdiv';
+    fields.SettlementCode.value = '56784';
+    fields.Address.value = 'Street 3';
+    ui.change(fields.Method);
+    ui.tick();
+    const mixed = quote('mixed', { deposit: '17.45', percent: '50', rest: '17.45' });
+    mixed.lines[0].availability = 'One in stock, one to make';
+    await ui.respond(0, mixed);
+    assert.ok(!nodes['payment-deposit'].hidden && !nodes['plan-first'].hidden);
+    assert.equal(nodes['payment-deposit-reason'].textContent, 'Items need to be made');
+    assert.equal(nodes['payment-deposit-label'].textContent, 'Deposit 50% · 17.45 €');
+    assert.equal(nodes['plan-final-label'].textContent, 'Team');
+    assert.equal(nodes['plan-final-amount'].textContent, '17.45 €');
+});
 
 test('own transport quotes from city but needs address for review', async () => {
     const ui = fixture();

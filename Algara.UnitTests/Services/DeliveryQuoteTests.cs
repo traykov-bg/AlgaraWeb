@@ -2,6 +2,7 @@
 using Algara.Data.Repositories;
 using Algara.Web.Controllers;
 using Algara.Web.Services.Cart;
+using Algara.Web.Services.Checkout;
 using Algara.Web.Services.Shipping;
 using Algara.Web.Services.Shipping.Carriers;
 using Algara.Web.ViewModels;
@@ -70,6 +71,57 @@ public class DeliveryQuoteTests
         Assert.Equal(request.CashOnDelivery, result.Quote!.CashOnDelivery);
         Assert.Equal(deliveryCents / 100m, result.Quote.DeliveryAmount);
         Assert.Equal(goods + deliveryCents / 100m, result.Quote.Total);
+    }
+
+    [Theory]
+    [InlineData(650, 50, 0, 0, 70000, true)]
+    [InlineData(650, 50, 50, 0, 35000, true)]
+    [InlineData(650, 50, 50, 400, 30000, true)]
+    [InlineData(80, 50, 0, 0, 13000, false)]
+    [InlineData(80, 10, 50, 0, 4937, true)]
+    [InlineData(80, 10, 0, 20, 7875, true)]
+    public async Task ServicesEnterCollectionAndDepositButNotFreeShippingThreshold(
+        int goods, int service, int rate, int received, int collectionCents, bool senderPays)
+    {
+        var fixture = new Fixture(); fixture.ConfigureCourier();
+        var requests = new List<CourierQuoteRequest>();
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CourierConnection, CourierQuoteRequest, CancellationToken>((_, request, _) => requests.Add(request))
+            .ReturnsAsync(new CourierQuoteResult(true, 8.75m));
+        var result = await fixture.Service.CalculateAsync(Cart(Product(goods)), DeliveryMethod.EcontAddress,
+            "Пловдив", "4000", "Street 1", null, payment: new(false, rate, received, service), settlementCode: PlovdivCode);
+        var quote = Assert.IsType<DeliveryQuote>(result.Quote);
+        Assert.Equal(goods + service + (goods > 100 ? 0m : 8.75m), quote.Total);
+        Assert.Equal(!senderPays, quote.RecipientPaysShipping);
+        Assert.All(requests, r => Assert.Equal(senderPays, r.SenderPays));
+        Assert.Equal(collectionCents / 100m, requests.Last().CashOnDelivery);
+        Assert.Equal(requests.Last().CashOnDelivery, quote.CashOnDelivery);
+    }
+
+    [Theory]
+    [InlineData(80, 0, false, 4500)]
+    [InlineData(80, 5, false, 4750)]
+    [InlineData(650, 5, false, 33250)]
+    [InlineData(650, 5, true, 0)]
+    public async Task AgreedDeliveryReplacesTariffOnceForTheCustomer(int goods, int delivery, bool bank, int cents)
+    {
+        var fixture = new Fixture(); fixture.ConfigureCourier();
+        var requests = new List<CourierQuoteRequest>();
+        fixture.Couriers.Setup(c => c.CalculateAsync(It.IsAny<CourierConnection>(),
+                It.IsAny<CourierQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CourierConnection, CourierQuoteRequest, CancellationToken>((_, request, _) => requests.Add(request))
+            .ReturnsAsync(new CourierQuoteResult(true, 8.75m));
+        var policy = new CheckoutPaymentPolicy(true, 50m, false, true, true, "v1", 1);
+        var payment = policy.Courier(bank ? CheckoutPayment.Transfer : CheckoutPayment.Receipt, 10m, delivery);
+        var result = await fixture.Service.CalculateAsync(Cart(Product(goods)), DeliveryMethod.SpeedyAddress,
+            "Пловдив", "4000", "Street 1", null, payment: payment, settlementCode: PlovdivCode);
+        var request = Assert.Single(requests);
+        Assert.True(request.SenderPays);
+        Assert.Equal(cents / 100m, request.CashOnDelivery);
+        Assert.Equal((decimal)delivery, result.Quote!.DeliveryAmount);
+        Assert.Equal((decimal)(goods + 10 + delivery), result.Quote.Total);
+        Assert.Equal(request.CashOnDelivery, result.Quote.CashOnDelivery);
     }
 
     [Theory]

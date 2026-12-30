@@ -37,7 +37,7 @@
   <data name="Refresh" xml:space="preserve"><value>Обнови количествата и доставката</value></data>
   <data name="Estimate" xml:space="preserve"><value>При прегледа</value></data>
   <data name="Preview" xml:space="preserve"><value>Изчисли и прегледай</value></data>
-  <data name="Pending" xml:space="preserve"><value>Поръчката ще чака потвърждение. При изработка или транспорт от Алгара отчетете капарото в „Плащания“ преди потвърждение, освен при разрешено изключение.</value></data>
+  <data name="Pending" xml:space="preserve"><value>Поръчката ще чака потвърждение. Ако има бройки за изработка, отчетете капарото в „Плащания“ преди потвърждение, освен при освобождаване или разрешено изключение.</value></data>
   <data name="Agreement" xml:space="preserve"><value>Съгласувах с клиента данните, артикулите, доставката и крайната сума.</value></data>
   <data name="Save" xml:space="preserve"><value>Запиши служебната поръчка</value></data>
   <data name="Test" xml:space="preserve"><value>Тестова куриерска цена. Записът създава поръчка в текущата база. При посочен имейл се подготвя тестово уведомление.</value></data>

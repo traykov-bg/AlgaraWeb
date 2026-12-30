@@ -80,18 +80,27 @@ internal static class CheckoutPayment
         return choice == StorePos || posActive && Payments.CashPaymentLimit.Reached(total) ? StorePos : Receipt;
     }
 
-    internal static CourierPayment RevisedCourier(Order order, decimal received, decimal services, bool manufacture)
+    internal static CourierPayment RevisedCourier(Order order, decimal received, decimal services, bool manufacture,
+        bool? exempt = null)
     {
-        if (Choice(order) is not { } choice) return default;
-        var rate = manufacture && order.DepositExempt != true ? order.DepositPercent ?? 50m : 0m;
-        return new(Bank(choice), rate, received, services);
+        if (Choice(order, includeStaff: true) is not { } choice) return default;
+        var waived = exempt ?? order.DepositExempt == true;
+        var rate = manufacture && !waived ? order.DepositPercent ?? 50m : 0m;
+        return new(Bank(choice), rate, received, services)
+        {
+            PreviouslyApprovedMinimum = order.Status == OrderStatus.Confirmed && !order.DepositRecheckRequired
+                ? Payments.PaymentRules.Deposit(order, waived) : null
+        };
     }
 
-    internal static bool RequiresDeposit(CartSnapshot cart, DeliveryMethod method) =>
-        method == DeliveryMethod.OwnTransport || cart.Lines.Any(line =>
-            line.IndividualManufacture || line.Availability == ProductAvailability.MadeToOrder);
+    internal static bool RequiresDeposit(CartSnapshot cart) =>
+        cart.Lines.Any(line => line.IndividualManufacture || line.Availability == ProductAvailability.MadeToOrder);
 
-    internal static async Task<CheckoutPaymentPolicy> PolicyAsync(ShopDbContext db, CartSnapshot cart,
+    internal static Task<CheckoutPaymentPolicy> PolicyAsync(ShopDbContext db, CartSnapshot cart,
+        DeliveryMethod method, Partner? partner, CancellationToken ct) =>
+        PolicyAsync(db, RequiresDeposit(cart), method, partner, ct);
+
+    internal static async Task<CheckoutPaymentPolicy> PolicyAsync(ShopDbContext db, bool required,
         DeliveryMethod method, Partner? partner, CancellationToken ct)
     {
         var policy = await db.PaymentPolicies.AsNoTracking().SingleAsync(p => p.N == 1, ct);
@@ -99,9 +108,8 @@ internal static class CheckoutPayment
         var active = await db.PaymentMethods.Where(m => m.IsActive && (m.N == 1 || m.N == 2 || m.N == 3 || m.N == 4))
             .Select(m => m.N).ToListAsync(ct);
         var merchant = await TransferAccount.MerchantAsync(db, ct);
-        bool required = RequiresDeposit(cart, method);
         var bank = active.Contains(2) && TransferAccount.Valid(merchant?.TransferRecipient, merchant?.TransferIban);
-        var pickupDeposit = RequiresDeposit(cart, DeliveryMethod.Pickup) && partner?.DepositExempt != true
+        var pickupDeposit = required && partner?.DepositExempt != true
             ? policy.DepositPercent : 0m;
         return new(required, policy.DepositPercent, required && partner?.DepositExempt == true, bank,
             active.Contains(DeliveryQuoteService.Provider(method).HasValue ? 4 : 1),
@@ -150,5 +158,6 @@ internal sealed record CheckoutPaymentPolicy(bool Required, decimal Percent, boo
         return choice;
     }
 
-    internal CourierPayment Courier(string choice) => new(CheckoutPayment.Bank(choice), Rate);
+    internal CourierPayment Courier(string choice, decimal services = 0m, decimal? agreedDeliveryAmount = null) =>
+        new(CheckoutPayment.Bank(choice), Rate, Services: services) { AgreedDeliveryAmount = agreedDeliveryAmount };
 }

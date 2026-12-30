@@ -77,7 +77,7 @@
             ? heading.dataset.deposit.replace('{0}', plan.percent).replace('{1}', euro(deposit))
             : heading.dataset.exempt;
         const reason = byId('payment-deposit-reason');
-        reason.textContent = !deposit ? '' : kind === 'own' ? reason.dataset.own : reason.dataset.made;
+        reason.textContent = deposit ? reason.dataset.made : '';
         detail.textContent = !deposit ? '' :
             plan.bankAvailable && payment.value === 'BankTransfer' ? detail.dataset.full : detail.dataset.standard;
         const timing = byId('payment-timing');

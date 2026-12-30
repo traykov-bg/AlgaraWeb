@@ -5,13 +5,16 @@ namespace Algara.Web.Services.Payments;
 public static partial class PaymentRules
 {
  public static DateOnly Today(TimeProvider clock) => OrderTime.Day(clock.GetUtcNow().UtcDateTime);
+ public static bool RequiresManufacture(IEnumerable<OrderItem> items) =>
+  items.Any(i => !i.IsService && (i.IndividualManufacture || i.RequiresManufacturing));
+
  public static bool RequiresDeposit(Order order)
  {
-  if(order.OrderItems.Any(i => !i.IsService && (i.IndividualManufacture || i.RequiresManufacturing))) return true;
-  if(string.IsNullOrEmpty(order.DeliverySnapshot)) return false;
-  return OrderSnapshotJson.Read(order.DeliverySnapshot).Method() is null or Shipping.DeliveryMethod.OwnTransport;
+  if(RequiresManufacture(order.OrderItems)) return true;
+  // Retain the conservative check for unreadable historical delivery terms.
+  return !string.IsNullOrEmpty(order.DeliverySnapshot) && OrderSnapshotJson.Read(order.DeliverySnapshot).Method() is null;
  }
- public static decimal Deposit(Order o, bool exempt) => o.DepositRequired && !exempt ? Math.Ceiling(o.TotalAmount * (o.DepositPercent ?? 50m))/100m : 0m;
+ public static decimal Deposit(Order o, bool exempt) => o.DepositRequired && !exempt ? Shipping.CourierPayment.Minimum(o.TotalAmount, o.DepositPercent ?? 50m) : 0m;
  public static bool Money(decimal value) => value>0 && value<=999999999m && decimal.Round(value,2)==value;
 
  // A combined receipt is recorded once. Its distributed shares can only be refunded

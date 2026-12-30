@@ -5,10 +5,11 @@ namespace Algara.UnitTests.Services;
 public class PaymentTests
 {
  [Theory]
- [InlineData(0,false,false,false)] [InlineData(1,false,false,true)]
+ [InlineData(0,false,false,false)] [InlineData(1,false,false,false)]
  [InlineData(2,false,false,false)] [InlineData(5,false,false,false)]
  [InlineData(0,true,false,true)] [InlineData(0,false,true,true)]
- public void DepositDependsOnTransportAndManufacture(int method,bool individual,bool manufacturing,bool expected)
+ [InlineData(1,true,false,true)] [InlineData(1,false,true,true)]
+ public void ValidDeliveryMethodAloneDoesNotRequireDeposit(int method,bool individual,bool manufacturing,bool expected)
  {
   var o=new Order{DeliverySnapshot="{\"Method\":"+method+"}",OrderItems=[new OrderItem{IndividualManufacture=individual,RequiresManufacturing=manufacturing}]};
   Assert.Equal(expected,PaymentRules.RequiresDeposit(o));

@@ -197,11 +197,17 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         var serviceInputs=acceptedOffer==null?form.Services:form.AgreedServices;
         var serviceRows=await BuildServiceRowsAsync(serviceInputs,acceptedOffer!=null,ct);
         var servicesAmount = serviceRows.Sum(x => x.UnitPrice);
+        var goodsRows = await BuildGoodsRowsAsync(form);
+        var manufacture = Payments.PaymentRules.RequiresManufacture(goodsRows);
+        var courierPolicy = DeliveryQuoteService.Provider(d.Method).HasValue
+            ? await CheckoutPayment.PolicyAsync(db, manufacture, d.Method, partner, ct) : null;
         form.StorePos = false;
         form.BankRequired = Payments.CashPaymentLimit.Reached(
             form.Cart.GoodsSubtotal + servicesAmount + (acceptedOffer?.DeliveryAmount ?? 0m));
         Task<DeliveryQuoteResult> QuoteAsync() => delivery.CalculateAsync(form.Cart,d.Method,d.City,d.PostalCode,d.Address,d.OfficeCode,ct,
-            payment:new CourierPayment(form.BankRequired, 0), settlementCode:d.SettlementCode, transportFallbackToken:d.TransportFallbackToken);
+            payment: courierPolicy?.Courier(form.BankRequired ? CheckoutPayment.Transfer : CheckoutPayment.Receipt,
+                servicesAmount, acceptedOffer?.DeliveryAmount) ?? default,
+            settlementCode:d.SettlementCode, transportFallbackToken:d.TransportFallbackToken);
         var result = await QuoteAsync();
         if (!form.BankRequired && result.Quote is { } first &&
             Payments.CashPaymentLimit.Reached(first.GoodsAmount + servicesAmount + (acceptedOffer?.DeliveryAmount ?? first.DeliveryAmount)))
@@ -222,7 +228,7 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         var merchantN = (int?)null;
         if (form.BankRequired)
         {
-            var policy = (await CheckoutPayment.PolicyAsync(db, form.Cart, d.Method, partner, ct))
+            var policy = (courierPolicy ?? await CheckoutPayment.PolicyAsync(db, manufacture, d.Method, partner, ct))
                 .ForTotal(result.Quote.Total);
             form.StorePos = policy.StorePosAvailable;
             form.BankRequired = !form.StorePos;
@@ -268,22 +274,9 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
                 PostalCode = d.Method == DeliveryMethod.Pickup ? null : d.PostalCode,
                 Address = d.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(d.Method) ? null : d.Address,
                 AddressDetails = d.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(d.Method) ? null : d.AddressDetails,
-                result.Quote.Office, result.Quote.IsTest
+                result.Quote.Office, result.Quote.RecipientPaysShipping, result.Quote.IsTest
             }),DeliveryAmount=result.Quote.DeliveryAmount,TotalAmount=result.Quote.Total };
-        foreach(var pair in form.Cart.Lines.Select((line,index)=>(line,index)))
-        {
-            var line=pair.line;
-            var agreed=acceptedOffer==null?null:form.AgreedLines[pair.index];
-            var specification = form.Specifications.ElementAtOrDefault(pair.index);
-            var stock=await new StockReservationReader(db,clock).ReadAsync(line.Entry.ProductN,line.Entry.VariantN);
-            var free=stock.Free(line.Variant==null?line.Product!.StockQuantity:line.Variant.StockQuantity);
-            var quantity=line.IndividualManufacture?0:Math.Min(line.Entry.Quantity,Math.Max(0,free-order.OrderItems.Where(i=>i.ProductN==line.Entry.ProductN&&i.VariantN==line.Entry.VariantN).Sum(i=>i.ReservedQuantity)));
-            order.OrderItems.Add(new OrderItem { ProductN=line.Entry.ProductN,VariantN=line.Entry.VariantN,Quantity=line.Entry.Quantity,
-                UnitPrice=line.UnitPrice!.Value,ProductName=agreed?.Name??line.Name,VariantName=agreed?.VariantName??line.VariantName,Sku=agreed?.Sku??line.Sku,
-                CatalogUnitPrice=agreed?.CatalogUnitPrice ?? (line.IndividualManufacture ? line.UnitPrice : null),
-                ExecutionComment=agreed?.Comment ?? specification?.Comment?.Trim(),IndividualManufacture=line.IndividualManufacture,
-                ReservedQuantity=quantity,RequiresManufacturing=quantity<line.Entry.Quantity });
-        }
+        foreach (var row in goodsRows) order.OrderItems.Add(row);
         foreach(var serviceRow in serviceRows) order.OrderItems.Add(serviceRow);
         if(deliveryRow!=null) order.OrderItems.Add(deliveryRow);
         if(inquiry!=null && acceptedOffer!=null) {
@@ -316,6 +309,39 @@ public sealed partial class StaffOrderService(ShopDbContext db, DeliveryQuoteSer
         }
         await tx.CommitAsync(ct);
         return order.N;
+    }
+
+    // Price and save the very same allocation. Accepted offers can contain
+    // repeated standard rows and have no catalogue availability on the cart line.
+    private async Task<List<OrderItem>> BuildGoodsRowsAsync(StaffOrderForm form)
+    {
+        var rows = new List<OrderItem>();
+        var reservations = new StockReservationReader(db, clock);
+        foreach (var (line, index) in form.Cart.Lines.Select((line, index) => (line, index)))
+        {
+            var agreed = form.InquiryN.HasValue ? form.AgreedLines[index] : null;
+            var specification = form.Specifications.ElementAtOrDefault(index);
+            var quantity = line.IndividualManufacture ? 0 : line.AvailableQuantity;
+            if (agreed != null && !line.IndividualManufacture)
+            {
+                var stock = await reservations.ReadAsync(line.Entry.ProductN, line.Entry.VariantN);
+                var free = stock.Free(line.Variant == null ? line.Product!.StockQuantity : line.Variant.StockQuantity);
+                var reserved = rows.Where(i => i.ProductN == line.Entry.ProductN && i.VariantN == line.Entry.VariantN)
+                    .Sum(i => i.ReservedQuantity);
+                quantity = Math.Min(line.Entry.Quantity, Math.Max(0, free - reserved));
+            }
+            rows.Add(new OrderItem
+            {
+                ProductN = line.Entry.ProductN, VariantN = line.Entry.VariantN, Quantity = line.Entry.Quantity,
+                UnitPrice = line.UnitPrice!.Value, ProductName = agreed?.Name ?? line.Name,
+                VariantName = agreed?.VariantName ?? line.VariantName, Sku = agreed?.Sku ?? line.Sku,
+                CatalogUnitPrice = agreed?.CatalogUnitPrice ?? (line.IndividualManufacture ? line.UnitPrice : null),
+                ExecutionComment = agreed?.Comment ?? specification?.Comment?.Trim(),
+                IndividualManufacture = line.IndividualManufacture, ReservedQuantity = quantity,
+                RequiresManufacturing = quantity < line.Entry.Quantity
+            });
+        }
+        return rows;
     }
 
     private async Task RegisterStaffOrderAsync(Order order, object details, CancellationToken ct)

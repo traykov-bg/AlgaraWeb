@@ -37,7 +37,7 @@
   <data name="Refresh" xml:space="preserve"><value>Update quantities and delivery</value></data>
   <data name="Estimate" xml:space="preserve"><value>Calculated at review</value></data>
   <data name="Preview" xml:space="preserve"><value>Calculate and review</value></data>
-  <data name="Pending" xml:space="preserve"><value>The order will await confirmation. For made-to-order items or Algara delivery, record the deposit in Payments before confirming unless waived.</value></data>
+  <data name="Pending" xml:space="preserve"><value>The order will await confirmation. If any items need to be made, record the deposit in Payments before confirming unless an exemption or an authorized exception applies.</value></data>
   <data name="Agreement" xml:space="preserve"><value>I confirmed the details, items, delivery and final total with the customer.</value></data>
   <data name="Save" xml:space="preserve"><value>Save staff order</value></data>
   <data name="Test" xml:space="preserve"><value>Test courier rate. Saving creates an order in this database and prepares a test notification if an email address is supplied.</value></data>

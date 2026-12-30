@@ -13,8 +13,21 @@ public readonly record struct CourierPayment(bool Prepaid, decimal DepositPercen
 {
     public static decimal Minimum(decimal total, decimal percent) => Math.Ceiling(total * percent) / 100m;
 
-    internal decimal Collection(decimal total) =>
-        Prepaid ? 0m : Math.Max(0m, total + Services - Math.Max(Received, Minimum(total + Services, DepositPercent)));
+    // A fixed customer charge can differ from the carrier's own tariff.
+    internal decimal? AgreedDeliveryAmount { get; init; }
+
+    // A confirmed order may have an approved shortfall. Only an increased
+    // minimum (or a pending recheck) requires another advance before dispatch.
+    internal decimal? PreviouslyApprovedMinimum { get; init; }
+
+    internal decimal Collection(decimal total)
+    {
+        if (Prepaid) return 0m;
+        var due = total + Services;
+        var minimum = Minimum(due, DepositPercent);
+        if (minimum <= PreviouslyApprovedMinimum) minimum = 0m;
+        return Math.Max(0m, due - Math.Max(Received, minimum));
+    }
 }
 
 public sealed record DeliveryQuote(decimal GoodsAmount, decimal DeliveryAmount, DateTimeOffset CalculatedAt,
@@ -165,10 +178,11 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
     {
         // After any advance the shop pays the carrier and bills delivery in the order.
         // Otherwise the recipient pays any non-free transport separately from COD.
-        var senderPays = free || payment.Prepaid || payment.DepositPercent > 0 || payment.Received > 0;
+        var senderPays = free || payment.AgreedDeliveryAmount.HasValue ||
+            payment.Prepaid || payment.DepositPercent > 0 || payment.Received > 0;
         var request = new CourierQuoteRequest(destination, parcels, goods, senderPays)
         {
-            CashOnDelivery = payment.Collection(goods)
+            CashOnDelivery = payment.Collection(goods + (payment.AgreedDeliveryAmount ?? 0m))
         };
 
         // A COD surcharge can change the fee, which in turn changes the minimum deposit.
@@ -184,11 +198,12 @@ public sealed class DeliveryQuoteService(IDeliverySettingsReader settings, ICour
                 CourierErrorCode.CashOnDeliveryLimit => "CashOnDeliveryLimit",
                 _ => "CourierFailed"
             });
-            var fee = free ? 0m : result.AmountEur.Value;
+            var fee = payment.AgreedDeliveryAmount ?? (free ? 0m : result.AmountEur.Value);
             var collection = payment.Collection(goods + (senderPays ? fee : 0m));
             if (collection == request.CashOnDelivery)
                 return new(new DeliveryQuote(goods, fee, clock.GetUtcNow(), IsTest: connection.UseSandbox, Office: result.Office)
-                    { SettlementName = destination.City, CashOnDelivery = collection, RecipientPaysShipping = !senderPays });
+                    { SettlementName = destination.City, ServicesAmount = payment.Services,
+                        CashOnDelivery = collection, RecipientPaysShipping = !senderPays });
             request = request with { CashOnDelivery = collection };
         }
         return new(ErrorKey: "CourierFailed");

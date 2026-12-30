@@ -248,10 +248,9 @@
   <data name="BeforeApproval" xml:space="preserve"><value>Преди потвърждение</value></data>
   <data name="ReceiptUnavailable" xml:space="preserve"><value>Плащането при получаване временно не е достъпно.</value></data>
   <data name="PaymentUnavailable" xml:space="preserve"><value>В момента няма достъпен начин на плащане. Свържете се с нас.</value></data>
-  <data name="StandardDeposit" xml:space="preserve"><value>Поръчката включва стандартен модел за изработка. За индивидуални размери първо изпратете запитване за оферта.</value></data>
+  <data name="StandardDeposit" xml:space="preserve"><value>Поръчката включва бройки за изработка. Капарото се изчислява върху общата сума с услугите и доставката. За индивидуални размери първо изпратете запитване за оферта.</value></data>
   <data name="PayCourierTotal" xml:space="preserve"><value>Общо на куриера</value></data>
   <data name="PayCourierBreakdown" xml:space="preserve"><value>Наложен платеж {0} и доставка {1}</value></data>
-  <data name="TransportDeposit" xml:space="preserve"><value>За доставка с транспорт на Алгара е необходимо капаро.</value></data>
   <data name="TimingHeading" xml:space="preserve"><value>Срокове за изпълнение</value></data>
   <data name="TimingBy" xml:space="preserve"><value>до {0}</value></data>
   <data name="TimingConfirmed" xml:space="preserve"><value>Потвърдена на {0}</value></data>

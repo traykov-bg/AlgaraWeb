@@ -248,10 +248,9 @@
   <data name="BeforeApproval" xml:space="preserve"><value>Before confirmation</value></data>
   <data name="ReceiptUnavailable" xml:space="preserve"><value>Payment on receipt is temporarily unavailable.</value></data>
   <data name="PaymentUnavailable" xml:space="preserve"><value>No payment method is currently available. Please contact us.</value></data>
-  <data name="StandardDeposit" xml:space="preserve"><value>This order includes a standard model made to order. For custom dimensions, please request a quote first.</value></data>
+  <data name="StandardDeposit" xml:space="preserve"><value>Some items need to be made. The deposit is calculated on the order total, including services and delivery. For custom dimensions, please request a quote first.</value></data>
   <data name="PayCourierTotal" xml:space="preserve"><value>Total due to courier</value></data>
   <data name="PayCourierBreakdown" xml:space="preserve"><value>Cash on delivery {0} and shipping {1}</value></data>
-  <data name="TransportDeposit" xml:space="preserve"><value>A deposit is required for delivery by Algara.</value></data>
   <data name="TimingHeading" xml:space="preserve"><value>Order lead times</value></data>
   <data name="TimingBy" xml:space="preserve"><value>by {0}</value></data>
   <data name="TimingConfirmed" xml:space="preserve"><value>Confirmed on {0}</value></data>

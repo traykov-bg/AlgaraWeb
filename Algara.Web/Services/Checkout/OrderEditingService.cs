@@ -200,9 +200,12 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
                 destination.Offices = offices.Offices;
                 return Fail("ChooseOffice", "Details.Destination.OfficeCode");
             }
+            var manufacture = PaymentRules.RequiresManufacture(candidates.Select(c => c.Target));
+            var exempt = order.DepositExempt ?? (manufacture && DeliveryQuoteService.Provider(destination.Method).HasValue &&
+                (await PaymentRules.PartnerAsync(db, order, ct))?.DepositExempt == true);
             var payment = CheckoutPayment.RevisedCourier(order, paid,
                 candidates.Where(c => c.Target.IsService).Sum(c => c.Target.Quantity * c.Target.UnitPrice),
-                candidates.Any(c => c.Target.RequiresManufacturing || c.Target.IndividualManufacture));
+                manufacture, exempt);
             var quoted = await delivery.CalculateAsync(cart, destination.Method, destination.City, destination.PostalCode, destination.Address, destination.OfficeCode,
                 ct, payment, destination.SettlementCode, destination.TransportFallbackToken);
             if (destination.Method != DeliveryMethod.OwnTransport || quoted.ErrorKey == "OwnTransportNotAllowed")
@@ -478,6 +481,6 @@ public sealed class OrderEditingService(ShopDbContext db, DeliveryQuoteService d
         {
             n, form.Version, form.Details, Reason = form.Reason.Trim(), Actor = actor.FindFirstValue(ClaimTypes.NameIdentifier),
             Session = actor.FindFirstValue("SessionId"), Stamp = actor.FindFirstValue("SecurityStamp"), Lines = Snapshot(targets),
-            quote?.Office, quote?.IsTest, form.PreviewTiming, form.PreviewPayment
+            quote?.Office, quote?.IsTest, quote?.CashOnDelivery, quote?.RecipientPaysShipping, form.Paid, form.PreviewTiming, form.PreviewPayment
         }))));
 }

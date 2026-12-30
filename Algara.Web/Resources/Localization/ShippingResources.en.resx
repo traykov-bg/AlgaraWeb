@@ -27,7 +27,7 @@
   <data name="Total" xml:space="preserve"><value>Total</value></data>
   <data name="QuoteTime" xml:space="preserve"><value>Calculated at</value></data>
   <data name="QuoteNotice" xml:space="preserve"><value>This estimate is current at the time shown. Recalculate after changing your cart or address. Final order submission will require a fresh check.</value></data>
-  <data name="PaymentNotice" xml:space="preserve"><value>Manufacture and own-transport delivery require a deposit before confirmation unless an exemption applies. The balance is due on receipt or within the agreed partner payment term. In-stock pickup and ordinary courier orders require no deposit.</value></data>
+  <data name="PaymentNotice" xml:space="preserve"><value>For new orders, no deposit is required if all items are in stock, regardless of the delivery method. If any items need to be made, a deposit on the order total is due before confirmation unless an exemption applies. The balance is due on receipt or within the agreed partner payment term.</value></data>
   <data name="InvalidMethod" xml:space="preserve"><value>Choose a valid delivery method.</value></data>
   <data name="InvalidAddress" xml:space="preserve"><value>Select a city or village from the list and enter a full street address with the building number. If you enter a postal code, use four digits.</value></data>
   <data name="ChooseOffice" xml:space="preserve"><value>Load offices for the selected city or village and choose an office.</value></data>
