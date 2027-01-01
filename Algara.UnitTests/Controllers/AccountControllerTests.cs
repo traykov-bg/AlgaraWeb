@@ -6,6 +6,7 @@ using Algara.Data.Data;
 using Algara.Identity.Data;
 using Algara.Identity.Models;
 using Algara.Identity.Services;
+using Algara.UnitTests.Identity;
 using Algara.Web.Controllers;
 using Algara.Web.Services.Email;
 using Algara.Web.Services.ExternalLogin;
@@ -28,7 +29,7 @@ public sealed class AccountControllerTests : IDisposable
     private readonly ShopDbContext _shopDb = new(new DbContextOptions<ShopDbContext>());
     private readonly Mock<IAccountEmailService> _email = new(MockBehavior.Strict);
     private readonly Mock<ICustomerManagementService> _customerManagement = new(MockBehavior.Strict);
-    private readonly IdentityDbContext _identityDb = new(new DbContextOptions<IdentityDbContext>());
+    private readonly IdentityServiceTestContext _identityDb = new();
     private readonly DefaultHttpContext _http = new();
     private readonly AccountController _controller;
 
@@ -72,6 +73,34 @@ public sealed class AccountControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Register_PreviousTariff_RequiresAReviewBeforeRegistering()
+    {
+        _identityDb.Tariffs.Add(new() { Id = 15 });
+        var model = NewRegistration();
+        model.PolicyRevision = PolicyVersions.RegistrationFor(14);
+        model.MarketingConsent = true;
+        var view = Assert.IsType<ViewResult>(await _controller.Register(model));
+        Assert.Same(model, view.Model);
+        Assert.Equal(PolicyVersions.RegistrationFor(15), model.PolicyRevision);
+        Assert.False(model.TermsAccepted || model.MarketingConsent);
+        Assert.Single(_controller.ModelState["TermsAccepted"]!.Errors);
+        _email.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Register_TariffChangedInsideTransaction_ResetsAllChoices()
+    {
+        var model = NewRegistration();
+        model.MarketingConsent = true;
+        _email.Setup(s => s.RegisterAsync(It.IsAny<RegistrationData>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AccountEmailResult(false) { UpdatedTariffId = 32 });
+        Assert.IsType<ViewResult>(await _controller.Register(model));
+        Assert.False(model.TermsAccepted || model.MarketingConsent);
+        Assert.Equal(PolicyVersions.RegistrationFor(32), model.PolicyRevision);
+        Assert.Single(_controller.ModelState["TermsAccepted"]!.Errors);
+    }
+
+    [Fact]
     public async Task Register_DuplicateEmail_ReturnsErrorWithoutAssigningRoleOrSigningIn()
     {
         var model = NewRegistration();
@@ -90,6 +119,9 @@ public sealed class AccountControllerTests : IDisposable
     public async Task Register_ValidModel_PassesConsentAndRequestAuditAndRequiresConfirmationWithoutSignIn()
     {
         var model = NewRegistration();
+        _identityDb.Tariffs.Add(new() { Id = 21 });
+        _identityDb.Tariffs.Add(new() { Id = 18 });
+        model.PolicyRevision = PolicyVersions.RegistrationFor(21);
         model.FirstName = "  Анна  ";
         model.LastName = "  Иванова  ";
         model.MarketingConsent = true;
@@ -116,6 +148,7 @@ public sealed class AccountControllerTests : IDisposable
         Assert.Equal(model.PhoneNumber, captured.PhoneNumber);
         Assert.True(captured.MarketingConsent);
         Assert.True(captured.TermsAccepted);
+        Assert.Equal(21, captured.ReturnTariffId);
         Assert.Equal("192.0.2.15", captured.IpAddress);
         Assert.Equal("Account unit test", captured.UserAgent);
         _email.Verify(s => s.RegisterAsync(It.IsAny<RegistrationData>(), It.IsAny<CancellationToken>()), Times.Once);

@@ -89,6 +89,27 @@ public sealed class UserServiceRegistrationTests
     }
 
     [Fact]
+    public async Task Registration_RejectsPreviousTariffBeforeSaving()
+    {
+        using var context = new IdentityServiceTestContext();
+        context.Tariffs.Add(new() { Id = 17 });
+        Assert.Null(await new UserService(context, NullLogger<UserService>.Instance).RegisterUserAsync(Data()));
+        Assert.Equal(0, context.SaveCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Registration_RecordsTariffEditionOnlyOnTerms(bool marketingOffered)
+    {
+        var data = new RegistrationData { TermsAccepted = true, ReturnTariffId = 7 };
+        var consents = data.Consents(12, DateTime.UnixEpoch, marketingOffered);
+        Assert.Equal(PolicyVersions.TermsFor(7), Assert.Single(consents, c => c.ConsentType == ConsentTypes.Terms).PolicyVersion);
+        Assert.Equal(PolicyVersions.Privacy, Assert.Single(consents, c => c.ConsentType == ConsentTypes.Privacy).PolicyVersion);
+        Assert.Equal(marketingOffered ? 3 : 2, consents.Count);
+    }
+
+    [Fact]
     public async Task Registration_WithoutAcceptance_DoesNotSaveAUserOrConsent()
     {
         using var context = new IdentityServiceTestContext();

@@ -1,5 +1,9 @@
 ﻿using System.Diagnostics;
 using Algara.Data.Repositories;
+using Algara.Identity.Data;
+using Algara.Identity.Models;
+using Algara.Web.Services.Shipping;
+using Microsoft.EntityFrameworkCore;
 using Algara.Web.Helpers;
 using Algara.Web.Services.Email;
 using Algara.Web.ViewModels;
@@ -45,9 +49,12 @@ namespace Algara.Web.Controllers
             return View();
         }
 
-        public IActionResult Terms()
+        [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+        public async Task<IActionResult> Terms([FromServices] IdentityDbContext identity, CancellationToken ct)
         {
-            return View();
+            var tariff = await identity.Set<ReturnTransportTariff>().AsNoTracking()
+                .OrderByDescending(t => t.Id).FirstOrDefaultAsync(ct);
+            return View(ReturnTransportZones.Terms25(tariff));
         }
 
         public IActionResult Delivery()

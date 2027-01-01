@@ -311,6 +311,8 @@ public sealed class InquiriesController(ShopDbContext db, InquiryService service
             }
         }
         else model.ImageUrl = LocalImage(await products.GetPublicFabricImageAsync());
+        if (inquiry.Status == InquiryStatus.Offered)
+            model.ReturnTariffId = await service.CurrentTariffIdAsync(Ct);
         return View("CustomerDetails", model);
     }
 

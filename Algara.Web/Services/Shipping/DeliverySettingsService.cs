@@ -74,6 +74,7 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
             {
                 ExpectedVersion = Version(transport.RowVersion), Enabled = transport.Enabled,
                 OutsideFee = transport.OutsideFee, FreeCourierThreshold = transport.FreeCourierThreshold,
+                ReturnInsideFee = transport.ReturnInsideFee, ReturnOutsideFee = transport.ReturnOutsideFee,
                 FreeCourierEnabled = transport.FreeCourierEnabled, OfferTransportFallback = transport.OfferTransportFallback,
                 FreeSettlementCodes = transport.FreeSettlementCodes
             },
@@ -162,12 +163,23 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
             }
             transport ??= new TransportConfiguration();
             if (db.Entry(transport).State == EntityState.Detached) db.TransportConfigurations.Add(transport);
+            var zone = string.Join(',', codes.Order(StringComparer.Ordinal));
+            // Compact whole municipalities in the published terms while keeping the exact EKATTE list.
+            var sizes = form.Transport.ReturnInsideFee.HasValue && codes.Length > 1
+                ? await db.Settlements.GroupBy(s => new { s.Region, s.Municipality })
+                    .Select(g => new { g.Key.Region, g.Key.Municipality, Size = g.Count() })
+                    .ToDictionaryAsync(g => (g.Region, g.Municipality), g => g.Size, ct)
+                : null;
+            var tariff = RevisedReturnTariff(transport, form.Transport, zone, form.FreeSettlements.Values, sizes);
+            if (tariff != null) db.Set<ReturnTransportTariff>().Add(tariff);
             transport.Enabled = form.Transport.Enabled;
             transport.OutsideFee = form.Transport.OutsideFee;
             transport.FreeCourierThreshold = form.Transport.FreeCourierThreshold;
             transport.FreeCourierEnabled = form.Transport.FreeCourierEnabled;
             transport.OfferTransportFallback = form.Transport.OfferTransportFallback;
-            transport.FreeSettlementCodes = string.Join(',', codes.Order(StringComparer.Ordinal));
+            transport.FreeSettlementCodes = zone;
+            transport.ReturnInsideFee = form.Transport.ReturnInsideFee;
+            transport.ReturnOutsideFee = form.Transport.ReturnOutsideFee;
             var actorName = string.IsNullOrWhiteSpace(staff.DisplayName) ? staff.UserName : staff.DisplayName;
             db.AccessAuditEvents.Add(new()
             {
@@ -188,6 +200,21 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
             if (form.Econt != null) form.Econt.Password = null;
             if (form.Speedy != null) form.Speedy.Password = null;
         }
+    }
+
+    internal static ReturnTransportTariff? RevisedReturnTariff(TransportConfiguration previous,
+        TransportSettingsForm next, string zone, IEnumerable<Settlement> places,
+        IReadOnlyDictionary<(string Region, string Municipality), int>? sizes = null)
+    {
+        if (previous.ReturnInsideFee == next.ReturnInsideFee && previous.ReturnOutsideFee == next.ReturnOutsideFee &&
+            (next.ReturnInsideFee == null || previous.FreeSettlementCodes == zone))
+            return null;
+
+        return next.ReturnInsideFee == null ? new ReturnTransportTariff() : new ReturnTransportTariff
+        {
+            InsideFee = next.ReturnInsideFee, OutsideFee = next.ReturnOutsideFee,
+            FreeSettlementCodes = zone, ZoneDescription = ReturnTransportZones.Describe(places, sizes)
+        };
     }
 
     public static string? Validate(DeliverySettingsForm form)
@@ -212,6 +239,15 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
         if (!ValidVersion(transport.ExpectedVersion)) return Stale;
         if (!ValidAmount(transport.OutsideFee) || !ValidAmount(transport.FreeCourierThreshold))
             return "Въведете цена и праг от 0 до 9 999 999 999,99 € с най-много два знака след десетичната запетая.";
+        if (transport.ReturnInsideFee.HasValue != transport.ReturnOutsideFee.HasValue)
+            return "Попълнете и двете цени за връщане или оставете и двете полета празни.";
+        if (transport.ReturnInsideFee is decimal inside && transport.ReturnOutsideFee is decimal outside)
+        {
+            if (!ValidAmount(inside) || !ValidAmount(outside))
+                return "Цените за връщане трябва да са от 0 до 9 999 999 999,99 € с най-много два знака след десетичната запетая.";
+            if (string.IsNullOrEmpty(transport.FreeSettlementCodes))
+                return "За да определите зоните за връщане, добавете поне едно населено място за безплатна доставка.";
+        }
         if (!ValidCodes(Codes(transport.FreeSettlementCodes))) return InvalidSettlements;
         return null;
     }
@@ -269,6 +305,7 @@ public sealed class DeliverySettingsService(IdentityDbContext db, DeliverySecret
     {
         Couriers = rows.Select(x => new { x.Id, x.Enabled, x.UseSandbox, x.SenderClientNumber, x.SenderOfficeCode, x.SenderName, x.SenderPhone, x.ServiceId, HasPassword = x.ProtectedPassword != null }),
         Transport = transport == null ? null : new { transport.Enabled, transport.OutsideFee, transport.FreeCourierThreshold,
-            transport.FreeCourierEnabled, transport.OfferTransportFallback, transport.FreeSettlementCodes }
+            transport.FreeCourierEnabled, transport.OfferTransportFallback, transport.FreeSettlementCodes,
+            transport.ReturnInsideFee, transport.ReturnOutsideFee }
     });
 }

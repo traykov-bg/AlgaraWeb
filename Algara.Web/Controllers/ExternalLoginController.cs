@@ -126,18 +126,21 @@ public sealed class ExternalLoginController(IExternalLoginProtocol protocol, Ext
         if (User.Identity?.IsAuthenticated == true) return ProfilePage();
         if (await GetProofAsync() is not { Owner: null } proof || ProviderName(proof.Provider) is not { } name) return Unavailable();
         form.ProviderName = name;
-        form.CheckRevision(ModelState);
+        var tariffId = await PolicyVersions.CurrentTariffIdAsync(identity, Ct);
+        form.CheckRevision(ModelState, tariffId);
         if (!ModelState.IsValid) return View(form);
 
         var result = await accounts.RegisterExternalAsync(proof.Provider, proof.Identity, proof.GrantId, new RegistrationData
         {
             FirstName = form.FirstName, LastName = form.LastName, Email = form.Email, TermsAccepted = form.TermsAccepted,
+            ReturnTariffId = tariffId,
             MarketingConsent = form.MarketingConsent, IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
             UserAgent = Request.Headers.UserAgent.ToString()
         }, Ct);
         if (!result.Success)
         {
-            ModelState.AddModelError(string.Empty, result.Error ?? AccessResources.Get("ExternalFailed"));
+            if (result.UpdatedTariffId is int updated) form.CheckRevision(ModelState, updated);
+            else ModelState.AddModelError(string.Empty, result.Error ?? AccessResources.Get("ExternalFailed"));
             return View(form);
         }
         return RedirectToAction(nameof(Finish));

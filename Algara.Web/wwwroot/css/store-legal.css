@@ -86,6 +86,7 @@
 .ixDocBody ul { margin: 0; padding-left: 1.35em; }
 .ixDocBody li + li { margin-top: 7px; }
 .ixDocBody li::marker { color: var(--accent); }
+.ixDocBody .ixReturnPrice { color: var(--store-ink, #332c25); font-variant-numeric: tabular-nums; }
 .ixDocBody blockquote {
     padding: 16px 20px;
     background: #f4f0e9;

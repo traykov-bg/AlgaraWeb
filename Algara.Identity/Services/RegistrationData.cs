@@ -15,13 +15,14 @@ namespace Algara.Identity.Services
 
         public bool MarketingConsent { get; set; }
         public bool TermsAccepted { get; set; }
+        public int ReturnTariffId { get; init; }
 
         public string? IpAddress { get; set; }
         public string? UserAgent { get; set; }
 
         public IReadOnlyList<UserConsent> Consents(int userN, DateTime now, bool marketingOffered)
         {
-            if (!TermsAccepted || (!marketingOffered && MarketingConsent))
+            if (!TermsAccepted || ReturnTariffId < 0 || (!marketingOffered && MarketingConsent))
                 throw new InvalidOperationException("Invalid registration preferences.");
 
             UserConsent Entry(string type, string version, bool granted) => new()
@@ -32,7 +33,7 @@ namespace Algara.Identity.Services
 
             var entries = new List<UserConsent>
             {
-                Entry(ConsentTypes.Terms, PolicyVersions.Terms, true),
+                Entry(ConsentTypes.Terms, PolicyVersions.TermsFor(ReturnTariffId), true),
                 Entry(ConsentTypes.Privacy, PolicyVersions.Privacy, true)
             };
             if (marketingOffered)

@@ -249,8 +249,10 @@ public sealed class OrderLifecycleService(ShopDbContext db, TimeProvider clock, 
             ? await OrderPaymentPlan.LoadAsync(db, order, ct) : null;
         var images = !trackingOnly && status == OrderStatus.Confirmed && EmailOutboxFactory.IsMailbox(order.ContactEmail)
             ? await ConfirmationThumbnails.LoadAsync(db, order, environment, ct) : null;
+        var returnTariff = !trackingOnly && status == OrderStatus.Confirmed && EmailOutboxFactory.IsMailbox(order.ContactEmail)
+            ? await ConfirmationTerms.LoadTariffAsync(identity, order, ct) : null;
         var message = trackingOnly ? null : OrderStatusEmail.Create(outbox, order, payment: instructions,
-            splitRequested: splitRequested, paid: paid, contact: contact?.Value, images: images);
+            splitRequested: splitRequested, paid: paid, contact: contact?.Value, images: images, returnTariff: returnTariff);
         if (message != null) identity.EmailOutboxMessages.Add(message);
         return true;
     }

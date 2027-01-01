@@ -31,17 +31,33 @@ public static class DeliveryConfigurationMapping
             b.ToTable("TransportConfigurations", t =>
             {
                 t.HasCheckConstraint("CK_TransportConfigurations_Singleton", "[Id] = 1");
+                t.HasCheckConstraint("CK_TransportConfigurations_ReturnFees", "([ReturnInsideFee] IS NULL AND [ReturnOutsideFee] IS NULL) OR ([ReturnInsideFee] IS NOT NULL AND [ReturnOutsideFee] IS NOT NULL AND [ReturnInsideFee] BETWEEN 0 AND 9999999999.99 AND [ReturnOutsideFee] BETWEEN 0 AND 9999999999.99 AND LEN([FreeSettlementCodes]) > 0)");
                 t.HasCheckConstraint("CK_TransportConfigurations_Amounts", "[OutsideFee] >= 0 AND [FreeCourierThreshold] >= 0");
             });
             b.HasKey(x => x.Id);
             b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.Enabled).HasDefaultValue(true);
             b.Property(x => x.OutsideFee).HasPrecision(12, 2).HasDefaultValue(100m).ValueGeneratedNever();
+            b.Property(x => x.ReturnInsideFee).HasPrecision(18, 2);
+            b.Property(x => x.ReturnOutsideFee).HasPrecision(18, 2);
             b.Property(x => x.FreeCourierThreshold).HasPrecision(12, 2).HasDefaultValue(100m).ValueGeneratedNever();
             b.Property(x => x.FreeCourierEnabled).HasDefaultValue(true);
             b.Property(x => x.OfferTransportFallback).HasDefaultValue(true);
             b.Property(x => x.FreeSettlementCodes).HasDefaultValue(string.Empty).IsRequired();
             b.Property(x => x.RowVersion).IsRowVersion();
+        });
+        builder.Entity<ReturnTransportTariff>(b =>
+        {
+            b.ToTable("ReturnTransportTariffs", t =>
+            {
+                t.UseSqlOutputClause(false);
+                t.HasCheckConstraint("CK_ReturnTransportTariffs_Fees", "([InsideFee] IS NULL AND [OutsideFee] IS NULL AND LEN([FreeSettlementCodes]) = 0 AND LEN([ZoneDescription]) = 0) OR ([InsideFee] IS NOT NULL AND [OutsideFee] IS NOT NULL AND [InsideFee] BETWEEN 0 AND 9999999999.99 AND [OutsideFee] BETWEEN 0 AND 9999999999.99 AND LEN([FreeSettlementCodes]) > 0 AND LEN([ZoneDescription]) > 0)");
+            });
+            b.HasKey(x => x.Id);
+            b.Property(x => x.InsideFee).HasPrecision(18, 2);
+            b.Property(x => x.OutsideFee).HasPrecision(18, 2);
+            b.Property(x => x.FreeSettlementCodes).IsRequired();
+            b.Property(x => x.ZoneDescription).IsRequired();
         });
         builder.Entity<Settlement>(b =>
         {

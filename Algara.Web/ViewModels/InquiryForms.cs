@@ -62,6 +62,7 @@ public sealed class InquiryUpdate
 }
 public sealed class InquiryDetails
 {
+    public int ReturnTariffId { get; set; }
     public InquiryUpdate Draft { get; set; } = new();
     public string? AssemblyServiceName { get; set; }
     public FurnitureInquiry Inquiry { get; set; } = null!;

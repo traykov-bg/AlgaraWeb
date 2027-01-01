@@ -67,7 +67,8 @@ public static class OrderStatusEmail
 
     public static EmailOutboxMessage? Create(EmailOutboxFactory outbox, Order order, bool expired = false,
         OrderPaymentPlan? payment = null, bool splitRequested = false, decimal? paid = null,
-        StoreContactOptions? contact = null, IReadOnlyDictionary<int, byte[]>? images = null)
+        StoreContactOptions? contact = null, IReadOnlyDictionary<int, byte[]>? images = null,
+        ReturnTransportTariff? returnTariff = null)
     {
         if (!EmailOutboxFactory.IsMailbox(order.ContactEmail)) return null;
         var text = order.Status switch
@@ -90,7 +91,7 @@ public static class OrderStatusEmail
         {
             // Freeze the exact edition, payment and delivery promises with this status transition.
             // A retry never re-reads the order, current catalogue or website.
-            var terms = ConfirmationTerms.For(order);
+            var terms = ConfirmationTerms.For(order, returnTariff);
             var details = ConfirmationDetails.From(order, payment, splitRequested, paid);
             var document = ConfirmationPdf.Create(order, details, terms, contact ?? new StoreContactOptions(), images);
             attachment = new(order.N, document);

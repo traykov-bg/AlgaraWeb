@@ -61,7 +61,8 @@ namespace Algara.Web.Controllers
         [EnableRateLimiting("AccountEmail")]
         public async Task<IActionResult> Register(RegisterViewModel model)
         {
-            model.CheckRevision(ModelState);
+            var tariffId = await PolicyVersions.CurrentTariffIdAsync(_identityDb, HttpContext.RequestAborted);
+            model.CheckRevision(ModelState, tariffId);
             if (!ModelState.IsValid)
             {
                 ClearRegistrationPasswords(model);
@@ -77,6 +78,7 @@ namespace Algara.Web.Controllers
                 PhoneNumber = model.PhoneNumber,
                 MarketingConsent = model.MarketingConsent,
                 TermsAccepted = model.TermsAccepted,
+                ReturnTariffId = tariffId,
                 IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
                 UserAgent = Request.Headers.UserAgent.ToString()
             };
@@ -85,7 +87,8 @@ namespace Algara.Web.Controllers
             ClearRegistrationPasswords(model);
             if (!result.Success)
             {
-                ModelState.AddModelError(string.Empty, result.Error ?? AccessResources.Get("RegistrationFailed"));
+                if (result.UpdatedTariffId is int updated) model.CheckRevision(ModelState, updated);
+                else ModelState.AddModelError(string.Empty, result.Error ?? AccessResources.Get("RegistrationFailed"));
                 return View(model);
             }
 

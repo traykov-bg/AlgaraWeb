@@ -38,6 +38,8 @@ public sealed class TransportSettingsForm
     [BindRequired, Required, StringLength(24)] public string ExpectedVersion { get; set; } = "none";
     [BindRequired] public bool Enabled { get; set; } = true;
     [BindRequired, ModelBinder(typeof(InquiryPriceBinder))] public decimal OutsideFee { get; set; } = 100m;
+    [BindRequired, ModelBinder(typeof(InquiryPriceBinder))] public decimal? ReturnInsideFee { get; set; }
+    [BindRequired, ModelBinder(typeof(InquiryPriceBinder))] public decimal? ReturnOutsideFee { get; set; }
     [BindRequired, ModelBinder(typeof(InquiryPriceBinder))] public decimal FreeCourierThreshold { get; set; } = 100m;
     [BindRequired] public bool FreeCourierEnabled { get; set; } = true;
     [BindRequired] public bool OfferTransportFallback { get; set; } = true;

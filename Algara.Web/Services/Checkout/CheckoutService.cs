@@ -72,6 +72,8 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
             if (existing != null) return new(existing, ticket.GuestSecret);
             await using var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(db.Database.GetDbConnection()).Options);
             await identity.Database.UseTransactionAsync(tx.GetDbTransaction(), ct);
+            var tariffId = await PolicyVersions.CurrentTariffIdAsync(identity, ct);
+            if (ticket.ReturnTariffId != tariffId) return new(ErrorKey: "TermsChanged");
             int? userN = null;
             Partner? partner = null;
             if (Owner(actor) != "guest")
@@ -106,7 +108,7 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
             {
                 var account = await new AccountEmailService(db, outbox, readiness, clock).RegisterCheckoutAsync(identity,
                     new RegistrationData { Email = form.Email, Password = form.Password!, FirstName = form.FirstName, LastName = form.LastName,
-                        PhoneNumber = form.Phone, TermsAccepted = true }, site, ct);
+                        PhoneNumber = form.Phone, TermsAccepted = true, ReturnTariffId = tariffId }, site, ct);
                 if (account == null) return new(ErrorKey: "AccountExists");
                 userN = account.N;
             }
@@ -125,7 +127,7 @@ public sealed partial class CheckoutService(ShopDbContext db, CartService cart, 
                 DeliverySnapshot = DeliverySnapshotJson.Serialize(new
                 {
                     form.Method, Currency = "EUR", form.Payment, PaymentPlan = "v1", MerchantN = policy.MerchantN,
-                    TermsPolicyVersion = PolicyVersions.Terms, PrivacyPolicyVersion = PolicyVersions.Privacy,
+                    TermsPolicyVersion = PolicyVersions.TermsFor(tariffId), PrivacyPolicyVersion = PolicyVersions.Privacy,
                     SettlementCode = form.Method == DeliveryMethod.Pickup ? null : form.SettlementCode,
                     City = result.Quote.SettlementName,
                     PostalCode = form.Method == DeliveryMethod.Pickup || DeliveryQuoteService.IsOffice(form.Method) ? null : form.PostalCode?.Trim(),

@@ -46,7 +46,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
                 var user = await CreateUserAsync(identity, email, data, confirmed: false, cancellationToken);
                 await IssueForUserAsync(identity, user, AccountEmailPurpose.EmailConfirmation, site, null, "Нова регистрация", cancellationToken);
                 return new(true);
-            }, false, cancellationToken);
+            }, false, cancellationToken, data);
         }
         finally { data.Password = string.Empty; }
     }
@@ -271,7 +271,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
                 });
                 Audit(identity, token, user, "InvitationAccepted", "Клиентът прие поканата и зададе собствена парола.");
                 return new(true);
-            }, true, cancellationToken);
+            }, true, cancellationToken, data);
         }
         finally { data.Password = string.Empty; }
     }
@@ -426,7 +426,7 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
             Action = action, Reason = reason, OccurredAtUtc = Now });
 
     private async Task<AccountEmailResult> ExecuteAsync(Func<IdentityDbContext, Task<AccountEmailResult>> action,
-        bool partnerLock, CancellationToken cancellationToken)
+        bool partnerLock, CancellationToken cancellationToken, RegistrationData? registration = null)
     {
         try
         {
@@ -443,6 +443,14 @@ public sealed partial class AccountEmailService(ShopDbContext shop, EmailOutboxF
                 """, cancellationToken);
             await using var identity = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>().UseSqlServer(shop.Database.GetDbConnection()).Options);
             await identity.Database.UseTransactionAsync(transaction.GetDbTransaction(), cancellationToken);
+            // The delivery settings writer uses the same lock. A new tariff since
+            // form validation requires fresh acceptance before creating the account.
+            if (registration != null)
+            {
+                var current = await PolicyVersions.CurrentTariffIdAsync(identity, cancellationToken);
+                if (registration.ReturnTariffId != current)
+                    return new(false, AccessResources.Get("PoliciesChanged")) { UpdatedTariffId = current };
+            }
             var result = await action(identity);
             if (!result.Success) { shop.ChangeTracker.Clear(); return result; }
             await identity.SaveChangesAsync(cancellationToken);

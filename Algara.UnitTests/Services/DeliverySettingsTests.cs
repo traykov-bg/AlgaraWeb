@@ -36,6 +36,8 @@ public sealed class DeliverySettingsTests
         Assert.False(form.Econt.Enabled);
         Assert.False(form.Speedy.Enabled);
         Assert.True(form.Transport.Enabled);
+        Assert.Null(form.Transport.ReturnInsideFee);
+        Assert.Null(form.Transport.ReturnOutsideFee);
         Assert.Equal("none", form.Transport.ExpectedVersion);
         Assert.Empty(form.Transport.FreeSettlementCodes!);
         Assert.Empty(form.FreeSettlements!);
@@ -105,6 +107,7 @@ public sealed class DeliverySettingsTests
         var row = new TransportConfiguration
         {
             Enabled = false, OutsideFee = 0, FreeCourierThreshold = 85.49m, FreeCourierEnabled = false,
+            ReturnInsideFee = 12.35m, ReturnOutsideFee = 49.90m,
             OfferTransportFallback = false, FreeSettlementCodes = "07079,56784,68134", RowVersion = [1,2,3,4,5,6,7,8]
         };
         using var db = new SettingsReadContext(new CourierConfiguration { Id = 1 }, row);
@@ -116,6 +119,8 @@ public sealed class DeliverySettingsTests
         Assert.Equal("Бургас", form.FreeSettlements!["07079"].Name);
         Assert.Equal(3, form.FreeSettlements.Count);
         Assert.Equal(row.FreeCourierThreshold, form.Transport.FreeCourierThreshold);
+        Assert.Equal(row.ReturnInsideFee, form.Transport.ReturnInsideFee);
+        Assert.Equal(row.ReturnOutsideFee, form.Transport.ReturnOutsideFee);
         Assert.False(form.Transport.FreeCourierEnabled);
         Assert.False(form.Transport.Enabled);
         Assert.False(form.Transport.OfferTransportFallback);
@@ -207,6 +212,77 @@ public sealed class DeliverySettingsTests
         Assert.NotNull(DeliverySettingsService.Validate(form));
         form.Transport.FreeCourierThreshold = 0;
         Assert.Null(DeliverySettingsService.Validate(form));
+    }
+
+    [Theory]
+    [InlineData("-0.01")]
+    [InlineData("10000000000")]
+    [InlineData("1.234")]
+    public void ReturnPricesCannotBeNegativeRoundedOrOverflowThePriceField(string text)
+    {
+        var amount = decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var form = new DeliverySettingsForm();
+        form.Transport.FreeSettlementCodes = "56784";
+        form.Transport.ReturnInsideFee = amount;
+        form.Transport.ReturnOutsideFee = 0m;
+        Assert.NotNull(DeliverySettingsService.Validate(form));
+        form.Transport.ReturnInsideFee = 0m;
+        form.Transport.ReturnOutsideFee = amount;
+        Assert.NotNull(DeliverySettingsService.Validate(form));
+    }
+
+    [Fact]
+    public void ReturnPricingIsOptionalButNeedsBothZonesAndASelection()
+    {
+        var form = new DeliverySettingsForm();
+        Assert.Null(DeliverySettingsService.Validate(form));
+        form.Transport.ReturnInsideFee = 0m;
+        Assert.NotNull(DeliverySettingsService.Validate(form));
+        form.Transport.ReturnOutsideFee = 0m;
+        Assert.NotNull(DeliverySettingsService.Validate(form));
+        form.Transport.FreeSettlementCodes = "56784";
+        Assert.Null(DeliverySettingsService.Validate(form));
+        form.Transport.ReturnOutsideFee = 9999999999.99m;
+        Assert.Null(DeliverySettingsService.Validate(form));
+        form.Transport.ReturnInsideFee = null;
+        Assert.NotNull(DeliverySettingsService.Validate(form));
+    }
+
+    [Fact]
+    public async Task OnlyReturnPriceAndActiveZoneChangesCreateNewEditions()
+    {
+        var places = await DirectoryMock().Object.FindManyAsync(["56784", "68134"]);
+        var saved = new TransportConfiguration();
+        var next = new TransportSettingsForm();
+        Assert.Null(DeliverySettingsService.RevisedReturnTariff(saved, next, "56784", [places["56784"]]));
+        next.ReturnInsideFee = 0m;
+        next.ReturnOutsideFee = 50.25m;
+        var first = Assert.IsType<ReturnTransportTariff>(
+            DeliverySettingsService.RevisedReturnTariff(saved, next, "56784", [places["56784"]]));
+        Assert.Equal(0m, first.InsideFee);
+        Assert.Equal(50.25m, first.OutsideFee);
+        Assert.Equal("56784", first.FreeSettlementCodes);
+        Assert.Contains("Пловдив", first.ZoneDescription);
+        saved.ReturnInsideFee = next.ReturnInsideFee;
+        saved.ReturnOutsideFee = next.ReturnOutsideFee;
+        saved.FreeSettlementCodes = first.FreeSettlementCodes;
+        next.OutsideFee = 120m;
+        Assert.Null(DeliverySettingsService.RevisedReturnTariff(saved, next, "56784", [places["56784"]]));
+        var expanded = Assert.IsType<ReturnTransportTariff>(
+            DeliverySettingsService.RevisedReturnTariff(saved, next, "56784,68134", places.Values));
+        Assert.Contains("София", expanded.ZoneDescription);
+        Assert.DoesNotContain("София", first.ZoneDescription);
+        next.ReturnInsideFee = 15m;
+        var changed = Assert.IsType<ReturnTransportTariff>(
+            DeliverySettingsService.RevisedReturnTariff(saved, next, "56784", [places["56784"]]));
+        Assert.Equal(15m, changed.InsideFee);
+        next.ReturnInsideFee = next.ReturnOutsideFee = null;
+        var cleared = Assert.IsType<ReturnTransportTariff>(
+            DeliverySettingsService.RevisedReturnTariff(saved, next, "56784", [places["56784"]]));
+        Assert.Null(cleared.InsideFee);
+        Assert.Null(cleared.OutsideFee);
+        Assert.Empty(cleared.FreeSettlementCodes);
+        Assert.Empty(cleared.ZoneDescription);
     }
 
     [Fact]
@@ -344,12 +420,14 @@ public sealed class DeliverySettingsTests
     {
         var saved = ConfiguredCourier(Protector(), true);
         var audit = (string)typeof(DeliverySettingsService).GetMethod("Audit", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, [new[] { saved }, new TransportConfiguration { FreeSettlementCodes = "56784", OutsideFee = 123.45m }])!;
+            .Invoke(null, [new[] { saved }, new TransportConfiguration { FreeSettlementCodes = "56784", OutsideFee = 123.45m, ReturnInsideFee = 0m, ReturnOutsideFee = 65.78m }])!;
         using var parsed = JsonDocument.Parse(audit);
         Assert.True(parsed.RootElement.GetProperty("Couriers")[0].GetProperty("UseSandbox").GetBoolean());
         var transport = parsed.RootElement.GetProperty("Transport");
         Assert.Equal("56784", transport.GetProperty("FreeSettlementCodes").GetString());
         Assert.Equal(123.45m, transport.GetProperty("OutsideFee").GetDecimal());
+        Assert.Equal(0m, transport.GetProperty("ReturnInsideFee").GetDecimal());
+        Assert.Equal(65.78m, transport.GetProperty("ReturnOutsideFee").GetDecimal());
         Assert.DoesNotContain(saved.UserName, audit);
         Assert.DoesNotContain(saved.ProtectedPassword!, audit);
         Assert.DoesNotContain("synthetic-password", audit);
@@ -448,6 +526,22 @@ public sealed class DeliverySettingsTests
         Assert.Equal(false, courier.FindProperty(nameof(CourierConfiguration.UseSandbox))!.GetDefaultValue());
         Assert.Contains(transport.GetCheckConstraints(), check => check.Name == "CK_TransportConfigurations_Singleton");
         Assert.Contains(transport.GetCheckConstraints(), check => check.Name == "CK_TransportConfigurations_Amounts");
+        var tariff = model.FindEntityType(typeof(ReturnTransportTariff))!;
+        Assert.Contains(transport.GetCheckConstraints(), check => check.Name == "CK_TransportConfigurations_ReturnFees");
+        Assert.Contains(tariff.GetCheckConstraints(), check => check.Name == "CK_ReturnTransportTariffs_Fees");
+        foreach (var amount in new[]
+        {
+            transport.FindProperty(nameof(TransportConfiguration.ReturnInsideFee))!,
+            transport.FindProperty(nameof(TransportConfiguration.ReturnOutsideFee))!,
+            tariff.FindProperty(nameof(ReturnTransportTariff.InsideFee))!,
+            tariff.FindProperty(nameof(ReturnTransportTariff.OutsideFee))!
+        })
+        {
+            Assert.True(amount.IsNullable);
+            Assert.Equal(18, amount.GetPrecision());
+            Assert.Equal(2, amount.GetScale());
+            Assert.Null(amount.GetDefaultValue());
+        }
         Assert.Equal("", transport.FindProperty(nameof(TransportConfiguration.FreeSettlementCodes))!.GetDefaultValue());
     }
 

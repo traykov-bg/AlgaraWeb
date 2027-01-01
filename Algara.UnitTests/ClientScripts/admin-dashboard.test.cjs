@@ -67,12 +67,22 @@ function settings(kind) {
         querySelectorAll() { return this.fields; }
     }));
     for (const form of forms) for (const field of form.fields) field.form = form;
-    let handler;
+    const listeners = {}, timers = [];
     runInNewContext(readFileSync(require.resolve('../../Algara.Web/wwwroot/js/admin-settings.js'), 'utf8'), {
         document: { querySelectorAll() { return forms; }, querySelector(key) { return key === '[data-smtp-check]' ? check : hint; } },
-        window: { addEventListener(name, callback) { handler = callback; } }, setTimeout() {}
+        window: { addEventListener(name, callback) { listeners[name] = callback; } },
+        setTimeout(callback) { timers.push(callback); }
     });
-    return { forms, check, hint, warns() { const event = { preventDefault() { this.prevented = true; } }; handler(event); return !!event.prevented; } };
+    return {
+        forms, check, hint, listeners,
+        warns() {
+            // Chrome can run queued timers before starting a full-page POST.
+            for (const callback of timers.splice(0)) callback();
+            const event = { preventDefault() { this.prevented = true; } };
+            listeners.beforeunload(event);
+            return !!event.prevented;
+        }
+    };
 }
 
 test('SMTP connection check requires saved settings and re-enables after undo', () => {
@@ -111,9 +121,41 @@ test('leaving a settings page only warns on a real outstanding change', () => {
     assert.equal(warns(), false);
 });
 
+test('return transport prices can be saved even if navigation starts in a later task', () => {
+    const { forms: [form], warns } = settings();
+    form.fields[0].value = '12,50';
+    form.submit({ defaultPrevented: false });
+    assert.equal(warns(), false);
+    assert.equal(warns(), true, 'the exception applies only to the save navigation');
+});
+
+test('a later submit listener cancelling a save keeps the edits protected', () => {
+    const { forms: [form], warns } = settings();
+    form.fields[0].value = '15';
+    const event = { defaultPrevented: false };
+    form.submit(event);
+    event.defaultPrevented = true;
+    assert.equal(warns(), true);
+});
+
+test('new edits and restoring a page both clear a pending settings save', () => {
+    const { forms: [form], listeners, warns } = settings();
+    form.fields[0].value = '15';
+    form.submit({});
+    form.fields[0].value = '20';
+    form.captureinput();
+    assert.equal(warns(), true);
+    form.submit({});
+    listeners.pageshow();
+    assert.equal(warns(), true);
+});
+
 test('saving one method warns when another row has unsaved edits', () => {
     const { forms, warns } = settings();
+    forms[0].fields[0].value = 'edited';
     forms[1].fields[0].value = 'new name';
     forms[0].submit({});
     assert.equal(warns(), true);
+    forms[1].fields[0].value = 'b';
+    assert.equal(warns(), true, 'cancelling the navigation leaves the first edit unsaved');
 });

@@ -11,6 +11,7 @@ namespace Algara.Web.Services.Checkout;
 
 public sealed record CheckoutTicket(Guid Id, string GuestSecret, string Owner, DateTimeOffset Expires)
 {
+    public int ReturnTariffId { get; init; }
     public override string ToString() => nameof(CheckoutTicket);
 }
 public sealed record QuoteTicket(Guid Submission, string Fingerprint, DateTimeOffset Expires);
@@ -19,10 +20,15 @@ public sealed class CheckoutTokens(IDataProtectionProvider protection, TimeProvi
 {
     private readonly IDataProtector submissions = protection.CreateProtector("Algara.Checkout.Submission.v1");
     private readonly IDataProtector quotes = protection.CreateProtector("Algara.Checkout.Quote.v1");
-    public string Issue(string owner)
+    public string Issue(string owner) => Issue(owner, 0);
+
+    public string Issue(string owner, int returnTariffId)
     {
         var guest = AccountEmailRules.Issue();
-        return submissions.Protect(JsonSerializer.Serialize(new CheckoutTicket(guest.Id, guest.LinkValue, owner, clock.GetUtcNow().AddHours(24))));
+        return submissions.Protect(JsonSerializer.Serialize(new CheckoutTicket(guest.Id, guest.LinkValue, owner, clock.GetUtcNow().AddHours(24))
+        {
+            ReturnTariffId = returnTariffId
+        }));
     }
     public CheckoutTicket? Read(string? value, string owner)
     {

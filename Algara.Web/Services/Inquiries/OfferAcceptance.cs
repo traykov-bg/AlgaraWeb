@@ -7,7 +7,8 @@ namespace Algara.Web.Services.Inquiries;
 // records the final delivery and payment agreement as a separate offer revision.
 internal sealed record OfferAcceptance(int EventN, int OfferN, DateTime AtUtc, string Terms, string Privacy)
 {
-    internal static string Note(int offerN) => FormattableString.Invariant($"Offer #{offerN}; Policies={PolicyVersions.Checkout}");
+    internal static string Note(int offerN, int tariffId = 0) =>
+        FormattableString.Invariant($"Offer #{offerN}; Policies={PolicyVersions.CheckoutFor(tariffId)}");
 
     internal static OfferAcceptance? Read(FurnitureInquiry inquiry, InquiryOffer offer, InquiryEvent? decision,
         int? orderUserN)

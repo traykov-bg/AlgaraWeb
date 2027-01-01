@@ -3,7 +3,10 @@ using Algara.Identity.Services;
 
 namespace Algara.Web.Services.Email;
 
-public sealed record AccountEmailResult(bool Success, string? Error = null);
+public sealed record AccountEmailResult(bool Success, string? Error = null)
+{
+    internal int? UpdatedTariffId { get; init; }
+}
 
 public interface IAccountEmailChangeService
 {

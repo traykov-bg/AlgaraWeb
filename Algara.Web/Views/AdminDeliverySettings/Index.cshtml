@@ -108,6 +108,37 @@
             <input asp-for="Transport.OfferTransportFallback" />
         </label>
     </section>
+    <section class="cfg-panel delivery-settings" aria-labelledby="return-title">
+        <header class="cfg-head">
+            <h2 id="return-title">Връщане на обемни мебели</h2>
+        </header>
+        <p class="cfg-note" id="return-help">
+            Обратният транспорт до магазина в Пловдив следва същите зони като доставката.
+            Цените са с ДДС за едно вземане от един адрес и се публикуват в Общите условия.
+        </p>
+        <div class="delivery-fee">
+            <label asp-for="Transport.ReturnInsideFee">В зоната за безплатна доставка</label>
+            <div class="input-group">
+                <input asp-for="Transport.ReturnInsideFee" type="text" inputmode="decimal" class="form-control"
+                       pattern="[0-9]{1,10}([.,][0-9]{1,2})?" aria-describedby="return-help return-prices"
+                       aria-label="Цена за връщане в зоната за безплатна доставка в евро" />
+                <span class="input-group-text">€</span>
+            </div>
+        </div>
+        <div class="delivery-fee">
+            <label asp-for="Transport.ReturnOutsideFee">За останалите населени места</label>
+            <div class="input-group">
+                <input asp-for="Transport.ReturnOutsideFee" type="text" inputmode="decimal" class="form-control"
+                       pattern="[0-9]{1,10}([.,][0-9]{1,2})?" aria-describedby="return-help return-prices"
+                       aria-label="Цена за връщане за останалите населени места в евро" />
+                <span class="input-group-text">€</span>
+            </div>
+        </div>
+        <p class="cfg-note" id="return-prices">
+            Попълнете и двете цени. Въведете 0 за безплатно вземане в съответната зона.
+            Ако и двете полета са празни, Алгара поема разходите за връщане на обемни мебели.
+        </p>
+    </section>
     <section class="cfg-panel delivery-settings" aria-labelledby="courier-title">
         <header class="cfg-head">
             <h2 id="courier-title">Доставка с куриер</h2>
@@ -219,7 +250,7 @@
     </details>
     <div class="cfg-inline">
         <button type="submit" class="btn btn-primary">Запази настройките</button>
-        <small>Промените за трите вида доставка се записват заедно.</small>
+        <small>Настройките за доставка и връщане се записват заедно.</small>
     </div>
     <details class="cfg-panel cfg-history">
         <summary><i aria-hidden="true" class="bi bi-clock-history"></i><span>Последни промени (UTC)</span><i aria-hidden="true" class="bi bi-chevron-right"></i></summary>

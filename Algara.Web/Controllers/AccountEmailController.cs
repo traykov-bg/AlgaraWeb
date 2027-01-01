@@ -1,5 +1,6 @@
 ﻿using Algara.Identity.Services;
 using Algara.Web.Services.Email;
+using Algara.Identity.Data;
 using Algara.Web.ViewModels;
 using Algara.Web.Localization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,7 @@ namespace Algara.Web.Controllers;
 
 [Route("Account")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class AccountEmailController(IAccountEmailService accountEmail) : Controller
+public sealed class AccountEmailController(IAccountEmailService accountEmail, IdentityDbContext identity) : Controller
 {
     public override void OnActionExecuting(ActionExecutingContext context)
     {
@@ -84,18 +85,21 @@ public sealed class AccountEmailController(IAccountEmailService accountEmail) : 
     [HttpPost("AcceptInvitation"), ValidateAntiForgeryToken, EnableRateLimiting("AccountEmail")]
     public async Task<IActionResult> AcceptInvitation(AcceptInvitationForm form)
     {
-        form.CheckRevision(ModelState);
+        var tariffId = await PolicyVersions.CurrentTariffIdAsync(identity, HttpContext.RequestAborted);
+        form.CheckRevision(ModelState, tariffId);
         if (ModelState.IsValid)
         {
             var data = new RegistrationData
             {
                 FirstName = form.FirstName.Trim(), LastName = form.LastName.Trim(), PhoneNumber = form.PhoneNumber,
                 Password = form.Password, MarketingConsent = form.MarketingConsent, TermsAccepted = form.TermsAccepted,
+                ReturnTariffId = tariffId,
                 IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(), UserAgent = Request.Headers.UserAgent.ToString()
             };
             var result = await accountEmail.AcceptInvitationAsync(form.Token, data, HttpContext.RequestAborted);
             if (result.Success) return View("Completed", "Акаунтът е създаден, имейлът е потвърден и поканата е приета. Вече можете да влезете.");
-            ModelState.AddModelError(string.Empty, LinkError(result.Error, "InvitationFailed"));
+            if (result.UpdatedTariffId is int updated) form.CheckRevision(ModelState, updated);
+            else ModelState.AddModelError(string.Empty, LinkError(result.Error, "InvitationFailed"));
         }
         ClearPasswords(form);
         return View(form);

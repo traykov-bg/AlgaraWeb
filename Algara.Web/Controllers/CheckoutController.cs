@@ -25,7 +25,8 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        var form = new CheckoutForm { Cart = await cart.GetAsync(), SubmissionToken = tokens.Issue(CheckoutService.SubmissionOwner(User)) };
+        var tariffId = await PolicyVersions.CurrentTariffIdAsync(identity, HttpContext.RequestAborted);
+        var form = new CheckoutForm { Cart = await cart.GetAsync(), SubmissionToken = tokens.Issue(CheckoutService.SubmissionOwner(User), tariffId) };
         if (User.Identity?.IsAuthenticated == true)
         {
             var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -140,6 +141,12 @@ public sealed class CheckoutController(CartService cart, CheckoutService checkou
         }
         await LoadDeliveryOptionsAsync(form);
         form.ErrorKey = result.ErrorKey ?? "Retry";
+        if (result.ErrorKey == "TermsChanged")
+        {
+            var tariffId = await PolicyVersions.CurrentTariffIdAsync(identity, HttpContext.RequestAborted);
+            form.SubmissionToken = tokens.Issue(CheckoutService.SubmissionOwner(User), tariffId);
+            ModelState.Remove(nameof(form.SubmissionToken));
+        }
         form.QuoteToken = null; ModelState.Remove(nameof(form.QuoteToken));
         form.TermsAccepted = false; ModelState.Remove(nameof(form.TermsAccepted));
         return View("Index", form);

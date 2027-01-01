@@ -13,6 +13,11 @@ internal sealed class IdentityServiceTestContext : IdentityDbContext
 {
     public int SaveCount { get; private set; }
     public Action? OnSave { get; set; }
+    public List<ReturnTransportTariff> Tariffs { get; } = [];
+
+    public override DbSet<TEntity> Set<TEntity>() => typeof(TEntity) == typeof(ReturnTransportTariff)
+        ? Controllers.StaffAccessTestContext.CreateSet(Tariffs.Cast<TEntity>())
+        : base.Set<TEntity>();
 
     public IdentityServiceTestContext(
         ApplicationUser[]? users = null,

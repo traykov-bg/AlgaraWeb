@@ -38,7 +38,7 @@ public sealed partial class AccountEmailService
             if (!confirmed)
                 await IssueForUserAsync(identity, user, AccountEmailPurpose.EmailConfirmation, site!, null, "Регистрация чрез външен доставчик", ct);
             return new(true);
-        }, false, ct);
+        }, false, ct, data);
     }
 
     public async Task<ExternalLoginOwner?> AuthorizeExternalLinkAsync(IdentityDbContext identity, ClaimsPrincipal actor,

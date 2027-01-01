@@ -748,6 +748,40 @@ namespace Algara.Web.Migrations
                     b.ToTable("ExternalLoginGrants", (string)null);
                 });
 
+            modelBuilder.Entity("Algara.Identity.Models.ReturnTransportTariff", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FreeSettlementCodes")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal?>("InsideFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("OutsideFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ZoneDescription")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ReturnTransportTariffs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReturnTransportTariffs_Fees", "([InsideFee] IS NULL AND [OutsideFee] IS NULL AND LEN([FreeSettlementCodes]) = 0 AND LEN([ZoneDescription]) = 0) OR ([InsideFee] IS NOT NULL AND [OutsideFee] IS NOT NULL AND [InsideFee] BETWEEN 0 AND 9999999999.99 AND [OutsideFee] BETWEEN 0 AND 9999999999.99 AND LEN([FreeSettlementCodes]) > 0 AND LEN([ZoneDescription]) > 0)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("Algara.Identity.Models.Settlement", b =>
                 {
                     b.Property<string>("Code")
@@ -950,6 +984,14 @@ namespace Algara.Web.Migrations
                         .HasColumnType("decimal(12,2)")
                         .HasDefaultValue(100m);
 
+                    b.Property<decimal?>("ReturnInsideFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("ReturnOutsideFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -961,6 +1003,8 @@ namespace Algara.Web.Migrations
                     b.ToTable("TransportConfigurations", null, t =>
                         {
                             t.HasCheckConstraint("CK_TransportConfigurations_Amounts", "[OutsideFee] >= 0 AND [FreeCourierThreshold] >= 0");
+
+                            t.HasCheckConstraint("CK_TransportConfigurations_ReturnFees", "([ReturnInsideFee] IS NULL AND [ReturnOutsideFee] IS NULL) OR ([ReturnInsideFee] IS NOT NULL AND [ReturnOutsideFee] IS NOT NULL AND [ReturnInsideFee] BETWEEN 0 AND 9999999999.99 AND [ReturnOutsideFee] BETWEEN 0 AND 9999999999.99 AND LEN([FreeSettlementCodes]) > 0)");
 
                             t.HasCheckConstraint("CK_TransportConfigurations_Singleton", "[Id] = 1");
                         });

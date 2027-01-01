@@ -14,9 +14,11 @@ public interface IRegistrationPolicies
 internal static class RegistrationPolicies
 {
     // A revision posted by an open page is only a freshness check. Never persist it.
-    internal static void CheckRevision(this IRegistrationPolicies form, ModelStateDictionary state)
+    internal static void CheckRevision(this IRegistrationPolicies form, ModelStateDictionary state, int tariffId = 0)
     {
-        if (form.PolicyRevision == PolicyVersions.Registration) return;
+        var current = PolicyVersions.RegistrationFor(tariffId);
+        if (form.PolicyRevision == current) return;
+        form.PolicyRevision = current;
         form.TermsAccepted = form.MarketingConsent = false;
         state.Remove(nameof(form.TermsAccepted));
         state.Remove(nameof(form.MarketingConsent));

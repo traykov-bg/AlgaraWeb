@@ -90,6 +90,9 @@
   <data name="TestNotOrder" xml:space="preserve">
     <value>Това е тестова куриерска цена и не може да се използва за поръчка.</value>
   </data>
+  <data name="TermsChanged" xml:space="preserve">
+    <value>Общите условия са променени. Прегледай ги отново, преди да потвърдиш поръчката.</value>
+  </data>
   <data name="Changed" xml:space="preserve">
     <value>Цената, доставката или наличността е променена. Прегледай актуалните данни и потвърди отново.</value>
   </data>

@@ -9,7 +9,7 @@
     <input type="hidden" name="Version" value="@Model.Draft.Version" />
     @if (current != null)
     {
-        <input type="hidden" name="PolicyRevision" value="@Algara.Identity.Data.PolicyVersions.Checkout" />
+        <input type="hidden" name="PolicyRevision" value="@Algara.Identity.Data.PolicyVersions.CheckoutFor(Model.ReturnTariffId)" />
         <label class="ofConsent">
             <input id="agreement" type="checkbox" name="Agreement" value="true" required autocomplete="off" />
             <span>

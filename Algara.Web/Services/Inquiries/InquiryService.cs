@@ -147,11 +147,17 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
         _ => null
     };
 
-    internal static string? DecisionError(InquiryUpdate form, int offerCount) => form.Command switch
+    internal async Task<int> CurrentTariffIdAsync(CancellationToken ct)
+    {
+        await using var identity = Identity();
+        return await PolicyVersions.CurrentTariffIdAsync(identity, ct);
+    }
+
+    internal static string? DecisionError(InquiryUpdate form, int offerCount, int tariffId = 0) => form.Command switch
     {
         "Accept" or "Complete" when !form.Agreement => "Agreement",
         "Accept" when offerCount == 0 => "Invalid",
-        "Accept" when form.PolicyRevision != PolicyVersions.Checkout => "Changed",
+        "Accept" when form.PolicyRevision != PolicyVersions.CheckoutFor(tariffId) => "Changed",
         _ => null
     };
 
@@ -177,7 +183,8 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
             var createsOffer = form.Command == "Offer" || (form.Command == "Complete" && inquiry.Offers.Count == 0);
             var validation = createsOffer ? form : new InquiryUpdate { N = form.N, Version = form.Version, Command = form.Command, Note = form.Note, Agreement = form.Agreement };
             if (!Validator.TryValidateObject(validation, new ValidationContext(validation), null, true)) return "Invalid";
-            if (DecisionError(form, inquiry.Offers.Count) is { } error) return error;
+            var tariffId = form.Command == "Accept" ? await PolicyVersions.CurrentTariffIdAsync(identity, ct) : 0;
+            if (DecisionError(form, inquiry.Offers.Count, tariffId) is { } error) return error;
             InquiryOffer? recordedOffer = null;
             if (createsOffer)
             {
@@ -202,7 +209,7 @@ public sealed class InquiryService(ShopDbContext db, CheckoutTokens tokens, Inqu
             var note = staff ? form.Note! : "";
             // Save within the same transaction to obtain a new phone-agreed offer's identity for its audit.
             if (recordedOffer != null && form.Command == "Complete") await db.SaveChangesAsync(ct);
-            if (form.Command == "Accept") note = OfferAcceptance.Note(inquiry.Offers.Max(x => x.N));
+            if (form.Command == "Accept") note = OfferAcceptance.Note(inquiry.Offers.Max(x => x.N), tariffId);
             if (form.Command == "Complete") note = $"Offer #{inquiry.Offers.Max(x => x.N)}; " + note;
             // Keep the audit within its database bound even when adding the accepted offer identity.
             if (note.Length > 2000) return "Invalid";

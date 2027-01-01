@@ -79,6 +79,8 @@ public sealed class ConfirmationTermsTests
         merchant = Regex.Replace(merchant, @"@if [^{]+\{|\}", "")
             .Replace("@contact.PublicEmail", "info@algara.bg").Replace("@contact.Phone", "089 542 7262");
         page = page.Replace("<partial name=\"_LegalMerchant\" />", merchant);
+        page = page.Replace("<li class=\"ixReturnPrice\">@price</li>",
+            string.Join("", Algara.Web.Services.Shipping.ReturnTransportZones.Terms25(null).Select(p => $"<li>{p}</li>")));
 
         var blocks = Regex.Matches(page, @"<(p|li|blockquote)>(.*?)</\1>", RegexOptions.Singleline)
             .Select(m => new ConfirmationBlock(m.Groups[1].Value, string.Join('\n',

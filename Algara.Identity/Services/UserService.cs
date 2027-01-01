@@ -59,7 +59,7 @@ namespace Algara.Identity.Services
 
         public async Task<ApplicationUser?> RegisterUserAsync(RegistrationData data)
         {
-            if (!data.TermsAccepted) return null;
+            if (!data.TermsAccepted || data.ReturnTariffId != await PolicyVersions.CurrentTariffIdAsync(_context)) return null;
             if (await _context.Users.AnyAsync(u => u.UserName == data.Email || u.Email == data.Email))
                 return null;
 
